@@ -132,7 +132,7 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Feature | Status | Notes |
 |---|---|---|
 | Repo tabs: **Changes · History · Files** | v1 | GitHub-Desktop-shaped default |
-| Diff viewer | v1 | Unified (split when wide); word-level changes; syntax highlighting; find; copy |
+| Diff viewer | v1 | **Unified is always the default** (user decision); split is opt-in via the diff menu or `S` and remembered once chosen. Word-level changes; syntax highlighting; find; copy |
 | Multi-file diff | v1 | One scroll with sticky headers |
 | Large or awkward files | v1 | Binary placeholder; image preview; big-file guardrail; "line endings only" notice; generated/lock files collapsed |
 | Diff scopes | v1 | `Uncommitted · Branch vs base` |
@@ -161,7 +161,8 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Command palette | v1 | Ctrl+K, with Ctrl+Shift+P as an alias; every action with its shortcut shown |
 | Keyboard accelerators | v1 | J/K, N/P, V, C, E, Ctrl+P; listed in a `?` sheet; everything also clickable |
 | Themes | v1 | Dark / light / system; colorblind diff mode (teal/orange) |
-| Responsive | v1 | Unified diff below about 1400 px; sidebar collapses to an icon rail |
+| Responsive | v1 | The sidebar collapses to an icon rail on narrow windows. The diff stays unified at every width unless the user chose split |
+| Settings access | v1 | A settings button in the sidebar footer, **visible in both the expanded sidebar and the collapsed rail** (the user leans toward keeping it; to be confirmed in the simplicity review). Also reachable from the palette |
 | Settings and onboarding | v1 | Settings view; "Git not installed" onboarding; clear error states |
 | Mica / vibrancy window materials | later | — |
 | macOS and Linux | later | — |

@@ -50,7 +50,7 @@
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
-| 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. Unified by default below about 1400 px, split when wide. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
+| 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. **Unified by default at every width** (user decision, simplicity: one view to learn); split is opt-in and remembered. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
 | 11 | **Unread layer + What's new** | Per-file seen-state keyed by **git blob ID** (see §5). Commit seen-state is derived from its files, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as seen; uncommitted work shows as "Current changes". |
 | 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates (the T3 launch mechanism is still to be verified). Copy `@path:line` or the current selection as a ready-to-paste prompt. |
@@ -176,7 +176,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
   - **diff / viewer** (flex);
   - **status bar.**
   
-  Below ~1400 px: unified diff by default, and the sidebar auto-collapses when a diff has focus.
+  The diff is always unified by default; split is opt-in. On narrow windows, the sidebar auto-collapses when a diff has focus.
 - **Default screen:** the most recently active repo, on its Changes tab. "What's new" is one click away at the top of the sidebar.
 - **Visual language:** *a calm, near-monochrome reading surface: Linear's restraint, GitHub's diff vocabulary, Raycast's palette.*
   - Neutral OKLCH hue 265, chroma ≤ 0.012. The sidebar is dimmer than the content in both themes.
@@ -262,4 +262,6 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Commit | Manual fields first; "draft message" in v1.1 → **AI-first one-button commit in v1**; manual fields are progressive disclosure | User rarely wants to write commit messages |
 | AI rule | "No built-in LLM" → **"no in-app model calls or stored API keys"**; AI runs through the user's agent CLI | Allows AI commit while staying agent-hosted |
 | T3 Code | Detection only → **first-class** (labels, Open in, session awareness) | Most-used agent tool on the user's machine |
+| Diff view | Split when wide, unified when narrow → **unified always by default**; split opt-in | User preference; one view means less to process (simplicity first) |
+| Settings button | Expanded sidebar only → **also in the collapsed rail** (leaning; confirm in review) | Settings shouldn't disappear when the sidebar collapses |
 | Simplicity | Assumed solved by v0.2 → **open concern: needs a dedicated simplicity review (visual clutter / cognitive load) before UI build** | User feels too much is on screen at once ([CONCERNS §1](CONCERNS.md)) |

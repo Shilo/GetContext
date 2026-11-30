@@ -2,7 +2,7 @@
 
 | Path | What it is |
 |---|---|
-| [mockup.html](mockup.html) | The **working** mockup. Future design iterations edit this file (or replace it), after archiving the previous version first. |
+| [mockup.html](mockup.html) | The **working** mockup. Future design iterations edit this file (or replace it), after archiving the previous version first. Small fixes since the v0.2 archive: the diff is **unified by default at all widths**, and the collapsed rail now shows a **settings button**. |
 | [archive/](archive/) | **Frozen** past attempts, each with its HTML, screenshots, and the user's feedback on it. Never edit an archived attempt. |
 
 ## Archive
