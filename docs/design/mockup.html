@@ -1,0 +1,1642 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Review — Git client mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ===== Design tokens v0.1 — from docs/research/05-ux-and-visual-design.md §5.7 ===== */
+:root {
+  --hue-neutral: 265;
+  --hue-accent: 258;
+  --font-ui: "Inter", "Segoe UI Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 11px;  --lh-xs: 16px;
+  --fs-sm: 12px;  --lh-sm: 16px;
+  --fs-base: 13px; --lh-base: 20px;
+  --fs-md: 14px;  --lh-md: 20px;
+  --fs-lg: 16px;  --lh-lg: 24px;
+  --fs-xl: 20px;  --lh-xl: 28px;
+  --fs-code: 12.5px; --lh-code: 20px;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;
+  --sp-0_5: 2px; --sp-1: 4px; --sp-1_5: 6px; --sp-2: 8px; --sp-3: 12px;
+  --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-12: 48px;
+  --r-xs: 3px; --r-sm: 5px; --r-md: 8px; --r-lg: 12px; --r-full: 9999px;
+  --sidebar-w: 240px; --list-w: 340px; --titlebar-h: 40px; --statusbar-h: 24px;
+  --row-h: 28px; --control-h: 32px; --diff-row-h: var(--lh-code);
+  --dur-instant: 80ms; --dur-fast: 140ms; --dur-base: 200ms; --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+  --icon-sm: 14px; --icon-md: 16px; --icon-stroke: 1.75;
+  color-scheme: light dark;
+}
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app:       oklch(0.165 0.006 var(--hue-neutral));
+  --bg-surface:   oklch(0.20  0.006 var(--hue-neutral));
+  --bg-elevated:  oklch(0.24  0.008 var(--hue-neutral));
+  --bg-hover:     oklch(0.255 0.008 var(--hue-neutral));
+  --bg-active:    oklch(0.28  0.009 var(--hue-neutral));
+  --bg-selected:  oklch(0.30  0.06  var(--hue-accent));
+  --bg-inset:     oklch(0.145 0.006 var(--hue-neutral));
+  --border:         oklch(0.30 0.008 var(--hue-neutral));
+  --border-strong:  oklch(0.38 0.010 var(--hue-neutral));
+  --border-control: oklch(0.52 0.010 var(--hue-neutral));
+  --text-primary:   oklch(0.95 0.004 var(--hue-neutral));
+  --text-secondary: oklch(0.80 0.008 var(--hue-neutral));
+  --text-muted:     oklch(0.66 0.012 var(--hue-neutral));
+  --text-on-accent: oklch(1 0 0);
+  --accent:         oklch(0.55 0.16 var(--hue-accent));
+  --accent-hover:   oklch(0.51 0.16 var(--hue-accent)); /* darker on hover so white text keeps >=4.5:1 */
+  --accent-text:    oklch(0.76 0.12 var(--hue-accent));
+  --accent-subtle:  oklch(0.30 0.06 var(--hue-accent));
+  --focus-ring:     oklch(0.72 0.14 var(--hue-accent));
+  --status-success: oklch(0.76 0.15 155);
+  --status-warning: oklch(0.82 0.14 80);
+  --status-danger:  oklch(0.72 0.17 22);
+  --status-info:    oklch(0.74 0.12 240);
+  --status-agent:   oklch(0.74 0.15 300);
+  --diff-add-line:   oklch(0.265 0.045 155);
+  --diff-add-word:   oklch(0.37  0.085 155);
+  --diff-add-gutter: oklch(0.30  0.06  155);
+  --diff-add-fg:     oklch(0.78  0.15  155);
+  --diff-del-line:   oklch(0.265 0.05  22);
+  --diff-del-word:   oklch(0.37  0.10  22);
+  --diff-del-gutter: oklch(0.30  0.065 22);
+  --diff-del-fg:     oklch(0.74  0.15  22);
+  --diff-hunk-bg:    oklch(0.23  0.02  var(--hue-accent));
+  --diff-hunk-fg:    var(--text-muted);
+  --shadow-2: 0 4px 12px oklch(0 0 0 / 0.40), 0 0 0 1px var(--border);
+  --shadow-3: 0 16px 48px oklch(0 0 0 / 0.55), 0 0 0 1px var(--border-strong), inset 0 1px 0 oklch(1 0 0 / 0.04);
+  --scrim: oklch(0 0 0 / 0.45);
+  /* syntax (mockup extension; tuned for >=4.5:1 on --diff-*-word) */
+  --syn-kw:   oklch(0.78 0.10 250);
+  --syn-str:  oklch(0.82 0.09 195);
+  --syn-fn:   oklch(0.86 0.09 85);
+  --syn-num:  oklch(0.82 0.09 50);
+  --syn-type: oklch(0.82 0.08 175);
+  --syn-tag:  oklch(0.80 0.10 20);
+  --syn-com:  var(--text-muted);
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-app:       oklch(0.975 0.003 var(--hue-neutral));
+  --bg-surface:   oklch(1 0 0);
+  --bg-elevated:  oklch(1 0 0);
+  --bg-hover:     oklch(0.955 0.004 var(--hue-neutral));
+  --bg-active:    oklch(0.93  0.005 var(--hue-neutral));
+  --bg-selected:  oklch(0.95  0.02  var(--hue-accent));
+  --bg-inset:     oklch(0.965 0.003 var(--hue-neutral));
+  --border:         oklch(0.915 0.005 var(--hue-neutral));
+  --border-strong:  oklch(0.85  0.007 var(--hue-neutral));
+  --border-control: oklch(0.64  0.010 var(--hue-neutral));
+  --text-primary:   oklch(0.22 0.012 var(--hue-neutral));
+  --text-secondary: oklch(0.42 0.014 var(--hue-neutral));
+  --text-muted:     oklch(0.53 0.014 var(--hue-neutral));
+  --text-on-accent: oklch(1 0 0);
+  --accent:         oklch(0.55 0.19 var(--hue-accent));
+  --accent-hover:   oklch(0.50 0.17 var(--hue-accent));
+  --accent-text:    oklch(0.50 0.18 var(--hue-accent));
+  --accent-subtle:  oklch(0.95 0.02 var(--hue-accent));
+  --focus-ring:     oklch(0.58 0.19 var(--hue-accent));
+  --status-success: oklch(0.52 0.14 150);
+  --status-warning: oklch(0.55 0.12 70);
+  --status-danger:  oklch(0.54 0.19 25);
+  --status-info:    oklch(0.52 0.13 245);
+  --status-agent:   oklch(0.52 0.20 300);
+  --diff-add-line:   oklch(0.97  0.035 155);
+  --diff-add-word:   oklch(0.89  0.085 155);
+  --diff-add-gutter: oklch(0.93  0.06  155);
+  --diff-add-fg:     oklch(0.50  0.13  150);
+  --diff-del-line:   oklch(0.965 0.016 20);
+  --diff-del-word:   oklch(0.89  0.05  20);
+  --diff-del-gutter: oklch(0.93  0.035 20);
+  --diff-del-fg:     oklch(0.52  0.18  25);
+  --diff-hunk-bg:    oklch(0.965 0.015 var(--hue-accent));
+  --diff-hunk-fg:    var(--text-muted);
+  --shadow-2: 0 4px 12px oklch(0.2 0.01 265 / 0.10), 0 0 0 1px var(--border);
+  --shadow-3: 0 16px 48px oklch(0.2 0.01 265 / 0.18), 0 0 0 1px var(--border);
+  --scrim: oklch(0.2 0.01 265 / 0.25);
+  --syn-kw:   oklch(0.47 0.16 265);
+  --syn-str:  oklch(0.47 0.10 200);
+  --syn-fn:   oklch(0.49 0.12 60);
+  --syn-num:  oklch(0.51 0.13 40);
+  --syn-type: oklch(0.47 0.10 175);
+  --syn-tag:  oklch(0.50 0.16 20);
+  --syn-com:  var(--text-muted);
+}
+/* Colorblind mode: teal additions (hue 200, clear of the blue accent at 258) / orange deletions */
+[data-diff="cb"] {
+  --diff-add-line: oklch(0.27 0.045 200); --diff-add-word: oklch(0.38 0.07 200);
+  --diff-add-gutter: oklch(0.31 0.055 200); --diff-add-fg: oklch(0.78 0.11 200);
+  --diff-del-line: oklch(0.27 0.045 55);  --diff-del-word: oklch(0.38 0.085 55);
+  --diff-del-gutter: oklch(0.31 0.06 55); --diff-del-fg: oklch(0.78 0.13 60);
+}
+[data-theme="light"][data-diff="cb"] {
+  --diff-add-line: oklch(0.965 0.022 200); --diff-add-word: oklch(0.89 0.06 200);
+  --diff-add-gutter: oklch(0.93 0.04 200); --diff-add-fg: oklch(0.50 0.085 210);
+  --diff-del-line: oklch(0.965 0.025 70);  --diff-del-word: oklch(0.89 0.07 70);
+  --diff-del-gutter: oklch(0.93 0.05 70);  --diff-del-fg: oklch(0.55 0.14 50);
+}
+[data-density="compact"] { --row-h: 24px; --control-h: 28px; --lh-code: 18px; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-sm); }
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+  .b-chg.fresh { animation: none !important; }
+}
+@media (forced-colors: active) { .w { outline: 1px solid CanvasText; } }
+
+
+/* ===== Base ===== */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg-app); color: var(--text-primary);
+  font: var(--fw-regular) var(--fs-base)/var(--lh-base) var(--font-ui);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+input, textarea { font: inherit; color: inherit; }
+.num, .mono { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+svg.i { width: var(--icon-md); height: var(--icon-md); stroke: currentColor; fill: none; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i.sm { width: var(--icon-sm); height: var(--icon-sm); }
+.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+  font: var(--fw-medium) var(--fs-xs)/1 var(--font-ui); color: var(--text-secondary); background: var(--bg-hover);
+  border: 1px solid var(--border); border-bottom-width: 1.5px; border-radius: var(--r-xs); }
+.kbd + .kbd { margin-left: 3px; }
+.muted { color: var(--text-muted); } .sec { color: var(--text-secondary); }
+.add { color: var(--diff-add-fg); } .del { color: var(--diff-del-fg); }
+.grow { flex: 1; min-width: 0; }
+.ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel .muted, .sel .time, .sel .sha, .sel .dir { color: var(--text-secondary); }
+
+/* ===== Shell ===== */
+.app { --side: var(--sidebar-w); display: grid; height: 100vh; min-width: 900px;
+  grid-template-rows: var(--titlebar-h) 48px minmax(0, 1fr) var(--statusbar-h);
+  grid-template-columns: var(--side) var(--list-w) 1fr;
+  grid-template-areas: "title title title" "side rhead rhead" "side list detail" "status status status"; }
+.app.rail { --side: 52px; }
+.app.wide { grid-template-areas: "title title title" "side rhead rhead" "side list list" "status status status"; }
+.app.wide .detail { display: none; }
+.app.hero { grid-template-areas: "title title title" "side hero hero" "side hero hero" "status status status"; }
+@media (max-width: 1240px) { .app { --list-w: 300px; } }
+
+.titlebar { grid-area: title; display: flex; align-items: center; gap: var(--sp-3); padding: 0 0 0 var(--sp-3);
+  background: var(--bg-app); border-bottom: 1px solid var(--border); user-select: none; }
+.logo { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(140deg, var(--accent), oklch(0.55 0.16 290)); color: white; }
+.logo svg { width: 12px; height: 12px; stroke-width: 2.25; }
+.crumbs { display: flex; align-items: center; gap: 6px; color: var(--text-muted); min-width: 0; }
+.crumbs b { color: var(--text-primary); font-weight: var(--fw-medium); }
+.crumbs .sep { opacity: .5; }
+.searchbtn { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); width: 300px; height: 26px; padding: 0 6px 0 10px; flex: none;
+  border-radius: var(--r-sm); background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-muted);
+  transition: border-color var(--dur-fast) var(--ease-standard); }
+.searchbtn:hover { border-color: var(--border-strong); color: var(--text-secondary); }
+.searchbtn span.grow { text-align: left; }
+.tbtn { width: 30px; height: 28px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--text-muted); flex: none; }
+.tbtn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.tbtn.on { color: var(--accent-text); }
+.winctl { display: flex; margin-left: var(--sp-2); }
+.winctl div { width: 46px; height: var(--titlebar-h); display: grid; place-items: center; color: var(--text-muted); }
+.winctl div:hover { background: var(--bg-hover); }
+.winctl div:last-child:hover { background: oklch(0.58 0.21 27); color: white; }
+.winctl svg { width: 14px; height: 14px; stroke-width: 1.25; }
+
+/* repo header (GitHub Desktop-style toolbar) */
+.rhead { grid-area: rhead; display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4) 0 var(--sp-4);
+  background: var(--bg-surface); border-bottom: 1px solid var(--border); min-width: 0; }
+.rhead .rname { font-size: var(--fs-md); font-weight: var(--fw-semibold); white-space: nowrap; }
+.rhead .sub { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.branchbtn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--border);
+  font: 500 12px/1 var(--font-mono); color: var(--text-secondary); max-width: 280px; }
+.branchbtn:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.branchbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.changing { display: inline-flex; align-items: center; gap: 6px; color: var(--status-agent); font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; }
+.tool { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: var(--fs-sm); white-space: nowrap; }
+.tool svg { width: 13px; height: 13px; color: var(--text-muted); }
+.toolbar { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+
+/* ===== Sidebar ===== */
+.sidebar { grid-area: side; background: var(--bg-app); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.side-scroll { flex: 1; overflow: auto; padding: var(--sp-2) var(--sp-2) var(--sp-3); }
+.srow { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-h); padding: 0 var(--sp-2); border-radius: var(--r-sm);
+  color: var(--text-secondary); cursor: pointer; white-space: nowrap; transition: background var(--dur-instant) linear; position: relative; }
+.srow:hover { background: var(--bg-hover); color: var(--text-primary); }
+.srow.sel { background: var(--bg-active); color: var(--text-primary); }
+.srow.sel .srow-ic { color: var(--accent-text); }
+.srow .srow-ic { color: var(--text-muted); display: flex; }
+.srow .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.srow.wt { padding-left: 22px; height: 26px; font-size: var(--fs-sm); }
+.srow.wt .srow-ic svg { width: 13px; height: 13px; }
+.srow.wt .name .r { color: var(--text-muted); }
+.srow.wt.sel .name .r { color: var(--text-secondary); }
+.srow.wt .name .b { font-family: var(--font-mono); font-size: 11.5px; }
+.srow.top { font-weight: var(--fw-medium); color: var(--text-primary); }
+.srow.dormant { color: var(--text-muted); font-size: var(--fs-sm); height: 26px; }
+.sgroup { margin-top: var(--sp-4); }
+.sgroup-h { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-medium);
+  letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); cursor: pointer; border-radius: var(--r-sm); }
+.sgroup-h:hover { color: var(--text-secondary); }
+.sgroup-h svg, .srow.dormant svg.chev { width: 12px; height: 12px; transition: transform var(--dur-fast) var(--ease-out); }
+.sgroup.collapsed .sgroup-h svg, .srow.dormant.closed svg.chev { transform: rotate(-90deg); }
+.sgroup.collapsed .sgroup-b { display: none; }
+.scan-line { height: 2px; margin: 4px var(--sp-2) 2px; border-radius: 2px; background: var(--bg-active); overflow: hidden; position: relative; }
+.scan-line::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--accent); animation: scan 1.1s var(--ease-standard) infinite; }
+@keyframes scan { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.stream-in { animation: streamin var(--dur-slow) var(--ease-out) both; }
+@keyframes streamin { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .stream-in { animation: none; } .scan-line::after { animation: none; width: 100%; opacity: .5; } }
+.side-foot { display: flex; align-items: center; gap: 4px; padding: var(--sp-2); border-top: 1px solid var(--border); }
+.side-foot .srow { flex: 1; color: var(--text-muted); }
+/* icon rail */
+.rail .side-scroll { padding: var(--sp-2) 6px; }
+.rail .srow { justify-content: center; padding: 0; height: 36px; }
+.rail .mono-tile { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--bg-hover); color: var(--text-secondary);
+  font: 600 12px/1 var(--font-ui); text-transform: uppercase; position: relative; }
+.rail .srow.sel .mono-tile { background: var(--accent-subtle); color: var(--accent-text); }
+.rail .mono-tile .dot { position: absolute; right: -2px; top: -2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--bg-app); }
+.rail .mono-tile .dot.chg { background: var(--status-agent); }
+.rail .mono-tile .dot.unr { background: var(--accent); }
+.rail .rail-sep { height: 1px; background: var(--border); margin: 8px 6px; }
+.rail .side-foot { flex-direction: column; padding: 6px; }
+.rail .side-foot .srow { flex: none; width: 100%; }
+
+/* badges */
+.badges { display: flex; align-items: center; gap: 6px; flex: none; }
+.b-chg { width: 7px; height: 7px; border-radius: 50%; background: var(--status-agent); flex: none; }
+.b-chg.fresh { animation: pulse 1s var(--ease-standard) 3; }
+@keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
+.b-unread { min-width: 18px; height: 16px; padding: 0 5px; border-radius: var(--r-full); background: var(--accent-subtle); color: var(--accent-text);
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.b-dirty { color: var(--status-warning); font-size: var(--fs-xs); font-weight: var(--fw-medium); display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.b-dirty::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.b-ab { color: var(--text-muted); font: 500 11px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ===== List pane ===== */
+.list { grid-area: list; background: var(--bg-surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; position: relative; }
+.tabs { display: flex; gap: 2px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); flex: none; }
+.tab { height: 36px; padding: 0 var(--sp-2); display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-weight: var(--fw-medium);
+  border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text-primary); }
+.tab.on { color: var(--text-primary); border-bottom-color: var(--accent); }
+.tab .c { font-size: var(--fs-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--r-sm); }
+.seg button { height: 22px; padding: 0 8px; border-radius: 3px; font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; }
+.seg button:hover { color: var(--text-primary); }
+.seg button.on { background: var(--bg-elevated); color: var(--text-primary); box-shadow: 0 1px 2px oklch(0 0 0 / .2), 0 0 0 1px var(--border); }
+.lbar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.chip { height: 22px; padding: 0 8px; border-radius: var(--r-full); border: 1px solid var(--border); color: var(--text-secondary); font-size: var(--fs-sm);
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.chip:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.chip.on { background: var(--accent-subtle); border-color: transparent; color: var(--accent-text); }
+.lscroll { flex: 1; overflow: auto; padding: 4px 0 var(--sp-3); }
+.lgroup { display: flex; align-items: center; gap: 6px; padding: 12px var(--sp-3) 4px 16px; font-size: var(--fs-xs); font-weight: var(--fw-medium);
+  letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.lgroup .n { letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+.item { position: relative; margin: 1px var(--sp-2); padding: 7px var(--sp-2) 7px 16px; border-radius: var(--r-sm); cursor: pointer; }
+.item:hover { background: var(--bg-hover); }
+.item.sel { background: var(--bg-selected); }
+.unread-dot { position: absolute; left: 5px; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.item.unread .t { font-weight: var(--fw-semibold); }
+.l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.l1 .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.l1 .time { font-size: var(--fs-xs); color: var(--text-muted); flex: none; font-variant-numeric: tabular-nums; }
+.l2 { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: var(--fs-sm); color: var(--text-muted); min-width: 0; }
+.sha { font: 500 11.5px/1 var(--font-mono); color: var(--text-muted); }
+.tag-chg { font-size: var(--fs-xs); font-weight: 500; color: var(--status-info); white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.tag-chg svg { width: 12px; height: 12px; }
+.frow { position: relative; display: flex; align-items: center; gap: 8px; height: var(--row-h); margin: 1px var(--sp-2); padding: 0 var(--sp-2) 0 16px; border-radius: var(--r-sm); cursor: pointer; }
+.frow:hover { background: var(--bg-hover); }
+.frow.sel { background: var(--bg-selected); }
+.frow .unread-dot { top: calc(50% - 3px); }
+.frow.unread .p { font-weight: var(--fw-semibold); }
+.frow .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.frow .p span { direction: ltr; unicode-bidi: plaintext; }
+.frow .dir { color: var(--text-muted); font-weight: 400; }
+.stat { font: 500 11.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; display: inline-flex; gap: 6px; flex: none; }
+.st { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 600 11px/1 var(--font-mono); flex: none; }
+.st.M { color: var(--status-warning); background: color-mix(in oklch, var(--status-warning) 14%, transparent); }
+.st.A { color: var(--diff-add-fg); background: color-mix(in oklch, var(--diff-add-fg) 14%, transparent); }
+.st.D { color: var(--diff-del-fg); background: color-mix(in oklch, var(--diff-del-fg) 14%, transparent); }
+.cbx { width: 15px; height: 15px; border-radius: 4px; border: 1.5px solid var(--border-control); display: grid; place-items: center; flex: none; color: transparent; transition: background var(--dur-instant) linear; }
+.cbx svg { width: 11px; height: 11px; stroke-width: 3; }
+.cbx.on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.pill-upd { position: sticky; top: 4px; z-index: 3; margin: 4px auto 6px; width: max-content; display: flex; align-items: center; gap: 8px;
+  height: 28px; padding: 0 6px 0 12px; border-radius: var(--r-full); background: var(--bg-elevated); box-shadow: var(--shadow-2);
+  font-size: var(--fs-sm); color: var(--text-primary); cursor: pointer; }
+.empty { display: grid; place-items: center; text-align: center; padding: 48px 24px; color: var(--text-muted); }
+.empty .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--bg-hover); color: var(--text-secondary); margin: 0 auto 12px; }
+.empty h3 { margin: 0 0 4px; color: var(--text-primary); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.empty p { margin: 0 0 14px; max-width: 300px; }
+.linkbtn { color: var(--accent-text); font-weight: var(--fw-medium); }
+.linkbtn:hover { text-decoration: underline; }
+
+/* buttons */
+.btn { height: var(--control-h); padding: 0 12px; border-radius: var(--r-sm); display: inline-flex; align-items: center; gap: 8px; font-weight: var(--fw-medium);
+  border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--text-primary); white-space: nowrap;
+  transition: background var(--dur-instant) linear, border-color var(--dur-instant) linear, opacity var(--dur-instant) linear; }
+.btn:hover { background: var(--bg-hover); }
+.btn.sm { height: 28px; padding: 0 10px; font-size: var(--fs-sm); gap: 6px; }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--text-on-accent); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.primary:disabled { opacity: .45; background: var(--accent); }
+.btn.ghost { border-color: transparent; background: none; color: var(--text-secondary); }
+.btn.ghost:hover { background: var(--bg-hover); color: var(--text-primary); }
+.btn .kbd { background: transparent; border-color: color-mix(in oklch, currentColor 35%, transparent); color: inherit; }
+.btn .cnt { font: 600 12px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.btn .sub { color: var(--text-muted); font-weight: 400; }
+
+/* commit box */
+.cbox-wrap { border-top: 1px solid var(--border); background: var(--bg-surface); flex: none; }
+.cbox-h { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 var(--sp-3); font-size: var(--fs-sm); color: var(--text-secondary); cursor: pointer; }
+.cbox-h:hover { color: var(--text-primary); }
+.cbox-h svg.chev { transition: transform var(--dur-fast) var(--ease-out); }
+.cbox-wrap.closed svg.chev { transform: rotate(180deg); }
+.cbox-b { padding: 0 var(--sp-3) var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
+.field { width: 100%; border: 1px solid var(--border-control); background: var(--bg-inset); border-radius: var(--r-sm); padding: 6px 9px; outline: none; resize: none; }
+.field:focus { border-color: var(--focus-ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--focus-ring) 25%, transparent); }
+.field.title { height: var(--control-h); font-weight: var(--fw-medium); }
+.field::placeholder { color: var(--text-muted); }
+.cbox-b .commitbtn { justify-content: center; width: 100%; height: 32px; }
+.cbox-b .commitbtn b { font-family: var(--font-mono); font-weight: 500; font-size: 12px; }
+
+/* ===== Detail / diff ===== */
+.detail { grid-area: detail; background: var(--bg-surface); display: flex; flex-direction: column; min-width: 0; position: relative; }
+.dhead { flex: none; padding: 10px var(--sp-4); border-bottom: 1px solid var(--border); display: flex; gap: var(--sp-4); align-items: center; min-height: 52px; }
+.dhead h1 { margin: 0; font-size: var(--fs-md); line-height: var(--lh-md); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dmeta { margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--text-muted); font-size: var(--fs-sm); }
+.dmeta .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--border-strong); }
+.progress { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar { width: 40px; height: 3px; border-radius: 3px; background: var(--bg-active); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--text-muted); border-radius: 3px; transition: width var(--dur-base) var(--ease-out); }
+.bar.done i { background: var(--status-success); }
+.dactions { display: flex; align-items: center; gap: 8px; flex: none; }
+.diff-scroll { flex: 1; overflow: auto; position: relative; padding-bottom: 80px; }
+.file { border-bottom: 1px solid var(--border); }
+.fhead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 var(--sp-4) 0 var(--sp-3);
+  background: var(--bg-surface); border-bottom: 1px solid var(--border); cursor: pointer; }
+.fhead::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: transparent; }
+.file.cur .fhead::before { background: var(--focus-ring); }
+.fhead .chev { color: var(--text-muted); display: flex; transition: transform var(--dur-fast) var(--ease-out); }
+.file.collapsed .fhead .chev { transform: rotate(-90deg); }
+.file.collapsed .fbody { display: none; }
+.fhead .path { font: 500 12.5px/1 var(--font-mono); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fhead .path .dir { color: var(--text-muted); font-weight: 400; }
+.viewed { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border-radius: var(--r-sm); color: var(--text-muted); font-size: var(--fs-sm); }
+.viewed:hover { color: var(--text-primary); background: var(--bg-hover); }
+.viewed .cbx { width: 13px; height: 13px; border-width: 1.25px; }
+.statbar { display: inline-flex; gap: 1px; }
+.statbar i { width: 7px; height: 7px; border-radius: 1.5px; background: var(--bg-active); }
+.statbar i.a { background: var(--diff-add-fg); } .statbar i.d { background: var(--diff-del-fg); }
+.fbody { font: 400 var(--fs-code)/var(--lh-code) var(--font-mono); font-variant-ligatures: none; }
+.dl { display: grid; grid-template-columns: 48px 48px 22px 1fr; min-height: var(--lh-code); }
+.sl { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px minmax(0, 1fr); min-height: var(--lh-code); }
+.ln { text-align: right; padding-right: 10px; color: var(--text-muted); font-size: 11.5px; user-select: none; position: relative; font-variant-numeric: tabular-nums; }
+.ln[data-act] { cursor: pointer; }
+.dl .sg { text-align: center; user-select: none; color: var(--text-muted); }
+.sl .sg { display: inline-block; width: 18px; text-align: center; user-select: none; }
+.code { white-space: pre; padding-right: 24px; overflow: hidden; }
+.sl .code { border-right: 1px solid var(--border); }
+.sl .code:last-child { border-right: 0; }
+.diff-scroll.wrap .code { white-space: pre-wrap; word-break: break-word; }
+.dl.a, .sl .c.a { background: var(--diff-add-line); } .dl.a .ln, .sl .ln.a { background: var(--diff-add-gutter); color: var(--text-secondary); } .a .sg { color: var(--diff-add-fg); }
+.dl.d, .sl .c.d { background: var(--diff-del-line); } .dl.d .ln, .sl .ln.d { background: var(--diff-del-gutter); color: var(--text-secondary); } .d .sg { color: var(--diff-del-fg); }
+.sl .c.e, .sl .ln.e { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in oklch, var(--border) 60%, transparent) 5px 6px); }
+.a .w { background: var(--diff-add-word); border-radius: 2px; }
+.d .w { background: var(--diff-del-word); border-radius: 2px; }
+.ln[data-act]:hover::after { content: "+"; position: absolute; right: -9px; top: 1px; width: 18px; height: 18px; border-radius: 4px;
+  background: var(--accent); color: var(--text-on-accent); font: 600 14px/17px var(--font-ui); text-align: center; z-index: 1; }
+.dl .ln.old[data-act]:hover::after { display: none; }
+.hunkrow { background: var(--diff-hunk-bg); color: var(--diff-hunk-fg); padding-left: 118px; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.sl-wrap .hunkrow, .sl-wrap .gaprow { padding-left: 58px; }
+.gaprow { display: flex; align-items: center; gap: 8px; padding-left: 118px; height: 26px; background: var(--bg-inset); color: var(--text-muted);
+  cursor: pointer; font: var(--fs-sm) var(--font-ui); }
+.gaprow:hover { color: var(--accent-text); }
+.gen { padding: 14px var(--sp-4); color: var(--text-muted); font-size: var(--fs-sm); display: flex; align-items: center; gap: 8px; background: var(--bg-inset); }
+.syn-kw { color: var(--syn-kw); } .syn-str { color: var(--syn-str); } .syn-fn { color: var(--syn-fn); } .syn-num { color: var(--syn-num); }
+.syn-type { color: var(--syn-type); } .syn-tag { color: var(--syn-tag); } .syn-com { color: var(--syn-com); font-style: italic; }
+.ask, .cmt { margin: 6px var(--sp-4) 8px 118px; font-family: var(--font-ui); font-size: var(--fs-base); border-radius: var(--r-md); }
+.sl-wrap .ask, .sl-wrap .cmt { margin-left: 58px; }
+.ask { background: var(--bg-elevated); box-shadow: var(--shadow-2); padding: 10px; display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.ask .row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-muted); }
+.cmt { display: flex; gap: 10px; padding: 8px 10px; max-width: 560px; border: 1px solid var(--border); background: var(--bg-surface); }
+.cmt .av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-subtle); color: var(--accent-text); flex: none; }
+.cmt .av svg { width: 12px; height: 12px; }
+.cmt .x { color: var(--text-muted); margin-left: auto; align-self: flex-start; }
+.tray { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 14px; border-radius: var(--r-full); background: var(--bg-elevated); box-shadow: var(--shadow-3); font-size: var(--fs-sm); white-space: nowrap; }
+@keyframes slideup { from { transform: translate(-50%, 12px); opacity: 0; } }
+.tray .btn { border-radius: var(--r-full); }
+.menu { position: absolute; z-index: 30; min-width: 230px; padding: 4px; border-radius: var(--r-md); background: var(--bg-elevated); box-shadow: var(--shadow-2);
+  animation: streamin var(--dur-fast) var(--ease-out) both; }
+.menu .mi { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border-radius: var(--r-sm); color: var(--text-secondary); text-align: left; }
+.menu .mi:hover { background: var(--bg-hover); color: var(--text-primary); }
+.menu .mi .kbd, .menu .mi .ck { margin-left: auto; }
+.menu .mi .ck { color: var(--accent-text); display: flex; }
+.menu .mh { padding: 6px 8px 4px; font-size: var(--fs-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 500; }
+.menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px; }
+
+/* files viewer */
+.tree { padding: 4px 0; }
+.tn { display: flex; align-items: center; gap: 6px; height: 26px; margin: 0 var(--sp-2); padding-right: 8px; border-radius: var(--r-sm); cursor: pointer; color: var(--text-secondary); white-space: nowrap; }
+.tn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.tn.sel { background: var(--bg-selected); color: var(--text-primary); }
+.tn .chev { width: 14px; display: flex; color: var(--text-muted); }
+.tn .chev svg { width: 12px; height: 12px; }
+.tn .chg { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--status-warning); }
+.tn .chg.A { background: var(--diff-add-fg); }
+.viewer .vl { display: grid; grid-template-columns: 6px 52px 1fr; font: 400 var(--fs-code)/var(--lh-code) var(--font-mono); }
+.viewer .vl .mk.a { background: var(--diff-add-fg); }
+.viewer .vl .ln { padding-right: 14px; }
+.viewer .vl.fold { color: var(--text-muted); font-family: var(--font-ui); font-size: var(--fs-sm); background: var(--bg-inset); }
+
+/* branches table */
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { text-align: left; font-size: var(--fs-xs); font-weight: var(--fw-medium); text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted);
+  padding: 10px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg-surface); }
+.tbl td { padding: 0 12px; height: 44px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl tr:hover td { background: var(--bg-hover); }
+.tbl .br { font: 500 12.5px/1 var(--font-mono); display: flex; align-items: center; gap: 8px; }
+.tbl .path { font: 400 11.5px/1 var(--font-mono); color: var(--text-muted); }
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.vtag { font-size: var(--fs-xs); font-weight: 600; letter-spacing: .04em; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 0 4px; font-family: var(--font-ui); }
+
+/* hero / first run */
+.hero-wrap { grid-area: hero; background: var(--bg-surface); display: grid; place-items: center; }
+.hero-card { width: 440px; text-align: center; }
+.hero-mark { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 20px; display: grid; place-items: center;
+  background: linear-gradient(140deg, var(--accent), oklch(0.55 0.16 290)); color: white; box-shadow: 0 8px 24px oklch(0 0 0 / .25); }
+.hero-mark svg { width: 26px; height: 26px; stroke-width: 2; }
+.hero-card h1 { font-size: var(--fs-xl); line-height: var(--lh-xl); margin: 0 0 6px; font-weight: var(--fw-semibold); letter-spacing: -.01em; }
+.hero-card p { color: var(--text-secondary); margin: 0 0 24px; }
+.drop { margin-top: 20px; padding: 18px; border: 1.5px dashed var(--border-strong); border-radius: var(--r-lg); color: var(--text-muted); font-size: var(--fs-sm); }
+.scanlist { margin-top: 18px; text-align: left; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.scanlist div { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; font-size: var(--fs-sm); border-top: 1px solid var(--border); }
+.scanlist div:first-child { border-top: 0; }
+.hero-bar { width: 100%; height: 3px; border-radius: 3px; background: var(--bg-active); overflow: hidden; }
+.hero-bar i { display: block; height: 100%; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
+
+/* ===== Status bar ===== */
+.status { grid-area: status; display: flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-3); background: var(--bg-app); border-top: 1px solid var(--border);
+  font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; }
+.status .ok { width: 6px; height: 6px; border-radius: 50%; background: var(--status-success); display: inline-block; margin-right: 6px; }
+.status .hints { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+.status .hints span { display: inline-flex; align-items: center; gap: 4px; }
+.status .kbd { height: 16px; min-width: 16px; padding: 0 4px; }
+
+/* ===== Overlays ===== */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 50; animation: fade var(--dur-fast) linear both; }
+@keyframes fade { from { opacity: 0; } }
+.palette { position: fixed; z-index: 51; left: 50%; top: 13vh; transform: translateX(-50%); width: min(640px, calc(100vw - 32px)); border-radius: var(--r-lg);
+  background: var(--bg-elevated); box-shadow: var(--shadow-3); overflow: hidden; animation: pop var(--dur-fast) var(--ease-out) both; }
+@keyframes pop { from { opacity: 0; transform: translateX(-50%) scale(.98); } }
+.pinput { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--border); color: var(--text-muted); }
+.pinput input { flex: 1; border: 0; outline: 0; background: none; font-size: var(--fs-lg); color: var(--text-primary); }
+.pinput input::placeholder { color: var(--text-muted); }
+.presults { max-height: 360px; overflow: auto; padding: 6px; }
+.pgh { padding: 8px 10px 4px; font-size: var(--fs-xs); font-weight: var(--fw-medium); letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.pr { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--r-sm); color: var(--text-secondary); cursor: pointer; }
+.pr.on { background: var(--bg-selected); color: var(--text-primary); }
+.pr .ic { color: var(--text-muted); display: flex; }
+.pr.on .ic { color: var(--accent-text); }
+.pr .hint { color: var(--text-muted); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 5px; }
+.pr.on .hint { color: var(--text-secondary); }
+.pr .sc { margin-left: auto; display: flex; }
+.pr mark { background: none; color: var(--accent-text); font-weight: var(--fw-semibold); }
+.pfoot { display: flex; gap: 16px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-muted); }
+.pfoot span { display: inline-flex; gap: 5px; align-items: center; }
+.help { position: fixed; z-index: 51; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 580px; padding: 20px 22px; border-radius: var(--r-lg);
+  background: var(--bg-elevated); box-shadow: var(--shadow-3); }
+.help h3 { margin: 0 0 4px; font-size: var(--fs-md); }
+.help p { margin: 0 0 14px; color: var(--text-muted); font-size: var(--fs-sm); }
+.help .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+.help .grid div { display: flex; justify-content: space-between; align-items: center; color: var(--text-secondary); height: 26px; }
+.toast { position: fixed; z-index: 60; left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 9px 14px; border-radius: var(--r-md); background: var(--bg-elevated); box-shadow: var(--shadow-3); font-size: var(--fs-base);
+  animation: slideup var(--dur-base) var(--ease-out) both; }
+.toast svg { color: var(--status-success); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--text-muted) 30%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklch, var(--text-muted) 50%, transparent); }
+::-webkit-scrollbar-corner { background: transparent; }
+</style>
+</head>
+<body>
+<div id="app" class="app"></div>
+<div id="overlay"></div>
+
+<script>
+/* ===================================================================
+   Icons (Lucide paths, ISC)
+   =================================================================== */
+const IC = {
+  inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  folderPlus: '<path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  branch: '<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  repo: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  chevR: '<path d="m9 18 6-6-6-6"/>', chevD: '<path d="m6 9 6 6 6-6"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>', minus: '<path d="M5 12h14"/>',
+  square: '<rect width="16" height="16" x="4" y="4" rx="1"/>',
+  sliders: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  commit: '<circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/>',
+  ext: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  up: '<path d="m5 12 7-7 7 7M12 19V5"/>', down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  keyboard: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
+  panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+  more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  code: '<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>',
+  contrast: '<circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  wrap: '<path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><path d="M3 18h7"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  rows: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/>',
+};
+const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/* ===================================================================
+   Fake data (generic)
+   =================================================================== */
+// Diff source format: "@@ oldStart newStart gapBefore context" opens a hunk; lines start with ' ', '+', '-'.
+// Word-level changes: [-removed-] on '-' lines, {+added+} on '+' lines.
+const SRC = {
+session: String.raw`@@ 18 18 17 export async function getSession(req: Request) {
+   const token = readBearer(req.headers);
+   const ttl = cfg.session.ttlSeconds;
+-  if (!token) return [-null-];
++  if (!token) {
++    log.warn("session: missing token", { route: req.url });
++    return {+{ ok: false, reason: "missing" }+};
++  }
+-  const claims = await verify(token, [-cfg.secret-]);
++  const claims = await verify(token, {+keys.current(), { ttl }+});
+   if (claims.exp < now()) {
+     return { ok: false, reason: "expired" };
+   }
+@@ 44 49 21 export function clearSession(res: Response) {
+ export function clearSession(res: Response) {
+-  res.headers.append("Set-Cookie", [-"sid=; Max-Age=0"-]);
++  res.headers.append("Set-Cookie", {+serializeCookie("sid", "", { maxAge: 0, secure: true })+});
++  res.headers.append("Set-Cookie", serializeCookie("rid", "", { maxAge: 0, secure: true }));
+ }`,
+refresh: String.raw`@@ 0 1 0
++import { sign, verify } from "./jwt";
++import { keys } from "./keys";
++import type { Session } from "./session";
++
++const REFRESH_TTL = 60 * 60 * 24 * 14; // 14 days
++
++export async function rotateRefreshToken(old: string): Promise<Session | null> {
++  const claims = await verify(old, keys.current());
++  if (!claims || claims.typ !== "refresh") return null;
++
++  await revoke(claims.jti);
++  const next = await sign({ sub: claims.sub, typ: "refresh" }, { ttl: REFRESH_TTL });
++  return { userId: claims.sub, refreshToken: next };
++}`,
+authIndex: String.raw`@@ 1 1 0
+ export { getSession, clearSession } from "./session";
++export { rotateRefreshToken } from "./refresh";
+ export type { Session } from "./session";`,
+authTest: String.raw`@@ 12 12 11 describe("getSession", () => {
+ describe("getSession", () => {
+-  it("returns null without a token", async () => {
+-    expect(await getSession(req())).[-toBeNull()-];
++  it("reports a missing token", async () => {
++    expect(await getSession(req())).{+toEqual({ ok: false, reason: "missing" })+};
+   });
++
++  it("rotates refresh tokens exactly once", async () => {
++    const first = await rotateRefreshToken(seed.refresh);
++    expect(first?.refreshToken).not.toBe(seed.refresh);
++    expect(await rotateRefreshToken(seed.refresh)).toBeNull();
++  });
+ });`,
+apiPkg: String.raw`@@ 14 14 13 "dependencies": {
+   "dependencies": {
+     "hono": "^4.6.3",
+-    "jose": [-"^5.2.0"-],
++    "jose": {+"^5.9.6"+},
+     "postgres": "^3.4.5"`,
+pool: String.raw`@@ 4 4 3 export const pool = new Pool({
+ export const pool = new Pool({
+   connectionString: env.DATABASE_URL,
+-  max: [-10-],
++  max: {+env.DB_POOL_MAX ?? 20+},
++  idleTimeoutMillis: 30_000,
+ });`,
+readme: String.raw`@@ 31 31 30 ## Configuration
+ | Variable | Description |
+ | --- | --- |
+ | DATABASE_URL | Postgres connection string |
++| DB_POOL_MAX | Max Postgres connections (default 20) |`,
+keys: String.raw`@@ 0 1 0
++import { importJWK, type KeyLike } from "jose";
++
++let active: KeyLike | null = null;
++
++export const keys = {
++  current(): KeyLike {
++    if (!active) throw new Error("signing key not loaded");
++    return active;
++  },
++  async load(jwk: JsonWebKey) {
++    active = (await importJWK(jwk, "EdDSA")) as KeyLike;
++  },
++};`,
+mw: String.raw`@@ 1 1 0
+ import { getSession } from "../auth";
++import { LRUCache } from "lru-cache";
++
++const users = new LRUCache<string, User>({ max: 5_000, ttl: 60_000 });
+
+ export const session: MiddlewareHandler = async (c, next) => {
+   const s = await getSession(c.req.raw);
+-  c.set("user", s.ok ? [-await db.users.find(s.userId)-] : null);
++  c.set("user", s.ok ? {+await cachedUser(s.userId)+} : null);
+   await next();
+ };`,
+header: String.raw`@@ 9 9 8 <header class="header">
+ <header class="header">
+-  <nav class="[-nav-]">
++  <nav class="{+nav nav--scroll+}" aria-label="Primary">
+     {#each links as link}
+       <a href={link.href} class:active={link.href === $page.url.pathname}>{link.label}</a>
+     {/each}
+   </nav>
+ </header>
+@@ 24 24 6 <style>
+   .nav {
+     display: flex;
+-    gap: [-2rem-];
++    gap: {+clamp(0.75rem, 3vw, 2rem)+};
++    min-width: 0;
+   }
++  .nav--scroll { overflow-x: auto; scrollbar-width: none; }
+ </style>`,
+layout: String.raw`@@ 1 1 0
+ <script lang="ts">
+   import Header from "$lib/components/Header.svelte";
++  import { theme } from "$lib/stores/theme";
+   let { children } = $props();
+ <\/script>
+
+-<div class="app">
++<div class="app" {+data-theme={$theme}+}>`,
+themeStore: String.raw`@@ 1 1 0
+ import { writable } from "svelte/store";
+
+-export const theme = writable<"light" | "dark">([-"light"-]);
++export const theme = writable<"light" | "dark">({+prefersDark() ? "dark" : "light"+});
++
++function prefersDark() {
++  return typeof window !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
++}`,
+webPkg: String.raw`@@ 21 21 20 "devDependencies": {
+   "devDependencies": {
+     "@sveltejs/kit": "^2.21.0",
+-    "vite": [-"^6.2.4"-],
++    "vite": {+"^6.3.5"+},
+     "vitest": "^3.1.1"`,
+retry: String.raw`@@ 12 12 11 export async function scheduleRetry(job: Job, attempt: number) {
+ export async function scheduleRetry(job: Job, attempt: number) {
+-  const delay = [-RETRY_DELAY_MS-];
++  const base = 2 ** Math.min(attempt, 8) * 250;
++  const delay = {+base + Math.floor(Math.random() * base * 0.2)+};
+   await queue.add(job.name, job.data, { delay, attempts: MAX_ATTEMPTS });
+ }`,
+retryTest: String.raw`@@ 30 30 29 });
+ });
++
++it("caps backoff at attempt 8", () => {
++  expect(backoff(20)).toBeLessThanOrEqual(64_000 * 1.2);
++});`,
+settings: String.raw`@@ 18 18 17 <List>
+ <List>
+   <ListItem label={$t("settings.notifications")} />
++  <ListItem label={$t("settings.privacy")} href="/settings/privacy" />
+ </List>`,
+i18n: String.raw`@@ 41 41 40 "settings.notifications": "Notifications",
+   "settings.notifications": "Notifications",
++  "settings.privacy": "Privacy",
+   "settings.theme": "Theme",`,
+health: String.raw`@@ 8 8 7 app.route("/auth", auth);
+ app.route("/auth", auth);
++app.get("/health", (c) => c.json({ ok: true, uptime: process.uptime() }));`,
+player: String.raw`@@ 3 3 2 const GRAVITY = 1800;
+ const GRAVITY = 1800;
+-const JUMP_BUFFER_MS = [-80-];
++const JUMP_BUFFER_MS = {+120+};
+ const COYOTE_MS = 90;`,
+generic: String.raw`@@ 1 1 0
+-# [-Changelog-]
++# {+Release notes+}`,
+};
+const FILLER = ['', '  // keep in sync with docs/auth.md', '  const started = performance.now();', '  if (cfg.debug) log.debug("auth", { started });', '', '  /** @internal */', '  type Claims = Awaited<ReturnType<typeof verify>>;', '  const headers = new Headers(req.headers);'];
+
+function parse(src) {
+  src = src.replace(/<\\\//g, '</'); // sources write "<\/" so they never close the page's own script tag
+  const hunks = []; let h = null, adds = 0, dels = 0;
+  for (const raw of src.split('\n')) {
+    const m = raw.match(/^@@ (\d+) (\d+) (\d+) ?(.*)$/);
+    if (m) { h = { o: +m[1], n: +m[2], gap: +m[3], ctx: m[4], lines: [] }; hunks.push(h); continue; }
+    const t = raw === '' ? ' ' : raw[0];
+    if (t === '+') adds++; if (t === '-') dels++;
+    h.lines.push({ t, text: raw.slice(1) });
+  }
+  return { hunks, adds, dels };
+}
+// f.seen = implicitly read (opened ~1 s); f.viewed = optional explicit "Viewed" checkbox (collapses the file)
+function F(path, key, st = 'M') { const p = parse(SRC[key]); return { path, st, hunks: p.hunks, adds: p.adds, dels: p.dels, seen: false, viewed: false, changed: false }; }
+function GEN(path, adds, dels) { return { path, st: 'M', generated: true, hunks: [], adds, dels, seen: false, viewed: false }; }
+
+const TOOLS = { Claude: { ic: 'sparkles', title: 'Claude Code' }, Codex: { ic: 'terminal', title: 'Codex' }, T3: { ic: 'layers', title: 'T3 Code' } };
+const toolTag = (t, label = true) => t ? `<span class="tool" title="Made with ${TOOLS[t].title}">${icon(TOOLS[t].ic)}${label ? t : ''}</span>` : '';
+
+const ROOTS = [
+  { id: 'projects', name: 'Projects', path: 'D:\\Projects', repos: ['api-server', 'web-app', 'game-jam', 'design-tokens', 'old-prototype'] },
+  { id: 'work', name: 'Work', path: 'D:\\Work', repos: ['billing-service', 'mobile-app', 'infra', 'docs-site', 'legacy-cms'] },
+];
+const PINNED = ['api-server'];
+const REPOS = {
+  'api-server': { root: 'projects', wts: [
+      { id: 'api-main', branch: 'main', path: 'D:\\Projects\\api-server', main: true, ahead: 0, behind: 0 },
+      { id: 'api-claude', branch: 'claude/fix-auth-a3f2', path: 'D:\\Projects\\.worktrees\\api-server\\fix-auth', changing: true, ahead: 2, behind: 0, tool: 'Claude' },
+      { id: 'api-codex', branch: 'codex (detached)', path: 'D:\\Projects\\.worktrees\\api-server\\codex-review', ahead: 0, behind: 0, tool: 'Codex' } ],
+    branches: [{ name: 'feat/rate-limit', ahead: 3, behind: 12, last: '2 weeks ago' }, { name: 'release/1.8', ahead: 0, behind: 41, last: '1 month ago' }] },
+  'web-app': { root: 'projects', wts: [
+      { id: 'web-main', branch: 'main', path: 'D:\\Projects\\web-app', main: true, ahead: 0, behind: 0 },
+      { id: 'web-t3', branch: 't3/nav-polish', path: 'D:\\Projects\\.worktrees\\web-app\\nav-polish', ahead: 1, behind: 0, tool: 'T3' } ],
+    branches: [{ name: 'redesign/nav', ahead: 5, behind: 2, last: '4 days ago' }] },
+  'game-jam': { root: 'projects', wts: [{ id: 'gj-main', branch: 'main', path: 'D:\\Projects\\game-jam', main: true, ahead: 1, behind: 3 }], branches: [] },
+  'design-tokens': { root: 'projects', dormant: true, wts: [{ id: 'dt-main', branch: 'main', path: 'D:\\Projects\\design-tokens', main: true, ahead: 0, behind: 0 }], branches: [] },
+  'old-prototype': { root: 'projects', dormant: true, wts: [{ id: 'op-main', branch: 'main', path: 'D:\\Projects\\old-prototype', main: true, ahead: 0, behind: 0 }], branches: [] },
+  'billing-service': { root: 'work', wts: [
+      { id: 'bill-main', branch: 'main', path: 'D:\\Work\\billing-service', main: true, ahead: 0, behind: 0 },
+      { id: 'bill-codex', branch: 'codex/retry-queue-7c1e', path: 'D:\\Work\\.worktrees\\billing-service\\retry-queue', changing: true, ahead: 1, behind: 0, tool: 'Codex' } ],
+    branches: [] },
+  'mobile-app': { root: 'work', wts: [{ id: 'mob-main', branch: 'main', path: 'D:\\Work\\mobile-app', main: true, ahead: 0, behind: 0 }], branches: [] },
+  'infra': { root: 'work', wts: [{ id: 'inf-main', branch: 'main', path: 'D:\\Work\\infra', main: true, ahead: 2, behind: 0 }], branches: [] },
+  'docs-site': { root: 'work', dormant: true, wts: [{ id: 'doc-main', branch: 'main', path: 'D:\\Work\\docs-site', main: true, ahead: 0, behind: 0 }], branches: [] },
+  'legacy-cms': { root: 'work', dormant: true, wts: [{ id: 'lc-main', branch: 'main', path: 'D:\\Work\\legacy-cms', main: true, ahead: 0, behind: 0 }], branches: [] },
+};
+const WT = {}; const T0 = Date.now();
+for (const [r, o] of Object.entries(REPOS)) for (const w of o.wts) { w.repo = r; WT[w.id] = w; if (w.changing) w.changedAt = T0; }
+
+// Uncommitted work ("Current changes"), keyed by worktree id
+const SNAP = {
+  'api-claude': { id: 's-api-claude', kind: 'wt', repo: 'api-server', wt: 'api-claude', tool: 'Claude', time: '20s ago', files: [
+    F('src/auth/session.ts', 'session'), F('src/auth/refresh.ts', 'refresh', 'A'), F('src/auth/index.ts', 'authIndex'),
+    F('tests/auth.test.ts', 'authTest'), F('package.json', 'apiPkg')] },
+  'api-codex': { id: 's-api-codex', kind: 'wt', repo: 'api-server', wt: 'api-codex', tool: 'Codex', time: '6m ago', files: [F('src/db/pool.ts', 'pool'), F('README.md', 'readme')] },
+  'web-main': { id: 's-web-main', kind: 'wt', repo: 'web-app', wt: 'web-main', time: '1h ago', files: [F('src/lib/stores/theme.ts', 'themeStore')] },
+  'web-t3': { id: 's-web-t3', kind: 'wt', repo: 'web-app', wt: 'web-t3', tool: 'T3', time: '12m ago', files: [F('src/routes/+layout.svelte', 'layout')] },
+  'bill-codex': { id: 's-bill-codex', kind: 'wt', repo: 'billing-service', wt: 'bill-codex', tool: 'Codex', time: '45s ago', files: [F('src/queue/retry.ts', 'retry'), F('src/queue/retry.test.ts', 'retryTest')] },
+  'mob-main': { id: 's-mob-main', kind: 'wt', repo: 'mobile-app', wt: 'mob-main', time: '3h ago', files: [F('src/screens/Settings.svelte', 'settings'), F('src/i18n/en.json', 'i18n')] },
+};
+const C = (sha, subject, author, time, branch, files, tool) => {
+  const c = { id: 'c-' + sha, kind: 'commit', sha, subject, author, time, branch, files, tool };
+  if (!isRecent(c)) files.forEach(f => f.seen = true);   // first-run baseline: only the last 24 h is unread
+  return c;
+};
+const isRecent = c => /^(now|\d+[mh])$/.test(c.time);
+const COMMITS = {
+  'api-server': [
+    C('a91f2c3', 'Add refresh-token rotation', 'Claude', '14m', 'claude/fix-auth-a3f2', [F('src/auth/keys.ts', 'keys', 'A'), F('src/auth/refresh.ts', 'refresh', 'A')], 'Claude'),
+    C('b77e010', 'Cache user lookups in session middleware', 'Codex', '1h', 'claude/fix-auth-a3f2', [F('src/middleware/session.ts', 'mw')], 'Codex'),
+    C('e5f6a7b', "Merge branch 'main' into claude/fix-auth-a3f2", 'Maya Chen', '1d', 'claude/fix-auth-a3f2', [F('src/routes/health.ts', 'health')]),
+    C('0c1d2e3', 'Extract auth module', 'Maya Chen', '2d', 'main', [F('src/auth/index.ts', 'authIndex')]),
+    C('7f81aa0', 'Add health check endpoint', 'Claude', '3d', 'main', [F('src/routes/health.ts', 'health')], 'Claude'),
+  ],
+  'web-app': [
+    C('3c4d5e6', 'Fix header overflow on narrow viewports', 'Claude', '2h', 'main', [F('src/lib/components/Header.svelte', 'header'), F('src/routes/+layout.svelte', 'layout')], 'Claude'),
+    C('9a8b7c6', 'Bump vite to 6.3', 'Maya Chen', '3h', 'main', [F('package.json', 'webPkg'), GEN('pnpm-lock.yaml', 212, 198)]),
+    C('51d0e2a', 'Rename release notes', 'Sam Ortiz', '2d', 'main', [F('CHANGELOG.md', 'generic')]),
+  ],
+  'billing-service': [
+    C('d41e9f0', 'Add exponential backoff to retry queue', 'Codex', '25m', 'codex/retry-queue-7c1e', [F('src/queue/retry.ts', 'retry')], 'Codex'),
+    C('8e2c113', 'Rename release notes', 'Sam Ortiz', '3d', 'main', [F('CHANGELOG.md', 'generic')]),
+  ],
+  'game-jam': [C('c0ffee1', 'Tune jump buffer to 120ms', 'You', '1d', 'main', [F('src/game/player.ts', 'player')])],
+  'infra': [C('9f9f001', 'Add staging DNS records', 'Claude', '20h', 'main', [F('CHANGELOG.md', 'generic')], 'Claude')],
+};
+for (const r of Object.keys(REPOS)) if (!COMMITS[r]) COMMITS[r] = [C(Math.random().toString(16).slice(2, 9), 'Rename release notes', 'Sam Ortiz', REPOS[r].dormant ? '3mo' : '5d', 'main', [F('CHANGELOG.md', 'generic')])];
+for (const [r, cs] of Object.entries(COMMITS)) cs.forEach(c => c.repo = r);
+const EXTRA_TREE = ['README.md', 'package.json', 'tsconfig.json', '.gitignore', 'src/index.ts', 'src/env.ts', 'src/lib/log.ts', 'src/lib/config.ts'];
+
+/* ===================================================================
+   State
+   =================================================================== */
+const S = {
+  theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark', themeUser: false, cb: false, compact: false,
+  split: innerWidth >= 1400, splitUser: false, rail: innerWidth < 1180, railUser: false, wrap: false,
+  scope: { kind: 'wt', wt: 'api-claude' }, tab: 'changes', diffScope: 'uncommitted',
+  selId: null, fileIdx: 0, comments: [], draft: null, commitOpen: true, msg: {}, excl: {},
+  pill: false, collapsedRoots: {}, dormantOpen: {}, expandedGaps: {},
+  firstRun: null, streamN: 0, palette: null, help: false, menu: null, toast: null, gAt: 0, lastOp: null,
+  treeOpen: { 'src': true, 'src/auth': true }, filePath: 'src/auth/session.ts',
+};
+
+/* ===================================================================
+   Derived helpers
+   =================================================================== */
+const sum = (a, k) => a.reduce((n, x) => n + (x[k] || 0), 0);
+const commitRead = c => c.files.every(f => f.seen);
+const allRepos = () => ROOTS.flatMap(r => r.repos);
+const mins = t => t === 'now' ? 0 : /m$/.test(t) ? parseInt(t) : /h$/.test(t) ? parseInt(t) * 60 : 99999;
+const recentCommits = () => allRepos().flatMap(r => COMMITS[r].filter(isRecent).map(c => ((c.repo = r), c))).sort((a, b) => mins(a.time) - mins(b.time));
+const unreadCount = () => recentCommits().filter(c => !commitRead(c)).length;
+const snaps = () => allRepos().flatMap(r => REPOS[r].wts.map(w => SNAP[w.id]).filter(Boolean));
+const repoDirty = r => REPOS[r].wts.reduce((n, w) => n + (SNAP[w.id] ? SNAP[w.id].files.length : 0), 0);
+const repoChanging = r => REPOS[r].wts.some(w => w.changing);
+const changingCount = () => Object.values(WT).filter(w => w.changing).length;
+const mainWt = r => REPOS[r].wts.find(w => w.main);
+function chgDot(w, extra = '') {
+  const el = Date.now() - (w.changedAt || 0);
+  return `<span class="b-chg${el < 3000 ? ' fresh' : ''}" style="${el < 3000 ? `animation-delay:-${el}ms;` : ''}${extra}" title="Changing: files edited in the last minute"></span>`;
+}
+const ab = (a, b) => `${a ? '↑' + a : ''}${a && b ? ' ' : ''}${b ? '↓' + b : ''}`;
+function badgesFor(r) {
+  const out = [];
+  const cw = REPOS[r].wts.find(w => w.changing); if (cw) out.push(chgDot(cw));
+  const u = COMMITS[r].filter(c => isRecent(c) && !commitRead(c)).length;
+  if (u) out.push(`<span class="b-unread" title="${u} unread commits">${u}</span>`);
+  const d = repoDirty(r); if (d) out.push(`<span class="b-dirty" title="${d} uncommitted files">${d}</span>`);
+  const m = mainWt(r); if (m.ahead || m.behind) out.push(`<span class="b-ab" title="Ahead/behind upstream">${ab(m.ahead, m.behind)}</span>`);
+  return out.slice(0, 2).join('');
+}
+function wtBadges(w) {
+  const out = [];
+  if (w.changing) out.push(chgDot(w));
+  if (SNAP[w.id]) out.push(`<span class="b-dirty">${SNAP[w.id].files.length}</span>`);
+  if (w.ahead || w.behind) out.push(`<span class="b-ab">${ab(w.ahead, w.behind)}</span>`);
+  return out.slice(0, 2).join('');
+}
+const curWt = () => S.scope.kind === 'wt' ? WT[S.scope.wt] : null;
+const curRepo = () => curWt()?.repo;
+const shortBranch = b => b.replace(/^(claude|codex|t3)\//, '');
+function mode() { if (S.firstRun) return 'firstrun'; if (S.scope.kind === 'new') return 'new'; return S.tab; }
+function changesItem() {
+  const w = curWt(); const snap = SNAP[w.id]; if (!snap) return null;
+  if (S.diffScope === 'base' && !w.main) {
+    const extra = COMMITS[w.repo].filter(c => c.branch === w.branch && !c.subject.startsWith('Merge')).flatMap(c => c.files);
+    return { ...snap, id: snap.id + '-base', viewFiles: [...snap.files, ...extra] };
+  }
+  return snap;
+}
+const viewFiles = it => it.viewFiles || it.files;
+function entries() {
+  const m = mode();
+  if (m === 'new') return [...snaps().map(it => ({ id: it.id, item: it })), ...recentCommits().map(it => ({ id: it.id, item: it }))];
+  if (m === 'changes') { const it = changesItem(); return it ? viewFiles(it).map((f, i) => ({ id: 'f' + i, fileIdx: i, f })) : []; }
+  if (m === 'history') return COMMITS[curRepo()].map(it => ({ id: it.id, item: it }));
+  if (m === 'files') return treeNodes().filter(n => !n.dir).map(n => ({ id: n.path }));
+  return [];
+}
+function selIndex(es) { const i = es.findIndex(e => e.id === S.selId); return i < 0 ? 0 : i; }
+function target() {
+  const m = mode();
+  if (m === 'changes') return changesItem();
+  if (m === 'new' || m === 'history') { const es = entries(); return es.length ? es[selIndex(es)].item : null; }
+  return null;
+}
+
+/* implicit "read" — like email: what you open for ~1 s becomes read */
+let seenT = null, seenKey = null;
+function armSeen() {
+  const m = mode(), it = target();
+  let key = null, mark = null;
+  if (it && it.kind === 'commit' && (m === 'new' || m === 'history')) { if (!commitRead(it)) { key = it.id; mark = () => it.files.forEach(f => f.seen = true); } }
+  else if (it) { const f = viewFiles(it)[S.fileIdx]; if (f && !f.seen) { key = it.id + '|' + f.path; mark = () => { f.seen = true; }; } }
+  if (key === seenKey) return;
+  clearTimeout(seenT); seenKey = key;
+  if (key) seenT = setTimeout(() => { mark(); seenKey = null; render(); }, 1000);
+}
+
+/* ===================================================================
+   Syntax + diff rendering
+   =================================================================== */
+const KW = 'import|from|export|const|let|var|function|async|await|return|if|else|for|of|in|new|class|extends|type|interface|throw|try|catch|default|true|false|null|undefined|as|while|this|typeof|describe|it|expect';
+const TOK = new RegExp(`(\\/\\/.*$|^#.*$)|("(?:[^"\\\\]|\\\\.)*"|'(?:[^'\\\\]|\\\\.)*')|\\b(\\d[\\d_]*(?:\\.\\d+)?)\\b|\\b(${KW})\\b|\\b([A-Z][A-Za-z0-9_]*)\\b|([a-zA-Z_$][\\w$]*)(?=\\()|(<\\/?[a-zA-Z][\\w.-]*|\\/?>|\\{[#/:][a-z]+)`, 'g');
+function hl(s) {
+  let out = '', last = 0;
+  for (const m of s.matchAll(TOK)) {
+    out += esc(s.slice(last, m.index));
+    const cls = m[1] ? 'com' : m[2] ? 'str' : m[3] ? 'num' : m[4] ? 'kw' : m[5] ? 'type' : m[6] ? 'fn' : 'tag';
+    out += `<span class="syn-${cls}">${esc(m[0])}</span>`; last = m.index + m[0].length;
+  }
+  return out + esc(s.slice(last));
+}
+function renderCode(text) {
+  let out = '', last = 0;
+  for (const m of text.matchAll(/\[-(.*?)-\]|\{\+(.*?)\+\}/g)) { out += hl(text.slice(last, m.index)) + `<span class="w">${hl(m[1] ?? m[2])}</span>`; last = m.index + m[0].length; }
+  return out + hl(text.slice(last));
+}
+const plain = t => t.replace(/\[-(.*?)-\]|\{\+(.*?)\+\}/g, (_, a, b) => a ?? b);
+const splitPath = p => { const i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p.slice(0, i + 1), p.slice(i + 1)]; };
+function statBar(a, d) {
+  const t = a + d || 1, na = Math.round(5 * a / t), nd = Math.min(5 - na, Math.round(5 * d / t));
+  return '<span class="statbar">' + Array.from({ length: 5 }, (_, i) => `<i class="${i < na ? 'a' : i < na + nd ? 'd' : ''}"></i>`).join('') + '</span>';
+}
+function numbered(h, fi, hi) {
+  let o = h.o, n = h.n;
+  return h.lines.map((l, li) => { const r = { ...l, key: `${fi}:${hi}:${li}`, o: l.t === '+' ? '' : o, n: l.t === '-' ? '' : n }; if (l.t !== '+') o++; if (l.t !== '-') n++; return r; });
+}
+function extras(it, keys) {
+  let h = '';
+  for (const c of S.comments.filter(c => c.item === it.id && keys.includes(c.key)))
+    h += `<div class="cmt"><span class="av">${icon('msg')}</span><div><div class="muted" style="font-size:var(--fs-xs)">For the agent · line ${c.line}</div>${esc(c.text)}</div><button class="x" data-act="rmcmt" data-id="${c.id}" title="Remove">${icon('x', 'sm')}</button></div>`;
+  if (S.draft && S.draft.item === it.id && keys.includes(S.draft.key))
+    h += `<div class="ask"><textarea id="draft" class="field" rows="2" placeholder="Ask the agent about line ${S.draft.line}… e.g. why warn instead of throwing?">${esc(S.draft.text || '')}</textarea>
+      <div class="row">${icon('sparkles', 'sm')} Goes into a prompt you send to Claude or Codex<span class="grow"></span><button class="btn sm ghost" data-act="cancelDraft">Cancel <span class="kbd">Esc</span></button><button class="btn sm primary" data-act="saveDraft">Add comment <span class="kbd">Ctrl</span><span class="kbd">↵</span></button></div></div>`;
+  return h;
+}
+const cmtAttr = (fi, key, line, cls = '') => `class="ln ${cls}" data-act="cmt" data-fi="${fi}" data-key="${key}" data-line="${line}" title="Comment for the agent (A)"`;
+function renderFile(it, f, fi) {
+  const sp = S.split && f.st !== 'A'; // new files read better unified
+  const [dir, base] = splitPath(f.path);
+  let body = '';
+  if (f.generated) body = `<div class="gen">${icon('layers', 'sm')} Generated file · diff hidden <span class="num">(+${f.adds} −${f.dels})</span> <button class="linkbtn" data-act="toast" data-msg="Large generated diffs stay collapsed unless you ask">Show anyway</button></div>`;
+  else f.hunks.forEach((h, hi) => {
+    const gk = `${it.id}|${fi}|${hi}`;
+    if (h.gap > 0) {
+      if (S.expandedGaps[gk]) for (let k = 0; k < h.gap; k++) {
+        const o = h.o - h.gap + k, n = h.n - h.gap + k, code = hl(FILLER[k % FILLER.length]);
+        body += sp ? `<div class="sl"><span class="ln">${o}</span><span class="code c">${code}</span><span class="ln">${n}</span><span class="code c">${code}</span></div>`
+                        : `<div class="dl"><span class="ln">${o}</span><span class="ln">${n}</span><span class="sg"></span><span class="code">${code}</span></div>`;
+      }
+      else body += `<div class="gaprow" data-act="gap" data-k="${gk}">${icon('chevD', 'sm')}<span class="num">${h.gap} unchanged lines</span></div>`;
+    }
+    const L = numbered(h, fi, hi);
+    body += `<div class="hunkrow">@@ -${h.o},${L.filter(l => l.t !== '+').length} +${h.n},${L.filter(l => l.t !== '-').length} @@  ${esc(h.ctx)}</div>`;
+    if (!sp) {
+      for (const l of L) {
+        const cls = l.t === '+' ? 'a' : l.t === '-' ? 'd' : '';
+        body += `<div class="dl ${cls}"><span ${cmtAttr(fi, l.key, l.n || l.o, 'old')}>${l.o}</span><span ${cmtAttr(fi, l.key, l.n || l.o)}>${l.n}</span><span class="sg">${l.t === ' ' ? '' : l.t === '-' ? '−' : '+'}</span><span class="code">${renderCode(l.text)}</span></div>` + extras(it, [l.key]);
+      }
+    } else {
+      const rows = []; let i = 0;
+      while (i < L.length) {
+        if (L[i].t === ' ') { rows.push([L[i], L[i]]); i++; continue; }
+        const ds = [], as = []; while (i < L.length && L[i].t === '-') ds.push(L[i++]); while (i < L.length && L[i].t === '+') as.push(L[i++]);
+        for (let k = 0; k < Math.max(ds.length, as.length); k++) rows.push([ds[k] || null, as[k] || null]);
+      }
+      for (const [l, r] of rows) {
+        const side = (x, which) => {
+          if (!x) return `<span class="ln e"></span><span class="code c e"></span>`;
+          const c = x.t === ' ' ? '' : which === 'l' ? 'd' : 'a';
+          const sg = x.t === ' ' ? '' : `<span class="sg">${which === 'l' ? '−' : '+'}</span>`;
+          return `<span ${cmtAttr(fi, x.key, which === 'l' ? x.o : x.n, c)}>${which === 'l' ? x.o : x.n}</span><span class="code c ${c}">${sg}${renderCode(x.text)}</span>`;
+        };
+        body += `<div class="sl">${side(l, 'l')}${side(r, 'r')}</div>` + extras(it, [...new Set([l?.key, r?.key].filter(Boolean))]);
+      }
+    }
+  });
+  const chg = f.changed ? `<span class="tag-chg" title="This file changed again after you looked at it">${icon('refresh')}changed since you looked</span>` : '';
+  return `<section class="file${f.viewed ? ' collapsed' : ''}${fi === S.fileIdx ? ' cur' : ''}${sp ? ' sl-wrap' : ''}" data-fidx="${fi}">
+    <div class="fhead" data-act="fhead" data-fi="${fi}">
+      <span class="chev">${icon('chevD', 'sm')}</span><span class="st ${f.st}">${f.st}</span>
+      <span class="path"><span class="dir">${esc(dir)}</span>${esc(base)}</span>${chg}
+      <span class="grow"></span>
+      <span class="stat"><span class="add">+${f.adds}</span><span class="del">−${f.dels}</span></span>${statBar(f.adds, f.dels)}
+      <button class="viewed" data-act="viewed" data-fi="${fi}" title="Mark viewed and collapse (V)"><span class="cbx${f.viewed ? ' on' : ''}">${icon('check')}</span>Viewed</button>
+    </div><div class="fbody">${body}</div></section>`;
+}
+
+/* ===================================================================
+   Render: shell
+   =================================================================== */
+const $app = document.getElementById('app'), $ov = document.getElementById('overlay');
+function render() {
+  const ds = document.querySelector('.diff-scroll'), ls = document.querySelector('.lscroll');
+  const keep = { d: ds ? ds.scrollTop : 0, l: ls ? ls.scrollTop : 0, t: ds ? ds.dataset.t : null };
+  const ae = document.activeElement, focusId = ae && ae.id && /^(draft|ctitle|cdesc)$/.test(ae.id) ? ae.id : null;
+  const selr = focusId ? [ae.selectionStart, ae.selectionEnd] : null;
+  const root = document.documentElement;
+  root.dataset.theme = S.theme;
+  S.cb ? root.dataset.diff = 'cb' : delete root.dataset.diff;
+  S.compact ? root.dataset.density = 'compact' : delete root.dataset.density;
+  const m = mode();
+  $app.className = 'app' + (S.rail ? ' rail' : '') + (m === 'branches' ? ' wide' : '') + (m === 'firstrun' ? ' hero' : '');
+  $app.innerHTML = renderTitle() + renderSidebar() + (m === 'firstrun' ? renderHero() : renderRhead() + renderList() + renderDetail()) + renderStatus();
+  renderOverlay();
+  const nd = document.querySelector('.diff-scroll'), nl = document.querySelector('.lscroll');
+  if (nd && nd.dataset.t === keep.t) nd.scrollTop = keep.d;
+  if (nl) nl.scrollTop = keep.l;
+  if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(...selr); } catch (e) {} } }
+  else if (S.draft && S.draft.focus) { S.draft.focus = false; document.getElementById('draft')?.focus({ preventScroll: true }); }
+  armSeen();
+}
+function crumbs() {
+  if (S.firstRun) return '<b>Welcome</b>';
+  if (S.scope.kind === 'new') return `<b>What’s new</b>`;
+  const w = curWt(), root = ROOTS.find(x => x.id === REPOS[w.repo].root);
+  const tab = { changes: 'Changes', history: 'History', files: 'Files', branches: 'Branches' }[S.tab];
+  return `<span>${root.name}</span><span class="sep">/</span><b>${w.repo}</b>${w.main ? '' : `<span class="sep">·</span><span class="mono">${esc(w.branch)}</span>`}<span class="sep">/</span><span>${tab}</span>`;
+}
+function renderTitle() {
+  return `<header class="titlebar"><div class="logo">${icon('eye')}</div><nav class="crumbs ellip">${crumbs()}</nav>
+    <button class="searchbtn" data-act="palette">${icon('search', 'sm')}<span class="grow">Search or run a command…</span><span class="kbd">Ctrl</span><span class="kbd">K</span></button>
+    <button class="tbtn${S.cb ? ' on' : ''}" data-act="cb" title="Colorblind-safe diff colors (teal / orange)">${icon('contrast')}</button>
+    <button class="tbtn" data-act="theme" title="Switch to ${S.theme === 'dark' ? 'light' : 'dark'} theme">${icon(S.theme === 'dark' ? 'sun' : 'moon')}</button>
+    <div class="winctl"><div>${icon('minus')}</div><div>${icon('square')}</div><div>${icon('x')}</div></div></header>`;
+}
+function repoRows(r) {
+  const sc = S.scope; const ws = REPOS[r].wts; const m = mainWt(r);
+  const sel = sc.kind === 'wt' && sc.wt === m.id;
+  let h = `<div class="srow${sel ? ' sel' : ''}${S.firstRun === "scanning" && allRepos().indexOf(r) === S.streamN - 1 ? " stream-in" : ""}" data-act="scope" data-wt="${m.id}" title="${esc(m.path)}"><span class="srow-ic">${icon('repo')}</span><span class="name">${r}</span><span class="badges">${S.firstRun ? '' : badgesFor(r)}</span></div>`;
+  if (!S.firstRun) for (const w of ws) if (!w.main) {
+    const s = sc.kind === 'wt' && sc.wt === w.id;
+    h += `<div class="srow wt${s ? ' sel' : ''}" data-act="scope" data-wt="${w.id}" title="${esc(w.branch)}${w.tool ? ' · made with ' + TOOLS[w.tool].title : ''}"><span class="srow-ic">${icon(w.tool ? TOOLS[w.tool].ic : 'branch')}</span><span class="name"><span class="r">${r} ·</span> <span class="b">${esc(shortBranch(w.branch))}</span></span><span class="badges">${wtBadges(w)}</span></div>`;
+  }
+  return h;
+}
+function renderSidebar() {
+  const sc = S.scope, nNew = S.firstRun === 'empty' ? 0 : unreadCount();
+  if (S.rail) {
+    const tile = r => { const m = mainWt(r), sel = sc.kind === 'wt' && curRepo() === r;
+      const dot = repoChanging(r) ? '<span class="dot chg"></span>' : COMMITS[r].some(c => isRecent(c) && !commitRead(c)) ? '<span class="dot unr"></span>' : '';
+      return `<div class="srow${sel ? ' sel' : ''}" data-act="scope" data-wt="${m.id}" title="${r}"><span class="mono-tile">${r.slice(0, 2)}${dot}</span></div>`; };
+    const active = [...PINNED, ...allRepos().filter(r => !PINNED.includes(r) && !REPOS[r].dormant)];
+    return `<aside class="sidebar"><div class="side-scroll">
+      <div class="srow${sc.kind === 'new' ? ' sel' : ''}" data-act="new" title="What’s new (${nNew})"><span class="mono-tile">${icon('inbox', 'sm')}${nNew ? '<span class="dot unr"></span>' : ''}</span></div><div class="rail-sep"></div>
+      ${S.firstRun === 'empty' ? '' : active.map(tile).join('')}</div>
+      <div class="side-foot"><div class="srow" data-act="addFolder" title="Add folder">${icon('folderPlus')}</div><div class="srow" data-act="rail" title="Expand sidebar (Ctrl+\\)">${icon('panel')}</div></div></aside>`;
+  }
+  let h = `<aside class="sidebar"><div class="side-scroll">
+    <div class="srow top${sc.kind === 'new' && !S.firstRun ? ' sel' : ''}" data-act="new"><span class="srow-ic">${icon('inbox')}</span><span class="name">What’s new</span>${nNew ? `<span class="b-unread">${nNew}</span>` : ''}</div>`;
+  if (S.firstRun === 'empty') h += `<div class="sgroup"><div class="muted" style="padding:8px;font-size:var(--fs-sm)">No folders yet. Add one and its repositories will appear here.</div></div>`;
+  else {
+    if (!S.firstRun) h += `<div class="sgroup"><div class="sgroup-h">Pinned</div><div class="sgroup-b">${PINNED.map(repoRows).join('')}</div></div>`;
+    let shown = 0;
+    for (const root of ROOTS) {
+      if (S.firstRun === 'scanning' && shown >= S.streamN) break;
+      const col = S.collapsedRoots[root.id];
+      h += `<div class="sgroup${col ? ' collapsed' : ''}"><div class="sgroup-h" data-act="root" data-id="${root.id}" title="${esc(root.path)}">${icon('chevD')}${root.name}</div>`;
+      if (S.firstRun === 'scanning') h += '<div class="scan-line"></div>';
+      h += '<div class="sgroup-b">';
+      const repos = root.repos.filter(r => S.firstRun || !PINNED.includes(r));
+      for (const r of repos) {
+        if (S.firstRun === 'scanning') { if (shown >= S.streamN) break; shown++; h += repoRows(r); continue; }
+        if (!REPOS[r].dormant) h += repoRows(r);
+      }
+      const dorm = repos.filter(r => REPOS[r].dormant);
+      if (!S.firstRun && dorm.length) {
+        const open = S.dormantOpen[root.id];
+        h += `<div class="srow dormant${open ? '' : ' closed'}" data-act="dormant" data-id="${root.id}" title="No activity for 30+ days">${icon('chevD', 'chev')}<span class="name">Dormant</span><span class="num">${dorm.length}</span></div>`;
+        if (open) h += dorm.map(repoRows).join('');
+      }
+      h += '</div></div>';
+    }
+  }
+  return h + `</div><div class="side-foot"><div class="srow" data-act="addFolder">${icon('folderPlus')}<span class="name">Add folder</span></div><button class="tbtn" data-act="rail" title="Collapse to icons (Ctrl+\\)">${icon('panel')}</button><button class="tbtn" data-act="palette" data-q=">" title="Settings">${icon('sliders')}</button></div></aside>`;
+}
+function renderRhead() {
+  if (S.scope.kind === 'new') {
+    const n = unreadCount();
+    return `<div class="rhead"><span class="rname">What’s new</span><span class="sub num">${n} unread in the last 24 h · ${snaps().length} folders with current changes</span>
+      <div class="toolbar"><button class="btn sm ghost" data-act="allRead">${icon('check', 'sm')}Mark all read</button><button class="btn sm" data-act="fetch">${icon('refresh', 'sm')}Fetch all</button></div></div>`;
+  }
+  const w = curWt();
+  return `<div class="rhead"><span class="rname">${w.repo}</span>
+    <button class="branchbtn" data-act="palette" data-q="@${w.repo}" title="Switch branch or folder">${icon('branch', 'sm')}<span>${esc(w.branch)}</span>${icon('chevD', 'sm')}</button>
+    ${w.tool ? toolTag(w.tool) : ''}${w.changing ? `<span class="changing">${chgDot(w)}Changing</span>` : ''}
+    <div class="toolbar">
+      <button class="btn sm" data-act="fetch" title="Fetch origin">${icon('refresh', 'sm')}Fetch <span class="sub">${S.fetched || '3m'}</span></button>
+      ${w.behind ? `<button class="btn sm" data-act="pull" title="Pull (fast-forward only)">${icon('down', 'sm')}Pull <span class="cnt">${w.behind}</span></button>` : ''}
+      ${w.ahead ? `<button class="btn sm${w.behind ? '' : ' primary'}" data-act="push" title="Push to origin/${esc(w.branch)}">${icon('up', 'sm')}Push <span class="cnt">${w.ahead}</span></button>` : ''}
+      <button class="btn sm ghost" data-act="menu" data-menu="open">${icon('ext', 'sm')}Open in${icon('chevD', 'sm')}</button>
+    </div></div>`;
+}
+function renderStatus() {
+  const m = mode();
+  const hints = m === 'firstrun' ? [['Ctrl K', 'commands']] : m === 'files' ? [['J K', 'files'], ['Ctrl P', 'go to file'], ['E', 'editor']]
+    : [['J K', 'items'], ['N P', 'files'], ['A', 'ask agent'], ['Ctrl ↵', 'commit'], ['?', 'shortcuts']];
+  const n = S.firstRun === 'empty' ? 0 : S.firstRun === 'scanning' ? S.streamN : allRepos().length;
+  return `<footer class="status"><span><span class="ok"></span>${S.firstRun === 'scanning' ? `Scanning… ${n} repos found` : `Watching ${n} repos`}</span>
+    ${S.firstRun ? '' : `<span>Fetched ${S.fetched || '3m'} ago</span><span>${changingCount()} changing</span>`}
+    <span class="hints">${hints.map(([k, l]) => `<span>${k.split(' ').map(x => `<span class="kbd">${x}</span>`).join('')} ${l}</span>`).join('')}</span></footer>`;
+}
+
+/* ===================================================================
+   Render: list pane
+   =================================================================== */
+function itemRow(it, sel, showRepo) {
+  const adds = sum(it.files, 'adds'), dels = sum(it.files, 'dels');
+  const stat = `<span class="stat"><span class="add">+${adds}</span><span class="del">−${dels}</span></span>`;
+  if (it.kind === 'wt') {
+    const w = WT[it.wt]; const chg = it.files.some(f => f.changed);
+    return `<div class="item${sel ? ' sel' : ''}" data-act="sel" data-id="${it.id}"><div class="l1"><span class="t">${it.repo} <span class="muted">·</span> <span class="mono">${esc(w.main ? 'main' : shortBranch(w.branch))}</span></span><span class="time">${it.time}</span></div>
+      <div class="l2">${w.changing ? `<span class="changing">${chgDot(w)}Changing</span>` : it.tool ? toolTag(it.tool) : '<span>You</span>'}<span class="num">${it.files.length} file${it.files.length > 1 ? 's' : ''}</span>${stat}${chg ? `<span class="tag-chg">${icon('refresh')}changed</span>` : ''}</div></div>`;
+  }
+  const unread = !commitRead(it);
+  return `<div class="item${sel ? ' sel' : ''}${unread ? ' unread' : ''}" data-act="sel" data-id="${it.id}">${unread ? '<span class="unread-dot"></span>' : ''}<div class="l1"><span class="t">${esc(it.subject)}</span><span class="time">${it.time}</span></div>
+    <div class="l2">${showRepo ? `<span class="ellip">${it.repo}</span>` : `<span class="sha">${it.sha}</span>`}${it.tool ? toolTag(it.tool) : `<span>${esc(it.author)}</span>`}${stat}</div></div>`;
+}
+const pillHtml = () => S.pill ? `<div class="pill-upd" data-act="refresh">${chgDot(WT['api-claude'])}<span class="num">3 files updated</span><span class="muted">·</span><span class="kbd">R</span><span class="muted">refresh</span></div>` : '';
+function renderList() {
+  const m = mode();
+  if (m === 'branches') return renderBranches();
+  const es = entries(), si = selIndex(es);
+  let head = '', body = '', foot = '';
+  if (m === 'new') {
+    const sn = es.filter(e => e.item.kind === 'wt'), cm = es.filter(e => e.item.kind === 'commit');
+    body = pillHtml() + `<div class="lgroup">Current changes<span class="grow"></span><span class="n">${sn.length}</span></div>`;
+    sn.forEach(e => body += itemRow(e.item, es.indexOf(e) === si, true));
+    body += `<div class="lgroup">Last 24 hours<span class="grow"></span><span class="n">${unreadCount()} unread</span></div>`;
+    cm.forEach(e => body += itemRow(e.item, es.indexOf(e) === si, true));
+    if (!cm.length) body += `<div class="empty" style="padding:24px"><p>No commits in the last 24 hours.</p></div>`;
+  } else {
+    const w = curWt(), snap = SNAP[w.id];
+    head = `<div class="tabs">${[['changes', 'Changes', snap ? snap.files.length : ''], ['history', 'History', ''], ['files', 'Files', '']].map(([k, l, c]) => `<button class="tab${S.tab === k ? ' on' : ''}" data-act="tab" data-tab="${k}">${l}${c !== '' ? `<span class="c">${c}</span>` : ''}</button>`).join('')}</div>`;
+    if (m === 'changes') {
+      if (!snap) body = `<div class="empty"><div><div class="ic">${icon('check')}</div><h3>No local changes</h3><p>Nothing uncommitted on <span class="mono">${esc(w.branch)}</span>.</p><button class="btn sm" data-act="tab" data-tab="history">${icon('history', 'sm')}View history</button></div></div>`;
+      else {
+        const it = changesItem(), fs = viewFiles(it);
+        if (!w.main) body += `<div class="lbar"><div class="seg"><button class="${S.diffScope === 'uncommitted' ? 'on' : ''}" data-act="dscope" data-v="uncommitted">Uncommitted</button><button class="${S.diffScope === 'base' ? 'on' : ''}" data-act="dscope" data-v="base">Branch vs main</button></div></div>`;
+        body += (w.id === 'api-claude' ? pillHtml() : '');
+        const incl = snap.files.filter(f => !S.excl[w.id + '|' + f.path]).length;
+        body += `<div class="frow" style="cursor:default;color:var(--text-muted);font-size:var(--fs-sm)" data-act="inclAll"><span class="cbx${incl === snap.files.length ? ' on' : ''}" style="cursor:pointer">${icon(incl && incl < snap.files.length ? 'minus' : 'check')}</span><span class="grow num">${snap.files.length} changed files</span><span class="stat"><span class="add">+${sum(fs, 'adds')}</span><span class="del">−${sum(fs, 'dels')}</span></span></div>`;
+        fs.forEach((f, i) => {
+          const [dir, base] = splitPath(f.path), local = snap.files.includes(f), inc = local && !S.excl[w.id + '|' + f.path];
+          body += `<div class="frow${i === S.fileIdx ? ' sel' : ''}${f.seen ? '' : ' unread'}" data-act="selFile" data-fi="${i}" title="${esc(f.path)}">${f.seen ? '' : '<span class="unread-dot"></span>'}${local ? `<span class="cbx${inc ? ' on' : ''}" data-act="incl" data-p="${esc(f.path)}" title="Include in commit">${icon('check')}</span>` : `<span class="cbx" style="opacity:.3" title="Already committed on this branch"></span>`}<span class="st ${f.st}">${f.st}</span><span class="p"><span><span class="dir">${esc(dir)}</span>${esc(base)}</span></span>${f.changed ? `<span class="tag-chg" title="Changed since you looked">${icon('refresh')}</span>` : ''}<span class="stat"><span class="add">+${f.adds}</span><span class="del">−${f.dels}</span></span></div>`;
+        });
+        foot = renderCommitBox(w, snap, incl);
+      }
+    } else if (m === 'history') {
+      body = `<div class="lbar"><span class="chip">${icon('branch', 'sm')}<span class="mono" style="font-size:var(--fs-xs)">${esc(w.branch)}</span></span><span class="grow"></span><span class="muted num" style="font-size:var(--fs-sm)">${es.length} commits</span></div>`;
+      es.forEach((e, i) => body += itemRow(e.item, i === si, false));
+    } else if (m === 'files') {
+      body = `<div class="lbar"><button class="searchbtn" style="margin:0;width:100%;height:28px" data-act="palette" data-q="/">${icon('search', 'sm')}<span class="grow">Go to file…</span><span class="kbd">Ctrl</span><span class="kbd">P</span></button></div>` + renderTree();
+    }
+  }
+  return `<section class="list">${head}<div class="lscroll">${body}</div>${foot}</section>`;
+}
+function renderCommitBox(w, snap, incl) {
+  const msg = S.msg[w.id] || { title: '', desc: '' };
+  return `<div class="cbox-wrap${S.commitOpen ? '' : ' closed'}">
+    <div class="cbox-h" data-act="cboxToggle">${icon('commit', 'sm')}<span>Commit to <b class="mono" style="font-weight:500;color:var(--text-primary)">${esc(w.branch)}</b></span><span class="grow"></span>${icon('chevD', 'sm chev')}</div>
+    ${S.commitOpen ? `<div class="cbox-b">
+      <input id="ctitle" class="field title" placeholder="Summary (required)" value="${esc(msg.title)}" autocomplete="off">
+      <textarea id="cdesc" class="field" rows="2" placeholder="Description">${esc(msg.desc)}</textarea>
+      <button class="btn primary commitbtn" data-act="commit" ${msg.title.trim() && incl ? '' : 'disabled'}>Commit ${incl} file${incl === 1 ? '' : 's'} to <b>${esc(shortBranch(w.branch))}</b></button>
+    </div>` : ''}</div>`;
+}
+function treeNodes() {
+  const r = curRepo(), changed = {};
+  for (const w of REPOS[r].wts) if (SNAP[w.id]) for (const f of SNAP[w.id].files) changed[f.path] = f.st;
+  const allF = [...REPOS[r].wts.flatMap(w => SNAP[w.id] ? SNAP[w.id].files : []), ...COMMITS[r].flatMap(c => c.files)];
+  const paths = [...new Set([...EXTRA_TREE, ...allF.map(f => f.path)])].sort();
+  const nodes = [], dirs = new Set();
+  for (const p of paths) {
+    const parts = p.split('/');
+    for (let i = 1; i < parts.length; i++) { const d = parts.slice(0, i).join('/'); if (!dirs.has(d)) { dirs.add(d); nodes.push({ path: d, dir: true, depth: i - 1, name: parts[i - 1] }); } }
+    nodes.push({ path: p, dir: false, depth: parts.length - 1, name: parts.at(-1), chg: changed[p] });
+  }
+  const key = n => n.path.split('/').map((s, i, a) => ((i < a.length - 1 || n.dir) ? '0' : '1') + s).join('/');
+  nodes.sort((a, b) => key(a) < key(b) ? -1 : 1);
+  return nodes.filter(n => { const ps = n.path.split('/'); for (let i = 1; i < ps.length; i++) if (!S.treeOpen[ps.slice(0, i).join('/')]) return false; return true; });
+}
+const renderTree = () => '<div class="tree">' + treeNodes().map(n => `<div class="tn${!n.dir && n.path === S.filePath ? ' sel' : ''}" style="padding-left:${8 + n.depth * 14}px" data-act="${n.dir ? 'tdir' : 'tfile'}" data-p="${esc(n.path)}">
+  <span class="chev">${n.dir ? icon(S.treeOpen[n.path] ? 'chevD' : 'chevR') : ''}</span><span class="muted" style="display:flex">${icon(n.dir ? 'folder' : 'file', 'sm')}</span><span class="ellip">${esc(n.name)}</span>${n.chg ? `<span class="chg ${n.chg}" title="Uncommitted change"></span>` : ''}</div>`).join('') + '</div>';
+function renderBranches() {
+  const r = curRepo();
+  const rows = REPOS[r].wts.map(w => {
+    const snap = SNAP[w.id], last = COMMITS[r].find(c => c.branch === w.branch) || COMMITS[r][0];
+    const state = w.changing ? `<span class="state" style="color:var(--status-agent)">${chgDot(w)}Changing</span>` : snap ? `<span class="state" style="color:var(--status-warning)"><span class="b-dirty"></span>${snap.files.length} uncommitted</span>` : '<span class="state muted">clean</span>';
+    return `<tr><td><div class="br">${icon(w.tool ? TOOLS[w.tool].ic : 'branch', 'sm')}${esc(w.branch)}${w.main ? ' <span class="vtag">MAIN</span>' : ''}</div></td><td class="path">${esc(w.path)}</td>
+      <td class="mono num">${w.ahead || w.behind ? ab(w.ahead, w.behind) : '<span class="muted">—</span>'}</td>
+      <td class="ellip" style="max-width:280px">${last ? `<span class="sha">${last.sha}</span> ${esc(last.subject)} <span class="muted">· ${last.time}</span>` : ''}</td><td>${state}</td>
+      <td style="text-align:right"><button class="btn sm" data-act="scope" data-wt="${w.id}">Open</button></td></tr>`;
+  }).join('') + REPOS[r].branches.map(b => `<tr><td><div class="br muted">${icon('branch', 'sm')}${esc(b.name)}</div></td><td class="path">not checked out</td><td class="mono num">${ab(b.ahead, b.behind)}</td><td class="muted">${b.last}</td><td><span class="state muted">idle</span></td><td></td></tr>`).join('');
+  return `<section class="list"><div class="tabs">${[['changes', 'Changes'], ['history', 'History'], ['files', 'Files']].map(([k, l]) => `<button class="tab" data-act="tab" data-tab="${k}">${l}</button>`).join('')}<button class="tab on">Branches</button></div>
+    <div class="lscroll" style="padding:0"><table class="tbl"><thead><tr><th>Branch</th><th>Folder</th><th>vs upstream</th><th>Last commit</th><th>State</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+
+/* ===================================================================
+   Render: detail pane
+   =================================================================== */
+function renderDetail() {
+  const m = mode();
+  if (m === 'files') return renderViewer();
+  const it = target();
+  if (!it) return `<section class="detail"><div class="empty" style="height:100%"><div><div class="ic">${icon('eye')}</div><h3>Nothing selected</h3><p>Pick something on the left, or press <span class="kbd">Ctrl</span><span class="kbd">K</span>.</p></div></div></section>`;
+  const fs = viewFiles(it);
+  if (S.fileIdx >= fs.length) S.fileIdx = Math.max(0, fs.length - 1);
+  const vN = fs.filter(f => f.viewed).length, pct = fs.length ? Math.round(100 * vN / fs.length) : 0;
+  const stat = `<span class="stat"><span class="add">+${sum(fs, 'adds')}</span><span class="del">−${sum(fs, 'dels')}</span></span>`;
+  let title, meta;
+  if (it.kind === 'wt') {
+    const w = WT[it.wt];
+    title = m === 'new' ? `${it.repo} <span class="muted" style="font-weight:400">·</span> <span class="mono" style="font-size:13px">${esc(w.branch)}</span>` : (S.diffScope === 'base' && !w.main ? `Branch vs main` : 'Uncommitted changes');
+    meta = `${w.changing ? `<span class="changing">${chgDot(w)}Changing</span>` : it.tool ? toolTag(it.tool) : '<span>You</span>'}<span class="sep"></span><span>updated ${it.time}</span><span class="sep"></span><span class="num">${fs.length} files</span><span class="sep"></span>${stat}`;
+  } else {
+    title = esc(it.subject);
+    meta = `<span class="sha">${it.sha}</span><span class="sep"></span>${m === 'new' ? `<span>${it.repo}</span><span class="sep"></span>` : ''}${it.tool ? toolTag(it.tool) : `<span>${esc(it.author)}</span>`}<span class="sep"></span><span>${it.time} ago</span><span class="sep"></span><span class="mono" style="font-size:var(--fs-xs)">${esc(it.branch)}</span><span class="sep"></span>${stat}`;
+  }
+  const cmts = S.comments.filter(c => c.item === it.id);
+  return `<section class="detail">
+    <div class="dhead"><div class="grow"><h1>${title}</h1><div class="dmeta">${meta}</div></div>
+      <div class="dactions">
+        <div class="progress" title="Files you ticked as Viewed"><span><span class="num">${vN}/${fs.length}</span> viewed</span><span class="bar${pct === 100 ? ' done' : ''}"><i style="width:${pct}%"></i></span></div>
+        <div class="seg"><button class="${S.split ? '' : 'on'}" data-act="split" data-v="0" title="Unified (U)">Unified</button><button class="${S.split ? 'on' : ''}" data-act="split" data-v="1" title="Split (S)">Split</button></div>
+        <button class="tbtn" data-act="menu" data-menu="diff" title="Diff options">${icon('more')}</button>
+      </div></div>
+    <div class="diff-scroll${S.wrap ? ' wrap' : ''}" data-t="${it.id}">${fs.map((f, i) => renderFile(it, f, i)).join('')}</div>
+    ${cmts.length ? `<div class="tray">${icon('msg', 'sm')}<span><b class="num">${cmts.length}</b> comment${cmts.length > 1 ? 's' : ''} for agent</span><button class="btn sm primary" data-act="menu" data-menu="send">${icon('send', 'sm')}Send to${icon('chevD', 'sm')}</button></div>` : ''}
+  </section>`;
+}
+function viewerLines(path) {
+  const r = curRepo();
+  const pool = [...REPOS[r].wts.map(w => SNAP[w.id]).filter(Boolean), ...COMMITS[r]];
+  for (const it of pool) {
+    const f = it.files.find(x => x.path === path && !x.generated); if (!f) continue;
+    const out = [];
+    f.hunks.forEach(h => { if (h.gap) out.push({ fold: `${h.gap} lines` }); let n = h.n; h.lines.forEach(l => { if (l.t !== '-') out.push({ n: n++, text: plain(l.text), add: l.t === '+' && it.kind === 'wt' }); }); });
+    return { lines: out, wt: it.kind === 'wt' };
+  }
+  const name = path.split('/').pop();
+  const lines = name.endsWith('.json') ? ['{', `  "name": "${r}",`, '  "private": true,', '  "type": "module"', '}'] : name.endsWith('.md') ? ['# ' + r, '', 'Internal service. See docs/ for setup.'] : ['// ' + name, 'export {};'];
+  return { lines: lines.map((t, i) => ({ n: i + 1, text: t })) };
+}
+function renderViewer() {
+  const v = viewerLines(S.filePath), [dir, base] = splitPath(S.filePath);
+  const lang = /\.svelte$/.test(base) ? 'Svelte' : /\.tsx?$/.test(base) ? 'TypeScript' : /\.json$/.test(base) ? 'JSON' : /\.md$/.test(base) ? 'Markdown' : 'Text';
+  return `<section class="detail viewer">
+    <div class="dhead"><div class="grow"><h1 class="mono" style="font-size:13px"><span class="muted">${esc(dir)}</span>${esc(base)}</h1>
+      <div class="dmeta"><span>${v.wt ? 'working copy' : 'HEAD'}</span><span class="sep"></span><span>${lang}</span>${v.wt ? '<span class="sep"></span><span style="color:var(--status-warning)">modified, not committed</span>' : ''}</div></div>
+      <div class="dactions"><button class="btn sm" data-act="key" data-k="e">${icon('code', 'sm')}Open in editor <span class="kbd">E</span></button></div></div>
+    <div class="diff-scroll" data-t="v-${esc(S.filePath)}" style="padding-top:8px">${v.lines.map(l => l.fold ? `<div class="vl fold"><span></span><span class="ln">⋯</span><span>${l.fold} folded</span></div>`
+      : `<div class="vl"><span class="mk${l.add ? ' a' : ''}"></span><span class="ln">${l.n}</span><span class="code">${hl(l.text)}</span></div>`).join('')}</div></section>`;
+}
+
+/* ===================================================================
+   First run
+   =================================================================== */
+function renderHero() {
+  if (S.firstRun === 'empty') return `<section class="hero-wrap"><div class="hero-card"><div class="hero-mark">${icon('eye')}</div>
+    <h1>See what changed, across all your repos.</h1><p>Add the folder where your projects live. Repositories and their branches show up as they are found. Nothing to sign in to.</p>
+    <button class="btn primary" style="height:38px;padding:0 18px" data-act="startScan">${icon('folderPlus', 'sm')}Add a folder…</button>
+    <div class="drop">or drop a folder anywhere in this window</div></div></section>`;
+  const found = allRepos().slice(0, S.streamN);
+  return `<section class="hero-wrap"><div class="hero-card" style="width:460px"><h1 style="font-size:var(--fs-lg)">Finding repositories…</h1>
+    <p class="num">${found.length} found in D:\\Projects and D:\\Work</p><div class="hero-bar"><i style="width:${Math.round(100 * found.length / allRepos().length)}%"></i></div>
+    <div class="scanlist">${found.map((r, i) => `<div class="${i === found.length - 1 ? "stream-in" : ""}">${icon('repo', 'sm')}<span class="grow ellip">${r}</span>${repoDirty(r) ? `<span class="b-dirty">${repoDirty(r)}</span>` : ''}<span style="color:var(--status-success);display:flex">${icon('check', 'sm')}</span></div>`).join('')}</div>
+    <p class="muted" style="margin-top:14px;font-size:var(--fs-sm)">Uncommitted work shows as Current changes. Commits from the last 24 hours start unread.</p></div></section>`;
+}
+function startFirstRun() { close(); S.firstRun = 'empty'; S.streamN = 0; S.pill = false; render(); }
+function startScan() {
+  S.firstRun = 'scanning'; S.streamN = 0; render();
+  const total = allRepos().length;
+  const tick = () => { S.streamN++; render(); if (S.streamN < total) setTimeout(tick, 220); else setTimeout(() => { S.firstRun = null; setScope({ kind: 'new' }); render(); toast(`Added 2 folders · ${total} repositories`); }, 500); };
+  setTimeout(tick, 300);
+}
+
+/* ===================================================================
+   Overlays
+   =================================================================== */
+function commands() {
+  const w = curWt();
+  const go = [{ g: 'Go to', ic: 'inbox', l: 'What’s new', hint: `${unreadCount()} unread`, sc: 'G N', run: () => setScope({ kind: 'new' }) }];
+  for (const r of allRepos()) for (const x of REPOS[r].wts)
+    go.push({ g: 'Go to', ic: x.main ? 'repo' : x.tool ? TOOLS[x.tool].ic : 'branch', l: x.main ? r : `${r} · ${x.branch}`, hint: x.changing ? 'Changing' : REPOS[r].dormant ? 'dormant' : '', chg: x.changing, repo: true, run: () => setScope({ kind: 'wt', wt: x.id }) });
+  const files = w ? treeNodes().filter(n => !n.dir).map(n => ({ g: 'Files', ic: 'file', l: n.path, hint: w.repo, file: true, run: () => { S.tab = 'files'; S.filePath = n.path; } })) : [];
+  const act = [
+    { g: 'Actions', ic: 'commit', l: 'Commit…', sc: 'C', run: () => key('c') },
+    { g: 'Actions', ic: 'up', l: 'Push', run: () => push() },
+    { g: 'Actions', ic: 'down', l: 'Pull', run: () => pull() },
+    { g: 'Actions', ic: 'refresh', l: 'Fetch', run: () => fetchNow() },
+    { g: 'Actions', ic: 'code', l: 'Open in VS Code', sc: 'E', run: () => key('e') },
+    { g: 'Actions', ic: 'sparkles', l: 'Open in Claude Code' + (S.comments.length ? ` (with ${S.comments.length} comments)` : ''), run: () => toast('Starting claude in that folder') },
+    { g: 'Actions', ic: 'terminal', l: 'Open in Codex', run: () => toast('Starting codex in that folder') },
+    { g: 'Actions', ic: 'copy', l: 'Copy review comments as prompt', run: () => copyPrompt() },
+    { g: 'Actions', ic: 'check', l: 'Mark all read', run: () => allRead() },
+    { g: 'Actions', ic: 'refresh', l: 'Show updated files', sc: 'R', run: () => refresh() },
+    { g: 'Actions', ic: 'undo', l: 'Undo last commit' + (S.lastOp ? ` (${S.lastOp.label})` : ''), sc: 'Ctrl Z', run: () => undo() },
+    { g: 'Actions', ic: 'folder', l: 'Reveal in Explorer', run: () => toast('Opening Explorer') },
+  ];
+  const view = [
+    { g: 'View', ic: 'rows', l: 'Changes', sc: 'G C', run: () => setTab('changes') },
+    { g: 'View', ic: 'history', l: 'History', sc: 'G H', run: () => setTab('history') },
+    { g: 'View', ic: 'file', l: 'Files', sc: 'G F', run: () => setTab('files') },
+    { g: 'View', ic: 'branch', l: 'Branches…', sc: 'G B', run: () => setTab('branches') },
+    { g: 'View', ic: 'panel', l: S.rail ? 'Expand sidebar' : 'Collapse sidebar to icons', sc: 'Ctrl \\', run: () => { S.rail = !S.rail; S.railUser = true; } },
+    { g: 'View', ic: 'rows', l: S.split ? 'Unified diff' : 'Split diff', sc: S.split ? 'U' : 'S', run: () => { S.split = !S.split; S.splitUser = true; } },
+    { g: 'View', ic: 'wrap', l: 'Toggle line wrap', run: () => { S.wrap = !S.wrap; } },
+  ];
+  const set = [
+    { g: 'Settings', ic: S.theme === 'dark' ? 'sun' : 'moon', l: `Switch to ${S.theme === 'dark' ? 'light' : 'dark'} theme`, run: () => toggleTheme() },
+    { g: 'Settings', ic: 'contrast', l: `${S.cb ? 'Standard' : 'Colorblind-safe (teal/orange)'} diff colors`, run: () => { S.cb = !S.cb; } },
+    { g: 'Settings', ic: 'rows', l: `${S.compact ? 'Comfortable' : 'Compact'} density`, run: () => { S.compact = !S.compact; } },
+    { g: 'Settings', ic: 'folderPlus', l: 'Add a folder… (first run)', run: () => startFirstRun() },
+    { g: 'Settings', ic: 'keyboard', l: 'Keyboard shortcuts', sc: '?', run: () => { S.help = true; } },
+  ];
+  return [...go, ...files, ...act, ...view, ...set];
+}
+function filtered() {
+  let q = S.palette.q.trim().toLowerCase(), cs = commands();
+  if (q.startsWith('>')) { cs = cs.filter(c => ['Actions', 'View', 'Settings'].includes(c.g)); q = q.slice(1).trim(); }
+  else if (q.startsWith('@')) { cs = cs.filter(c => c.repo || c.sc === 'G N'); q = q.slice(1).trim(); }
+  else if (q.startsWith('/')) { cs = cs.filter(c => c.file); q = q.slice(1).trim(); }
+  else if (!q) cs = cs.filter(c => !c.file && (!c.repo || c.chg) );
+  if (q) cs = cs.filter(c => { let i = 0; const s = c.l.toLowerCase(); for (const ch of q) { i = s.indexOf(ch, i); if (i < 0) return false; i++; } return true; })
+    .sort((a, b) => (a.l.toLowerCase().includes(q) ? 0 : 1) - (b.l.toLowerCase().includes(q) ? 0 : 1));
+  return cs.slice(0, 40);
+}
+function markMatch(label, q) {
+  q = q.replace(/^[>@/]/, '').trim().toLowerCase(); if (!q) return esc(label);
+  const i = label.toLowerCase().indexOf(q);
+  return i < 0 ? esc(label) : esc(label.slice(0, i)) + '<mark>' + esc(label.slice(i, i + q.length)) + '</mark>' + esc(label.slice(i + q.length));
+}
+function renderOverlay() {
+  let h = '';
+  if (S.palette) {
+    const cs = filtered(); S.palette.idx = Math.min(S.palette.idx, Math.max(0, cs.length - 1));
+    let last = null, rows = '';
+    cs.forEach((c, i) => {
+      if (c.g !== last) { last = c.g; rows += `<div class="pgh">${c.g}</div>`; }
+      rows += `<div class="pr${i === S.palette.idx ? ' on' : ''}" data-act="prun" data-i="${i}"><span class="ic">${icon(c.ic)}</span><span class="ellip">${markMatch(c.l, S.palette.q)}</span>${c.hint ? `<span class="hint">${c.chg ? '<span class="b-chg"></span>' : ''}${esc(c.hint)}</span>` : ''}<span class="sc">${c.sc ? c.sc.split(' ').map(k => `<span class="kbd">${esc(k)}</span>`).join('') : (i === S.palette.idx ? '<span class="kbd">↵</span>' : '')}</span></div>`;
+    });
+    if (!cs.length) rows = '<div class="empty" style="padding:28px">No matches</div>';
+    h += `<div class="scrim" data-act="close"></div><div class="palette" role="dialog" aria-label="Command palette">
+      <div class="pinput">${icon('search')}<input id="pq" placeholder="Search repos, files and commands…" value="${esc(S.palette.q)}" autocomplete="off" spellcheck="false"><span class="kbd">Esc</span></div>
+      <div class="presults">${rows}</div>
+      <div class="pfoot"><span><span class="kbd">↑</span><span class="kbd">↓</span> navigate</span><span><span class="kbd">↵</span> run</span><span class="grow"></span><span><span class="kbd">&gt;</span> actions</span><span><span class="kbd">@</span> repos</span><span><span class="kbd">/</span> files</span></div></div>`;
+  }
+  if (S.help) {
+    const K = [['Ctrl K', 'Command palette'], ['Ctrl P', 'Go to file'], ['J / K', 'Next / previous item'], ['N / P', 'Next / previous file'], ['V', 'Mark file viewed'], ['U / S', 'Unified / split'],
+      ['A', 'Ask agent on a line'], ['E', 'Open in editor'], ['C', 'Write commit message'], ['Ctrl ↵', 'Commit'], ['R', 'Show updated files'], ['G N · G C', 'What’s new · Changes'], ['G H · G F', 'History · Files'], ['Ctrl \\', 'Sidebar icons'], ['Ctrl Z', 'Undo last commit'], ['?', 'This sheet']];
+    h += `<div class="scrim" data-act="close"></div><div class="help"><h3>Keyboard shortcuts</h3><p>All optional. Everything is also a button or in the palette.</p><div class="grid">${K.map(([k, l]) => `<div><span>${l}</span><span>${k.split(' ').map(x => x === '/' || x === '·' ? `<span class="muted"> ${x} </span>` : `<span class="kbd">${esc(x)}</span>`).join('')}</span></div>`).join('')}</div></div>`;
+  }
+  if (S.menu) {
+    const r = S.menu.rect, ck = on => on ? `<span class="ck">${icon('check', 'sm')}</span>` : '';
+    let items = '';
+    if (S.menu.kind === 'send') items = `<div class="mh">Send ${S.comments.length} comment${S.comments.length > 1 ? 's' : ''}</div>
+      <button class="mi" data-act="send" data-to="copy">${icon('copy', 'sm')}Copy as prompt</button>
+      <button class="mi" data-act="send" data-to="claude">${icon('sparkles', 'sm')}Open in Claude Code</button>
+      <button class="mi" data-act="send" data-to="codex">${icon('terminal', 'sm')}Open in Codex</button><hr>
+      <button class="mi" data-act="send" data-to="clear">${icon('x', 'sm')}Discard comments</button>`;
+    if (S.menu.kind === 'open') items = `<button class="mi" data-act="key" data-k="e">${icon('code', 'sm')}VS Code<span class="kbd">E</span></button>
+      <button class="mi" data-act="toast" data-msg="Starting claude in that folder">${icon('sparkles', 'sm')}Claude Code</button>
+      <button class="mi" data-act="toast" data-msg="Starting codex in that folder">${icon('terminal', 'sm')}Codex</button>
+      <button class="mi" data-act="toast" data-msg="Opening Windows Terminal in that folder">${icon('terminal', 'sm')}Terminal</button>
+      <button class="mi" data-act="toast" data-msg="Opening Explorer">${icon('folder', 'sm')}Explorer</button>`;
+    if (S.menu.kind === 'diff') items = `<div class="mh">Diff</div>
+      <button class="mi" data-act="wrap">${icon('wrap', 'sm')}Wrap long lines${ck(S.wrap)}</button>
+      <button class="mi" data-act="cbm">${icon('contrast', 'sm')}Colorblind-safe colors${ck(S.cb)}</button>
+      <button class="mi" data-act="toast" data-msg="Whitespace-only changes hidden">${icon('eye', 'sm')}Hide whitespace</button>`;
+    const up = S.menu.kind === 'send';
+    h += `<div class="scrim" style="background:transparent" data-act="close"></div><div class="menu" style="${up ? `left:${r.left - 60}px;bottom:${innerHeight - r.top + 6}px` : `right:${Math.max(8, innerWidth - r.right)}px;top:${r.bottom + 6}px`}">${items}</div>`;
+  }
+  if (S.toast) h += `<div class="toast">${icon('check', 'sm')}<span>${S.toast.msg}</span>${S.toast.undo ? '<button class="linkbtn" data-act="undo">Undo</button>' : ''}</div>`;
+  $ov.innerHTML = h;
+  const pq = document.getElementById('pq');
+  if (pq) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); pq.oninput = e => { S.palette.q = e.target.value; S.palette.idx = 0; renderOverlay(); }; }
+}
+let toastT;
+function toast(msg, undo) { S.toast = { msg: esc(msg), undo }; renderOverlay(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = null; renderOverlay(); }, 3400); }
+function close() { S.palette = null; S.help = false; S.menu = null; }
+
+/* ===================================================================
+   Actions
+   =================================================================== */
+function setScope(sc) {
+  S.scope = sc; S.selId = null; S.fileIdx = 0; S.draft = null; S.diffScope = 'uncommitted';
+  if (sc.kind === 'wt') {
+    if (S.tab === 'branches') S.tab = 'changes';
+    if (S.tab === 'changes' && !SNAP[sc.wt]) S.tab = 'history';
+    const t = treeNodes().find(n => !n.dir && n.chg); S.filePath = t ? t.path : 'README.md';
+  }
+}
+function setTab(t) {
+  if (S.scope.kind === 'new') { const it = target(); setScope({ kind: 'wt', wt: it ? (it.wt || mainWt(it.repo).id) : 'api-main' }); }
+  S.tab = t; S.selId = null; S.fileIdx = 0; S.draft = null;
+}
+function scrollToFile(i, smooth = true) {
+  const sc = document.querySelector('.diff-scroll'), el = document.querySelector(`.file[data-fidx="${i}"]`);
+  if (sc && el) sc.scrollTo({ top: el.offsetTop, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+}
+function moveSel(d) {
+  const m = mode(), es = entries(); if (!es.length) return;
+  if (m === 'changes') { S.fileIdx = Math.max(0, Math.min(es.length - 1, S.fileIdx + d)); render(); scrollToFile(S.fileIdx); document.querySelector('.frow.sel')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (m === 'files') { const i = Math.max(0, Math.min(es.length - 1, es.findIndex(e => e.id === S.filePath) + d)); S.filePath = es[i].id; render(); return; }
+  const i = Math.max(0, Math.min(es.length - 1, selIndex(es) + d));
+  S.selId = es[i].id; S.fileIdx = 0; S.draft = null; render();
+  const sc = document.querySelector('.diff-scroll'); if (sc) sc.scrollTop = 0;
+  document.querySelector('.item.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function moveFile(d) { const it = target(); if (!it) return; const fs = viewFiles(it); S.fileIdx = Math.max(0, Math.min(fs.length - 1, S.fileIdx + d)); render(); scrollToFile(S.fileIdx); }
+function toggleViewed(i = S.fileIdx) {
+  const it = target(); if (!it) return; const fs = viewFiles(it), f = fs[i]; if (!f) return;
+  f.viewed = !f.viewed; if (f.viewed) { f.seen = true; f.changed = false; const nx = fs.findIndex((x, j) => j > i && !x.viewed); if (nx >= 0) S.fileIdx = nx; } else S.fileIdx = i;
+  render(); scrollToFile(S.fileIdx, false);
+}
+function allRead() { recentCommits().forEach(c => c.files.forEach(f => f.seen = true)); toast('Everything marked read'); render(); }
+function openDraft(fi, key, line) { const it = target(); if (!it) return; S.fileIdx = fi; S.draft = { item: it.id, fi, key, line, text: '', focus: true }; render(); document.querySelector('.ask')?.scrollIntoView({ block: 'nearest' }); }
+function saveDraft() {
+  const text = (S.draft?.text || '').trim(); if (!text) { S.draft = null; render(); return; }
+  const it = target(), f = viewFiles(it)[S.draft.fi]; const [, hi, li] = S.draft.key.split(':').map(Number);
+  S.comments.push({ id: Date.now(), item: it.id, key: S.draft.key, path: f.path, line: S.draft.line, snippet: plain(f.hunks[hi].lines[li].text).trim(),
+    scope: it.kind === 'wt' ? `${it.repo} @ ${WT[it.wt].branch} (uncommitted)` : `${it.repo} @ ${it.sha}` });
+  S.comments.at(-1).text = text; S.draft = null; render();
+}
+const buildPrompt = () => S.comments.length ? `Review notes for ${S.comments[0].scope}\n\n` + S.comments.map(c => `@${c.path}:${c.line}\n> ${c.snippet}\n${c.text}`).join('\n\n') : '';
+function copyPrompt() {
+  const p = buildPrompt(); if (!p) { toast('No comments yet. Click a line number, or press A.'); return; }
+  try { navigator.clipboard.writeText(p).catch(() => {}); } catch (e) {}
+  toast(`Copied a prompt with ${S.comments.length} comment${S.comments.length > 1 ? 's' : ''}`);
+}
+function refresh() {
+  if (!S.pill) { toast('No new changes'); return; }
+  const snap = SNAP['api-claude']; S.pill = false; if (!snap) return render();
+  [0, 1, 3].forEach(i => { const f = snap.files[i]; if (!f) return; if (f.seen) f.changed = true; f.seen = false; f.viewed = false; });
+  const r = snap.files[1]; if (r && !r.hunks[0].lines.some(l => l.text.includes('single-use'))) { r.hunks[0].lines.splice(10, 0, { t: '+', text: '  // refresh tokens are single-use; revoke before issuing' }); r.adds++; }
+  snap.time = 'just now'; WT['api-claude'].changedAt = Date.now(); render(); toast('3 files updated');
+}
+function commit() {
+  const w = curWt(), snap = SNAP[w?.id]; if (!snap) return;
+  const msg = S.msg[w.id] || { title: '' }; if (!msg.title.trim()) { S.commitOpen = true; render(); document.getElementById('ctitle')?.focus(); toast('Write a summary first'); return; }
+  const inc = snap.files.filter(f => !S.excl[w.id + '|' + f.path]); if (!inc.length) { toast('No files selected'); return; }
+  const sha = Math.random().toString(16).slice(2, 9);
+  const c = { id: 'c-' + sha, kind: 'commit', sha, subject: msg.title.trim(), author: 'You', time: 'now', branch: w.branch, files: inc, repo: w.repo };
+  inc.forEach(f => f.seen = true);
+  COMMITS[w.repo].unshift(c);
+  const rest = snap.files.filter(f => !inc.includes(f)); if (rest.length) snap.files = rest; else delete SNAP[w.id];
+  w.ahead++; S.msg[w.id] = { title: '', desc: '' }; if (w.id === 'api-claude') S.pill = false;
+  S.lastOp = { label: sha, undo: () => { COMMITS[w.repo].shift(); if (SNAP[w.id]) SNAP[w.id].files = [...inc, ...SNAP[w.id].files]; else SNAP[w.id] = { ...snap, files: inc }; w.ahead--; S.msg[w.id] = { title: c.subject, desc: '' }; } };
+  if (!SNAP[w.id]) S.tab = 'history';
+  render(); toast(`Committed ${sha} to ${w.branch}`, true);
+}
+function push() {
+  const w = curWt(); if (!w || !w.ahead) { toast('Nothing to push'); return; }
+  if (w.behind) { toast(`Pull first: ${w.branch} is ${w.behind} behind origin`); return; }
+  const n = w.ahead; w.ahead = 0; S.lastOp = null; render(); toast(`Pushed ${n} commit${n > 1 ? 's' : ''} to origin/${w.branch}`);
+}
+function pull() { const w = curWt(); if (!w || !w.behind) { toast('Already up to date'); return; } const n = w.behind; w.behind = 0; render(); toast(`Pulled ${n} commit${n > 1 ? 's' : ''} (fast-forward)`); }
+function fetchNow() { S.fetched = 'just now'; render(); toast(S.scope.kind === 'new' ? `Fetched ${allRepos().length} repositories` : 'Fetched origin · up to date'); }
+function undo() { if (!S.lastOp) { toast('Nothing to undo'); return; } S.lastOp.undo(); toast(`Undid commit ${S.lastOp.label} · changes are back`); S.lastOp = null; S.tab = 'changes'; render(); }
+function toggleTheme() { S.theme = S.theme === 'dark' ? 'light' : 'dark'; S.themeUser = true; }
+function key(k) { handleKey({ key: k, preventDefault() {}, ctrlKey: false, metaKey: false, shiftKey: false, synthetic: true }); }
+
+/* ===================================================================
+   Events
+   =================================================================== */
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'draft' && S.draft) S.draft.text = e.target.value;
+  if (id === 'ctitle' || id === 'cdesc') {
+    const w = curWt(); const m = S.msg[w.id] = S.msg[w.id] || { title: '', desc: '' };
+    m[id === 'ctitle' ? 'title' : 'desc'] = e.target.value;
+    const b = document.querySelector('.commitbtn'); if (b) b.disabled = !m.title.trim();
+  }
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  const a = t.dataset.act, d = t.dataset; e.stopPropagation();
+  switch (a) {
+    case 'scope': if (S.firstRun) return; setScope({ kind: 'wt', wt: d.wt }); break;
+    case 'new': if (S.firstRun) return; setScope({ kind: 'new' }); break;
+    case 'root': S.collapsedRoots[d.id] = !S.collapsedRoots[d.id]; break;
+    case 'dormant': S.dormantOpen[d.id] = !S.dormantOpen[d.id]; break;
+    case 'rail': S.rail = !S.rail; S.railUser = true; break;
+    case 'tab': setTab(d.tab); break;
+    case 'sel': S.selId = d.id; S.fileIdx = 0; S.draft = null; render(); { const sc = document.querySelector('.diff-scroll'); if (sc) sc.scrollTop = 0; } return;
+    case 'selFile': S.fileIdx = +d.fi; render(); scrollToFile(+d.fi); return;
+    case 'incl': { const k = curWt().id + '|' + d.p; S.excl[k] = !S.excl[k]; break; }
+    case 'inclAll': { if (!e.target.closest('.cbx')) return; const w = curWt(), fs = SNAP[w.id].files, all = fs.every(f => !S.excl[w.id + '|' + f.path]); fs.forEach(f => S.excl[w.id + '|' + f.path] = all); break; }
+    case 'viewed': toggleViewed(+d.fi); return;
+    case 'fhead': { const i = +d.fi; const f = viewFiles(target())[i]; if (f.viewed) { toggleViewed(i); return; } S.fileIdx = i; break; }
+    case 'gap': S.expandedGaps[d.k] = true; break;
+    case 'cmt': openDraft(+d.fi, d.key, d.line); return;
+    case 'saveDraft': saveDraft(); return;
+    case 'cancelDraft': S.draft = null; break;
+    case 'rmcmt': S.comments = S.comments.filter(c => c.id !== +d.id); break;
+    case 'allRead': allRead(); return;
+    case 'dscope': S.diffScope = d.v; S.fileIdx = 0; break;
+    case 'cboxToggle': S.commitOpen = !S.commitOpen; break;
+    case 'commit': commit(); return;
+    case 'push': push(); return;
+    case 'pull': pull(); return;
+    case 'fetch': fetchNow(); return;
+    case 'split': S.split = d.v === '1'; S.splitUser = true; break;
+    case 'refresh': refresh(); return;
+    case 'palette': S.palette = { q: d.q || '', idx: 0 }; renderOverlay(); return;
+    case 'prun': runCmd(+d.i); return;
+    case 'theme': toggleTheme(); break;
+    case 'cb': S.cb = !S.cb; toast(S.cb ? 'Colorblind-safe diff: teal = added, orange = removed' : 'Standard diff colors'); break;
+    case 'cbm': S.cb = !S.cb; S.menu = null; break;
+    case 'wrap': S.wrap = !S.wrap; S.menu = null; break;
+    case 'menu': S.menu = { kind: d.menu, rect: t.getBoundingClientRect() }; renderOverlay(); return;
+    case 'send': S.menu = null;
+      if (d.to === 'copy') copyPrompt();
+      else if (d.to === 'claude') toast(`Starting Claude Code in that folder with ${S.comments.length} comments as the prompt`);
+      else if (d.to === 'codex') toast(`Starting Codex with ${S.comments.length} comments as the prompt`);
+      else { S.comments = []; toast('Comments discarded'); }
+      render(); return;
+    case 'close': close(); renderOverlay(); return;
+    case 'toast': S.menu = null; toast(d.msg); return;
+    case 'key': S.menu = null; key(d.k); return;
+    case 'undo': undo(); return;
+    case 'addFolder': startFirstRun(); return;
+    case 'startScan': startScan(); return;
+    case 'tdir': S.treeOpen[d.p] = !S.treeOpen[d.p]; break;
+    case 'tfile': S.filePath = d.p; break;
+  }
+  render();
+});
+function runCmd(i) { const c = filtered()[i]; close(); if (c) c.run(); render(); }
+
+function handleKey(e) {
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  const inField = !e.synthetic && /INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+  if (ctrl && (k.toLowerCase() === 'k' || (e.shiftKey && k.toLowerCase() === 'p'))) { e.preventDefault(); S.palette = S.palette ? null : { q: '', idx: 0 }; S.menu = null; renderOverlay(); return; }
+  if (ctrl && k.toLowerCase() === 'p') { e.preventDefault(); if (curWt()) { S.palette = { q: '/', idx: 0 }; renderOverlay(); } return; }
+  if (S.palette) {
+    const n = filtered().length;
+    if (k === 'Escape') { close(); renderOverlay(); }
+    else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); S.palette.idx = (S.palette.idx + (k === 'ArrowDown' ? 1 : -1) + n) % Math.max(1, n); renderOverlay(); document.querySelector('.pr.on')?.scrollIntoView({ block: 'nearest' }); }
+    else if (k === 'Enter') { e.preventDefault(); runCmd(S.palette.idx); }
+    return;
+  }
+  if (k === 'Escape') {
+    if (S.help || S.menu) { close(); renderOverlay(); return; }
+    if (S.draft) { S.draft = null; render(); return; }
+    if (inField) document.activeElement.blur();
+    return;
+  }
+  if (inField) { if (ctrl && k === 'Enter') { e.preventDefault(); if (S.draft) saveDraft(); else commit(); } return; }
+  if (S.help) { close(); renderOverlay(); return; }
+  if (S.firstRun) return;
+  if (ctrl && k === '\\') { S.rail = !S.rail; S.railUser = true; render(); return; }
+  if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (ctrl && k === 'Enter') { e.preventDefault(); commit(); return; }
+  if (ctrl || e.altKey) return;
+  const now = Date.now();
+  if (S.gAt && now - S.gAt < 900) {
+    S.gAt = 0; const map = { n: () => setScope({ kind: 'new' }), i: () => setScope({ kind: 'new' }), c: () => setTab('changes'), h: () => setTab('history'), f: () => setTab('files'), b: () => setTab('branches') };
+    if (map[k.toLowerCase()]) { map[k.toLowerCase()](); render(); } return;
+  }
+  switch (k) {
+    case 'g': S.gAt = now; return;
+    case 'j': case 'ArrowDown': e.preventDefault(); moveSel(1); return;
+    case 'k': case 'ArrowUp': e.preventDefault(); moveSel(-1); return;
+    case 'n': case ']': moveFile(1); return;
+    case 'p': case '[': moveFile(-1); return;
+    case 'v': toggleViewed(); return;
+    case 'u': S.split = false; S.splitUser = true; render(); return;
+    case 's': S.split = true; S.splitUser = true; render(); return;
+    case 'r': refresh(); return;
+    case '?': S.help = true; renderOverlay(); return;
+    case 'c': { e.preventDefault();
+      if (S.scope.kind === 'new') { const it = target(); if (it?.kind === 'wt') setScope({ kind: 'wt', wt: it.wt }); else { toast('Open a repo with local changes to commit'); return; } }
+      if (!SNAP[curWt().id]) { toast('No local changes to commit'); return; }
+      S.tab = 'changes'; S.commitOpen = true; render(); document.getElementById('ctitle')?.focus(); return;
+    }
+    case 'a': { e.preventDefault();
+      const it = target(); if (!it) return; const f = viewFiles(it)[S.fileIdx]; if (!f || f.generated) return;
+      f.viewed = false;
+      for (const [hi, h] of f.hunks.entries()) { const L = numbered(h, S.fileIdx, hi); const l = L.find(x => x.t !== ' '); if (l) { openDraft(S.fileIdx, l.key, l.n || l.o); return; } }
+      return;
+    }
+    case 'e': { const it = target(), f = it ? viewFiles(it)[S.fileIdx] : null;
+      toast(`Opening ${mode() === 'files' ? S.filePath : f ? `${f.path}:${f.hunks[0]?.n || 1}` : 'the folder'} in VS Code`); return; }
+  }
+}
+document.addEventListener('keydown', handleKey);
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', e => { if (!S.themeUser) { S.theme = e.matches ? 'light' : 'dark'; render(); } });
+addEventListener('resize', () => {
+  let ch = false;
+  if (!S.splitUser && S.split !== (innerWidth >= 1400)) { S.split = innerWidth >= 1400; ch = true; }
+  if (!S.railUser && S.rail !== (innerWidth < 1180)) { S.rail = innerWidth < 1180; ch = true; }
+  if (ch) render();
+});
+/* simulate an agent still writing: after a few seconds, the no-reflow "files updated" pill appears */
+setTimeout(() => { if (!S.firstRun) { S.pill = true; WT['api-claude'].changedAt = Date.now(); render(); } }, 6000);
+
+render();
+</script>
+</body>
+</html>
