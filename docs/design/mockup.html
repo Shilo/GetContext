@@ -485,6 +485,98 @@ svg.i.sm { width: var(--icon-sm); height: var(--icon-sm); }
 .hero-bar { width: 100%; height: 3px; border-radius: 3px; background: var(--bg-active); overflow: hidden; }
 .hero-bar i { display: block; height: 100%; background: var(--accent); transition: width var(--dur-base) var(--ease-out); }
 
+/* ===== Free up space (cleanup page, docs/research/07 + 08) ===== */
+.clean { grid-area: hero; background: var(--bg-surface); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cl-top { flex: none; height: 48px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-4) 0 var(--sp-2); border-bottom: 1px solid var(--border); }
+.cl-top h1 { margin: 0; font-size: var(--fs-md); line-height: var(--lh-md); font-weight: var(--fw-semibold); }
+.cl-scroll { flex: 1; overflow: auto; }
+.cl-col { max-width: 760px; margin: 0 auto; padding: 44px var(--sp-6) 64px; }
+.cl-hero { text-align: center; }
+.cl-num { font-size: 64px; line-height: 1; font-weight: var(--fw-semibold); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.cl-num .u { margin-left: 6px; font-size: 24px; letter-spacing: -.01em; font-weight: var(--fw-medium); color: var(--text-secondary); }
+.cl-num .ap { margin-right: 2px; font-weight: var(--fw-regular); color: var(--text-muted); }
+.cl-cap { margin-top: 10px; font-size: var(--fs-lg); line-height: var(--lh-lg); color: var(--text-secondary); }
+.cl-cap.ok { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.cl-cap.ok svg { color: var(--status-success); }
+.cl-sub { max-width: 560px; margin: 4px auto 0; color: var(--text-muted); text-wrap: balance; }
+.cl-prog { max-width: 320px; margin: 18px auto 10px; }
+.cl-acts { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); margin-top: 24px; }
+.cl-go { height: 40px; padding: 0 20px; font-size: var(--fs-md); }
+.cl-chk { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--control-h); font-size: var(--fs-sm); color: var(--text-muted); }
+.btn:disabled { opacity: .45; }
+.btn.danger { color: var(--status-danger); }
+.cl-tools { display: flex; justify-content: center; gap: 36px; margin-top: 28px; text-align: left; }
+.cl-tools .v { margin-top: 2px; font-weight: var(--fw-medium); white-space: nowrap; }
+.cl-tools .v .muted { font-weight: var(--fw-regular); font-size: var(--fs-sm); }
+.cl-disc { display: inline-flex; align-items: center; gap: 4px; margin-top: 20px; color: var(--text-secondary); font-weight: var(--fw-medium); scroll-margin-top: 16px; }
+.cl-disc:hover { color: var(--text-primary); }
+.cl-disc svg, .cl-row svg.chev { transition: transform var(--dur-fast) var(--ease-out); }
+.cl-disc.open svg { transform: rotate(180deg); }
+.cl-list { text-align: left; margin-top: var(--sp-2); }
+.cl-lh { display: flex; align-items: center; gap: var(--sp-3); min-height: 36px; padding: 2px 8px; font-size: var(--fs-sm); color: var(--text-muted); }
+.cl-g { display: flex; align-items: center; gap: 6px; padding: 14px 8px 4px; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-secondary); }
+.cl-g svg { width: 13px; height: 13px; color: var(--text-muted); }
+.cl-g .muted { font-weight: var(--fw-regular); }
+.cl-it.open { background: var(--bg-inset); border-radius: var(--r-md); }
+.cl-item { display: flex; align-items: flex-start; gap: var(--sp-3); padding: 8px; border-radius: var(--r-sm); cursor: pointer; }
+.cl-item:hover { background: var(--bg-hover); }
+.cl-item.static { cursor: default; }
+.cl-item.static:hover { background: none; }
+.cl-item .cbx { margin-top: 3px; }
+.cl-nocb { width: 15px; flex: none; }
+.cl-item .nm .b { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+.cl-item .why { font-size: var(--fs-sm); color: var(--text-muted); }
+.cl-item .sz { flex: none; text-align: right; white-space: nowrap; }
+.cl-item .sz .bar { margin: 6px 0 0 auto; }
+.cl-morebtn { margin: 2px 0 0 35px; height: 26px; font-size: var(--fs-sm); color: var(--text-muted); }
+.cl-morebtn:hover { color: var(--text-primary); }
+.cl-det { margin: 0 8px 4px 35px; padding: 0 0 14px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.cl-det .dh { margin: 10px 0 4px; font-weight: var(--fw-medium); color: var(--text-muted); }
+.cl-det .dr { display: grid; grid-template-columns: minmax(0, 250px) 64px minmax(0, 1fr); gap: var(--sp-3); padding: 2px 0 2px 12px; }
+.cl-det .dr .num { text-align: right; }
+.cl-det .dr1 { padding: 2px 0 2px 12px; }
+.cl-det .ck { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }
+.cl-det .ck svg { color: var(--status-success); }
+.cl-det .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 12px 0 8px 12px; }
+.cl-det .path { margin-top: 12px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-det .lk { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+.cl-disk { display: flex; align-items: center; gap: var(--sp-3); margin-top: 36px; padding-top: var(--sp-6); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-secondary); }
+.cl-dbar { flex: 1; display: flex; height: 8px; border-radius: var(--r-full); background: var(--bg-active); overflow: hidden; }
+.cl-dbar i { display: block; height: 100%; }
+.cl-dbar .u { background: var(--border-control); }
+.cl-dbar .f { background: var(--accent); min-width: 4px; }
+.cl-meta { margin-top: 6px; text-align: right; font-size: var(--fs-xs); color: var(--text-muted); }
+.cl-meta .linkbtn { font-weight: var(--fw-regular); }
+.cl-h { margin: 24px 0 6px; padding: 0 8px; font-size: var(--fs-xs); font-weight: var(--fw-medium); letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.cl-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: 42px; padding: 0 8px; border-top: 1px solid var(--border); text-align: left; scroll-margin-top: 16px; }
+.cl-row:not(:disabled):hover { background: var(--bg-hover); }
+.cl-row .d { color: var(--text-muted); font-size: var(--fs-sm); }
+.cl-row svg.chev { color: var(--text-muted); }
+.cl-row.open svg.chev { transform: rotate(90deg); }
+.cl-sec { padding: 2px 0 18px; }
+.cl-sec .intro { margin: 4px 8px 6px; max-width: 640px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.cl-sec .intro b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.cl-kr { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 5px 8px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.cl-foot { display: flex; gap: var(--sp-4); padding: var(--sp-3) 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.cl-foot button { display: inline-flex; align-items: center; gap: 2px; color: var(--text-muted); scroll-margin-top: 16px; }
+.cl-foot button:hover, .cl-foot button.open { color: var(--text-primary); }
+.cl-note { margin: var(--sp-5) 8px 0; font-size: var(--fs-xs); color: var(--text-muted); }
+.cl-dlg { width: min(540px, calc(100vw - 32px)); }
+.cl-dlg h3 { font-size: var(--fs-lg); line-height: var(--lh-lg); margin-bottom: 8px; }
+.cl-dlg p { margin: 0 0 10px; font-size: var(--fs-base); color: var(--text-secondary); }
+.cl-dlg p.muted { font-size: var(--fs-sm); color: var(--text-muted); }
+.cl-dlg b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.cl-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 14px 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--bg-inset); font-size: var(--fs-sm); }
+.cl-facts dt { color: var(--text-muted); }
+.cl-facts dd { margin: 0; color: var(--text-secondary); }
+.cl-ack { display: flex; align-items: center; gap: var(--sp-2); margin: 4px 0 0; color: var(--text-primary); cursor: pointer; }
+.cl-dlg .acts { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: 18px; }
+/* low-disk indicator: rendered only while the drive is low and something is safe to free */
+.srow.low svg { color: var(--status-warning); }
+.side-low { padding: var(--sp-2) var(--sp-2) 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.side-low .muted { font-size: var(--fs-xs); }
+.side-low + .side-foot { border-top: 0; padding-top: 4px; }
+
 /* ===== Status bar ===== */
 .status { grid-area: status; display: flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-3); background: var(--bg-app); border-top: 1px solid var(--border);
   font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; }
@@ -573,6 +665,8 @@ const IC = {
   wrap: '<path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><path d="M3 18h7"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   rows: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/>',
+  disk: '<line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/>',
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -858,6 +952,7 @@ const S = {
   pill: false, collapsedRoots: {}, dormantOpen: {}, expandedGaps: {},
   firstRun: null, streamN: 0, palette: null, help: false, menu: null, toast: null, gAt: 0, lastOp: null,
   treeOpen: { 'src': true, 'src/auth': true }, filePath: 'src/auth/session.ts',
+  clean: null /* "Free up space" page view state; null = not on the page */, term: 'worktree' /* or 'workspace' (doc 07 open question 5) */,
 };
 
 /* ===================================================================
@@ -898,7 +993,8 @@ function wtBadges(w) {
 const curWt = () => S.scope.kind === 'wt' ? WT[S.scope.wt] : null;
 const curRepo = () => curWt()?.repo;
 const shortBranch = b => b.replace(/^(claude|codex|t3)\//, '');
-function mode() { if (S.firstRun) return 'firstrun'; if (S.scope.kind === 'new') return 'new'; return S.tab; }
+const navScope = () => S.clean ? { kind: 'clean' } : S.scope;
+function mode() { if (S.firstRun) return 'firstrun'; if (S.clean) return 'cleanup'; if (S.scope.kind === 'new') return 'new'; return S.tab; }
 function changesItem() {
   const w = curWt(); const snap = SNAP[w.id]; if (!snap) return null;
   if (S.diffScope === 'base' && !w.main) {
@@ -1032,7 +1128,8 @@ function renderFile(it, f, fi) {
 const $app = document.getElementById('app'), $ov = document.getElementById('overlay');
 function render() {
   const ds = document.querySelector('.diff-scroll'), ls = document.querySelector('.lscroll');
-  const keep = { d: ds ? ds.scrollTop : 0, l: ls ? ls.scrollTop : 0, t: ds ? ds.dataset.t : null };
+  const cs = document.querySelector('.cl-scroll');
+  const keep = { d: ds ? ds.scrollTop : 0, l: ls ? ls.scrollTop : 0, t: ds ? ds.dataset.t : null, c: cs ? cs.scrollTop : 0 };
   const ae = document.activeElement, focusId = ae && ae.id && /^(draft|ctitle|cdesc)$/.test(ae.id) ? ae.id : null;
   const selr = focusId ? [ae.selectionStart, ae.selectionEnd] : null;
   const root = document.documentElement;
@@ -1040,9 +1137,10 @@ function render() {
   S.cb ? root.dataset.diff = 'cb' : delete root.dataset.diff;
   S.compact ? root.dataset.density = 'compact' : delete root.dataset.density;
   const m = mode();
-  $app.className = 'app' + (S.rail ? ' rail' : '') + (m === 'branches' ? ' wide' : '') + (m === 'firstrun' ? ' hero' : '');
-  $app.innerHTML = renderTitle() + renderSidebar() + (m === 'firstrun' ? renderHero() : renderRhead() + renderList() + renderDetail()) + renderStatus();
+  $app.className = 'app' + (S.rail ? ' rail' : '') + (m === 'branches' ? ' wide' : '') + (m === 'firstrun' || m === 'cleanup' ? ' hero' : '');
+  $app.innerHTML = renderTitle() + renderSidebar() + (m === 'firstrun' ? renderHero() : m === 'cleanup' ? renderCleanup() : renderRhead() + renderList() + renderDetail()) + renderStatus();
   renderOverlay();
+  const nc = document.querySelector('.cl-scroll'); if (nc) nc.scrollTop = keep.c;
   const nd = document.querySelector('.diff-scroll'), nl = document.querySelector('.lscroll');
   if (nd && nd.dataset.t === keep.t) nd.scrollTop = keep.d;
   if (nl) nl.scrollTop = keep.l;
@@ -1052,6 +1150,7 @@ function render() {
 }
 function crumbs() {
   if (S.firstRun) return '<b>Welcome</b>';
+  if (S.clean) return '<b>Free up space</b>';
   if (S.scope.kind === 'new') return `<b>What’s new</b>`;
   const w = curWt(), root = ROOTS.find(x => x.id === REPOS[w.repo].root);
   const tab = { changes: 'Changes', history: 'History', files: 'Files', branches: 'Branches' }[S.tab];
@@ -1065,7 +1164,7 @@ function renderTitle() {
     <div class="winctl"><div>${icon('minus')}</div><div>${icon('square')}</div><div>${icon('x')}</div></div></header>`;
 }
 function repoRows(r) {
-  const sc = S.scope; const ws = REPOS[r].wts; const m = mainWt(r);
+  const sc = navScope(); const ws = REPOS[r].wts; const m = mainWt(r);
   const sel = sc.kind === 'wt' && sc.wt === m.id;
   let h = `<div class="srow${sel ? ' sel' : ''}${S.firstRun === "scanning" && allRepos().indexOf(r) === S.streamN - 1 ? " stream-in" : ""}" data-act="scope" data-wt="${m.id}" title="${esc(m.path)}"><span class="srow-ic">${icon('repo')}</span><span class="name">${r}</span><span class="badges">${S.firstRun ? '' : badgesFor(r)}</span></div>`;
   if (!S.firstRun) for (const w of ws) if (!w.main) {
@@ -1075,7 +1174,8 @@ function repoRows(r) {
   return h;
 }
 function renderSidebar() {
-  const sc = S.scope, nNew = S.firstRun === 'empty' ? 0 : unreadCount();
+  const sc = navScope(), nNew = S.firstRun === 'empty' ? 0 : unreadCount();
+  const low = clLow(), lowTip = low ? `C: ${gb(CL.disk.free)} free. ${gb(mbOf(clDepsElig(), 'deps'))} of rebuildable files can be freed.` : '';
   if (S.rail) {
     const tile = r => { const m = mainWt(r), sel = sc.kind === 'wt' && curRepo() === r;
       const dot = repoChanging(r) ? '<span class="dot chg"></span>' : COMMITS[r].some(c => isRecent(c) && !commitRead(c)) ? '<span class="dot unr"></span>' : '';
@@ -1084,7 +1184,7 @@ function renderSidebar() {
     return `<aside class="sidebar"><div class="side-scroll">
       <div class="srow${sc.kind === 'new' ? ' sel' : ''}" data-act="new" title="What’s new (${nNew})"><span class="mono-tile">${icon('inbox', 'sm')}${nNew ? '<span class="dot unr"></span>' : ''}</span></div><div class="rail-sep"></div>
       ${S.firstRun === 'empty' ? '' : active.map(tile).join('')}</div>
-      <div class="side-foot"><div class="srow" data-act="addFolder" title="Add folder">${icon('folderPlus')}</div><div class="srow" data-act="palette" data-q=">" title="Settings">${icon('sliders')}</div><div class="srow" data-act="rail" title="Expand sidebar (Ctrl+\\)">${icon('panel')}</div></div></aside>`;
+      <div class="side-foot"><div class="srow" data-act="addFolder" title="Add folder">${icon('folderPlus')}</div>${low ? `<div class="srow low${S.clean ? ' sel' : ''}" data-act="cleanup" title="${lowTip}">${icon('disk')}</div>` : ''}<div class="srow" data-act="palette" data-q=">" title="Settings">${icon('sliders')}</div><div class="srow" data-act="rail" title="Expand sidebar (Ctrl+\\)">${icon('panel')}</div></div></aside>`;
   }
   let h = `<aside class="sidebar"><div class="side-scroll">
     <div class="srow top${sc.kind === 'new' && !S.firstRun ? ' sel' : ''}" data-act="new"><span class="srow-ic">${icon('inbox')}</span><span class="name">What’s new</span>${nNew ? `<span class="b-unread">${nNew}</span>` : ''}</div>`;
@@ -1112,7 +1212,7 @@ function renderSidebar() {
       h += '</div></div>';
     }
   }
-  return h + `</div><div class="side-foot"><div class="srow" data-act="addFolder">${icon('folderPlus')}<span class="name">Add folder</span></div><button class="tbtn" data-act="rail" title="Collapse to icons (Ctrl+\\)">${icon('panel')}</button><button class="tbtn" data-act="palette" data-q=">" title="Settings">${icon('sliders')}</button></div></aside>`;
+  return h + `</div>${low ? `<div class="side-low"><div class="srow low${S.clean ? ' sel' : ''}" data-act="cleanup" title="${lowTip}">${icon('disk')}<span class="name">C: ${gb(CL.disk.free)} free</span><span class="muted">Free up space</span></div></div>` : ''}<div class="side-foot"><div class="srow" data-act="addFolder">${icon('folderPlus')}<span class="name">Add folder</span></div><button class="tbtn" data-act="rail" title="Collapse to icons (Ctrl+\\)">${icon('panel')}</button><button class="tbtn" data-act="palette" data-q=">" title="Settings">${icon('sliders')}</button></div></aside>`;
 }
 function renderRhead() {
   if (S.scope.kind === 'new') {
@@ -1133,7 +1233,7 @@ function renderRhead() {
 }
 function renderStatus() {
   const m = mode();
-  const hints = m === 'firstrun' ? [['Ctrl K', 'commands']] : m === 'files' ? [['J K', 'files'], ['Ctrl P', 'go to file'], ['E', 'editor']]
+  const hints = m === 'firstrun' ? [['Ctrl K', 'commands']] : m === 'cleanup' ? [['Esc', 'back'], ['Ctrl K', 'commands']] : m === 'files' ? [['J K', 'files'], ['Ctrl P', 'go to file'], ['E', 'editor']]
     : [['J K', 'items'], ['N P', 'files'], ['A', 'ask agent'], ['Ctrl ↵', 'commit'], ['?', 'shortcuts']];
   const n = S.firstRun === 'empty' ? 0 : S.firstRun === 'scanning' ? S.streamN : allRepos().length;
   return `<footer class="status"><span><span class="ok"></span>${S.firstRun === 'scanning' ? `Scanning… ${n} repos found` : `Watching ${n} repos`}</span>
@@ -1307,7 +1407,7 @@ function renderHero() {
     <div class="scanlist">${found.map((r, i) => `<div class="${i === found.length - 1 ? "stream-in" : ""}">${icon('repo', 'sm')}<span class="grow ellip">${r}</span>${repoDirty(r) ? `<span class="b-dirty">${repoDirty(r)}</span>` : ''}<span style="color:var(--status-success);display:flex">${icon('check', 'sm')}</span></div>`).join('')}</div>
     <p class="muted" style="margin-top:14px;font-size:var(--fs-sm)">Uncommitted work shows as Current changes. Commits from the last 24 hours start unread.</p></div></section>`;
 }
-function startFirstRun() { close(); S.firstRun = 'empty'; S.streamN = 0; S.pill = false; render(); }
+function startFirstRun() { close(); clLeave(); S.firstRun = 'empty'; S.streamN = 0; S.pill = false; render(); }
 function startScan() {
   S.firstRun = 'scanning'; S.streamN = 0; render();
   const total = allRepos().length;
@@ -1316,11 +1416,370 @@ function startScan() {
 }
 
 /* ===================================================================
+   Free up space (cleanup page) — docs/research/07 + 08. All data is fake.
+   Sizes are in MB. Tiers: fin = Finished, idle, rev = has unsaved work,
+   codex = managed by Codex, left = leftover folder; Kept is a count only.
+   =================================================================== */
+const CTOOL = { T3: { n: 'T3 Code', ic: 'layers' }, Codex: { n: 'Codex', ic: 'terminal' }, Claude: { n: 'Claude', ic: 'sparkles' }, Other: { n: 'Other', ic: 'folder' } };
+const CL = { phase: 'idle', scanned: false, n: 0, total: 156, timer: null, mtimer: null, merged: false, mN: 0, mTotal: 284, job: null, result: null, log: [], off: {}, on: {},
+  disk: { total: 930000, free: 31600 }, items: [], branches: [], brKept: [['Commits that exist only on this computer', 31], ['Protected name (main, release/*, archive/*)', 17]],
+  kept: [['Your main checkout', 10], ['Changed in the last 24 hours', 53, 'available tomorrow if they stay quiet'], ['In use right now', 3], ['Locked by Claude while a session runs', 2], ['A rebase is in progress', 1], ['Couldn’t be checked, so it was left alone', 1]],
+  keptMb: { T3: 7900, Codex: 0, Claude: 1500, Other: 0 } };
+(() => {
+  let n = 0;
+  const add = (tier, tool, repo, branch, mb, parts, o) => CL.items.push({ id: 'k' + (++n), tier, tool, repo, branch, mb, parts, deps: parts.reduce((s, p) => s + p[1], 0), ...o });
+  const nm = mb => [['node_modules', mb]];
+  add('fin', 'T3', 'web-app', 't3/fix-login-redirect', 1400, nm(1300), { proof: 'merged', days: 12 });
+  add('fin', 'T3', 'web-app', 't3/add-export-csv', 900, [['node_modules', 620], ['.svelte-kit', 200]], { proof: 'same', days: 9 });
+  add('fin', 'T3', 'api-server', 't3/retry-queue', 600, nm(540), { proof: 'merged', days: 3 });
+  add('fin', 'T3', 'billing-service', 't3/invoice-rounding', 300, [['target', 250]], { proof: 'same', days: 6 });
+  add('fin', 'T3', 'web-app', 't3/nav-a11y', 200, nm(150), { proof: 'merged', days: 15 });
+  add('fin', 'Claude', 'docs-site', 'claude/fix-nav-a41f', 400, nm(350), { proof: 'merged', days: 6 });
+  add('fin', 'Claude', 'api-server', 'claude/rate-limit-9c2d', 100, nm(60), { proof: 'merged', days: 4 });
+  add('idle', 'T3', 'web-app', 't3/dark-mode-experiment', 700, nm(650), { days: 21 });
+  add('idle', 'T3', 'game-jam', 't3/particle-pool', 400, [['target', 350]], { days: 34 });
+  add('idle', 'T3', 'api-server', 't3/graphql-spike', 250, nm(220), { days: 19 });
+  add('idle', 'T3', 'mobile-app', 't3/offline-cache', 150, nm(120), { days: 27 });
+  add('idle', 'T3', 'design-tokens', 't3/oklch-palette', 60, [], { days: 44 });
+  add('idle', 'T3', 'infra', 't3/terraform-modules', 40, [], { days: 16 });
+  add('rev', 'T3', 'game-jam', 't3/asset-pipeline', 11700, [['target', 6100], ['build', 4500], ['node_modules', 600]], { days: 9, lose: [{ t: '3 uncommitted files', f: 'src/assets/pack.ts, src/assets/atlas.ts +1' }] });
+  add('rev', 'T3', 'web-app', 't3/draft-payments', 800, nm(700), { days: 9, lose: [{ t: '2 uncommitted files', f: 'src/payments/checkout.ts, src/payments/stripe.ts' }, { t: '1 file only here: .env', f: 'differs from your main checkout' }] });
+  add('rev', 'T3', 'api-server', 't3/queue-rewrite', 300, nm(240), { days: 5, lose: [{ t: '2 files git doesn’t track', f: 'notes/queue-design.md, scripts/replay.ts' }] });
+  add('rev', 'T3', 'billing-service', 't3/tax-tables', 100, [], { days: 2, lose: [{ t: '1 uncommitted file', f: 'src/tax/tables.ts' }] });
+  add('rev', 'Other', 'web-app', 'redesign/nav', 2600, [['node_modules', 1200], ['.next', 1100]], { days: 4, lose: [{ t: '6 uncommitted files', f: 'src/lib/components/Nav.svelte, src/routes/+layout.svelte +4' }] });
+  add('rev', 'Other', 'game-jam', null, 1800, [['target', 1600]], { days: 11, lose: [{ t: '4 commits that exist nowhere else', f: 'no branch points at them', commits: true }] });
+  add('rev', 'Other', 'api-server', 'feat/rate-limit', 1100, nm(950), { days: 23, lose: [{ t: '1 file only here: local.db', f: 'exists nowhere else' }] });
+  add('rev', 'Other', 'mobile-app', 'spike/offline-sync', 600, nm(500), { days: 6, lose: [{ t: '2 files git doesn’t track', f: 'docs/sync-notes.md, scripts/seed.ts' }] });
+  add('rev', 'Other', 'docs-site', 'wip/search', 300, nm(200), { days: 3, lose: [{ t: '1 uncommitted file', f: 'src/search/index.ts' }] });
+  add('codex', 'Codex', 'api-server', null, 800, nm(600), { days: 8 });
+  add('codex', 'Codex', 'billing-service', 'codex/retry-queue-7c1e', 600, nm(450), { days: 5 });
+  add('codex', 'Codex', 'web-app', null, 400, nm(300), { days: 13 });
+  add('codex', 'Codex', 'docs-site', null, 200, nm(150), { days: 17 });
+  const REP = ['api-server', 'game-jam', 'billing-service', 'mobile-app', 'docs-site', 'infra', 'design-tokens'];
+  // 70 leftover folders (1.4 GB): no longer tracked by git; empty or holding only test output
+  [200, 150, 100, 80, 70, 50, 50, ...Array(25).fill(20), ...Array(30).fill(0)].forEach((mb, i) => add('left', 'T3', i % 4 ? 'web-app' : REP[i % 7], null, mb, [], { days: 2 + (i * 7) % 40 }));
+  [100, 60, 40, 0, 0, 0].forEach((mb, i) => add('left', 'Codex', REP[i], null, mb, [], { days: 5 + i * 6 }));
+  [0, 0].forEach((mb, i) => add('left', 'Claude', REP[i + 3], null, mb, [], { days: 20 + i * 9 }));
+  // 284 stale-candidate branches: 140 proven (99 of them t3/), 96 need a decision, 48 kept
+  const SLUG = ['fix-typo-readme', 'bump-deps', 'lint-cleanup', 'rename-env', 'tidy-imports', 'update-ci', 'fix-flaky-test', 'copy-tweaks', 'add-logging', 'remove-dead-code', 'sort-exports', 'fix-404', 'cache-headers', 'tune-timeouts'];
+  const br = (i, tier, proof, why) => CL.branches.push({ id: 'b' + CL.branches.length, tier, proof, why, repo: i % 5 < 3 ? 'web-app' : REP[i % 7],
+    name: `${i % 140 < 99 ? 't3' : i % 140 < 126 ? 'claude' : 'codex'}/${SLUG[(i * 3) % 14]}-${((i + 7) * 2654435761 >>> 0).toString(16).slice(0, 4)}` });
+  for (let i = 0; i < 140; i++) i % 3 === 2 ? br(i, 'fin', 'same', 'Squash-merged: the same changes are in main') : br(i, 'fin', 'merged', `Merged into main ${3 + (i * 5) % 60} days ago`);
+  for (let i = 0; i < 96; i++) i < 61 ? br(i + 140, 'rev', 'pushed', 'Not merged. A full copy is on origin.') : br(i + 140, 'rev', 'gone', `Its remote branch was deleted · not proven merged · ${1 + i % 4} commit${i % 4 ? 's' : ''} differ from main`);
+})();
+
+const gb = mb => !mb ? '0 GB' : mb >= 100 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB';
+const mbOf = (a, k = 'mb') => a.reduce((n, x) => n + x[k], 0);
+const term = (n = 2, cap = false) => { const t = S.term + (n === 1 ? '' : 's'); return cap ? t[0].toUpperCase() + t.slice(1) : t; };
+const nTerm = n => `${n} ${term(n)}`;
+const nDays = d => `${d} day${d === 1 ? '' : 's'}`;
+const clTier = t => CL.items.filter(i => i.tier === t);
+/* rebuildable files: any git state, but never anything active in the last 24 h (those are Kept and not in CL.items) */
+const clDepsElig = () => CL.items.filter(i => i.deps > 0 && i.days >= 1);
+const clPre = { deps: true, fin: true };   // sections whose items start selected; everything else starts unticked
+const clOn = (sec, id) => clPre[sec] ? !CL.off[sec + ':' + id] : !!CL.on[sec + ':' + id];
+function clPool(sec) {
+  if (sec === 'deps') return clDepsElig();
+  if (sec === 'br') return CL.branches.filter(b => b.tier !== 'kept');
+  return clTier(sec);
+}
+const clSel = sec => clPool(sec).filter(x => clOn(sec, x.id));
+const clLow = () => !S.firstRun && CL.disk.free < CL.disk.total * 0.1 && mbOf(clDepsElig(), 'deps') + mbOf(clTier('fin')) >= 1000;
+const clHex = it => ((parseInt(it.id.slice(1)) * 2654435761) >>> 0).toString(16).padStart(8, '0');
+const clLabel = it => `${it.repo} · ${it.tier === 'left' ? 'leftover folder' : it.branch || 'no branch'}`;
+const clName = it => `${it.repo} <span class="muted">·</span> ${it.tier === 'left' ? '<span class="sec">Leftover folder (no longer tracked by git)</span>' : it.branch ? `<span class="b">${esc(it.branch)}</span>` : '<span class="sec">no branch</span>'}`;
+function clPath(it) {
+  const slug = (it.branch || 'detached').split('/').pop();
+  return it.tool === 'T3' ? `C:\\Users\\you\\.t3\\worktrees\\${it.repo}\\t3-${clHex(it)}-…` : it.tool === 'Codex' ? `C:\\Users\\you\\.codex\\worktrees\\${clHex(it).slice(0, 4)}\\${it.repo}`
+    : it.tool === 'Claude' ? `C:\\Users\\you\\.claude-worktrees\\${it.repo}\\${slug}` : `C:\\Users\\you\\worktrees\\${it.repo}-${slug}`;
+}
+function clHint(it) {
+  if (!it.mb || it.deps / it.mb < 0.6) return '';
+  const top = [...it.parts].sort((a, b) => b[1] - a[1])[0][0];
+  return top === 'node_modules' ? 'mostly node_modules' : 'mostly build output';
+}
+function clWhy(it, sec) {
+  if (sec === 'deps') return [`Untouched for ${nDays(it.days)}`, it.parts.map(([p, m]) => `${p} ${gb(m)}`).join(', '), it.tier === 'rev' ? 'unsaved work stays' : ''].filter(Boolean).join(' · ');
+  if (it.tier === 'left') return `Left behind by a removed ${term(1)} · ${it.mb ? 'contains only test output' : 'empty'}`;
+  if (it.tier === 'codex') return 'Managed by Codex · it keeps your 15 most recent and can restore the rest';
+  if (it.tier === 'fin') return [it.proof === 'merged' ? `Merged into main ${nDays(it.days)} ago` : 'Squash-merged: the same changes are in main', 'no uncommitted changes', clHint(it)].filter(Boolean).join(' · ');
+  if (it.tier === 'idle') return ['Not merged', 'branch is kept', `untouched for ${nDays(it.days)}`, clHint(it)].filter(Boolean).join(' · ');
+  return it.lose.map(l => l.t).join(' · ');
+}
+
+function openCleanup() {
+  if (S.firstRun) return;
+  close(); S.clean = { open: null, exp: null, more: {}, confirm: null };
+  if (!CL.scanned && CL.phase !== 'clean') clScan();
+}
+function clLeave() {
+  if (!S.clean) return;
+  if (CL.phase === 'scan') { clearTimeout(CL.timer); CL.phase = 'idle'; }
+  if (!CL.merged && CL.phase !== 'clean') clearTimeout(CL.mtimer);   // leaving cancels an unfinished scan
+  if (CL.phase !== 'clean') CL.result = null;
+  S.clean = null;
+}
+/* Simulated scan, time-compressed. Step 1 sizes folders (fast, the number counts up); step 2 checks which branches are merged (slower). */
+function clScan() {
+  clearTimeout(CL.timer); clearTimeout(CL.mtimer);
+  CL.phase = 'scan'; CL.n = 0; CL.merged = false; CL.mN = 0; CL.scanned = false; CL.result = null;
+  const size = () => {
+    if (CL.phase !== 'scan') return;
+    CL.n = Math.min(CL.total, CL.n + 3);
+    if (CL.n >= CL.total) { CL.phase = 'ready'; CL.mtimer = setTimeout(merge, 120); } else CL.timer = setTimeout(size, 55);
+    render();
+  };
+  const merge = () => {
+    CL.mN = Math.min(CL.mTotal, CL.mN + 4);
+    if (CL.mN >= CL.mTotal) { CL.merged = true; CL.scanned = true; } else CL.mtimer = setTimeout(merge, 110);
+    render();
+  };
+  CL.timer = setTimeout(size, 250);
+}
+const clJobItems = k => k.id ? CL.items.filter(i => i.id === k.id) : clSel(k.kind);
+function clRun() {
+  const c = S.clean, k = c.confirm, its = clJobItems(k); c.confirm = null; c.exp = null;
+  if (!its.length) return render();
+  if (k.kind === 'br') {
+    CL.branches = CL.branches.filter(b => !its.includes(b)); its.forEach(b => CL.log.unshift({ label: `${b.repo} · ${b.name}`, mb: 0 }));
+    render(); toast(`Deleted ${its.length} branch${its.length === 1 ? '' : 'es'} · tips are remembered for 30 days`); return;
+  }
+  c.open = null; CL.result = null; CL.phase = 'clean';
+  CL.job = { kind: k.kind, items: its, i: 0, freed: 0, br: 0, stop: false };
+  render(); document.querySelector('.cl-scroll')?.scrollTo({ top: 0 });
+  CL.timer = setTimeout(clStep, 350);
+}
+function clStep() {
+  const j = CL.job; if (!j) return;
+  const it = j.items[j.i]; let freed;
+  if (j.kind === 'deps') { freed = it.deps; it.mb -= it.deps; it.deps = 0; it.parts = []; }
+  else {
+    freed = it.mb; CL.items.splice(CL.items.indexOf(it), 1);
+    if (j.kind === 'fin' && it.branch) j.br++;
+    CL.log.unshift({ label: clLabel(it), mb: it.mb });
+  }
+  j.freed += freed; CL.disk.free += freed; j.i++;
+  if (j.i >= j.items.length || j.stop) {
+    const n = j.i, text = j.kind === 'deps' ? `Rebuildable files removed from ${nTerm(n)} · every ${term(1)} and all your work is still there`
+      : j.kind === 'fin' ? `${nTerm(n)} and ${j.br} branch${j.br === 1 ? '' : 'es'} removed`
+      : j.kind === 'idle' ? `${n} idle ${term(n)} removed · ${n === 1 ? 'its branch is' : `all ${n} branches are`} kept`
+      : j.kind === 'left' ? `${n} leftover folder${n === 1 ? '' : 's'} removed`
+      : `1 ${term(1)} removed · its unique files are in the Recycle Bin · the branch is kept`;
+    CL.result = { mb: j.freed, br: j.kind === 'fin' ? j.br : 0, text: text + (j.stop && n < j.items.length ? ` · stopped, ${j.items.length - n} left` : '') };
+    CL.job = null; CL.phase = 'ready';
+    if (!S.clean) { toast(`Freed ${gb(CL.result.mb)}`); CL.result = null; }
+  } else CL.timer = setTimeout(clStep, 60 + Math.min(700, Math.round(freed / 12)));
+  render();
+}
+
+function renderCleanup() {
+  const quiet = CL.phase !== 'ready';
+  return `<section class="clean"><div class="cl-top"><button class="tbtn" data-act="clBack" title="Back (Esc)" aria-label="Back">${icon('back')}</button><h1>Free up space</h1></div>
+    <div class="cl-scroll"><div class="cl-col">${clHero()}${clDisk()}${quiet ? '' : clMore()}</div></div></section>`;
+}
+function clHero() {
+  const big = (mb, ap) => { const g = mb >= 100 || !mb; return `<div class="cl-num">${ap ? '<span class="ap">~</span>' : ''}${!mb ? '0' : g ? (mb / 1000).toFixed(1) : mb}<span class="u">${g ? 'GB' : 'MB'}</span></div>`; };
+  const bar = p => `<div class="hero-bar cl-prog"><i style="width:${p}%"></i></div>`;
+  const all = clDepsElig();
+  if (CL.phase === 'scan') {
+    const tot = mbOf(all, 'deps'), top = Math.max(0, ...all.map(i => i.deps)), f = CL.n / CL.total;
+    const found = Math.round(((tot - top) * f + (f >= 0.4 ? top : 0)) / 100) * 100;
+    return `<div class="cl-hero">${big(found)}<div class="cl-cap">of rebuildable files found so far</div>${bar(100 * f)}
+      <div class="cl-sub num">Sizing ${CL.total} folders… ${CL.n} done</div><div class="cl-acts"><button class="btn primary cl-go" disabled>Remove rebuildable files</button></div></div>`;
+  }
+  if (CL.phase === 'clean') {
+    const j = CL.job, cur = j.items[Math.min(j.i, j.items.length - 1)];
+    return `<div class="cl-hero">${big(j.freed)}<div class="cl-cap">freed so far</div>${bar(100 * j.i / j.items.length)}
+      <div class="cl-sub num">Cleaning up… ${j.i} of ${j.items.length} · ${esc(clLabel(cur))}</div>
+      <div class="cl-acts"><button class="btn cl-go" data-act="clStop" ${j.stop ? 'disabled' : ''} title="Finishes the current item, then stops. Nothing is left half-removed.">${j.stop ? 'Stopping…' : 'Stop'}</button></div></div>`;
+  }
+  const r = CL.result, sel = clSel('deps'), n = sel.length, mb = mbOf(sel, 'deps'), fin = clSel('fin'), open = S.clean.open === 'deps';
+  const second = !CL.merged ? `<span class="cl-chk num"><span class="bar"><i style="width:${Math.round(100 * CL.mN / CL.mTotal)}%"></i></span>Checking which branches are merged… ${CL.mN} of ${CL.mTotal} · this can take a few minutes</span>`
+    : fin.length ? `<button class="btn" data-act="clGo" data-s="fin">Remove ${fin.length} finished ${term(fin.length)} (${gb(mbOf(fin))})</button>` : '';
+  const acts = `<div class="cl-acts">${n ? `<button class="btn primary cl-go" data-act="clGo" data-s="deps">Remove rebuildable files (${gb(mb)})</button>` : ''}${second}</div>`;
+  const disc = all.length ? `<button class="cl-disc${open ? ' open' : ''}" data-act="clOpen" data-s="deps" ${open ? 'id="cl-open"' : ''} aria-expanded="${open}">Review what’s included${icon('chevD', 'sm')}</button>${open ? clList('deps') : ''}` : '';
+  if (r) return `<div class="cl-hero">${big(r.mb)}<div class="cl-cap ok">${icon('check')}freed</div><div class="cl-sub">${r.text}</div>
+    <div class="cl-sub num">${gb(CL.disk.free)} free on C: now${r.br ? ` · <button class="linkbtn" data-act="clUndoBr">Undo branch deletions</button>` : ''}${CL.log.length ? ` · <button class="linkbtn" data-act="clOpen" data-s="recent">Recently cleaned</button>` : ''}</div>${acts}</div>`;
+  if (n) return `<div class="cl-hero">${big(mb, true)}<div class="cl-cap">of rebuildable files can be freed</div>
+    <div class="cl-sub">Dependencies and build output in ${nTerm(n)}. Keeps every ${term(1)} and all your work; skips anything active in the last 24 hours.</div>${acts}${clTools()}${disc}</div>`;
+  if (all.length) return `<div class="cl-hero">${big(0)}<div class="cl-cap">Nothing is selected.</div><div class="cl-sub">Tick items below to include them.</div>${acts}${disc}</div>`;
+  const rest = mbOf(CL.items);
+  return `<div class="cl-hero">${big(0)}<div class="cl-cap">${rest ? 'No rebuildable files left to remove.' : 'Nothing to clean up.'}</div>
+    <div class="cl-sub">${rest ? `${gb(rest)} is still in agent ${term()}. See below.` : `Agent ${term()} are using no extra space.`}</div>${acts}</div>`;
+}
+function clTools() {
+  return `<div class="cl-tools">${Object.keys(CTOOL).map(t => {
+    const its = CL.items.filter(i => i.tool === t), tot = mbOf(its) + CL.keptMb[t], can = mbOf(clSel('deps').filter(i => i.tool === t), 'deps');
+    return `<div title="${CTOOL[t].n}: ${gb(tot)} in agent ${term()}, ${gb(can)} of it rebuildable and selected"><span class="tool">${icon(CTOOL[t].ic)}${CTOOL[t].n}</span><div class="v num">${gb(can)} <span class="muted">of ${gb(tot)}</span></div></div>`;
+  }).join('')}</div>`;
+}
+function clDisk() {
+  const d = CL.disk, sel = CL.phase === 'ready' && !CL.result ? mbOf(clSel('deps'), 'deps') : 0, pct = x => (100 * x / d.total).toFixed(2);
+  return `<div class="cl-disk"><span class="mono">C:</span><div class="cl-dbar" role="img" aria-label="Drive C: ${gb(d.free)} free of ${Math.round(d.total / 1000)} GB"><i class="u" style="width:${pct(d.total - d.free - sel)}%"></i>${sel ? `<i class="f" style="width:${pct(sel)}%" title="Freed by the button above"></i>` : ''}</div>
+    <span class="num">${gb(d.free)} free of ${Math.round(d.total / 1000)} GB${sel ? ` <span class="muted">· ${gb(d.free + sel)} after</span>` : ''}</span></div>
+    ${CL.scanned && CL.phase === 'ready' ? `<div class="cl-meta">Checked just now · <button class="linkbtn" data-act="clRescan">Check again</button></div>` : ''}`;
+}
+function clRow(it, sec) {
+  const key = sec + it.id, open = S.clean.exp === key, cb = sec !== 'rev' && it.tier !== 'codex' || sec === 'deps', tick = clOn(sec, it.id);
+  const mb = sec === 'deps' ? it.deps : it.mb, share = it.mb ? Math.round(100 * it.deps / it.mb) : 0;
+  return `<div class="cl-it${open ? ' open' : ''}"><div class="cl-item" data-act="clExp" data-k="${key}">
+    ${cb ? `<span class="cbx${tick ? ' on' : ''}" data-act="clTick" data-s="${sec}" data-id="${it.id}" role="checkbox" aria-checked="${tick}" aria-label="Include ${esc(clLabel(it))}">${icon('check')}</span>` : '<span class="cl-nocb"></span>'}
+    <div class="grow"><div class="nm ellip">${clName(it)}</div><div class="why">${esc(clWhy(it, sec))}</div></div>
+    <div class="sz num"><div>${gb(mb)}</div>${sec !== 'deps' && it.deps ? `<div class="bar" title="${gb(it.deps)} of ${gb(it.mb)} is dependencies and build output"><i style="width:${share}%"></i></div>` : ''}</div></div>
+    ${open ? clDetail(it, sec) : ''}</div>`;
+}
+function clDetail(it, sec) {
+  const tn = CTOOL[it.tool].n, left = it.tier === 'left', sha = clHex(it).slice(0, 7);
+  const row = (a, b = '', c = '') => `<div class="dr"><span>${a}</span><span class="num">${b}</span><span class="muted">${c}</span></div>`;
+  const ok = t => `<div class="ck">${icon('check', 'sm')}<span>${t}</span></div>`;
+  const tip = s => `data-act="toast" data-msg="${esc(s)}"`;
+  const quiet = `untouched for ${nDays(it.days)}`, names = it.parts.map(p => p[0]).join(', ');
+  const openIn = t => `<button class="btn sm" ${tip(`Opening that folder in ${CTOOL[t].n}`)}>${icon(CTOOL[t].ic, 'sm')}Open in ${CTOOL[t].n}</button>`;
+  const links = [`<button class="linkbtn" ${tip('Opening Explorer')}>Show in Explorer</button>`];
+  if (!left && it.tool !== 'Other' && sec !== 'rev') links.push(`<button class="linkbtn" ${tip(`Opening that folder in ${tn}`)}>Open in ${tn}</button>`);
+  if (sec !== 'rev') links.push(`<button class="linkbtn" data-act="clKeep" data-id="${it.id}">Always keep</button>`);
+  let h;
+  if (sec === 'deps') h = `<div class="dh">Will be removed</div>${it.parts.map(([p, m]) => row(`<span class="mono">${p}</span>`, gb(m), 'can be rebuilt')).join('')}
+    <div class="dh">Stays</div><div class="dr1">The ${term(1)}, your files, uncommitted and untracked changes, .env, the branch and the agent thread${it.tier === 'rev' ? ` (${esc(it.lose.map(l => l.t).join(', '))})` : ''}.</div>
+    <div class="dr1 muted">The agent will need to reinstall dependencies (for example npm install) before it can run this project again.</div>`;
+  else if (sec === 'rev') {
+    const commits = it.lose.some(l => l.commits);
+    h = `<div class="dh">You lose</div>${it.lose.map(l => row(esc(l.t), '', esc(l.f))).join('')}
+      <div class="dr1 muted">${commits ? 'Removing this makes the commits unrecoverable after git’s next cleanup.' : 'These would go to the Recycle Bin.'}</div>
+      <div class="acts"><button class="btn sm" ${tip('Opening its changes in the diff view')}>Show changes</button>${it.tool === 'Other' ? ['T3', 'Claude', 'Codex'].map(openIn).join('') : openIn(it.tool)}</div>
+      <div class="lk">${it.deps ? `<button class="linkbtn" data-act="clGo" data-s="deps" data-id="${it.id}">Remove rebuildable files only (${gb(it.deps)}, keeps your work)</button><span class="muted">·</span>` : ''}<button class="linkbtn" data-act="clGo" data-s="one" data-id="${it.id}">Remove anyway…</button></div>`;
+  } else if (left) h = `<div class="dh">Will be removed</div>${row(it.mb ? 'Folder contents' : 'An empty folder', it.mb ? gb(it.mb) : '', it.mb ? 'test output only' : '')}
+    <div class="dh">You lose</div><div class="dr1">Nothing. ${it.mb ? 'It holds only test output, which can be regenerated.' : 'The folder is empty.'}</div>
+    <div class="dh">Checked just now</div>${ok('git no longer tracks this folder')}${ok(it.mb ? 'Contains only test output' : 'Empty')}${ok(`Nothing running, ${quiet}`)}`;
+  else {
+    const fin = it.tier === 'fin';
+    h = `<div class="dh">Will be removed</div>${it.deps ? row('Dependencies and build output', gb(it.deps), names) : ''}${row('Checked-out files', gb(it.mb - it.deps), 'all stored in git')}
+      ${fin ? row(`The branch <span class="mono">${esc(it.branch)}</span>`, '', it.proof === 'merged' ? 'merged into main' : 'same changes are in main') : ''}
+      ${fin ? '' : `<div class="dh">Stays</div><div class="dr1">The branch <span class="mono">${esc(it.branch)}</span> and every commit on it.</div>`}
+      <div class="dh">You lose</div><div class="dr1">Nothing. Every commit stays in git.</div>
+      <div class="dh">Checked just now</div>${fin ? ok(it.proof === 'merged' ? `Merged into main (${sha}, ${nDays(it.days)} ago)` : `The same changes are in main (content match, ${sha})`) : ''}
+      ${ok('No uncommitted or untracked files')}${ok('No files that exist only here')}${ok(`Not locked, nothing running, ${quiet}`)}`;
+  }
+  return `<div class="cl-det">${h}<div class="mono muted path">${esc(clPath(it))}</div><div class="lk">${links.join('<span class="muted">·</span>')}</div></div>`;
+}
+/* a reviewable list: header with select-all and the action, then rows grouped by tool, largest first, 5 per group */
+function clList(sec) {
+  const pool = clPool(sec), sel = clSel(sec), k = sec === 'deps' ? 'deps' : 'mb', allOn = sel.length === pool.length;
+  const verb = { fin: () => `Remove ${nTerm(sel.length)} (${gb(mbOf(sel))})…`, idle: () => `Remove ${nTerm(sel.length)} (${gb(mbOf(sel))})…`, left: () => `Remove ${sel.length} folder${sel.length === 1 ? '' : 's'} (${gb(mbOf(sel))})…` }[sec];
+  let h = `<div class="cl-lh"><button class="linkbtn" data-act="clAll" data-s="${sec}">${allOn ? 'Select none' : 'Select all'}</button><span class="num">${sel.length} of ${pool.length} selected · ${gb(mbOf(sel, k))}</span><span class="grow"></span>
+    ${verb && sel.length ? `<button class="btn sm" data-act="clGo" data-s="${sec}">${verb()}</button>` : ''}</div>`;
+  for (const t of Object.keys(CTOOL)) {
+    const its = pool.filter(i => i.tool === t).sort((a, b) => b[k] - a[k]); if (!its.length) continue;
+    const gk = sec + t, show = S.clean.more[gk] ? its : its.slice(0, 5);
+    h += `<div class="cl-g">${icon(CTOOL[t].ic)}${CTOOL[t].n}<span class="muted num">· ${its.length} · ${gb(mbOf(its, k))}</span></div>${show.map(i => clRow(i, sec)).join('')}`;
+    if (show.length < its.length) h += `<button class="cl-morebtn" data-act="clMore" data-g="${gk}">… ${its.length - show.length} more</button>`;
+  }
+  return `<div class="cl-list">${h}</div>`;
+}
+function clBranches() {
+  const pool = clPool('br'), sel = clSel('br'), fin = pool.filter(b => b.tier === 'fin'), rev = pool.filter(b => b.tier === 'rev'), finOn = fin.filter(b => clOn('br', b.id)).length;
+  const row = b => { const tick = clOn('br', b.id); return `<div class="cl-it"><div class="cl-item" data-act="clTick" data-s="br" data-id="${b.id}">
+    <span class="cbx${tick ? ' on' : ''}" role="checkbox" aria-checked="${tick}">${icon('check')}</span><div class="grow"><div class="nm ellip">${b.repo} <span class="muted">·</span> <span class="b">${esc(b.name)}</span></div><div class="why">${esc(b.why)}</div></div></div></div>`; };
+  const group = (key, title, its) => { if (!its.length) return ''; const show = S.clean.more[key] ? its : its.slice(0, 5);
+    return `<div class="cl-g">${title}<span class="muted num">· ${its.length}</span></div>${show.map(row).join('')}${show.length < its.length ? `<button class="cl-morebtn" data-act="clMore" data-g="${key}">… ${its.length - show.length} more</button>` : ''}`; };
+  const kept = CL.brKept.reduce((n, k) => n + k[1], 0);
+  return `<div class="cl-sec"><p class="intro">Tidying only: branches free almost no space. ${fin.length} are proven finished (${fin.filter(b => b.name.startsWith('t3/')).length} of them <span class="mono">t3/</span> branches). Nothing is selected until you choose, and remote branches are never touched.</p>
+    <div class="cl-lh"><button class="linkbtn" data-act="clAll" data-s="br">${fin.length && finOn === fin.length ? 'Select none' : `Select all ${fin.length} proven`}</button><span class="num">${sel.length} selected</span><span class="grow"></span>${sel.length ? `<button class="btn sm" data-act="clGo" data-s="br">Delete ${sel.length} branch${sel.length === 1 ? '' : 'es'}…</button>` : ''}</div>
+    <div class="cl-list">${group('brfin', 'Proven finished', fin)}${group('brrev', 'Your call: not proven merged', rev)}
+    <div class="cl-g">Kept<span class="muted num">· ${kept}</span></div>${CL.brKept.map(([w, n]) => `<div class="cl-kr"><span>${w}</span><span class="num muted">${n}</span></div>`).join('')}</div></div>`;
+}
+function clMore() {
+  const c = S.clean, T = term(2, true), chk = '<span class="muted">checking…</span>';
+  const rev = [...clTier('rev'), ...clTier('codex')], brFin = CL.branches.filter(b => b.tier === 'fin').length, keptN = CL.kept.reduce((n, k) => n + k[1], 0);
+  const sec = {
+    fin: () => `<div class="cl-sec"><p class="intro">Merged into main, no uncommitted changes, nothing only here, quiet for 24 hours. The folder and its merged branch are removed. <b>Every commit stays in git.</b></p>${clList('fin')}</div>`,
+    left: () => `<div class="cl-sec"><p class="intro">Folders a removed ${term(1)} left behind. Git no longer tracks them, so no other tool lists them. Each is empty or holds only test output.</p>${clList('left')}</div>`,
+    idle: () => `<div class="cl-sec"><p class="intro">These aren’t merged yet. Removing a ${term(1)} deletes its folder only. <b>The branch and all commits are kept</b>, and you can open the branch again any time.</p>${clList('idle')}</div>`,
+    rev: () => { const cx = clTier('codex');
+      return `<div class="cl-sec"><p class="intro">Never removed in bulk. Finish or commit the work in the agent first, or free the space without touching it.</p><div class="cl-list">${clTier('rev').sort((a, b) => b.mb - a.mb).map(i => clRow(i, 'rev')).join('')}
+        ${cx.length ? `<div class="cl-g">${icon('terminal')}Codex<span class="muted num">· ${cx.length} · ${gb(mbOf(cx))}</span><span class="grow"></span><button class="linkbtn" data-act="toast" data-msg="Opening Codex">Open in Codex</button></div>
+        <p class="intro">Managed by Codex · it keeps your 15 most recent and can restore the rest. To remove one now, archive its chat in Codex.</p>${cx.map(i => `<div class="cl-it"><div class="cl-item static"><span class="cl-nocb"></span><div class="grow"><div class="nm ellip">${clName(i)}</div></div><div class="sz num">${gb(i.mb)}</div></div></div>`).join('')}` : ''}</div></div>`; },
+    br: clBranches,
+  };
+  const rows = [
+    ['fin', `Finished ${term()}`, 'merged, clean, quiet for 24 h', clTier('fin'), true],
+    ['left', 'Leftover folders', 'no longer tracked by git', clTier('left')],
+    ['idle', `Idle ${term()}`, 'unmerged, untouched 14+ days', clTier('idle'), true],
+    ['rev', `${T} with unsaved work`, 'never removed in bulk', rev],
+    ['br', 'Stale branches', 'proven safe to delete', CL.branches, true, n => `${brFin} of ${n + CL.brKept.reduce((a, k) => a + k[1], 0)}`],
+  ].filter(r => r[3].length).map(([s, label, d, its, needsMerge, val]) => {
+    const open = c.open === s, wait = needsMerge && !CL.merged;
+    return `<button class="cl-row${open ? ' open' : ''}" ${wait ? 'disabled' : `data-act="clOpen" data-s="${s}"`} ${open ? 'id="cl-open"' : ''} aria-expanded="${open}"><span>${label}</span><span class="d">${wait && s === 'br' ? '' : d}</span><span class="grow"></span>
+      <span class="num sec">${wait ? chk : val ? val(its.length) : gb(mbOf(its))}</span>${icon('chevR', 'sm chev')}</button>${open ? sec[s]() : ''}`;
+  }).join('');
+  const foot = `<div class="cl-foot"><button class="${c.open === 'kept' ? 'open' : ''}" data-act="clOpen" data-s="kept" ${c.open === 'kept' ? 'id="cl-open"' : ''}>${keptN} kept${icon('chevR', 'sm')}</button>
+    ${CL.log.length ? `<button class="${c.open === 'recent' ? 'open' : ''}" data-act="clOpen" data-s="recent" ${c.open === 'recent' ? 'id="cl-open"' : ''}>Recently cleaned${icon('chevR', 'sm')}</button>` : ''}</div>`;
+  const kept = c.open === 'kept' ? `<div class="cl-sec"><p class="intro">Noticed and deliberately left alone. Nothing here can be removed from this page.</p>${CL.kept.map(([w, n, note]) => `<div class="cl-kr"><span>${w}${note ? ` <span class="muted">· ${note}</span>` : ''}</span><span class="num muted">${n}</span></div>`).join('')}</div>` : '';
+  const recent = c.open === 'recent' ? `<div class="cl-sec"><p class="intro">Kept for 30 days. Restore re-creates the folder and branch at the remembered commit; dependencies are not restored.</p>${CL.log.slice(0, 8).map((l, i) => `<div class="cl-kr"><span>${esc(l.label)} <span class="muted">· removed just now${l.mb ? ' · ' + gb(l.mb) : ''}</span></span><button class="linkbtn" data-act="clRestore" data-i="${i}">Restore</button></div>`).join('')}${CL.log.length > 8 ? `<div class="cl-kr muted">and ${CL.log.length - 8} more</div>` : ''}</div>` : '';
+  return `${rows ? `<div class="cl-h">More you could free</div>${rows}` : ''}${foot}${kept}${recent}
+    <p class="cl-note">Agent apps also keep chat history and app data outside these folders. That is managed in each app and is never touched here.</p>`;
+}
+function clDialog() {
+  const k = S.clean.confirm, its = clJobItems(k), n = its.length;
+  const facts = f => `<dl class="cl-facts">${f.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+  const RECHECK = `<p class="muted">Each one is checked again right before it’s removed. Anything that changed since the scan, or was active in the last 24 hours, is skipped.</p>`;
+  const NOBIN = 'Not used. Nothing here is irreplaceable, and the Recycle Bin would not free any space.';
+  let title, body, btn, risky = false, need = false;
+  if (k.kind === 'deps') {
+    const mb = mbOf(its, 'deps');
+    title = `Remove ${gb(mb)} of rebuildable files?`; btn = `Remove ${gb(mb)}`;
+    body = `<p>Dependencies and build output (node_modules, target, build and similar folders) are removed from ${nTerm(n)}. <b>Every ${term(1)}, file, uncommitted change and branch stays.</b></p>` + facts([
+      ['Freed now', `<b>${gb(mb)}</b>, deleted permanently. Agents will need to reinstall dependencies (for example npm install) or rebuild before running these projects.`],
+      ['Branches', 'All kept. Nothing in git changes.'], ['You lose', 'Nothing. Only folders on the rebuildable list are removed.'], ['Recycle Bin', NOBIN]]) + RECHECK;
+  } else if (k.kind === 'fin') {
+    const mb = mbOf(its), br = its.filter(i => i.branch).length;
+    title = `Remove ${n} finished ${term(n)} (${gb(mb)})?`; btn = `Remove ${nTerm(n)}`;
+    body = `<p>${n === 1 ? `This ${term(1)} is` : `These ${term()} are`} removed, along with ${br} branch${br === 1 ? '' : 'es'} whose work is already in main.</p>` + facts([
+      ['Freed now', `<b>${gb(mb)}</b>, deleted permanently. Dependencies can be reinstalled; checked-out files are all stored in git.`],
+      ['Branches', `${br} deleted. Branch tips are remembered for 30 days, so you can restore them.`], ['You lose', 'Nothing. Every commit stays in git.'], ['Recycle Bin', NOBIN]]) + RECHECK;
+  } else if (k.kind === 'idle') {
+    const mb = mbOf(its);
+    title = `Remove ${n} idle ${term(n)} (${gb(mb)})?`; btn = `Remove ${nTerm(n)}`;
+    body = `<p>These aren’t merged. Their folders are removed. <b>${n === 1 ? 'The branch and its commits are' : `All ${n} branches and their commits are`} kept.</b></p>` + facts([
+      ['Freed now', `<b>${gb(mb)}</b>, deleted permanently. Checked-out files can be re-created from the branch.`],
+      ['Branches', 'All kept. Open one again any time.'], ['You lose', 'Nothing. Every commit stays in git.'], ['Recycle Bin', NOBIN]]) + RECHECK;
+  } else if (k.kind === 'left') {
+    const mb = mbOf(its);
+    title = `Remove ${n} leftover folder${n === 1 ? '' : 's'} (${gb(mb)})?`; btn = `Remove ${n} folder${n === 1 ? '' : 's'}`;
+    body = `<p>Git no longer tracks these folders. Each is empty or holds only test output.</p>` + facts([
+      ['Freed now', `<b>${gb(mb)}</b>, deleted permanently. Test output can be regenerated.`], ['Branches', 'None are involved.'], ['You lose', 'Nothing. No source files or commits are in these folders.'], ['Recycle Bin', NOBIN]]) + RECHECK;
+  } else if (k.kind === 'one') {
+    const it = its[0], commits = it.lose.some(l => l.commits); risky = true; need = commits;
+    title = `Remove ${esc(clLabel(it))}?`; btn = `Remove ${term(1)}`;
+    body = `<p>This permanently removes work that exists only here: <b>${esc(it.lose.map(l => l.t).join(', '))}</b>.</p>` + facts([
+      ['Freed now', `<b>${gb(it.mb)}</b>. The ${gb(it.deps)} of dependencies and build output is deleted permanently.`],
+      ['Recycle Bin', commits ? 'Commits can’t go to the Recycle Bin.' : 'The uncommitted and untracked files go to the Recycle Bin. They keep using disk space until you empty it.'],
+      ['Branches', it.branch ? `The branch <span class="mono">${esc(it.branch)}</span> is kept.` : 'There is no branch.'],
+      ['You lose', commits ? '<b>4 commits exist only in this folder.</b> Removing it makes them unrecoverable after git’s next cleanup.' : 'Nothing, as long as the Recycle Bin isn’t emptied.']]) +
+      (commits ? `<div class="cl-ack" data-act="clAck"><span class="cbx${k.ack ? ' on' : ''}" role="checkbox" aria-checked="${!!k.ack}">${icon('check')}</span>I understand these commits will be lost</div>` : '');
+  } else {
+    const unproven = its.filter(b => b.tier !== 'fin').length;
+    title = `Delete ${n} ${unproven ? '' : 'finished '}branch${n === 1 ? '' : 'es'}?`; btn = `Delete ${n} branch${n === 1 ? '' : 'es'}`; risky = !!unproven;
+    body = `<p>${unproven ? `<b>${unproven} ${unproven === 1 ? 'is' : 'are'} not proven merged.</b> Their commits may exist only on this computer or on origin.` : 'All are merged into main or have the same changes in main, so no work is lost.'} You can restore them from Recently cleaned.</p>` + facts([
+      ['Freed now', 'Almost nothing. This is tidying.'], ['Recoverable', 'Branch tips are remembered for 30 days. Squash-merged originals last until git’s own cleanup, roughly two weeks.'], ['Remote', 'Remote branches are never deleted.']]);
+  }
+  const go = `<button class="btn${risky ? ' danger' : ' primary'}" data-act="clConfirm" ${need && !k.ack ? 'disabled' : ''}>${btn}</button>`;
+  return `<div class="scrim" data-act="close"></div><div class="help cl-dlg" role="dialog" aria-modal="true"><h3>${title}</h3>${body}
+    <div class="acts"><button class="btn${risky ? ' primary' : ''}" data-act="clCancel">Cancel</button>${go}</div></div>`;
+}
+function clEsc() {
+  const c = S.clean;
+  if (c.confirm) c.confirm = null; else if (c.exp) c.exp = null; else if (c.open) c.open = null; else clLeave();
+  render();
+}
+
+/* ===================================================================
    Overlays
    =================================================================== */
 function commands() {
   const w = curWt();
-  const go = [{ g: 'Go to', ic: 'inbox', l: 'What’s new', hint: `${unreadCount()} unread`, sc: 'G N', run: () => setScope({ kind: 'new' }) }];
+  const go = [{ g: 'Go to', ic: 'inbox', l: 'What’s new', hint: `${unreadCount()} unread`, sc: 'G N', run: () => setScope({ kind: 'new' }) },
+    { g: 'Go to', ic: 'disk', l: 'Free up space…', kw: 'cleanup clean up disk storage worktrees workspaces prune node_modules', hint: `${gb(mbOf(clDepsElig(), 'deps'))} rebuildable`, run: () => openCleanup() }];
   for (const r of allRepos()) for (const x of REPOS[r].wts)
     go.push({ g: 'Go to', ic: x.main ? 'repo' : x.tool ? TOOLS[x.tool].ic : 'branch', l: x.main ? r : `${r} · ${x.branch}`, hint: x.changing ? 'Changing' : REPOS[r].dormant ? 'dormant' : '', chg: x.changing, repo: true, run: () => setScope({ kind: 'wt', wt: x.id }) });
   const files = w ? treeNodes().filter(n => !n.dir).map(n => ({ g: 'Files', ic: 'file', l: n.path, hint: w.repo, file: true, run: () => { S.tab = 'files'; S.filePath = n.path; } })) : [];
@@ -1351,6 +1810,8 @@ function commands() {
     { g: 'Settings', ic: S.theme === 'dark' ? 'sun' : 'moon', l: `Switch to ${S.theme === 'dark' ? 'light' : 'dark'} theme`, run: () => toggleTheme() },
     { g: 'Settings', ic: 'contrast', l: `${S.cb ? 'Standard' : 'Colorblind-safe (teal/orange)'} diff colors`, run: () => { S.cb = !S.cb; } },
     { g: 'Settings', ic: 'rows', l: `${S.compact ? 'Comfortable' : 'Compact'} density`, run: () => { S.compact = !S.compact; } },
+    { g: 'Settings', ic: 'disk', l: 'Storage: free up space…', kw: 'cleanup clean up disk worktrees workspaces prune', hint: `C: ${gb(CL.disk.free)} free`, run: () => openCleanup() },
+    { g: 'Settings', ic: 'msg', l: `Say “${S.term === 'worktree' ? 'workspace' : 'worktree'}” instead of “${S.term}” on the cleanup page`, run: () => { S.term = S.term === 'worktree' ? 'workspace' : 'worktree'; } },
     { g: 'Settings', ic: 'folderPlus', l: 'Add a folder… (first run)', run: () => startFirstRun() },
     { g: 'Settings', ic: 'keyboard', l: 'Keyboard shortcuts', sc: '?', run: () => { S.help = true; } },
   ];
@@ -1362,7 +1823,7 @@ function filtered() {
   else if (q.startsWith('@')) { cs = cs.filter(c => c.repo || c.sc === 'G N'); q = q.slice(1).trim(); }
   else if (q.startsWith('/')) { cs = cs.filter(c => c.file); q = q.slice(1).trim(); }
   else if (!q) cs = cs.filter(c => !c.file && (!c.repo || c.chg) );
-  if (q) cs = cs.filter(c => { let i = 0; const s = c.l.toLowerCase(); for (const ch of q) { i = s.indexOf(ch, i); if (i < 0) return false; i++; } return true; })
+  if (q) cs = cs.filter(c => { let i = 0; const s = (c.l + ' ' + (c.kw || '')).toLowerCase(); if (c.kw && s.includes(q)) return true; for (const ch of q) { i = s.indexOf(ch, i); if (i < 0) return false; i++; } return true; })
     .sort((a, b) => (a.l.toLowerCase().includes(q) ? 0 : 1) - (b.l.toLowerCase().includes(q) ? 0 : 1));
   return cs.slice(0, 40);
 }
@@ -1411,6 +1872,7 @@ function renderOverlay() {
     const up = S.menu.kind === 'send';
     h += `<div class="scrim" style="background:transparent" data-act="close"></div><div class="menu" style="${up ? `left:${r.left - 60}px;bottom:${innerHeight - r.top + 6}px` : `right:${Math.max(8, innerWidth - r.right)}px;top:${r.bottom + 6}px`}">${items}</div>`;
   }
+  if (S.clean && S.clean.confirm && !S.palette) h += clDialog();
   if (S.toast) h += `<div class="toast">${icon('check', 'sm')}<span>${S.toast.msg}</span>${S.toast.undo ? '<button class="linkbtn" data-act="undo">Undo</button>' : ''}</div>`;
   $ov.innerHTML = h;
   const pq = document.getElementById('pq');
@@ -1418,13 +1880,13 @@ function renderOverlay() {
 }
 let toastT;
 function toast(msg, undo) { S.toast = { msg: esc(msg), undo }; renderOverlay(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = null; renderOverlay(); }, 3400); }
-function close() { S.palette = null; S.help = false; S.menu = null; }
+function close() { S.palette = null; S.help = false; S.menu = null; if (S.clean) S.clean.confirm = null; }
 
 /* ===================================================================
    Actions
    =================================================================== */
 function setScope(sc) {
-  S.scope = sc; S.selId = null; S.fileIdx = 0; S.draft = null; S.diffScope = 'uncommitted';
+  clLeave(); S.scope = sc; S.selId = null; S.fileIdx = 0; S.draft = null; S.diffScope = 'uncommitted';
   if (sc.kind === 'wt') {
     if (S.tab === 'branches') S.tab = 'changes';
     if (S.tab === 'changes' && !SNAP[sc.wt]) S.tab = 'history';
@@ -1432,6 +1894,7 @@ function setScope(sc) {
   }
 }
 function setTab(t) {
+  clLeave();
   if (S.scope.kind === 'new') { const it = target(); setScope({ kind: 'wt', wt: it ? (it.wt || mainWt(it.repo).id) : 'api-main' }); }
   S.tab = t; S.selId = null; S.fileIdx = 0; S.draft = null;
 }
@@ -1564,6 +2027,27 @@ document.addEventListener('click', e => {
     case 'startScan': startScan(); return;
     case 'tdir': S.treeOpen[d.p] = !S.treeOpen[d.p]; break;
     case 'tfile': S.filePath = d.p; break;
+    /* Free up space */
+    case 'cleanup': openCleanup(); break;
+    case 'clBack': clLeave(); break;
+    case 'clOpen': { const c = S.clean; c.open = c.open === d.s ? null : d.s; c.exp = null; render();
+      document.getElementById('cl-open')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+    case 'clExp': S.clean.exp = S.clean.exp === d.k ? null : d.k; break;
+    case 'clMore': S.clean.more[d.g] = true; break;
+    case 'clTick': { const k = d.s + ':' + d.id, m = clPre[d.s] ? CL.off : CL.on; m[k] = !m[k]; CL.result = null; break; }
+    case 'clAll': { const pool = d.s === 'br' ? CL.branches.filter(b => b.tier === 'fin') : clPool(d.s), all = pool.every(x => clOn(d.s, x.id));
+      pool.forEach(x => { const k = d.s + ':' + x.id; if (clPre[d.s]) CL.off[k] = all; else CL.on[k] = !all; }); CL.result = null; break; }
+    case 'clGo': S.clean.confirm = { kind: d.s, id: d.id || null, ack: false }; break;
+    case 'clAck': S.clean.confirm.ack = !S.clean.confirm.ack; break;
+    case 'clCancel': S.clean.confirm = null; break;
+    case 'clConfirm': clRun(); return;
+    case 'clStop': if (CL.job) CL.job.stop = true; break;
+    case 'clRescan': S.clean.open = null; S.clean.exp = null; clScan(); break;
+    case 'clUndoBr': { const n = CL.result.br; CL.result.br = 0; CL.result.text += ` · ${n} branch${n === 1 ? '' : 'es'} restored`; render(); toast(`Restored ${n} branch${n === 1 ? '' : 'es'} at their remembered tips`); return; }
+    case 'clRestore': { const l = CL.log.splice(+d.i, 1)[0]; render(); toast(`Restored ${l.label}. Dependencies are not restored.`); return; }
+    case 'clKeep': { const it = CL.items.find(i => i.id === d.id); CL.items.splice(CL.items.indexOf(it), 1); CL.keptMb[it.tool] += it.mb;
+      const row = CL.kept.find(k => k[0] === 'You chose to always keep') || CL.kept[CL.kept.push(['You chose to always keep', 0]) - 1]; row[1]++;
+      S.clean.exp = null; render(); toast(`${clLabel(it)} will always be kept`); return; }
   }
   render();
 });
@@ -1583,6 +2067,7 @@ function handleKey(e) {
   }
   if (k === 'Escape') {
     if (S.help || S.menu) { close(); renderOverlay(); return; }
+    if (S.clean) { clEsc(); return; }
     if (S.draft) { S.draft = null; render(); return; }
     if (inField) document.activeElement.blur();
     return;
@@ -1590,6 +2075,7 @@ function handleKey(e) {
   if (inField) { if (ctrl && k === 'Enter') { e.preventDefault(); if (S.draft) saveDraft(); else commit(); } return; }
   if (S.help) { close(); renderOverlay(); return; }
   if (S.firstRun) return;
+  if (S.clean && !(ctrl && k === '\\') && k !== '?') return;   // the cleanup page has no list shortcuts
   if (ctrl && k === '\\') { S.rail = !S.rail; S.railUser = true; render(); return; }
   if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
   if (ctrl && k === 'Enter') { e.preventDefault(); commit(); return; }

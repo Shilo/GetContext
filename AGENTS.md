@@ -12,7 +12,8 @@ Read this file first. It says what the project is, where it stands, and which de
   - diff viewer bake-off (**@pierre/diffs vs CodeMirror 6**, buy by default);
   - streaming discovery;
   - autocrlf blob hashing;
-  - AI commit CLI timing.
+  - AI commit CLI timing;
+  - cleanup safety (junction hazard, partial removal, squash detection, sizing, and tool reactions), on throwaway repos only.
 - Several user questions are still open ([docs/CONCERNS.md §5](docs/CONCERNS.md)). Ask before making choices that depend on them.
 
 ## Read in this order
@@ -21,7 +22,7 @@ Read this file first. It says what the project is, where it stands, and which de
 2. [docs/CONCERNS.md](docs/CONCERNS.md): open concerns (visual clutter / cognitive load, AI commit, T3 Code), risks, unanswered questions, and the to-do backlog.
 3. [docs/PROPOSAL.md](docs/PROPOSAL.md) **v0.2**: authoritative decisions on stack, architecture, concurrency rules, error states and roadmap, with a decision log.
 4. [docs/design/](docs/design/README.md): the working [mockup.html](docs/design/mockup.html) (a baseline, **not final**; it predates AI-first commit and the simplicity review) and the **archive of past attempts** with screenshots and user feedback.
-5. [docs/research/](docs/research/) 01–06: the evidence. **Where research conflicts with PROPOSAL v0.2 or FEATURES.md, those win.** Docs 02 and 05 have banners listing their superseded parts.
+5. [docs/research/](docs/research/) 01–08: the evidence (07–08 cover stale worktree and branch cleanup). **Where research conflicts with PROPOSAL v0.2 or FEATURES.md, those win.** Docs 02 and 05 have banners listing their superseded parts.
 6. [docs/spikes/](docs/spikes/README.md): the read-only benchmark and bundle-size scripts.
 
 **Precedence:** PROPOSAL v0.2 > FEATURES.md > research docs. **Keep FEATURES, PROPOSAL, CONCERNS and this file in sync when scope changes.**
@@ -56,6 +57,7 @@ Read this file first. It says what the project is, where it stands, and which de
 - **The settings button stays visible when the sidebar collapses** to the rail (the user's leaning; confirm in the simplicity review).
 - **Keep past design attempts.** Archive each mockup (HTML, screenshots, feedback) under [docs/design/archive/](docs/design/README.md) before a new direction replaces it. Never edit an archived attempt.
 - **AI-first commit:** one button generates the message (through the user's agent CLI) and commits. Editing comes afterwards; manual message writing is progressive disclosure ([FEATURES.md §1.5](docs/FEATURES.md)).
+- **Free up space is a priority feature.** AI development leaves stale worktrees and branches that filled the user's SSD and froze their screen. There is a "Free up space" page for safe cleanup (Finished / Review / Kept tiers, never `--force`, show exactly what is lost), and Step 1 is proposed for v1 ([FEATURES.md §1.8](docs/FEATURES.md), [CONCERNS.md §4b](docs/CONCERNS.md), research 07 and 08). **No delete code before the Phase 0 cleanup safety spikes**, and never on the user's real repos.
 - **T3 Code is a first-class tool** alongside Claude and Codex: detection, labels and "Open in T3 Code". It is the most-used agent tool on the user's machine.
 
 ## Non-negotiable rules

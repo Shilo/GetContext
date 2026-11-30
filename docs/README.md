@@ -14,6 +14,8 @@ Research and design for a lightweight, AI-era Git client that reviews agent-writ
 | [research/04-git-engine-and-architecture.md](research/04-git-engine-and-architecture.md) | git CLI vs gix vs libgit2; repo discovery; refresh; agent concurrency safety; IPC; benchmarks on 500 local repos |
 | [research/05-ux-and-visual-design.md](research/05-ux-and-visual-design.md) | Information architecture, flows, keyboard model, OKLCH tokens, wireframes. *Partly superseded; see its banner* |
 | [research/06-challenge-review.md](research/06-challenge-review.md) | Adversarial review that produced proposal v0.2 |
+| [research/07-stale-worktrees-and-branches-cleanup.md](research/07-stale-worktrees-and-branches-cleanup.md) | Why AI development leaks worktrees and branches; each tool's cleanup and its bugs; squash-merge detection; the safety model; the "Free up space" page design |
+| [research/08-cleanup-disk-spike-results.md](research/08-cleanup-disk-spike-results.md) | Read-only measurements of worktree disk usage, safety tiers and stale branches on this machine |
 | [spikes/](spikes/README.md) | Read-only benchmark and bundle-size scripts behind the numbers |
 
 **Precedence:** where docs disagree, PROPOSAL v0.2 wins over FEATURES.md, which wins over the research docs. Keep FEATURES, PROPOSAL, CONCERNS and AGENTS.md in sync when scope changes.

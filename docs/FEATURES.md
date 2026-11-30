@@ -97,8 +97,26 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - An in-progress rebase or merge puts the repo in a read-only banner state ("Agent is rebasing").
 - Nothing is written into your repos or global git config without an explained opt-in.
 
-### 1.8 Agent hygiene helpers: **v1.1**
-- **Worktree cleanup assistant:** lists worktrees that are merged, clean and unlocked (45 merged worktree branches exist here). It shows exactly what would be lost, uses `git worktree remove`, never `--force`, and defers to the owning tool's own cleanup where one exists.
+### 1.8 Free up space: stale worktree and branch cleanup. **Step 1 proposed for v1**, Step 2 v1.1 (user request, 2026-11-30)
+- **Why:** AI development leaks worktrees and branches, and every session makes a new one. The user's SSD filled up and froze their screen. On this machine there are **156 agent worktree folders using 37.6 GB** (T3 Code 27 GB, Codex 2.2, Claude 2.0, other 6.4), including **70 leftover folders** that git no longer tracks. The C: drive had 31.6 GB free. The disk hog is not git itself but what gets built inside each worktree: **24 GB (64%) is rebuildable dependencies and build output**, 99.8% git-ignored. Under strict rules, only **3.9 GB** is reclaimable by removing whole worktrees today. **So the rebuildable-files cleanup is the main lever.** Every tool's own cleanup is missing (T3), count-based (Codex keeps 15, Cursor 25) or buggy (Claude). Full research: [07](research/07-stale-worktrees-and-branches-cleanup.md). Measured numbers: [08](research/08-cleanup-disk-spike-results.md).
+- **What:** a **"Free up space" page** with one hero number, **one primary button**, a small per-tool breakdown and the drive's free space. The primary action is **"Remove rebuildable files"** (dependencies, build output and caches in worktrees quiet for 24 h; worktrees and work are kept). Removing finished worktrees is the second action. Everything else sits behind disclosure:
+  - **Finished** (pre-selected): provably nothing is lost and nobody is using it. That means clean, no untracked files, no ignored files that exist only here, unlocked, merged (or proven "same changes in main"), 24 h quiet, and not in use.
+  - **Dependencies and build output only:** deletes `node_modules`, build folders and caches but keeps the worktree. Safe even on dirty worktrees, and covers most of the bytes.
+  - **Idle:** the folder goes, the branch stays.
+  - **Review:** anything with unique work. It lists exactly which files and commits would be lost, offers "Open in T3 Code / Claude / Codex" to finish first, and is never bulk-selected.
+  - **Kept:** the main checkout, locked worktrees, busy agents and in-progress operations. Shown as a count only; there is no delete control.
+  - **Stale branches:** a separate, stricter proof (ancestry, merged PR, or patch-equivalent "same changes in main"). Deleting branches frees almost no space; it is for tidiness.
+  - **Leftover folders:** worktree folders git no longer knows about, found by scanning the tools' worktree roots on disk.
+- **Safety rules:**
+  - never `--force`;
+  - re-verify every item just before removing it;
+  - a junction-safe in-app delete for the bulk, then `git worktree remove` as a second guard;
+  - an app-side cleanup log (names and SHAs only) so deleted branches can be **Restored**;
+  - Recycle Bin for anything unique, permanent delete only for regenerable bulk;
+  - defer to the owning tool where it has real cleanup (Codex snapshots).
+- **Reached via:** the palette, Settings, and a rail indicator that appears **only when the disk is low** and something safe can be freed. **No new always-visible chrome.**
+- **Out:** automatic or scheduled cleanup, `--force`, `git gc`, deleting remote branches, deleting agent app data or transcripts.
+- Concerns and open questions: [CONCERNS §4b](CONCERNS.md).
 - **Overlap warning:** flags files touched by more than one active worktree of the same repo, before parallel agents collide.
 - **"Settled" notification (opt-in):** an OS toast such as "web-app: 12 files changed, settled", sent when an agent stops writing.
 

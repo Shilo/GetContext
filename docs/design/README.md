@@ -5,6 +5,12 @@
 | [mockup.html](mockup.html) | The **working** mockup. Future design iterations edit this file (or replace it), after archiving the previous version first. Small fixes since the v0.2 archive: the diff is **unified by default at all widths**, and the collapsed rail now shows a **settings button**. |
 | [archive/](archive/) | **Frozen** past attempts, each with its HTML, screenshots, and the user's feedback on it. Never edit an archived attempt. |
 
+## Working-mockup screenshots
+
+| Folder | What |
+|---|---|
+| [screenshots/free-up-space/](screenshots/free-up-space/) | The **Free up space** page (2026-11-30): the low-disk indicator in the rail, scanning, the overview in dark and light, each disclosure section, and both confirmations. Captured with [tools/capture-free-up-space.mjs](tools/capture-free-up-space.mjs). Reach it in the mockup via Ctrl+K → "Free up space…", Settings, or the disk icon in the rail. Spec: [research 07](../research/07-stale-worktrees-and-branches-cleanup.md); numbers: [08](../research/08-cleanup-disk-spike-results.md). Its default view has about 14 chrome elements, slightly over the ~12 target, which the simplicity review should address. |
+
 ## Archive
 
 | Attempt | Summary | User verdict |

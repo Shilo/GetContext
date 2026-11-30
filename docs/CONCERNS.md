@@ -192,6 +192,31 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 ---
 
+## 4b. Free up space (stale worktrees and branches): concerns
+
+*Research: [07](research/07-stale-worktrees-and-branches-cleanup.md). Measurements: [08](research/08-cleanup-disk-spike-results.md). Feature: [FEATURES §1.8](FEATURES.md).*
+
+**Why it matters now:** the user's SSD is full and their screen freezes. AI tools create a worktree per session and rarely clean up. This feature directly protects the AI development experience the app exists to support.
+
+| Concern | Detail | Current thinking |
+|---|---|---|
+| **Deleting the wrong thing** | Unique work: uncommitted changes, unpushed commits, an ignored `.env` that exists only there, or a worktree an agent is still using | Three tiers (Finished / Review / Kept); any failed check demotes an item; only Finished is pre-selected; re-verify right before removal; show exactly what is lost |
+| **Squash-merged branches look unmerged** | Agents' PRs are often squash-merged, so ancestry checks say "not merged" | Read-only patch-id check labelled "same changes in main" (never "merged"), plus the restore log |
+| **Windows junction hazard** | `git worktree remove` is reported to follow NTFS junctions and destroy their targets (unverified on git 2.56) | **Phase 0 spike before any delete code.** Until then, any worktree containing a reparse point is Review only |
+| **Partial removal** | git drops the registration even when the folder delete fails (likely source of the 45 leftover T3 folders) | Delete in-app first, with an open-file check; leftover-folder detection by scanning tool roots |
+| **Recycle Bin doesn't free space** | Moving 20 GB to the Recycle Bin frees nothing | Permanent delete for regenerable bulk (dependencies and build output); Recycle Bin for unique files. Needs user confirmation (it changes the earlier "discard to Recycle Bin" rule) |
+| **Branch restore window** | Git keeps unreachable commits only ~2 weeks; longer restore needs a hidden ref (a repo write) or a bundle (a content copy), and both break current rules | Proposal: "restorable for about two weeks; the changes are in main forever." Needs user confirmation |
+| **In-use detection** | A paused agent session can look idle | 24 h quiet period; opt-in session-file checks later; consequence for a mistaken Finished item is a missing folder, never lost work |
+| **Scan cost on a full, freezing disk** | Sizing ~1.5 million files is heavy I/O | Cache sizes; scan only when the page opens (or a daily low-priority refresh, to be confirmed); show progress |
+| **Tool reactions** | T3, Claude or Codex might error, recreate the folder, or lose a thread when its worktree disappears | Phase 0 spike; defer to tools that have real cleanup (Codex) |
+| **Scope creep into a general disk cleaner** | Cleaning dormant main checkouts' dependencies, or T3's 11.5 GB app data | Out of scope by default: agent worktrees and branches only. App data is never ours to delete |
+| **Honest numbers** | The user expected ~50 GB in T3; 27 GB is worktrees and 11.5 GB is T3 app data. Strict whole-worktree removal frees only 3.9 GB today; rebuildable files free 24 GB | The page says "about", leads with rebuildable files, and shows only what it can actually reclaim |
+| **"Active" signal is weak** | 66 worktrees were touched within 6 h (possibly a batch rebase), so file times over-report activity | Combine mtime with git and agent signals; opt-in session files; the review in the Phase 0 spike |
+| **Research docs disagree** | 07 counted 118 folders / 30.4 GB; 08 counted 156 / 37.6 GB (more roots, plus orphans) | **08 is the authoritative measurement** |
+| **`git worktree prune` is useless here** | All 70 orphans lack a `.git` pointer; there are zero stale registrations | Leftover-folder detection by scanning tool roots is the feature that matters |
+| **Page clutter** | The mockup's default view has about 14 chrome elements, over the ~12 target | Include the page in the simplicity review ([§1](#1-visual-clutter-and-cognitive-load-can-it-be-simpler-without-losing-function-open-needs-a-dedicated-review)); candidates are merging the per-tool breakdown into the hero, or hiding the drive bar |
+| **Ignored files that exist only here** | 22 clean worktrees hold ignored files that can't be rebuilt (`.env`-like) | Classify ignored files as rebuildable or unique; unique ones demote the item to Review |
+
 ## 4. Technical and product risks (carried from [PROPOSAL §8](PROPOSAL.md))
 
 | Risk | Status | Mitigation |
@@ -224,6 +249,11 @@ From [PROPOSAL §9](PROPOSAL.md), plus new ones:
 8. Open source? A real name?
 9. **New:** for AI commit, which CLI by default (Claude Code, Codex, or ask)? Should "Commit" also push by default, or stay separate?
 10. **New:** if no agent CLI is installed, is an optional API-key provider acceptable, or stay CLI-only?
+11. **Free up space:** should Step 1 ship in v1 (proposed, given the full disk), or stay in v1.1?
+12. **Free up space:** is a 24 h quiet period right for one-click cleanup?
+13. **Free up space:** is permanent deletion acceptable for regenerable dependencies and build output, since the Recycle Bin doesn't free space?
+14. **Free up space:** is "restorable for about two weeks" enough for deleted squash-merged branches?
+15. **Free up space:** should `archive/*` branches be protected by default? Should the page say "workspace" or "worktree"? Sizes computed only when the page opens, or refreshed daily?
 
 ---
 
@@ -249,6 +279,14 @@ From [PROPOSAL §9](PROPOSAL.md), plus new ones:
 - [ ] (c) Diff viewer bake-off: @pierre/diffs vs CodeMirror 6 MergeView.
 - [ ] (d) Streaming discovery over a Tauri channel.
 - [ ] (e) Blob-OID hashing parity under `core.autocrlf=true`.
+- [ ] (g) **Cleanup safety spikes, on throwaway repos only:**
+  - junction safety of `git worktree remove`;
+  - partial removal when files are held open;
+  - squash-detection accuracy and cost;
+  - cold sizing time for ~1.5 million files;
+  - how T3, Claude and Codex react when a worktree disappears.
+  
+  See [07 Recommendations](research/07-stale-worktrees-and-branches-cleanup.md).
 - [ ] (f) **New:** AI commit spike. Time `claude -p` / `codex exec` message generation on real diffs, check output quality against repo style, and confirm no side effects.
 
 ### Documentation hygiene

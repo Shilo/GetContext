@@ -1,0 +1,21 @@
+import { chromium } from 'playwright-core';
+const [,, file, out] = process.argv;
+const b = await chromium.launch({ channel: 'msedge' });
+const p = await b.newPage({ viewport: { width: 1440, height: 860 } });
+const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+await p.goto('file:///' + file); await p.waitForTimeout(1200);
+const ev = (js) => p.evaluate(js);
+const shot = async (n) => { await p.waitForTimeout(400); await p.screenshot({ path: `${out}/${n}.png` }); console.log(n); };
+await ev(`S.theme='dark';S.themeUser=true;S.rail=true;S.railUser=true;render()`);
+await shot('00-rail-low-disk-indicator-dark');
+await ev(`openCleanup();render()`); await p.waitForTimeout(500); await shot('01-scanning-dark');
+for (let i = 0; i < 60 && !(await ev('!!CL.merged')); i++) await p.waitForTimeout(500);
+await shot('02-overview-dark');
+await ev(`S.theme='light';render()`); await shot('03-overview-light');
+await ev(`S.theme='dark';S.clean.open='fin';render();document.getElementById('cl-open')?.scrollIntoView({block:'start'})`); await shot('04-finished-list-dark');
+const keys = await ev(`[...document.querySelectorAll('[data-act=clOpen]')].map(e=>e.dataset.s)`); console.log('sections', keys);
+for (const k of keys.filter(k => !['fin','deps','recent'].includes(k)).slice(0, 5)) { await ev(`S.clean.open='${k}';render();document.getElementById('cl-open')?.scrollIntoView({block:'start'})`); await shot('05-section-' + k + '-dark'); }
+await ev(`S.clean.open=null;S.clean.confirm={kind:'deps',id:null,ack:false};render()`); await shot('06-confirm-rebuildable-dark');
+await ev(`S.clean.confirm={kind:'fin',id:null,ack:false};render()`); await shot('07-confirm-finished-dark');
+console.log('errors', JSON.stringify(errs));
+await b.close();

@@ -56,9 +56,10 @@
 | 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates (the T3 launch mechanism is still to be verified). Copy `@path:line` or the current selection as a ready-to-paste prompt. |
 | 13 | **"Changing" indicator** | A static dot on worktrees whose files changed recently, driven by real file events (recursive watcher per worktree, pending the Phase 0 spike). It pulses once on change. It is labelled "Agent" only when a strong signal confirms it (v1.2). |
 | 14 | **Shell basics** | Command palette (Ctrl+K, with Ctrl+Shift+P as an alias), dark/light/system themes, colorblind diffs, a Settings view, a "Git not installed" onboarding screen, and an error-state table (§5). |
+| 15 | **Free up space, Step 1** (proposed for v1; user to confirm) | A "Free up space" page that finds agent worktrees and leftover folders and sizes them. Its primary action is **removing rebuildable dependencies and build output** (64% of worktree bytes here). Its second action removes the **Finished** tier (provably lossless, not in use) in one click. It includes a cleanup log, palette entry and Settings entry. Never `--force`; junction-safe. Step 2 (Idle tier, squash detection, branch tidying, Restore) is v1.1. See [FEATURES §1.8](FEATURES.md) and research [07](research/07-stale-worktrees-and-branches-cleanup.md) and [08](research/08-cleanup-disk-spike-results.md). |
 
 ### v1.1
-Line comments that turn into a prompt (`A`, then "Copy as prompt" or "Open in Claude/Codex"). Branch switch and create. Safe worktree cleanup assistant (merged + clean + unlocked only, never `--force`). Overlap warning when two active worktrees touch the same file. Cross-repo search (commit subjects, file names). Opt-in OS toast: "repo-x: 12 files changed, settled". "Draft commit message" via a user-configured command (`claude -p …`).
+Line comments that turn into a prompt (`A`, then "Copy as prompt" or "Open in Claude/Codex"). Branch switch and create. Free up space Step 2 (dependencies-only removal, Idle tier, squash-merge detection, branch tidying, Restore). Overlap warning when two active worktrees touch the same file. Cross-repo search (commit subjects, file names). Opt-in OS toast: "repo-x: 12 files changed, settled". "Draft commit message" via a user-configured command (`claude -p …`).
 
 ### v1.2
 `igc` CLI and `igc://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Read-only PR status via `gh`. A "since you looked" interdiff, only through an opt-in, size-capped, tracked-files-only cache.
@@ -196,7 +197,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 
 | Phase | Goal | Exit criteria |
 |---|---|---|
-| **0. Spikes** (~2 wk) | De-risk and freeze the stack | (a) Rust toolchain, Tauri hello-world, then a Shiki-worker + virtual-list build. **Measure RAM** (app + WebView2 children), warm and cold start. **Freeze the shell.** (b) Recursive-watcher storm test on ~230 worktree roots (`npm install`, buffer overflow). (c) **Diff viewer bake-off** (buy by default). (d) Streaming discovery over a Tauri channel. (e) Blob-OID hashing parity under `core.autocrlf=true`. |
+| **0. Spikes** (~2 wk) | De-risk and freeze the stack | (a) Rust toolchain, Tauri hello-world, then a Shiki-worker + virtual-list build. **Measure RAM** (app + WebView2 children), warm and cold start. **Freeze the shell.** (b) Recursive-watcher storm test on ~230 worktree roots (`npm install`, buffer overflow). (c) **Diff viewer bake-off** (buy by default). (d) Streaming discovery over a Tauri channel. (e) Blob-OID hashing parity under `core.autocrlf=true`. (f) AI commit CLI timing. (g) Cleanup safety on throwaway repos: junction hazard, partial removal, squash detection, sizing time, and agent tools' reactions. |
 | **1. v1** (~9–13 wk solo, AI-assisted; a rough estimate from [06 §S9](research/06-challenge-review.md)) | Features 1–14 | The user reads agent changes across several repos **and commits and pushes** without opening VS Code. |
 | **2. v1.1** | Comments to prompt, cleanup, search, branch ops | — |
 | **3. v1.2** | `igc` CLI, deep link, session files, PR status | — |
@@ -264,4 +265,5 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | T3 Code | Detection only → **first-class** (labels, Open in, session awareness) | Most-used agent tool on the user's machine |
 | Diff view | Split when wide, unified when narrow → **unified always by default**; split opt-in | User preference; one view means less to process (simplicity first) |
 | Settings button | Expanded sidebar only → **also in the collapsed rail** (leaning; confirm in review) | Settings shouldn't disappear when the sidebar collapses |
+| Worktree cleanup | A small v1.1 assistant → **"Free up space" page; Step 1 proposed for v1** | User's SSD is full and freezing. 37.6 GB in 156 agent worktree folders measured here, 24 GB of it rebuildable. Agent tools' own cleanup is missing or buggy |
 | Simplicity | Assumed solved by v0.2 → **open concern: needs a dedicated simplicity review (visual clutter / cognitive load) before UI build** | User feels too much is on screen at once ([CONCERNS §1](CONCERNS.md)) |
