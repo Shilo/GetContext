@@ -4,6 +4,8 @@
 
 > **Pitch:** *Every repo under your folders, and every worktree your agents spin up, in one calm, fast window. See what changed, read it, commit it, push it. No VS Code required.*
 
+> **Confirmed direction (user feedback, 2026-11-30):** the agent-worktree focus and the hand-off model are exactly what's wanted. The app must stay **part of the AI development experience, not become its own workflow**: it shows what agents did and hands control back to them, and never orchestrates them. The full feature list, the AI-native features and the "is this feature in scope?" test are in [FEATURES.md](FEATURES.md).
+
 ---
 
 ## 1. The reframe (what the research changed)
@@ -44,14 +46,14 @@
 | 2 | **Sidebar that scales to 177 repos** | **What's new (n)** sits first, then **Pinned**, then per root folder an **Active** section (activity in the last 14 days, or dirty) and a collapsed **Dormant (n)** section. Worktrees appear as "repo · branch" rows with a tool icon, never hex folder names; more than 3 collapse to "+N". Each row shows at most **two badges**. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
 | 3 | **Repo view** (default) | Tabs **Changes · History · Files**, each a list plus a diff or viewer. A Branches/worktrees table is reachable from the branch picker and the palette. |
 | 4 | **Changes** | Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. Scopes: `Uncommitted · Branch vs base`. Files changed again after viewing get a "changed since you looked" tag. |
-| 5 | **Commit box (visible)** | Pinned to the bottom of the Changes list, GitHub-Desktop style. All files are checked by default, with per-file checkboxes, a summary and a description. `C` and Ctrl+Enter work as accelerators. Commits check for locks first, and git hook output is shown. |
+| 5 | **✦ AI-first commit** (updated after the v0.2 review, at the user's request) | One button, "✦ Commit N files": the user's agent CLI writes the message and the app commits. **Edit** (amend, while unpushed) and **Undo commit** follow. Manual summary and description fields are progressive disclosure ("Write message myself", `C`), and the default only if no agent CLI is installed. All files included by default, with per-file checkboxes. Lock-aware; hook output shown. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
 | 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. Unified by default below about 1400 px, split when wide. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
 | 11 | **Unread layer + What's new** | Per-file seen-state keyed by **git blob ID** (see §5). Commit seen-state is derived from its files, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as seen; uncommitted work shows as "Current changes". |
-| 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / Explorer" via editable command templates. Copy `@path:line` or the current selection as a ready-to-paste prompt. |
+| 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates (the T3 launch mechanism is still to be verified). Copy `@path:line` or the current selection as a ready-to-paste prompt. |
 | 13 | **"Changing" indicator** | A static dot on worktrees whose files changed recently, driven by real file events (recursive watcher per worktree, pending the Phase 0 spike). It pulses once on change. It is labelled "Agent" only when a strong signal confirms it (v1.2). |
 | 14 | **Shell basics** | Command palette (Ctrl+K, with Ctrl+Shift+P as an alias), dark/light/system themes, colorblind diffs, a Settings view, a "Git not installed" onboarding screen, and an error-state table (§5). |
 
@@ -222,12 +224,14 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 
 1. **Browse or triage?** GitHub Desktop-style repo browsing with unread dots (the current default), or an inbox you work through to zero?
 2. **Is "seen" automatic on open** (the current default), or only when you tick "Viewed"?
-3. **Which agent tools must be recognized on day one?** This machine is dominated by **T3 Code** worktrees (74%), not Claude or Codex.
+3. ~~Which agent tools must be recognized on day one?~~ **Answered:** Claude, Codex and **T3 Code**, all first-class.
 4. **Is Windows-only acceptable for v1?**
 5. **Does "lightweight" mean a tiny download?** If a ~100 MB installer bought a TypeScript-only codebase (Electron), would that be acceptable?
 6. **Push credentials:** HTTPS through Git Credential Manager, SSH keys with passphrases, or both?
 7. **Smaller v1 in ~2–3 months, or a fuller one in ~5–6?**
 8. **Open source?** And a real name: "intuitive-git-client" is a working title.
+
+New questions (AI commit, screen density) are tracked in [CONCERNS.md §5](CONCERNS.md).
 
 ---
 
@@ -250,3 +254,12 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 | CB diffs | Blue additions → **teal** | Collided with the blue accent and selection |
 | UI font | Bundled Inter → **Segoe UI Variable / system-ui** | Zero bytes, native rendering |
 | Stats | "66% of commits AI" → **median 26% per repo (66% by count)** | Two team repos skewed the aggregate |
+
+### Later user decisions (2026-11-30, after v0.2)
+
+| Changed | From → To | Reason |
+|---|---|---|
+| Commit | Manual fields first; "draft message" in v1.1 → **AI-first one-button commit in v1**; manual fields are progressive disclosure | User rarely wants to write commit messages |
+| AI rule | "No built-in LLM" → **"no in-app model calls or stored API keys"**; AI runs through the user's agent CLI | Allows AI commit while staying agent-hosted |
+| T3 Code | Detection only → **first-class** (labels, Open in, session awareness) | Most-used agent tool on the user's machine |
+| Simplicity | Assumed solved by v0.2 → **open concern: needs a dedicated screen-density review before UI build** | User feels too much is on screen at once ([CONCERNS §1](CONCERNS.md)) |

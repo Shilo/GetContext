@@ -1,5 +1,18 @@
 # 05 - UX, Information Architecture and Visual Design System
 
+> **⚠ Partly superseded by [PROPOSAL.md v0.2](../PROPOSAL.md) (§6, §10) and [06-challenge-review.md](06-challenge-review.md). The [mockup](../design/mockup.html) reflects the current design.** The reference study, visual tokens (§5, with the CB and hover tokens already updated), typography scale, motion and accessibility rules all still hold. These parts changed:
+> - **The default screen is a GitHub-Desktop-shaped repo view** (Changes · History · Files), not the Inbox. "What's new" is the first sidebar entry, not the home screen. §1, §3.2, §3.4, §4.1 and §6.1 describe the older Inbox-first model.
+> - **"Seen" is implicit, like unread email:** a file or commit is marked when opened for about 1 s, with an optional quiet "Viewed" checkbox. It is keyed by git blob ID. The `V`-driven triage loop is optional, not the core flow.
+> - **Diff scopes are `Uncommitted · Branch vs base`.** "Since last seen" is cut from v1.
+> - **The commit box is always visible** at the bottom of Changes. Push, Pull and Fetch are visible header buttons. Staging appears only as per-file checkboxes.
+> - **"Agent live" (violet pulse) became a static "Changing" dot** that pulses once on change. Tool identity is an icon on rows and commits.
+> - **Sidebar:** Pinned, then per folder **Active** and collapsed **Dormant (n)**. Worktrees appear as "repo · branch" rows, never hex folder names.
+> - **Shortcuts:** `Ctrl+Shift+P` is a palette alias, not Push; Push has no default chord. `Ctrl+Z` is never git-undo.
+> - **First run:** a 24 h unread baseline plus "Current changes", not "everything seen".
+> - **Colorblind additions** are teal (about hue 200), not blue.
+> - **Responsive:** unified diff below about 1400 px; the sidebar collapses to an icon rail.
+> - **UI font:** Segoe UI Variable / system-ui by default (Inter optional); JetBrains Mono for code.
+
 *Research date: 2026-11-30. Researcher 5 of 5 (UX, IA, visual design).*
 
 **How this was checked.** Live web search and page fetches on 2026-11-30. Primer diff colors were pulled straight from the published `@primer/primitives@10.7.0` CSS on unpkg. Every OKLCH token below was converted to sRGB and contrast-checked against WCAG 2.x with a short script (OKLab to linear sRGB to relative luminance). The ratios quoted are from that script. Claims from memory are marked **(unverified)**. Sources are tagged [S#] and listed at the end.

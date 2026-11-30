@@ -1,16 +1,19 @@
-# Design spike — docs index
+# Design spike: docs index
 
-Research and design for a lightweight, AI-era Git client that reviews agent-written code across many repos. No app code exists yet.
+Research and design for a lightweight, AI-era Git client that reviews agent-written code across many repos. No app code exists yet. The project guide for AI agents is [../AGENTS.md](../AGENTS.md) (`CLAUDE.md` imports it). It covers status, rules, the user's original brief and next steps.
 
 | Doc | What it covers |
 |---|---|
-| [PROPOSAL.md](PROPOSAL.md) | **Start here.** The combined decisions: positioning, scope, stack, architecture, UX, roadmap, risks |
+| [FEATURES.md](FEATURES.md) | **Start here.** Every feature by status, the AI-native features (including AI-first commit and T3 Code), and how to judge new ideas |
+| [CONCERNS.md](CONCERNS.md) | **Open concerns and to-dos:** screen density / simplicity review, AI commit, T3 Code, risks, unanswered questions, backlog |
+| [PROPOSAL.md](PROPOSAL.md) | **The authoritative decisions (v0.2):** positioning, scope, stack, architecture, concurrency rules, error states, roadmap, risks, decision log |
+| [design/mockup.html](design/mockup.html) | Interactive visual baseline (open it in a browser). Not final: it predates AI-first commit and the simplicity review |
 | [research/01-competitive-landscape.md](research/01-competitive-landscape.md) | About 25 Git GUIs and AI-era tools, a comparison matrix, gaps, patterns to steal |
-| [research/02-ai-workflow.md](research/02-ai-workflow.md) | How Claude Code, Codex, Cursor and others use git (worktrees, branches, trailers); measured data from this machine; feature ranking |
-| [research/03-app-shell-and-frontend.md](research/03-app-shell-and-frontend.md) | Tauri vs Electron vs native; whether a web-only app is feasible; Svelte; the diff and highlighting stack; measured bundle sizes; packaging |
-| [research/04-git-engine-and-architecture.md](research/04-git-engine-and-architecture.md) | git CLI vs gix vs libgit2; repo discovery; tiered refresh; safety when agents run git at the same time; IPC; benchmarks on 500 local repos |
-| [research/05-ux-and-visual-design.md](research/05-ux-and-visual-design.md) | Information architecture, user flows, keyboard model, OKLCH design tokens (dark and light), wireframes |
-| [research/06-challenge-review.md](research/06-challenge-review.md) | Adversarial review of the proposal |
-| [design/mockup.html](design/mockup.html) | Interactive visual mockup (open it in a browser) |
+| [research/02-ai-workflow.md](research/02-ai-workflow.md) | How Claude Code, Codex, Cursor, T3 and others use git; measured data from this machine. *Partly superseded; see its banner* |
+| [research/03-app-shell-and-frontend.md](research/03-app-shell-and-frontend.md) | Tauri vs Electron vs native; web-only feasibility; Svelte; the diff and highlighting stack; bundle sizes; packaging |
+| [research/04-git-engine-and-architecture.md](research/04-git-engine-and-architecture.md) | git CLI vs gix vs libgit2; repo discovery; refresh; agent concurrency safety; IPC; benchmarks on 500 local repos |
+| [research/05-ux-and-visual-design.md](research/05-ux-and-visual-design.md) | Information architecture, flows, keyboard model, OKLCH tokens, wireframes. *Partly superseded; see its banner* |
+| [research/06-challenge-review.md](research/06-challenge-review.md) | Adversarial review that produced proposal v0.2 |
+| [spikes/](spikes/README.md) | Read-only benchmark and bundle-size scripts behind the numbers |
 
-The spike scripts (read-only benchmarks and bundle-size builds) were kept outside the repo, in the session scratchpad.
+**Precedence:** where docs disagree, PROPOSAL v0.2 wins over FEATURES.md, which wins over the research docs. Keep FEATURES, PROPOSAL, CONCERNS and AGENTS.md in sync when scope changes.

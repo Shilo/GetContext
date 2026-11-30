@@ -1,0 +1,6 @@
+# Local design-hook cache
+.impeccable/
+
+# Spike dependencies and build output
+node_modules/
+dist/

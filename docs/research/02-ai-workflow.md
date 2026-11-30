@@ -1,5 +1,11 @@
 # 02 — The AI-native development workflow, and what the Git client must do to complement it
 
+> **⚠ Partly superseded by [PROPOSAL.md v0.2](../PROPOSAL.md) (§10, decision log).** The evidence, the detection signatures (§1.9), the measurements (§2), the concurrency rules (§5) and the "no built-in AI / hand-off" stance are all still valid. These parts changed:
+> - **Review markers** are keyed by **git blob ID computed through git's filters** (`git hash-object --stdin-paths`, no `-w`), and commit seen-state is *derived* from its files, so review carries over when an agent commits reviewed work. "Since last review" diffs of uncommitted files (which need stored copies) are **cut from v1** (v1.2, opt-in only).
+> - **"Agent busy/live"** is now a neutral **"Changing"** dot driven by real file events. `index.lock` flicker is not used as an agent signal, because Claude Desktop's polling also causes it.
+> - **Stage, commit, push and pull are v1**, not secondary.
+> - Feature status (v1 / v1.1 / v1.2) is authoritative in [FEATURES.md](../FEATURES.md).
+
 Research date: 2026-11-30. Scope: how coding agents use git today, what this user's machine actually looks like, what a human reviewer needs, which integrations are worth building, and how to coexist safely with agents running git at the same time.
 
 Verification labels used below:

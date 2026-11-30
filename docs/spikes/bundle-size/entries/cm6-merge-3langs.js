@@ -1,0 +1,11 @@
+import { EditorView, lineNumbers, highlightSpecialChars } from '@codemirror/view';
+import { EditorState } from '@codemirror/state';
+import { syntaxHighlighting, defaultHighlightStyle, foldGutter } from '@codemirror/language';
+import { MergeView, unifiedMergeView } from '@codemirror/merge';
+import { javascript } from '@codemirror/lang-javascript';
+import { rust } from '@codemirror/lang-rust';
+import { python } from '@codemirror/lang-python';
+import { search, highlightSelectionMatches } from '@codemirror/search';
+const ext = [lineNumbers(), highlightSpecialChars(), foldGutter(), syntaxHighlighting(defaultHighlightStyle), search(), highlightSelectionMatches(), EditorState.readOnly.of(true), javascript({typescript:true}), rust(), python()];
+new MergeView({ a: { doc: 'a', extensions: ext }, b: { doc: 'b', extensions: ext }, parent: document.body });
+new EditorView({ doc: 'b', extensions: [...ext, unifiedMergeView({ original: 'a' })], parent: document.body });
