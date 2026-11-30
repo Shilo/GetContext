@@ -120,7 +120,8 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Live discovery | v1 | Watches root folders for new or removed repos |
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
-| Sidebar sections | v1 | Pinned · per folder **Active** / collapsed **Dormant (n)** |
+| Sidebar | v1 | **Leaning: collapsed icon rail by default** (project tiles, What's new icon, changing/unread dots); expanding it is the progressive-disclosure step. *The category model (Pinned / folder groups / Active-Dormant) is confusing and under review, as is the switcher-first direction ([CONCERNS §1](CONCERNS.md))* |
+| Fast repo and worktree switching | v1 | Type-to-filter switchers sorted by agent activity; jump between the last two worktrees; "next changing worktree" (layout per the simplicity review) |
 | Two-badge rule | v1 | Priority: Changing › conflict › unread › dirty › ahead/behind |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
@@ -175,4 +176,4 @@ Ask, in order:
 3. **Does it make the app a place where work happens** (running agents, chatting, editing code, terminals)? → **out**.
 4. **Does it need an in-app model call or API key?** → out. Delegate to the user's installed agent CLI instead, as AI commit does.
 5. **Would a GitHub Desktop user understand it without a tutorial?** If not, hide it behind the palette.
-6. **Does it add another always-visible control?** → justify it against the simplicity review ([CONCERNS §1](CONCERNS.md)), or put it in tier 2 or 3.
+6. **Does it add another always-visible control?** → justify it against the visual-clutter and cognitive-load criteria ([CONCERNS §1](CONCERNS.md)), or put it in tier 2 (hover/selection) or tier 3 (menus/palette).

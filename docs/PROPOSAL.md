@@ -231,7 +231,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 7. **Smaller v1 in ~2–3 months, or a fuller one in ~5–6?**
 8. **Open source?** And a real name: "intuitive-git-client" is a working title.
 
-New questions (AI commit, screen density) are tracked in [CONCERNS.md §5](CONCERNS.md).
+New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCERNS.md).
 
 ---
 
@@ -262,4 +262,4 @@ New questions (AI commit, screen density) are tracked in [CONCERNS.md §5](CONCE
 | Commit | Manual fields first; "draft message" in v1.1 → **AI-first one-button commit in v1**; manual fields are progressive disclosure | User rarely wants to write commit messages |
 | AI rule | "No built-in LLM" → **"no in-app model calls or stored API keys"**; AI runs through the user's agent CLI | Allows AI commit while staying agent-hosted |
 | T3 Code | Detection only → **first-class** (labels, Open in, session awareness) | Most-used agent tool on the user's machine |
-| Simplicity | Assumed solved by v0.2 → **open concern: needs a dedicated screen-density review before UI build** | User feels too much is on screen at once ([CONCERNS §1](CONCERNS.md)) |
+| Simplicity | Assumed solved by v0.2 → **open concern: needs a dedicated simplicity review (visual clutter / cognitive load) before UI build** | User feels too much is on screen at once ([CONCERNS §1](CONCERNS.md)) |

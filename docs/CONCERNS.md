@@ -4,12 +4,39 @@
 
 ---
 
-## 1. Screen density: can it be simpler without losing function? **(open, needs a dedicated review)**
+## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(open, needs a dedicated review)**
 
 ### The concern (user's words, paraphrased closely)
 > The workflow and functionality make a lot of sense, but I'm not sure about having so much on the screen at once. When an application has a ton of buttons and a ton of text, it becomes an overload of too much data at once. I want it to be simplicity first **without hindering the functionality**. I don't know if that's even possible, or how to improve it, but it needs to be challenged and reviewed.
 
 This is the user's top design concern. **The design must be challenged and reviewed specifically for simplicity before UI implementation starts.** The current proposal and mockup are a functional baseline, not the final layout.
+
+### The exact problem, named precisely
+This was first written down as "screen density", which is **not** the right term. Information density is a neutral dial: dense UIs (code editors, Bloomberg terminals, Linear's compact mode) can be excellent. The issue to avoid is:
+
+| Term | Meaning here | Is it the problem? |
+|---|---|---|
+| **Visual clutter** | Many elements competing for attention with no clear hierarchy: "a ton of buttons and a ton of text" | **Yes, the core problem** |
+| **Cognitive load** | How much the user must scan, interpret and decide just to orient themselves | **Yes, the effect to minimize** |
+| **Feature creep / bloat** | Each feature earns its own permanent button until the screen is a control panel (the GitKraken trap) | **Yes, the cause to guard against** |
+| **Chrome vs content** | Chrome is the interface around the content (toolbars, badges, tabs, pills, status bars); content is the code, diffs and file names being reviewed | **Too much chrome is the problem; content is not** |
+| **Information density** | How much fits per pixel (row height, font size, spacing) | **No.** A dense diff is fine because the code *is* the content. The compact/comfortable density setting in [05 §5.5](research/05-ux-and-visual-design.md) is unrelated to this concern. |
+
+**Precise statement of the goal:** *simplicity first means **low visual clutter and low cognitive load**. Each screen shows the content plus only the chrome needed right now, has one obvious focal point, and keeps every function reachable.* High density of content can coexist with a very low density of chrome. The fix is **cutting competing chrome and strengthening hierarchy**, not just adding whitespace or making things bigger.
+
+### Established guidelines this design must satisfy
+- **Nielsen's usability heuristic #8, "Aesthetic and minimalist design":** interfaces shouldn't contain information that is irrelevant or rarely needed, because every extra unit of information competes with the relevant ones and diminishes their visibility. This is the most-cited formal statement of this concern.
+- **Progressive disclosure:** show only what the current task needs; reveal advanced or rare options on demand (hover, selection, menus, palette).
+- **Hick's law:** decision time grows with the number of visible choices, so fewer simultaneous choices means faster orientation.
+- **Visual hierarchy / signal-to-noise:** one thing is clearly most important on each screen. Rank elements with typography and spacing, not with more borders, pills and badges.
+- **Apple HIG, "defer to content":** the interface recedes so the content leads.
+
+### Success criteria for the review
+- Every screen has **one obvious focal point** (usually the diff or the changed-files list).
+- **≤ ~12 always-visible (tier-1) chrome elements** per screen, outside the content itself.
+- A first-time GitHub Desktop user can say what changed and what to do next within **5 seconds**.
+- **No function in [FEATURES.md](FEATURES.md) becomes unreachable**; things only move between tiers.
+- Nothing animates or updates in the chrome unless it means something changed right now.
 
 ### Why the concern is justified
 The [mockup](design/mockup.html) at 1440×860 shows all of these at once, before the user does anything:
@@ -23,7 +50,7 @@ The [mockup](design/mockup.html) at 1440×860 shows all of these at once, before
 | **Diff pane** | Title, Changing badge, "updated 20s ago", file count, +/− totals, "0/5 viewed" progress, Unified/Split toggle; per file: a sticky header with path, +/−, change bar and Viewed checkbox; hunk headers; collapsed-lines rows; line numbers on both sides |
 | **Status bar** | Watch state, fetch time, changing count, and **6 keyboard hints** |
 
-That adds up to roughly **25–35 distinct controls or labels** competing for attention in the chrome alone, before any code. Each one is individually justified. Together they risk the "GitKraken feeling" the product exists to avoid. The challenge review ([06](research/06-challenge-review.md)) pushed toward *familiarity* (GitHub Desktop shape) and *function* (visible commit box), which made density worse, not better.
+That adds up to roughly **25–35 distinct controls or labels** competing for attention in the chrome alone, before any code. Each one is individually justified. Together they risk the "GitKraken feeling" the product exists to avoid. The challenge review ([06](research/06-challenge-review.md)) pushed toward *familiarity* (GitHub Desktop shape) and *function* (visible commit box), which added chrome and made clutter worse, not better.
 
 ### The tension
 - **Simplicity** wants fewer things visible, a single focus, and calm.
@@ -50,11 +77,78 @@ The open question is whether there is a layout that keeps every function **reach
   Assign every control in the table above to a tier explicitly.
 - **Typography over chrome:** use weight, size and spacing to group and rank instead of borders, pills and badges.
 
+### Candidate direction: "switcher-first", GitHub Desktop's progressive disclosure made multi-repo and AI-native (user-proposed, 2026-11-30)
+
+**The user's observation:** GitHub Desktop has similar functionality but relies on **progressive disclosure** instead of putting everything in your face. Traditional Git clients focus on **one repository and one worktree at a time**. This app needs that same calm single focus, but must make **swapping between all repos and agent worktrees very easy and AI-native**. A sidebar that toggles, or something similar, might do it.
+
+**What GitHub Desktop does:**
+- Its main screen has a three-part toolbar: **Current repository ▾ · Current branch ▾ · Fetch/Push**. Below it are a changed-files list, a diff, and a commit area.
+- The repo list is a **filterable dropdown**, opened on demand, not a permanent sidebar. The branch list is a second dropdown.
+- **Why it feels simple:** the chrome is minimal and the focus is singular. Switching context is one click plus typing.
+- **Where it falls short for us:** it is blind to other repos (nothing tells you an agent is changing repo B while you look at repo A), and it has no notion of agent worktrees.
+
+**The direction to evaluate:** replace the always-visible sidebar with **two switchers**, modelled on GitHub Desktop's toolbar but AI-native.
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ [▣ api-server ▾ ·3]  [⎇ claude/fix-auth  ✦Claude ● ▾]      [↑2 Push]    │  ← the only chrome row
+├───────────────────────┬──────────────────────────────────────────────────┤
+│ 5 changed files       │  diff (content: as dense as it likes)            │
+│ ...                   │                                                  │
+│ [ ✦ Commit 5 files ]  │                                                  │
+└───────────────────────┴──────────────────────────────────────────────────┘
+```
+
+1. **Repo switcher** (`api-server ▾`, also Ctrl+R or Ctrl+K):
+   - A searchable popover. It is **sorted by agent relevance, not alphabetically**: *changing now* first, then *unread / new commits*, then *dirty*, then recent, then the rest.
+   - Each row shows the repo name, its active agent worktrees (with tool icons: Claude / Codex / T3), and at most one status mark.
+   - Root folders and Dormant repos appear only as filter chips or a footer, not as a tree.
+2. **Worktree switcher** (`claude/fix-auth ✦Claude ▾`): replaces GitHub Desktop's branch dropdown.
+   - Lists the **main checkout plus every agent worktree** of the current repo as "branch · tool · changing/dirty/unread".
+   - Swapping worktree is **one click**. This is the AI-native core: each agent session is one row away.
+   - Branch switching or creation lives inside it as a secondary section.
+3. **Cross-repo awareness without a sidebar:** the repo switcher button carries a small aggregate badge (e.g. `·3` = three *other* repos or worktrees have new agent activity). "What's new" becomes the top section of the repo switcher. You learn something happened elsewhere without the elsewhere taking up screen space.
+4. **Optional sidebar, off by default:** a toggle (`Ctrl+\`, or pinning the switcher open) docks the same list as a sidebar for people who want the overview permanently: a power-user tier-2 view, not the default.
+5. **Fast keyboard swapping:**
+   - `Ctrl+R` opens the repo switcher; `Ctrl+Shift+W` (or similar) opens the worktree switcher; both are type-to-filter.
+   - `Alt+←/→` or `Ctrl+Tab` jumps back and forth between the last two worktrees (like alt-tab).
+   - "Next changing worktree" jumps straight to wherever an agent is working.
+6. **Hand-off stays one click away:** the worktree switcher row and the toolbar offer "Open in Claude / Codex / T3 Code" for the current worktree.
+
+**Why this addresses the clutter concern:**
+- The always-visible chrome shrinks to **about 4–6 elements**: two switchers, one sync button, maybe one "Open in" button. That is well under the ≤ 12 target.
+- The screen gets one focal point (the changes and the diff).
+- No function is lost: every repo and worktree is one click or keystroke away, and the sidebar still exists as an opt-in.
+
+**Risks and questions to test in the review:**
+- **Discoverability of other repos' activity:** is a badge on a button enough, or will users miss agent work in other repos? Possibly mitigated by the opt-in "settled" OS notifications (FEATURES §1.8).
+- **Morning catch-up across many repos** is harder with no persistent list. Maybe "What's new" should open as a **full-screen overview** on launch and after long absences, then get out of the way.
+- **Switch latency:** swapping must feel instant (cached status, prefetch of the top entries in the switcher).
+- **Two dropdowns vs one combined "repo › worktree" picker:** test both.
+- **Sidebar toggle default:** off for simplicity, but remember the user's last choice.
+
+Build this as one of the 2–3 alternative layouts in step 4 below, and compare it directly against the current three-pane mockup.
+
+### User feedback on the v0.2 mockup: collapsed sidebar by default; categories confusing (2026-11-30)
+
+The full v0.2 mockup is archived with screenshots in [design/archive/2026-11-30-v0.2-three-pane](design/archive/2026-11-30-v0.2-three-pane/README.md).
+
+- **The collapsed sidebar (icon rail) is much closer to the goal.** One icon tile per project, a What's new icon, and small changing/unread dots (screenshots 03/04). The user wants the **sidebar collapsed by default**, with expanding it as the progressive-disclosure step. This combines naturally with the switcher-first direction above: rail by default, expandable to the full list, plus repo and worktree switchers.
+- **The sidebar categories are confusing.** The expanded sidebar mixes four organizing ideas:
+  1. **What's new** (cross-repo unread);
+  2. **Pinned**;
+  3. **root-folder groups** (one per added folder, e.g. "PROJECTS", "WORK");
+  4. **Active / Dormant** inside each folder;
+  
+  plus worktrees nested under repos. The review must decide which of these survive, or find a single organizing principle (for example, "sorted by recent agent activity" with folders as a filter only).
+- **Rail tile recognizability:** two-letter tiles (AP, WE, GA…) may not scale to 10+ repos. Consider hover labels, distinct colors or avatars, and which repos the rail shows at all (active only?).
+- **Nothing is concrete yet.** The user stressed that all of this, including these preferences, still needs heavy review and challenge.
+
 ### How to run the review (to-do)
 1. **Element inventory:** list every visible control or label in the mockup, assign each a tier (1/2/3), and target **≤ 12 tier-1 elements** outside the code itself.
 2. **Benchmark against calm references:** GitHub Desktop, Linear, Things, Apple Notes and Arc. Count their visible controls per screen.
 3. **Design critique pass** with the `impeccable` skill (critique and distill), plus an adversarial reviewer told to *remove* things.
-4. **Produce 2–3 alternative layouts** in the mockup (for example "current", "two-pane", "focus") and compare them side by side.
+4. **Produce 2–3 alternative layouts** in the mockup and compare them side by side. One must be the **switcher-first** layout described above. Others could be the current three-pane layout and a two-pane variant.
 5. **Five-second test:** show each layout for 5 seconds. Can the user say what changed and what to do next?
 6. **Constraint:** no feature in [FEATURES.md](FEATURES.md) may become unreachable. It may only move tiers.
 
@@ -112,7 +206,7 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | "Changing" dot false positives (builds, installs) | Open | Ignore globs; storm detection |
 | GitButler or the GitHub Copilot app adds multi-repo review | Watch | Stay agent-agnostic; move fast |
 | Solo effort (~9–13 weeks for v1 after Phase 0; estimate) | Open | Cut line defined in PROPOSAL §7 |
-| Screen density (§1) | **Open, high priority** | Dedicated simplicity review before UI build |
+| Visual clutter / cognitive load (§1) | **Open, high priority** | Dedicated simplicity review before UI build |
 
 ---
 
@@ -136,7 +230,8 @@ From [PROPOSAL §9](PROPOSAL.md), plus new ones:
 ## 6. To-do backlog
 
 ### Design
-- [ ] **Simplicity / density review** (§1): element inventory, tiers, 2–3 alternative layouts, five-second test.
+- [ ] Simplify the sidebar's organizing model (What's new / Pinned / folder groups / Active-Dormant feels like four competing categories). Default the sidebar to the collapsed icon rail.
+- [ ] **Simplicity review: visual clutter and cognitive load** (§1). Element inventory, tiers, 2–3 alternative layouts, five-second test, checked against the success criteria in §1.
 - [ ] Update the [mockup](design/mockup.html) for the **AI-first commit** flow: a single "✦ Commit" button, generated-message toast with Edit / Undo, manual fields behind "Write message myself".
 - [ ] Add **T3 Code** to the mockup's "Open in" menu and its tool icons. The mockup shows T3 rows but the menu lists only Claude and Codex.
 - [ ] Decide light-mode word-diff contrast (1.25:1 separation is the weakest token; 05 §5.3).

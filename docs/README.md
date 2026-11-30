@@ -5,9 +5,9 @@ Research and design for a lightweight, AI-era Git client that reviews agent-writ
 | Doc | What it covers |
 |---|---|
 | [FEATURES.md](FEATURES.md) | **Start here.** Every feature by status, the AI-native features (including AI-first commit and T3 Code), and how to judge new ideas |
-| [CONCERNS.md](CONCERNS.md) | **Open concerns and to-dos:** screen density / simplicity review, AI commit, T3 Code, risks, unanswered questions, backlog |
+| [CONCERNS.md](CONCERNS.md) | **Open concerns and to-dos:** simplicity review (visual clutter / cognitive load), AI commit, T3 Code, risks, unanswered questions, backlog |
 | [PROPOSAL.md](PROPOSAL.md) | **The authoritative decisions (v0.2):** positioning, scope, stack, architecture, concurrency rules, error states, roadmap, risks, decision log |
-| [design/mockup.html](design/mockup.html) | Interactive visual baseline (open it in a browser). Not final: it predates AI-first commit and the simplicity review |
+| [design/](design/README.md) | The working [mockup.html](design/mockup.html) (a baseline, not final) and the **archive** of past attempts with screenshots and user feedback ([v0.2 three-pane](design/archive/2026-11-30-v0.2-three-pane/README.md)) |
 | [research/01-competitive-landscape.md](research/01-competitive-landscape.md) | About 25 Git GUIs and AI-era tools, a comparison matrix, gaps, patterns to steal |
 | [research/02-ai-workflow.md](research/02-ai-workflow.md) | How Claude Code, Codex, Cursor, T3 and others use git; measured data from this machine. *Partly superseded; see its banner* |
 | [research/03-app-shell-and-frontend.md](research/03-app-shell-and-frontend.md) | Tauri vs Electron vs native; web-only feasibility; Svelte; the diff and highlighting stack; bundle sizes; packaging |
