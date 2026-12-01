@@ -1,10 +1,10 @@
 //! Git-confirmed repository metadata and checkout resolution.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,8 @@ pub struct CheckoutIdentity {
     /// Canonical repository key shared by the main and linked checkouts.
     pub common_dir: PathBuf,
     pub bare: bool,
+    #[serde(default)]
+    pub git_dir: PathBuf,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -42,6 +44,17 @@ pub struct Worktree {
     pub lock_reason: Option<String>,
     pub prunable: bool,
     pub prune_reason: Option<String>,
+    /// Registered administrative directory, retained when a checkout is absent.
+    #[serde(default)]
+    pub git_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub present: bool,
+}
+
+impl Worktree {
+    pub fn available(&self) -> bool {
+        !self.bare && !self.prunable && self.present && self.git_dir.is_some()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -122,37 +135,35 @@ pub fn inspect<E>(
         ["worktree", "list", "--porcelain", "-z"],
     )?;
     let mut worktrees = parse_worktree_porcelain(&output).map_err(RepositoryError::Output)?;
+    let admins = linked_admins(&selected.common_dir);
     for tree in &mut worktrees {
-        if !tree.prunable
-            && let Ok(path) = canonicalize(&tree.path)
-        {
+        // The Git registry can report the common directory for a main worktree
+        // using a separate Git directory. Only an exact checkout can supply
+        // the missing working-tree path.
+        if tree.is_main && !selected.bare && selected.git_dir == selected.common_dir {
+            tree.path = selected.root.clone();
+        } else if let Some(path) = canonical_registered_folder(&tree.path) {
             tree.path = path;
         }
-    }
-    if let Some(main) = worktrees.first_mut()
-        && !selected.bare
-        && main.path == selected.common_dir
-    {
-        // Git can report the administrative directory for a main checkout
-        // with a separate Git directory, including initialized submodules.
-        let admin = git(
-            &mut read,
-            &selected.root,
-            ["rev-parse", "--absolute-git-dir"],
-        )?;
-        let admin = utf8(&admin)
-            .and_then(output_path)
-            .map_err(RepositoryError::Output)?;
-        if canonicalize(&admin).map_err(RepositoryError::Filesystem)? == selected.common_dir {
-            main.path = selected.root.clone();
-        }
+        tree.git_dir = if tree.is_main {
+            Some(selected.common_dir.clone())
+        } else {
+            admins.get(&registry_spelling(&tree.path)).cloned()
+        };
+        tree.present = !tree.bare
+            && !tree.prunable
+            && tree.git_dir.as_ref().is_some_and(|admin| {
+                checkout_marker_matches(&tree.path, admin, &selected.common_dir)
+            });
     }
     let mut seen = HashSet::new();
     worktrees.retain(|tree| seen.insert(tree.path.clone()));
-    if !worktrees
-        .iter()
-        .any(|tree| tree.path == selected.root && tree.bare == selected.bare && !tree.prunable)
-    {
+    if !worktrees.iter().any(|tree| {
+        tree.path == selected.root
+            && tree.bare == selected.bare
+            && (tree.bare || tree.available())
+            && tree.git_dir.as_ref() == Some(&selected.git_dir)
+    }) {
         return Err(RepositoryError::UnknownCheckout);
     }
     Ok(Repository {
@@ -175,7 +186,7 @@ impl Repository {
             .iter()
             .find(|tree| tree.path == requested)
             .ok_or(RepositoryError::UnknownCheckout)?;
-        if known.bare || known.prunable {
+        if !known.available() {
             return Err(RepositoryError::UnavailableCheckout);
         }
         let root = canonicalize(requested).map_err(RepositoryError::Filesystem)?;
@@ -183,7 +194,11 @@ impl Repository {
             return Err(RepositoryError::RepositoryChanged);
         }
         let current = identify(root, &mut read)?;
-        if current.bare || current.common_dir != self.selected.common_dir {
+        if current.bare
+            || current.common_dir != self.selected.common_dir
+            || known.git_dir.as_ref() != Some(&current.git_dir)
+            || !checkout_marker_matches(&current.root, &current.git_dir, &current.common_dir)
+        {
             return Err(RepositoryError::RepositoryChanged);
         }
         Ok(current)
@@ -226,11 +241,130 @@ fn identify<E>(
     if bare && common_dir != root {
         return Err(RepositoryError::NotCheckoutRoot);
     }
+    let output = git(read, &root, ["rev-parse", "--absolute-git-dir"])?;
+    let git_dir = utf8(&output)
+        .and_then(output_path)
+        .map_err(RepositoryError::Output)?;
+    let git_dir = canonicalize(&git_dir).map_err(RepositoryError::Filesystem)?;
     Ok(CheckoutIdentity {
         root,
         common_dir,
         bare,
+        git_dir,
     })
+}
+
+fn registry_spelling(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(path) = path.to_str() {
+        if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{unc}"));
+        }
+        if let Some(drive) = path.strip_prefix(r"\\?\")
+            && drive.as_bytes().get(1) == Some(&b':')
+        {
+            return PathBuf::from(drive);
+        }
+    }
+    path.components().collect()
+}
+
+fn linked_admins(common: &Path) -> HashMap<PathBuf, PathBuf> {
+    let directory = common.join("worktrees");
+    let mut admins = HashMap::new();
+    if canonicalize(&directory).is_ok_and(|path| path == directory)
+        && let Ok(entries) = fs::read_dir(&directory)
+    {
+        for entry in entries.flatten() {
+            let admin = entry.path();
+            if !canonicalize(&admin).is_ok_and(|path| path == admin) {
+                continue;
+            }
+            if let Some(marker) = read_pointer(&admin.join("gitdir"), "") {
+                let marker = admin.join(marker);
+                if let Some(path) = marker
+                    .parent()
+                    .filter(|_| marker.file_name() == Some(OsStr::new(".git")))
+                {
+                    let canonical = canonical_registered_folder(path);
+                    let key = registry_spelling(canonical.as_deref().unwrap_or(path));
+                    // Duplicate registrations are ambiguous until Git repairs them.
+                    admins
+                        .entry(key)
+                        .and_modify(|value| *value = None)
+                        .or_insert(Some(admin));
+                }
+            }
+        }
+    }
+    admins
+        .into_iter()
+        .filter_map(|(path, admin)| Some((path, admin?)))
+        .collect()
+}
+
+fn canonical_registered_folder(path: &Path) -> Option<PathBuf> {
+    crate::discovery::canonical_folder(path).ok()?;
+    canonicalize(path).ok()
+}
+
+fn linked_registration_matches(root: &Path, admin: &Path) -> bool {
+    read_pointer(&admin.join("gitdir"), "").is_some_and(|marker| {
+        canonicalize(&admin.join(marker)).is_ok_and(|path| path == root.join(".git"))
+    })
+}
+
+pub fn checkout_marker_matches(root: &Path, git_dir: &Path, common_dir: &Path) -> bool {
+    if root == common_dir || !canonicalize(root).is_ok_and(|path| path == root) {
+        return false;
+    }
+    let marker = root.join(".git");
+    let Ok(metadata) = fs::symlink_metadata(&marker) else {
+        return false;
+    };
+    if is_link(&metadata)
+        || !fs::symlink_metadata(git_dir.join("HEAD")).is_ok_and(|metadata| regular_file(&metadata))
+    {
+        return false;
+    }
+    let target = if metadata.is_dir() {
+        marker
+    } else if let Some(target) = read_pointer(&marker, "gitdir: ") {
+        root.join(target)
+    } else {
+        return false;
+    };
+    canonicalize(&target).is_ok_and(|target| target == git_dir)
+        && (git_dir == common_dir
+            || (git_dir.parent() == Some(common_dir.join("worktrees").as_path())
+                && read_pointer(&git_dir.join("commondir"), "").is_some_and(|target| {
+                    canonicalize(&git_dir.join(target)).is_ok_and(|path| path == common_dir)
+                })
+                && linked_registration_matches(root, git_dir)))
+}
+
+fn read_pointer(path: &Path, prefix: &str) -> Option<PathBuf> {
+    const MAX: u64 = 128 * 1024;
+    let metadata = fs::symlink_metadata(path).ok()?;
+    if !regular_file(&metadata) || metadata.len() > MAX {
+        return None;
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = options.open(path).ok()?;
+    if !regular_file(&file.metadata().ok()?) {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(MAX + 1).read_to_string(&mut text).ok()?;
+    let target = text.strip_prefix(prefix)?.trim_end_matches(['\r', '\n']);
+    (text.len() as u64 <= MAX && !target.is_empty() && !target.contains(['\0', '\r', '\n']))
+        .then(|| PathBuf::from(target))
 }
 
 fn git<E, const N: usize>(
@@ -399,15 +533,18 @@ pub fn read_submodules<E>(
 }
 
 fn regular_file(metadata: &fs::Metadata) -> bool {
+    metadata.is_file() && !is_link(metadata)
+}
+
+fn is_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return false;
-        }
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
     }
-    metadata.is_file()
+    #[cfg(not(windows))]
+    metadata.is_symlink()
 }
 
 /// Parse NUL-delimited `git config --list` output. Git separates each key

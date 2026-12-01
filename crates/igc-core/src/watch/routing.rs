@@ -28,13 +28,29 @@ fn route_path(
     changes: &mut BTreeSet<Invalidation>,
 ) {
     let mut in_checkout = false;
-    let mut topology = false;
     let mut in_git_dir = false;
     for ancestor in path.ancestors() {
         let relative = path.strip_prefix(ancestor).expect("path ancestor");
+        if let Some(owners) = plan.submodules.get(ancestor)
+            && (equal(relative.as_os_str(), ".git")
+                || (!plan.checkouts.contains_key(ancestor)
+                    && kind_changes_name(kind)
+                    && relative
+                        .parent()
+                        .is_some_and(|parent| equal(parent.as_os_str(), ".git"))
+                    && relative
+                        .file_name()
+                        .is_some_and(|name| one_of(name, &["HEAD", "config"]))))
+        {
+            changes.extend(
+                owners
+                    .iter()
+                    .map(|owner| Invalidation::Checkout(owner.clone(), CheckoutChange::Layout)),
+            );
+        }
         if let Some(checkouts) = plan.git_dirs.get(ancestor) {
             in_git_dir = true;
-            if let Some(change) = checkout_metadata(relative) {
+            if let Some(change) = checkout_metadata(relative, kind) {
                 changes.extend(
                     checkouts
                         .iter()
@@ -54,7 +70,6 @@ fn route_path(
                 // A main checkout has an administrative directory at this path.
                 // Directory writes can also generate metadata-only notifications.
                 if kind_changes_name(kind) || checkout.git_dir != path {
-                    topology = true;
                     changes.insert(Invalidation::Checkout(
                         ancestor.to_owned(),
                         CheckoutChange::Layout,
@@ -62,7 +77,6 @@ fn route_path(
                 }
             } else if relative.as_os_str().is_empty() || equal(relative.as_os_str(), ".gitmodules")
             {
-                topology = true;
                 changes.insert(Invalidation::Checkout(
                     ancestor.to_owned(),
                     CheckoutChange::Layout,
@@ -89,14 +103,16 @@ fn route_path(
             }
         }
         if plan.roots.contains(ancestor)
-            && (topology || (!in_checkout && !in_git_dir && discovery_candidate(relative, kind)))
+            && !in_checkout
+            && !in_git_dir
+            && discovery_candidate(relative, kind)
         {
             changes.insert(Invalidation::Discovery(ancestor.to_owned()));
         }
     }
 }
 
-fn checkout_metadata(path: &Path) -> Option<CheckoutChange> {
+fn checkout_metadata(path: &Path, kind: EventKind) -> Option<CheckoutChange> {
     let mut components = path.iter();
     let Some(first) = components.next() else {
         return Some(CheckoutChange::Layout);
@@ -117,6 +133,8 @@ fn checkout_metadata(path: &Path) -> Option<CheckoutChange> {
         Some(CheckoutChange::Head)
     } else if equal(first, "index") {
         Some(CheckoutChange::Index)
+    } else if equal(first, "index.lock") && kind_changes_name(kind) {
+        Some(CheckoutChange::Operation)
     } else if equal(first, "config.worktree") {
         Some(CheckoutChange::Worktree)
     } else if one_of(

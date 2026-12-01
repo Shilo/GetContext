@@ -1,8 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
-use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use igc_core::store::Store;
 use igc_core::watch::{
@@ -12,11 +11,12 @@ use igc_core::watch::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::catalog::{raw_path, watch_sources};
+use super::catalog::{Catalog, RepoSource, checkout_key, shown_path, watch_sources};
 
 pub type Live = Mutex<Option<WatchService>>;
+const TOPOLOGY_FALLBACK: Duration = Duration::from_secs(90);
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChangeEvent {
     checkout_ids: BTreeSet<String>,
@@ -31,8 +31,19 @@ pub fn start(app: &AppHandle) -> std::io::Result<()> {
         .name("igc-notify".into())
         .spawn(move || {
             refresh_plan(&consumer);
+            let mut topology_due = Instant::now() + TOPOLOGY_FALLBACK;
             while let Ok(batch) = updates.recv() {
-                dispatch(&consumer, batch.changes);
+                let now = Instant::now();
+                // The slower topology pass also covers roots with no native
+                // watch. Ordinary plan changes never schedule another scan.
+                let fallback = now >= topology_due
+                    && batch
+                        .changes
+                        .contains(&Invalidation::Reconcile(ReconcileReason::Periodic));
+                if fallback {
+                    topology_due = now + TOPOLOGY_FALLBACK;
+                }
+                dispatch(&consumer, batch.changes, fallback);
             }
         })?;
     Ok(())
@@ -60,80 +71,57 @@ pub fn refresh_plan(app: &AppHandle) {
     else {
         return;
     };
+    app.state::<Catalog>().cancel_removed_roots(&roots);
     let mut plan = WatchPlan::default();
     for root in roots {
-        let _ = plan.add_root(Path::new(&root.path));
+        let path = Path::new(&root.path);
+        if igc_core::discovery::canonical_folder(path).is_ok() {
+            let _ = plan.add_root(path);
+        }
     }
     for repo in repos {
-        let common = &repo.selected.common_dir;
-        for tree in repo
-            .worktrees
-            .into_iter()
-            .filter(|tree| !tree.bare && !tree.prunable)
-        {
-            let Some(admin) = git_admin(&tree.path, common) else {
+        let common = &repo.inventory.selected.common_dir;
+        for tree in repo.inventory.worktrees {
+            if tree.bare || tree.prunable || tree.path == *common {
                 continue;
-            };
-            if let Ok(paths) = CheckoutPaths::new(&tree.path, &admin, common) {
+            }
+            let Some(admin) = tree.git_dir else { continue };
+            if let Ok(paths) = CheckoutPaths::new(&tree.path, &admin, common)
+                && paths.checkout() == tree.path
+                && paths.git_dir() == admin
+                && paths.common_dir() == common
+            {
                 plan.add_checkout(paths);
+            }
+        }
+        for (owner, modules) in repo.declarations {
+            for path in modules {
+                plan.add_submodule(&owner, module_watch_path(path));
             }
         }
     }
     let _ = service.replace_plan(plan);
 }
 
-fn git_admin(checkout: &Path, common: &Path) -> Option<PathBuf> {
-    igc_core::discovery::canonical_folder(checkout).ok()?;
-    let git = checkout.join(".git");
-    let meta = fs::symlink_metadata(&git).ok()?;
-    if is_link(&meta) {
-        return None;
+fn module_watch_path(path: PathBuf) -> PathBuf {
+    // A declaration can predate creation, so resolve only the existing parent
+    // prefix to match the spelling that the native watcher reports.
+    for ancestor in path.ancestors() {
+        if igc_core::discovery::canonical_folder(ancestor).is_ok()
+            && let Ok(canonical) = ancestor.canonicalize()
+            && let Ok(relative) = path.strip_prefix(ancestor)
+        {
+            return if relative.as_os_str().is_empty() {
+                canonical
+            } else {
+                canonical.join(relative)
+            };
+        }
     }
-    if meta.is_dir() {
-        return (git.canonicalize().ok()? == common).then_some(git);
-    }
-    const MAX: u64 = 128 * 1024;
-    if !meta.is_file() || meta.len() > MAX {
-        return None;
-    }
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
-    }
-    let file = options.open(&git).ok()?;
-    if is_link(&file.metadata().ok()?) {
-        return None;
-    }
-    let mut pointer = String::new();
-    file.take(MAX + 1).read_to_string(&mut pointer).ok()?;
-    if pointer.len() as u64 > MAX {
-        return None;
-    }
-    let path = pointer
-        .strip_prefix("gitdir: ")?
-        .trim_end_matches(['\r', '\n']);
-    if path.is_empty() || path.contains(['\n', '\r', '\0']) {
-        return None;
-    }
-    let dir = checkout.join(path).canonicalize().ok()?;
-    (dir == common || dir.parent() == Some(common.join("worktrees").as_path())).then_some(dir)
+    path
 }
 
-#[cfg(windows)]
-fn is_link(metadata: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    metadata.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
-}
-
-#[cfg(not(windows))]
-fn is_link(metadata: &fs::Metadata) -> bool {
-    metadata.is_symlink()
-}
-
-fn dispatch(app: &AppHandle, changes: BTreeSet<Invalidation>) {
+fn dispatch(app: &AppHandle, changes: BTreeSet<Invalidation>, topology_fallback: bool) {
     let Some((roots, repos)) = app
         .state::<Mutex<Store>>()
         .lock()
@@ -144,60 +132,144 @@ fn dispatch(app: &AppHandle, changes: BTreeSet<Invalidation>) {
     };
     let roots: HashMap<_, _> = roots
         .into_iter()
-        .filter_map(|root| {
-            let path = PathBuf::from(&root.path);
-            Some((path.canonicalize().unwrap_or(path), root.id))
-        })
+        .map(|root| (shown_path(Path::new(&root.path)), root.id))
         .collect();
+    let fallback_roots = if topology_fallback {
+        app.state::<Catalog>().idle_roots(roots.values().copied())
+    } else {
+        BTreeSet::new()
+    };
+    let event = route_changes(&roots, &repos, changes, fallback_roots);
+    if !event.checkout_ids.is_empty() || !event.root_ids.is_empty() {
+        let _ = app.emit_to("main", "git-invalidated", event);
+    }
+}
+
+fn route_changes(
+    roots: &HashMap<String, i64>,
+    repos: &[RepoSource],
+    changes: BTreeSet<Invalidation>,
+    fallback_roots: BTreeSet<i64>,
+) -> ChangeEvent {
     let mut event = ChangeEvent {
-        checkout_ids: BTreeSet::new(),
-        root_ids: BTreeSet::new(),
+        root_ids: fallback_roots,
+        ..ChangeEvent::default()
     };
     for change in changes {
         match change {
             Invalidation::Checkout(path, kind) => {
-                if kind == CheckoutChange::Layout {
-                    // Agent worktrees can live outside all selected roots.
-                    event.root_ids.extend(roots.values().copied());
+                for repo in repos {
+                    for tree in repo
+                        .inventory
+                        .worktrees
+                        .iter()
+                        .filter(|tree| tree.path == path)
+                    {
+                        if kind == CheckoutChange::Layout {
+                            event.root_ids.extend(repo.root_ids.iter().copied());
+                        }
+                        event
+                            .checkout_ids
+                            .insert(checkout_key(&repo.inventory, tree));
+                    }
                 }
-                event.checkout_ids.insert(raw_path(&path));
             }
             Invalidation::Repository(common, kind) => {
-                if kind == RepositoryChange::Worktrees {
-                    event.root_ids.extend(roots.values().copied());
-                }
-                if let Some(repo) = repos.iter().find(|repo| repo.selected.common_dir == common) {
-                    event
-                        .checkout_ids
-                        .extend(repo.worktrees.iter().map(|tree| raw_path(&tree.path)));
+                if let Some(repo) = repos
+                    .iter()
+                    .find(|repo| repo.inventory.selected.common_dir == common)
+                {
+                    if kind == RepositoryChange::Worktrees {
+                        event.root_ids.extend(repo.root_ids.iter().copied());
+                    }
+                    event.checkout_ids.extend(
+                        repo.inventory
+                            .worktrees
+                            .iter()
+                            .map(|tree| checkout_key(&repo.inventory, tree)),
+                    );
                 }
             }
             Invalidation::Discovery(root) => {
-                if let Some(id) = roots.get(&root) {
+                if let Some(id) = roots.get(&shown_path(&root)) {
                     event.root_ids.insert(*id);
-                } else {
-                    event.root_ids.extend(roots.values().copied());
                 }
             }
             Invalidation::Reconcile(reason) => {
                 if matches!(
                     reason,
-                    ReconcileReason::QueueOverflow
-                        | ReconcileReason::BackendRescan
+                    ReconcileReason::BackendRescan
                         | ReconcileReason::BackendUnavailable
+                        | ReconcileReason::QueueOverflow
                 ) {
                     event.root_ids.extend(roots.values().copied());
                 }
-                event.checkout_ids.extend(
-                    repos
+                event.checkout_ids.extend(repos.iter().flat_map(|repo| {
+                    repo.inventory
+                        .worktrees
                         .iter()
-                        .flat_map(|repo| repo.worktrees.iter())
-                        .map(|tree| raw_path(&tree.path)),
-                );
+                        .map(|tree| checkout_key(&repo.inventory, tree))
+                }));
             }
         }
     }
-    if !event.checkout_ids.is_empty() || !event.root_ids.is_empty() {
-        let _ = app.emit_to("main", "git-invalidated", event);
+    event
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use igc_core::repositories::{CheckoutIdentity, Repository, Worktree};
+
+    #[test]
+    fn external_layout_and_shared_registrations_target_only_member_roots() {
+        let checkout = PathBuf::from("external/checkout");
+        let common = PathBuf::from("owned/repo/.git");
+        let roots = HashMap::from([
+            ("owned".into(), 1),
+            ("owned/repo".into(), 2),
+            ("other".into(), 3),
+        ]);
+        let repo = RepoSource {
+            inventory: Repository {
+                selected: CheckoutIdentity {
+                    root: checkout.clone(),
+                    common_dir: common.clone(),
+                    bare: false,
+                    git_dir: common.clone(),
+                },
+                worktrees: vec![Worktree {
+                    path: checkout.clone(),
+                    ..Worktree::default()
+                }],
+            },
+            declarations: Default::default(),
+            root_ids: BTreeSet::from([1, 2]),
+            available: true,
+        };
+        let checkout_id = checkout_key(&repo.inventory, &repo.inventory.worktrees[0]);
+        let repos = [repo];
+        for change in [
+            Invalidation::Checkout(checkout, CheckoutChange::Layout),
+            Invalidation::Repository(common, RepositoryChange::Worktrees),
+        ] {
+            let event = route_changes(&roots, &repos, BTreeSet::from([change]), BTreeSet::new());
+            assert_eq!(event.root_ids, BTreeSet::from([1, 2]));
+            assert_eq!(event.checkout_ids, BTreeSet::from([checkout_id.clone()]));
+        }
+        let replaced = route_changes(
+            &roots,
+            &repos,
+            BTreeSet::from([Invalidation::Reconcile(ReconcileReason::PlanChanged)]),
+            BTreeSet::new(),
+        );
+        assert!(replaced.root_ids.is_empty());
+        let periodic = route_changes(
+            &roots,
+            &repos,
+            BTreeSet::from([Invalidation::Reconcile(ReconcileReason::Periodic)]),
+            BTreeSet::from([3]),
+        );
+        assert_eq!(periodic.root_ids, BTreeSet::from([3]));
     }
 }

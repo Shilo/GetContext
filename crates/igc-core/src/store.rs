@@ -62,8 +62,10 @@ pub struct Root {
 pub struct CachedRepository {
     pub root_id: i64,
     pub common_dir: String,
-    /// Serialized repository and checkout metadata. File contents belong in Git.
+    /// Serialized evidence about where this root matched the repository.
     pub metadata: String,
+    /// Repository-wide inventory from the most recent confirmation.
+    pub latest_inventory: String,
     pub available: bool,
 }
 
@@ -89,7 +91,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=2).contains(&version) {
+        if !(0..=3).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -121,8 +123,32 @@ impl Store {
                  ) WITHOUT ROWID;
                  CREATE TABLE hidden_repositories (
                      common_dir TEXT PRIMARY KEY
+                 ) WITHOUT ROWID;",
+            )?;
+        }
+        if version < 3 {
+            migration.execute_batch(
+                "ALTER TABLE repository_cache ADD COLUMN observed INTEGER NOT NULL DEFAULT 0;
+                 CREATE INDEX repository_observation ON repository_cache (observed);
+                 CREATE INDEX repository_membership ON repository_cache (common_dir);
+                 CREATE TABLE repository_inventory (
+                     common_dir TEXT PRIMARY KEY,
+                     metadata TEXT NOT NULL
                  ) WITHOUT ROWID;
-                 PRAGMA user_version = 2;",
+                 INSERT INTO repository_inventory (common_dir, metadata)
+                 SELECT common_dir, metadata FROM repository_cache AS candidate
+                 WHERE root_id = (
+                     SELECT root_id FROM repository_cache AS member
+                     WHERE member.common_dir = candidate.common_dir
+                     ORDER BY available DESC, root_id LIMIT 1
+                 );
+                 CREATE TRIGGER remove_unused_repository_inventory
+                 AFTER DELETE ON repository_cache
+                 WHEN NOT EXISTS (SELECT 1 FROM repository_cache WHERE common_dir = OLD.common_dir)
+                 BEGIN
+                     DELETE FROM repository_inventory WHERE common_dir = OLD.common_dir;
+                 END;
+                 PRAGMA user_version = 3;",
             )?;
         }
         migration.commit()?;
@@ -163,44 +189,82 @@ impl Store {
     }
 
     pub fn cached_repositories(&self) -> Result<Vec<CachedRepository>> {
-        let mut stmt = self.db.prepare(
-            "SELECT root_id, common_dir, metadata, available
-             FROM repository_cache ORDER BY root_id, common_dir",
-        )?;
-        stmt.query_map([], |row| {
+        self.repository_rows("", [])
+    }
+
+    pub fn cached_repository(&self, common_dir: &str) -> Result<Vec<CachedRepository>> {
+        self.repository_rows("WHERE repository_cache.common_dir = ?1", [common_dir])
+    }
+
+    pub fn cached_root(&self, root_id: i64) -> Result<Vec<CachedRepository>> {
+        self.repository_rows("WHERE root_id = ?1", [root_id])
+    }
+
+    fn repository_rows(
+        &self,
+        filter: &str,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<CachedRepository>> {
+        let mut stmt = self.db.prepare(&format!(
+            "SELECT root_id, repository_cache.common_dir, repository_cache.metadata,
+                        available, repository_inventory.metadata
+                 FROM repository_cache
+                 INNER JOIN repository_inventory USING (common_dir)
+                      {filter} ORDER BY available DESC, observed DESC, root_id"
+        ))?;
+        stmt.query_map(args, |row| {
             Ok(CachedRepository {
                 root_id: row.get(0)?,
                 common_dir: row.get(1)?,
                 metadata: row.get(2)?,
                 available: row.get(3)?,
+                latest_inventory: row.get(4)?,
             })
         })?
         .collect()
     }
 
-    /// Apply a scan atomically. A complete scan can mark entries as missing. A scan
-    /// cancelled or limited partway through preserves the last known state of entries it missed.
-    pub fn apply_scan(
+    /// Record a confirmed inventory once, when it is streamed. Scan completion
+    /// only changes membership availability and cannot reorder observations.
+    pub fn cache_repository(
         &mut self,
         root_id: i64,
-        repositories: &[(String, String)],
-        complete: bool,
+        common_dir: &str,
+        inventory: &str,
+        metadata: &str,
     ) -> Result<()> {
         let tx = self.db.transaction()?;
-        if complete {
-            tx.execute(
-                "UPDATE repository_cache SET available = 0 WHERE root_id = ?1",
-                [root_id],
-            )?;
-        }
+        tx.execute(
+            "INSERT INTO repository_cache (root_id, common_dir, metadata, available, observed)
+             VALUES (?1, ?2, ?3, 1, (SELECT coalesce(max(observed), 0) + 1 FROM repository_cache))
+             ON CONFLICT (root_id, common_dir)
+             DO UPDATE SET metadata = excluded.metadata, available = 1, observed = excluded.observed",
+            params![root_id, common_dir, metadata],
+        )?;
+        tx.execute(
+            "INSERT INTO repository_inventory (common_dir, metadata) VALUES (?1, ?2)
+             ON CONFLICT (common_dir) DO UPDATE SET metadata = excluded.metadata",
+            params![common_dir, inventory],
+        )?;
+        tx.commit()
+    }
+
+    /// Reconcile a root after traversal. A missing entry has no replacement
+    /// metadata. A surviving entry can drop old discovery paths without
+    /// becoming a newer observation.
+    pub fn reconcile_repositories(
+        &mut self,
+        root_id: i64,
+        entries: &[(String, Option<String>)],
+    ) -> Result<()> {
+        let tx = self.db.transaction()?;
         {
             let mut stmt = tx.prepare(
-                "INSERT INTO repository_cache (root_id, common_dir, metadata, available)
-                 VALUES (?1, ?2, ?3, 1)
-                 ON CONFLICT (root_id, common_dir)
-                 DO UPDATE SET metadata = excluded.metadata, available = 1",
+                "UPDATE repository_cache SET available = ?3 IS NOT NULL,
+                     metadata = coalesce(?3, metadata)
+                 WHERE root_id = ?1 AND common_dir = ?2",
             )?;
-            for (common_dir, metadata) in repositories {
+            for (common_dir, metadata) in entries {
                 stmt.execute(params![root_id, common_dir, metadata])?;
             }
         }
@@ -222,6 +286,14 @@ impl Store {
             .db
             .prepare("SELECT common_dir FROM hidden_repositories")?;
         stmt.query_map([], |row| row.get(0))?.collect()
+    }
+
+    pub fn is_repository_hidden(&self, common_dir: &str) -> Result<bool> {
+        self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM hidden_repositories WHERE common_dir = ?1)",
+            [common_dir],
+            |row| row.get(0),
+        )
     }
 
     pub fn forget_missing_repository(&self, common_dir: &str) -> Result<bool> {
@@ -370,17 +442,24 @@ mod tests {
     }
 
     #[test]
-    fn incomplete_scans_keep_cache_and_overlaps_keep_repos_available()
+    fn newest_observation_survives_reconciliation_and_overlap_changes()
     -> std::result::Result<(), Box<dyn std::error::Error>> {
         let temp = tempfile::tempdir()?;
         let path = temp.path().join("state.db");
         let mut store = Store::open(&path)?;
         let parent = store.add_root("parent")?;
         let overlapping = store.add_root("parent/more")?;
-        let entries = [("main/.git".into(), "checkout metadata".into())];
-        store.apply_scan(parent.id, &entries, true)?;
-        store.apply_scan(overlapping.id, &entries, true)?;
-        store.apply_scan(parent.id, &[], false)?;
+        let key = "main/.git";
+        store.cache_repository(parent.id, key, "old inventory", "old scopes")?;
+        store.cache_repository(overlapping.id, key, "new inventory", "new scopes")?;
+        store
+            .reconcile_repositories(parent.id, &[(key.into(), Some("old scopes pruned".into()))])?;
+        let merged = store.cached_repository(key)?;
+        assert_eq!(merged[0].root_id, overlapping.id);
+        assert_eq!(merged[0].metadata, "new scopes");
+        assert_eq!(merged[0].latest_inventory, "new inventory");
+        assert_eq!(merged[1].root_id, parent.id);
+        assert_eq!(merged[1].metadata, "old scopes pruned");
         assert!(
             store
                 .cached_repositories()?
@@ -388,9 +467,9 @@ mod tests {
                 .all(|repo| repo.available)
         );
 
-        store.apply_scan(parent.id, &[], true)?;
-        assert!(!store.cached_repositories()?[0].available);
-        assert!(store.cached_repositories()?[1].available);
+        store.reconcile_repositories(parent.id, &[(key.into(), None)])?;
+        assert!(store.cached_repositories()?[0].available);
+        assert!(!store.cached_repositories()?[1].available);
         assert!(!store.forget_missing_repository("main/.git")?);
         store.set_repository_hidden("main/.git", true)?;
         drop(store);
@@ -398,8 +477,43 @@ mod tests {
         let store = Store::open(&path)?;
         assert_eq!(store.hidden_repositories()?, ["main/.git"]);
         store.remove_root(overlapping.id)?;
+        assert_eq!(
+            store.cached_repository(key)?[0].latest_inventory,
+            "new inventory"
+        );
         assert!(store.forget_missing_repository("main/.git")?);
         assert!(store.cached_repositories()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn schema_two_cache_migrates_to_shared_inventory()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("state.db");
+        let db = Connection::open(&path)?;
+        db.execute_batch(
+            "CREATE TABLE roots (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
+             CREATE TABLE repository_cache (
+                 root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+                 common_dir TEXT NOT NULL,
+                 metadata TEXT NOT NULL,
+                 available INTEGER NOT NULL,
+                 PRIMARY KEY (root_id, common_dir)
+             ) WITHOUT ROWID;
+             INSERT INTO roots VALUES (1, 'outer'), (2, 'outer/inner');
+             INSERT INTO repository_cache VALUES
+                 (1, '.git', 'unavailable old metadata', 0),
+                 (2, '.git', 'available old metadata', 1);
+             PRAGMA user_version = 2;",
+        )?;
+        drop(db);
+        let store = Store::open(&path)?;
+        let rows = store.cached_repository(".git")?;
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].available);
+        assert_eq!(rows[1].metadata, "unavailable old metadata");
+        assert_eq!(rows[1].latest_inventory, "available old metadata");
         Ok(())
     }
 }
