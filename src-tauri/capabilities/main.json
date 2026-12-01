@@ -8,6 +8,11 @@
     "allow-add-root",
     "allow-remove-root",
     "allow-get-preferences",
-    "allow-set-preference"
+    "allow-set-preference",
+    "allow-list-repositories",
+    "allow-scan-root",
+    "allow-checkout-status",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

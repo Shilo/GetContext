@@ -7,6 +7,9 @@ fn main() {
             "remove_root",
             "get_preferences",
             "set_preference",
+            "list_repositories",
+            "scan_root",
+            "checkout_status",
         ]),
     ))
     .expect("build Tauri app metadata");

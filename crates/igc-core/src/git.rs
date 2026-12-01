@@ -398,6 +398,7 @@ fn allowed_read(name: &str, options: &[&OsStr]) -> bool {
                             arg.to_str(),
                             Some(
                                 "--show-toplevel"
+                                    | "--show-cdup"
                                     | "--absolute-git-dir"
                                     | "--git-common-dir"
                                     | "--git-dir"
@@ -413,6 +414,11 @@ fn allowed_read(name: &str, options: &[&OsStr]) -> bool {
             same_args(options, &["list", "--porcelain"])
                 || same_args(options, &["list", "--porcelain", "-z"])
         }
+        "remote" => options.is_empty(),
+        "config" => same_args(
+            options,
+            &["--null", "--no-includes", "--file", ".gitmodules", "--list"],
+        ),
         _ => false,
     }
 }

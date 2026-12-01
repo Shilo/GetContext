@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+mod catalog;
+mod live;
+
 #[tauri::command]
 async fn get_roots(store: State<'_, Mutex<Store>>) -> Result<Vec<Root>, String> {
     store
@@ -53,12 +56,19 @@ async fn add_root(store: State<'_, Mutex<Store>>, path: String) -> Result<Root, 
 }
 
 #[tauri::command]
-async fn remove_root(store: State<'_, Mutex<Store>>, id: i64) -> Result<bool, String> {
-    store
-        .lock()
-        .map_err(|_| "App state is unavailable".to_owned())?
-        .remove_root(id)
-        .map_err(|error| format!("Cannot remove the folder from the client: {error}"))
+async fn remove_root(app: tauri::AppHandle, id: i64) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let removed = app
+            .state::<Mutex<Store>>()
+            .lock()
+            .map_err(|_| "App state is unavailable".to_owned())?
+            .remove_root(id)
+            .map_err(|error| format!("Cannot remove the folder from the client: {error}"))?;
+        live::refresh_plan(&app);
+        Ok(removed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -140,6 +150,8 @@ pub fn run() {
             std::fs::create_dir_all(&app_data_dir)?;
             let store = Store::open(&app_data_dir.join("state.db"))?;
             app.manage(Mutex::new(store));
+            app.manage(catalog::Catalog::default());
+            live::start(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -149,7 +161,15 @@ pub fn run() {
             remove_root,
             get_preferences,
             set_preference,
+            catalog::list_repositories,
+            catalog::scan_root,
+            catalog::checkout_status,
         ])
-        .run(tauri::generate_context!())
-        .expect("run Intuitive Git Client");
+        .build(tauri::generate_context!())
+        .expect("build Intuitive Git Client")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                live::stop(app);
+            }
+        });
 }
