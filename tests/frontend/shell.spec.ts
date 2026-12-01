@@ -1,0 +1,173 @@
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import type { CheckoutStatus, FileChange, Invalidation, Repository, ScanUpdate } from '../../src/client';
+
+const root = { id: 1, path: 'C:\\Projects' };
+const firstRepo: Repository = {
+  id: 'projects-web',
+  name: 'web-app',
+  path: 'C:\\Projects\\web-app',
+  rootIds: [1],
+  available: true,
+  hidden: false,
+  checkouts: [
+    { id: 'main', path: 'C:\\Projects\\web-app', branch: 'main', head: '42',
+      available: true, main: true, locked: false, tool: null },
+    { id: 'agent', path: 'C:\\Agents\\web-app\\agent', branch: 't3/nav-polish', head: '42',
+      available: true, main: false, locked: false, tool: 't3' },
+  ],
+};
+const duplicateRepo: Repository = {
+  ...firstRepo,
+  id: 'work-web',
+  path: 'C:\\Work\\web-app',
+  checkouts: [{ ...firstRepo.checkouts[0], id: 'work-main', path: 'C:\\Work\\web-app' }],
+};
+const streamedRepo: Repository = {
+  ...duplicateRepo,
+  id: 'api',
+  name: 'api',
+  checkouts: [{ ...duplicateRepo.checkouts[0], id: 'api-main' }],
+};
+const firstFile: FileChange = { path: 'src/layout.ts', index: '.', worktree: 'M', kind: 'ordinary' };
+const newFile: FileChange = { path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' };
+const status: CheckoutStatus = {
+  branch: 't3/nav-polish', head: '42', hasRemote: false, upstream: null,
+  ahead: 0, behind: 0, operation: null, files: [firstFile],
+};
+
+type MockControls = {
+  finish: () => void;
+  publish: (repo: Repository) => void;
+  updateStatus: (files: FileChange[]) => void;
+  statusReads: string[];
+  preferences: Record<string, string>;
+};
+
+declare global {
+  interface Window { mock: MockControls }
+}
+
+async function mockTransport(page: Page, cached: boolean) {
+  await page.addInitScript(({ root, firstRepo, duplicateRepo, status, cached }) => {
+    let roots = cached ? [root] : [];
+    const repositories = cached ? [firstRepo, duplicateRepo] : [];
+    const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark' } : {};
+    const statusReads: string[] = [];
+    let files = status.files;
+    let emit: (update: ScanUpdate) => void;
+    let invalidate: (event: Invalidation) => void;
+    let finishScan: () => void;
+    const scan = new Promise<void>((resolve) => { finishScan = resolve; });
+    window.__IGC_TEST_TRANSPORT__ = {
+      getRoots: async () => roots,
+      chooseFolder: async () => root.path,
+      addRoot: async () => { roots = [root]; return root; },
+      removeRoot: async () => true,
+      getPreferences: async () => preferences,
+      setPreference: async (key, value) => { preferences[key] = value; },
+      listRepositories: async () => [...repositories],
+      scanRoot: async (_id, listener) => {
+        emit = listener;
+        await scan;
+        return { complete: true, count: repositories.length };
+      },
+      checkoutStatus: async (id) => {
+        statusReads.push(id);
+        return id === 'agent' ? { ...status, files } : { ...status, branch: 'main', files: [] };
+      },
+      watch: async (listener) => { invalidate = listener; return () => {}; },
+    };
+    window.mock = {
+      finish: () => finishScan(),
+      publish: (repo) => { repositories.push(repo); emit({ kind: 'repository', repository: repo }); },
+      updateStatus: (next) => { files = next; invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
+      statusReads,
+      preferences,
+    };
+  }, { root, firstRepo, duplicateRepo, status, cached });
+  await page.goto('/');
+}
+
+test('chooses a root and streams an actionable checkout before discovery completes', async ({ page }) => {
+  await mockTransport(page, false);
+  const issues: Error[] = [];
+  page.on('pageerror', (error) => issues.push(error));
+  await expect(page.getByRole('heading', { name: 'Find your repositories' })).toBeVisible();
+  await page.getByRole('button', { name: 'Choose folder' }).click();
+  await expect(page.getByRole('heading', { name: 'Finding repositories' })).toBeVisible();
+  await page.evaluate((repo) => window.mock.publish(repo), firstRepo);
+  await expect(page.getByRole('button', { name: 'web-app · main' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible();
+  await expect(page.getByText('Finding repositories…')).toBeVisible();
+  await page.evaluate(() => window.mock.finish());
+  await expect(page.getByText('Finding repositories…')).toBeHidden();
+  expect(issues).toEqual([]);
+});
+
+test('restores cached identity, searches and browses exact checkouts, and applies updates in place', async ({ page }) => {
+  await mockTransport(page, true);
+  const trigger = page.locator('.checkout-trigger');
+  await expect(trigger).toContainText('t3/nav-polish');
+  await expect(trigger).toContainText('Projects');
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  const file = page.getByRole('button', { name: /layout.ts/ });
+  await expect(file).toBeVisible();
+  const originalPosition = await file.boundingBox();
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  await expect(page.getByRole('button', { name: /1 file updated/ })).toBeVisible();
+  expect(await file.boundingBox()).toEqual(originalPosition);
+  await expect(page.getByRole('button', { name: /header.ts/ })).toBeHidden();
+  await page.keyboard.press('r');
+  await expect(page.getByRole('button', { name: /header.ts/ })).toBeVisible();
+
+  await trigger.click();
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.getByRole('button', { name: 'Browse repositories' }).click();
+  const picker = page.getByRole('dialog', { name: 'Switch checkout' });
+  await page.evaluate((repo) => window.mock.publish(repo), streamedRepo);
+  await expect(picker.getByRole('button', { name: /^api / })).toBeHidden();
+  await page.getByRole('button', { name: /C:\\Work\\web-app/ }).click();
+  await expect(trigger).toContainText('t3/nav-polish');
+  await page.getByRole('option', { name: /C:\\Work\\web-app/ }).click();
+  await expect(trigger).toContainText('main');
+  await expect(trigger).toContainText('Work');
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads.at(-1))).toBe('work-main');
+
+  await trigger.click();
+  await page.getByRole('button', { name: 'Browse repositories' }).click();
+  await expect(picker.getByRole('button', { name: /^api / })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to checkouts' }).click();
+  await search.fill('t3/nav-polish');
+  await search.press('Enter');
+  await expect(trigger).toContainText('t3/nav-polish');
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.selectedCheckout)).toBe('agent');
+
+  await page.getByRole('button', { name: 'Open in' }).click();
+  await expect(page.getByRole('textbox', { name: 'Checkout path' })).toHaveValue(firstRepo.checkouts[1].path);
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox', { name: 'Search commands' }).fill('settings');
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Theme').selectOption('light');
+  await page.getByLabel('Colorblind diff colors').check();
+  await expect(page.locator('.shell')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.shell')).toHaveAttribute('data-colorblind', 'true');
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.colorblindDiff)).toBe('true');
+  await page.getByRole('button', { name: 'What’s new' }).click();
+  await expect(page.getByRole('heading', { name: 'What’s new' })).toBeVisible();
+  await page.getByRole('region', { name: 'Current changes' }).getByRole('button', { name: /web-app · t3\/nav-polish/ }).click();
+  await page.getByRole('tab', { name: /Changes/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'History' })).toBeFocused();
+  await expect(page.getByRole('tabpanel')).toContainText('Commit history unavailable');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tabpanel')).toContainText('File browser unavailable');
+  await page.evaluate(() => window.mock.finish());
+});
