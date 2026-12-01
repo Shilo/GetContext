@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -15,21 +15,29 @@ const here = path.join(project, 'tests', 'e2e');
 const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui [--screenshots <folder>] | --read-only-root <path>]';
 
 function options(args) {
   let executable;
   let ui = false;
+  let readOnlyRoot;
+  let screenshots;
   while (args.length > 0) {
     const option = args.shift();
     if (option === '--exe' && !executable && args[0] && !args[0].startsWith('--')) {
       executable = path.resolve(args.shift());
     } else if (option === '--ui' && !ui) {
       ui = true;
+    } else if (option === '--read-only-root' && !readOnlyRoot && args[0] && !args[0].startsWith('--')) {
+      readOnlyRoot = path.resolve(args.shift());
+    } else if (option === '--screenshots' && !screenshots && args[0] && !args[0].startsWith('--')) {
+      screenshots = path.resolve(args.shift());
     } else {
-      throw new Error('Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui]');
+      throw new Error(usage);
     }
   }
-  return { executable, ui };
+  if ((ui && readOnlyRoot) || (screenshots && !ui)) throw new Error(usage);
+  return { executable, ui, readOnlyRoot, screenshots };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -114,11 +122,12 @@ async function localPort() {
 
 function appEnvironment(fixture, appData, profile, port) {
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_APP_DATA$|CODEX_HOME$)/i.test(key)));
+    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$)/i.test(key)));
   const gitControl = path.join(fixture.world, 'git-control');
   return {
     ...env,
     IGC_TEST_APP_DATA: appData,
+    IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
     WEBVIEW2_USER_DATA_FOLDER: profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
     CODEX_HOME: path.join(fixture.fakeHome, '.codex'),
@@ -260,7 +269,11 @@ async function watchCheckout(ipc, fixture, checkout) {
   }
 }
 
-async function checkShell(page) {
+async function checkShell(page, screenshotDir) {
+  if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
+  const capture = async (name) => {
+    if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
+  };
   // Reload to exercise startup from the catalog persisted by the IPC smoke.
   await page.reload({ timeout: timeout.launch });
   const views = page.getByRole('tablist', { name: 'Review views' });
@@ -270,17 +283,123 @@ async function checkShell(page) {
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
+  await expect(page.locator('.checkout-trigger')).toContainText('T3 Code', wait);
   const changes = page.getByRole('region', { name: 'Review navigation' });
   await expect(changes.getByRole('button', { name: `Untracked ${watchFile}` }),
     'The Changes tab should show the file unique to the external T3 worktree').toBeVisible(wait);
-  for (const name of ['History', 'Files']) {
-    await views.getByRole('tab', { name }).click(wait);
-    await expect(page.getByRole('tabpanel', { name }), `The ${name} view should open`).toBeVisible(wait);
+  const defaultControls = await page.locator('.toolbar button:not(.window-controls button), .rail button, .review-tabs button, .commit-button').count();
+  assert(defaultControls <= 11, 'The dirty Changes view without an upstream exceeded 11 persistent controls');
+  const panel = page.getByRole('tabpanel');
+  await views.getByRole('tab', { name: 'Files' }).click(wait);
+  await expect(panel.getByRole('button', { name: /README\.md/ })).toBeVisible(wait);
+  await capture('files');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+  await page.getByLabel('Mark diffs viewed after opening them').uncheck(wait);
+  await page.getByLabel('Theme').selectOption('dark', wait);
+  await capture('settings-dark');
+  await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+  await views.getByRole('tab', { name: 'Changes' }).click(wait);
+  await changes.getByRole('button', { name: `Untracked ${watchFile}` }).click(wait);
+  const viewed = panel.getByRole('button', { name: 'Viewed' });
+  await expect(viewed).toBeVisible(wait);
+  await expect(viewed).toHaveAttribute('aria-pressed', 'false', wait);
+  await viewed.click(wait);
+  await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
+  await capture('changes-dark');
+
+  await changes.getByRole('button', { name: 'Commit 2 files' }).click(wait);
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await commit.getByText('Choose files', { exact: false }).click(wait);
+  await commit.getByLabel('README.md', { exact: true }).uncheck(wait);
+  await commit.getByLabel('Summary').fill('Commit native acceptance marker', wait);
+  await expect(commit.getByRole('region', { name: `Patch for ${watchFile}` })).toContainText('+Native watcher probe', wait);
+  await capture('commit-dark');
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
+  await expect(changes.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
+
+  await views.getByRole('tab', { name: 'History' }).click(wait);
+  await expect(panel.getByRole('heading', { name: 'Commit native acceptance marker' })).toBeVisible(wait);
+  await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
+  await capture('history-dark');
+  await views.getByRole('tab', { name: 'Changes' }).click(wait);
+  await changes.getByRole('button', { name: 'Undo', exact: true }).click(wait);
+  await expect(changes.getByRole('button', { name: new RegExp(watchFile) })).toBeVisible(wait);
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+  await page.getByRole('button', { name: 'Free up space' }).click(wait);
+  await expect(page.getByRole('heading', { name: 'Free up space' })).toBeVisible(wait);
+  await expect(page.getByText('Reclaimable space is unknown.', { exact: false })).toBeVisible(wait);
+  await expect(page.getByRole('heading', { name: /in build-folder candidates/ })).toBeVisible(wait);
+  await capture('cleanup-dark');
+
+  if (screenshotDir) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('light', wait);
+    await page.getByLabel('Colorblind diff colors').check(wait);
+    await capture('settings-light-colorblind');
+    await page.getByRole('button', { name: 'Free up space' }).click(wait);
+    await expect(page.getByRole('heading', { name: /in build-folder candidates/ })).toBeVisible(wait);
+    await capture('cleanup-light');
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await expect(panel.getByRole('region', { name: /^Diff for / })).toBeVisible(wait);
+    await capture('changes-light-colorblind');
   }
 }
 
+async function checkSync(page, fixture) {
+  const wait = { timeout: timeout.ipc };
+  const trigger = page.locator('.checkout-trigger');
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const toolbar = page.locator('.toolbar');
+  for (const [path, label, result] of [
+    [fixture.sync.ahead, /^Push \d+$/, 'Commits pushed.'],
+    [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
+  ]) {
+    await trigger.click(wait);
+    await search.fill(path, wait);
+    await search.press('Enter', wait);
+    await expect(trigger).toHaveAttribute('title', path, wait);
+    await toolbar.getByRole('button', { name: label }).click(wait);
+    await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
+    await expect(toolbar.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
+  }
+}
+
+async function checkWindowControls(page) {
+  const wait = { timeout: timeout.launch };
+  const toolbar = page.locator('.toolbar');
+  const caption = toolbar.getByRole('group', { name: 'Window controls' });
+  await expect(caption.getByRole('button')).toHaveCount(3, wait);
+  await expect(toolbar.locator('.toolbar-drag[data-tauri-drag-region]')).toBeVisible(wait);
+  const before = await toolbar.boundingBox();
+  const controls = await caption.boundingBox();
+  assert(before && controls && Math.abs(before.x + before.width - controls.x - controls.width) <= 1,
+    'Window buttons should share the top bar and meet its outer edge');
+  const maximize = caption.getByRole('button', { name: 'Maximize' });
+  await maximize.focus(wait);
+  await maximize.press('Enter', wait);
+  const restore = caption.getByRole('button', { name: 'Restore down' });
+  await expect(restore).toBeVisible(wait);
+  await restore.click(wait);
+  await expect(maximize).toBeVisible(wait);
+
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  await settings.click(wait);
+  const nativeTitleBar = page.getByLabel('Use Windows title bar');
+  await nativeTitleBar.check(wait);
+  await expect(caption).toHaveCount(0, wait);
+  await page.reload(wait);
+  await settings.click(wait);
+  await expect(nativeTitleBar).toBeChecked(wait);
+  await expect(caption).toHaveCount(0, wait);
+  await nativeTitleBar.uncheck(wait);
+  await expect(caption.getByRole('button')).toHaveCount(3, wait);
+  await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+}
+
 async function run(args) {
-  const { executable, ui } = options(args);
+  const { executable, ui, readOnlyRoot, screenshots } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
@@ -327,24 +446,51 @@ async function run(args) {
 
     const ipc = (method, ...parameters) => Promise.race([exited, deadline(page.evaluate(
       ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
-    ), timeout.ipc, `Tauri IPC ${method}`)]);
+    ), readOnlyRoot ? 300_000 : timeout.ipc, `Tauri IPC ${method}`)]);
 
-    stage = 'discover roots and match registered worktrees';
-    const repo = await discover(ipc, fixture, summary);
-    const linked = checkWorktrees(repo(fixture.repos.studio), fixture, summary);
-    stage = 'read status, binary patches, history and files';
-    await readReviews(ipc, fixture, repo, linked);
-    stage = 'observe a Windows watcher event for the external T3 checkout';
-    summary.watcherMs = await watchCheckout(ipc, fixture, linked.dirty);
+    if (readOnlyRoot) {
+      stage = 'read-only repository discovery';
+      const started = performance.now();
+      const root = await ipc('addRoot', readOnlyRoot);
+      const scan = await ipc('scan', root.id);
+      const repos = await ipc('listRepositories');
+      summary.discoveryMs = Math.round(performance.now() - started);
+      summary.repositories = repos.length;
+      summary.scanWarnings = scan.warnings.length;
+      summary.streamed = scan.paths.length;
+      summary.scanComplete = scan.result.complete;
+      const checkouts = repos.flatMap((repo) => repo.checkouts.filter((checkout) => checkout.available));
+      summary.linkedWorktrees = checkouts.filter((checkout) => !checkout.main).length;
+      summary.agentLabels = Object.fromEntries(['claude', 'codex', 't3'].map((tool) =>
+        [tool, checkouts.filter((checkout) => checkout.tool === tool).length]));
+      assert(checkouts.length, 'No usable checkout was discovered');
+      stage = 'read-only checkout status and cleanup inventory';
+      const selected = checkouts.find((checkout) => checkout.tool === 't3') ?? checkouts[0];
+      await ipc('status', selected.id);
+      summary.cleanup = await ipc('cleanupInventory');
+      assert(summary.cleanup.outcome, 'Cleanup run did not report its outcome');
+    } else {
+      stage = 'discover roots and match registered worktrees';
+      const repo = await discover(ipc, fixture, summary);
+      const linked = checkWorktrees(repo(fixture.repos.studio), fixture, summary);
+      stage = 'read status, binary patches, history and files';
+      await readReviews(ipc, fixture, repo, linked);
+      stage = 'observe a Windows watcher event for the external T3 checkout';
+      summary.watcherMs = await watchCheckout(ipc, fixture, linked.dirty);
 
-    if (ui) {
-      stage = 'open the production shell review tabs';
-      await checkShell(page);
-      assert.equal(summary.pageErrors, 0, 'WebView2 reported an uncaught JavaScript error');
-      summary.ui = true;
+      if (ui) {
+        stage = 'exercise the integrated window controls';
+        await checkWindowControls(page);
+        stage = 'open the production shell review tabs';
+        await checkShell(page, screenshots);
+        stage = 'push and fast-forward against the local fixture remote';
+        await checkSync(page, fixture);
+        assert.equal(summary.pageErrors, 0, 'WebView2 reported an uncaught JavaScript error');
+        summary.ui = true;
+      }
     }
   } catch (error) {
-    failure = new Error(`${stage}: ${String(error?.message ?? error).split('\n')[0]}`);
+    failure = new Error(`${stage}: ${String(error?.message ?? error).split('\n').slice(0, 12).join('\n')}`);
   } finally {
     const cleanup = async (action) => {
       try { await action(); } catch { summary.cleanupFailed = true; }
@@ -371,7 +517,7 @@ async function run(args) {
 
 const args = process.argv.slice(2);
 if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
-  console.log('Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui]');
+  console.log(usage);
 } else {
   try {
     await run(args);

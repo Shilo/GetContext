@@ -1,5 +1,6 @@
 import { createClient } from '../../src/client.ts';
 import { bytesOf, createReviewClient, textOf } from '../../src/review-client.ts';
+import { scanCleanup } from '../../src/cleanup-client.ts';
 
 const client = createClient();
 const review = createReviewClient();
@@ -9,6 +10,19 @@ export const addRoot = client.addRoot;
 export const listRepositories = client.listRepositories;
 export const status = client.checkoutStatus;
 export const history = review.history;
+
+export async function cleanupInventory() {
+  let checkouts = 0;
+  let issues = 0;
+  let outcome;
+  const scan = scanCleanup((update) => {
+    if (update.event === 'checkout') checkouts += 1;
+    if (update.event === 'root_issue' || update.event === 'registration_issue') issues += 1;
+    if (update.event === 'finished') outcome = update.outcome;
+  });
+  await scan.done;
+  return { checkouts, issues, outcome };
+}
 
 export async function scan(rootId) {
   const updates = [];
