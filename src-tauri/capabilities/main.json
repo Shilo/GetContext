@@ -12,6 +12,14 @@
     "allow-list-repositories",
     "allow-scan-root",
     "allow-checkout-status",
+    "allow-history",
+    "allow-review-refs",
+    "allow-range-files",
+    "allow-review-tree",
+    "allow-review-file",
+    "allow-review-patch",
+    "allow-sync-checkout",
+    "allow-open-checkout",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

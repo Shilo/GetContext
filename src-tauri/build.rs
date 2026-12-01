@@ -10,6 +10,14 @@ fn main() {
             "list_repositories",
             "scan_root",
             "checkout_status",
+            "history",
+            "review_refs",
+            "range_files",
+            "review_tree",
+            "review_file",
+            "review_patch",
+            "sync_checkout",
+            "open_checkout",
         ]),
     ))
     .expect("build Tauri app metadata");

@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+mod actions;
 mod catalog;
 mod live;
+mod review;
 
 #[tauri::command]
 async fn get_roots(store: State<'_, Mutex<Store>>) -> Result<Vec<Root>, String> {
@@ -164,6 +166,14 @@ pub fn run() {
             catalog::list_repositories,
             catalog::scan_root,
             catalog::checkout_status,
+            review::history,
+            review::review_refs,
+            review::range_files,
+            review::review_tree,
+            review::review_file,
+            review::review_patch,
+            actions::sync_checkout,
+            actions::open_checkout,
         ])
         .build(tauri::generate_context!())
         .expect("build Intuitive Git Client")
