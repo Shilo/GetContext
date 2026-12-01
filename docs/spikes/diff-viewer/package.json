@@ -1,0 +1,20 @@
+{
+  "name": "diff-viewer",
+  "version": "1.0.0",
+  "scripts": {
+    "benchmark": "node benchmark.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/merge": "6.13.0",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@pierre/diffs": "1.7.2",
+    "playwright-core": "1.65.1",
+    "vite": "8.4.0"
+  }
+}

@@ -1,0 +1,4 @@
+body { margin: 0; }
+#viewer { height: 100dvh; overflow: auto; }
+.cm-editor { height: 100%; }
+.cm-scroller { line-height: 20px; }

@@ -1,0 +1,724 @@
+{
+  "environment": {
+    "date": "2026-12-01T00:20:40.005Z",
+    "platform": "win32",
+    "release": "10.0.26200",
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13700K",
+    "logicalCpus": 24,
+    "node": "v25.0.0",
+    "git": "git version 2.56.0.windows.4",
+    "browser": "158.0.4370.45"
+  },
+  "fixture": {
+    "oldLines": 50000,
+    "newLines": 50000,
+    "additions": 25200,
+    "deletions": 25200,
+    "hunks": 25
+  },
+  "bundle": {
+    "shared": {
+      "rawBytes": 3928,
+      "gzipBytes": 2144
+    },
+    "pierre": {
+      "rawBytes": 583548,
+      "gzipBytes": 164963
+    },
+    "codemirror": {
+      "rawBytes": 414575,
+      "gzipBytes": 139429
+    },
+    "worker": {
+      "rawBytes": 11014671,
+      "gzipBytes": 2229210
+    },
+    "pierreAllAssets": {
+      "rawBytes": 22531938,
+      "gzipBytes": 4598808
+    }
+  },
+  "runs": [
+    {
+      "engine": "pierre",
+      "run": 1,
+      "errors": [],
+      "mountMs": 124.6,
+      "readyWithHighlightingMs": 7064.6,
+      "requestedThroughHighlighting": {
+        "rawBytes": 1267879,
+        "gzipBytes": 335928
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 51
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 51
+        }
+      },
+      "fidelity": {
+        "hunks": 25,
+        "unifiedLines": 75200
+      },
+      "scroll": {
+        "fps": 57.2,
+        "frames": 144,
+        "p95FrameMs": 16.7,
+        "framesOver20Ms": 1,
+        "emptyCenterSamples": 0,
+        "pixels": 25920
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 252850,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.5,
+          "position": 505700,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.75,
+          "position": 758550,
+          "mountedRows": 49
+        },
+        {
+          "fraction": 0.95,
+          "position": 960830,
+          "mountedRows": 49
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "id": "review.js",
+          "range": {
+            "start": 1,
+            "end": 200,
+            "side": "additions"
+          }
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 238.8
+      },
+      "findRemoved": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 65.1
+      }
+    },
+    {
+      "engine": "codemirror",
+      "run": 1,
+      "errors": [],
+      "mountMs": 64.8,
+      "readyWithHighlightingMs": 164.1,
+      "requestedThroughHighlighting": {
+        "rawBytes": 418503,
+        "gzipBytes": 141573
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 2001
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 2001
+        }
+      },
+      "fidelity": {
+        "chunks": 1,
+        "impreciseChunks": 0,
+        "added": 49008,
+        "deleted": 49008
+      },
+      "scroll": {
+        "fps": 57.6,
+        "frames": 144,
+        "p95FrameMs": 16.7,
+        "framesOver20Ms": 1,
+        "emptyCenterSamples": 0,
+        "pixels": 25920
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 231757,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.5,
+          "position": 463513,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.75,
+          "position": 695270,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.95,
+          "position": 880675,
+          "mountedRows": 2101
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "anchor": 0,
+          "head": 4999
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 395.3
+      },
+      "findRemoved": {
+        "matchCount": 0,
+        "navigated": false,
+        "elapsedMs": 365.6
+      }
+    },
+    {
+      "engine": "codemirror-git",
+      "run": 1,
+      "errors": [],
+      "mountMs": 48.7,
+      "readyWithHighlightingMs": 160.5,
+      "requestedThroughHighlighting": {
+        "rawBytes": 418503,
+        "gzipBytes": 141573
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 72
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 72
+        }
+      },
+      "fidelity": {
+        "chunks": 25,
+        "impreciseChunks": 0,
+        "added": 25200,
+        "deleted": 25200
+      },
+      "scroll": {
+        "fps": 60,
+        "frames": 151,
+        "p95FrameMs": 16.8,
+        "framesOver20Ms": 0,
+        "emptyCenterSamples": 0,
+        "pixels": 27180
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 124870,
+          "mountedRows": 101
+        },
+        {
+          "fraction": 0.5,
+          "position": 249739,
+          "mountedRows": 1096
+        },
+        {
+          "fraction": 0.75,
+          "position": 388919,
+          "mountedRows": 101
+        },
+        {
+          "fraction": 0.95,
+          "position": 492630,
+          "mountedRows": 101
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "anchor": 0,
+          "head": 4999
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 413.8
+      },
+      "findRemoved": {
+        "matchCount": 0,
+        "navigated": false,
+        "elapsedMs": 362.9
+      }
+    },
+    {
+      "engine": "codemirror-git",
+      "run": 2,
+      "errors": [],
+      "mountMs": 46,
+      "readyWithHighlightingMs": 143.7,
+      "requestedThroughHighlighting": {
+        "rawBytes": 418503,
+        "gzipBytes": 141573
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 72
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 72
+        }
+      },
+      "fidelity": {
+        "chunks": 25,
+        "impreciseChunks": 0,
+        "added": 25200,
+        "deleted": 25200
+      },
+      "scroll": {
+        "fps": 57.6,
+        "frames": 144,
+        "p95FrameMs": 16.8,
+        "framesOver20Ms": 1,
+        "emptyCenterSamples": 0,
+        "pixels": 25920
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 124870,
+          "mountedRows": 101
+        },
+        {
+          "fraction": 0.5,
+          "position": 249739,
+          "mountedRows": 1096
+        },
+        {
+          "fraction": 0.75,
+          "position": 388919,
+          "mountedRows": 101
+        },
+        {
+          "fraction": 0.95,
+          "position": 492630,
+          "mountedRows": 101
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "anchor": 0,
+          "head": 4999
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 353.6
+      },
+      "findRemoved": {
+        "matchCount": 0,
+        "navigated": false,
+        "elapsedMs": 363.1
+      }
+    },
+    {
+      "engine": "codemirror",
+      "run": 2,
+      "errors": [],
+      "mountMs": 64.5,
+      "readyWithHighlightingMs": 182.1,
+      "requestedThroughHighlighting": {
+        "rawBytes": 418503,
+        "gzipBytes": 141573
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 2001
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 2001
+        }
+      },
+      "fidelity": {
+        "chunks": 1,
+        "impreciseChunks": 0,
+        "added": 49008,
+        "deleted": 49008
+      },
+      "scroll": {
+        "fps": 60,
+        "frames": 150,
+        "p95FrameMs": 16.8,
+        "framesOver20Ms": 0,
+        "emptyCenterSamples": 0,
+        "pixels": 27000
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 231757,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.5,
+          "position": 463513,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.75,
+          "position": 695270,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.95,
+          "position": 880675,
+          "mountedRows": 2101
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "anchor": 0,
+          "head": 4999
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 434.7
+      },
+      "findRemoved": {
+        "matchCount": 0,
+        "navigated": false,
+        "elapsedMs": 361.5
+      }
+    },
+    {
+      "engine": "pierre",
+      "run": 2,
+      "errors": [],
+      "mountMs": 96.9,
+      "readyWithHighlightingMs": 6180.2,
+      "requestedThroughHighlighting": {
+        "rawBytes": 1267879,
+        "gzipBytes": 335928
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 51
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 51
+        }
+      },
+      "fidelity": {
+        "hunks": 25,
+        "unifiedLines": 75200
+      },
+      "scroll": {
+        "fps": 60,
+        "frames": 150,
+        "p95FrameMs": 16.8,
+        "framesOver20Ms": 0,
+        "emptyCenterSamples": 0,
+        "pixels": 27000
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 252850,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.5,
+          "position": 505700,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.75,
+          "position": 758550,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.95,
+          "position": 960830,
+          "mountedRows": 49
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "id": "review.js",
+          "range": {
+            "start": 1,
+            "end": 200,
+            "side": "additions"
+          }
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 73.9
+      },
+      "findRemoved": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 42
+      }
+    },
+    {
+      "engine": "pierre",
+      "run": 3,
+      "errors": [],
+      "mountMs": 98.1,
+      "readyWithHighlightingMs": 6869.9,
+      "requestedThroughHighlighting": {
+        "rawBytes": 1267879,
+        "gzipBytes": 335928
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 51
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 51
+        }
+      },
+      "fidelity": {
+        "hunks": 25,
+        "unifiedLines": 75200
+      },
+      "scroll": {
+        "fps": 60,
+        "frames": 150,
+        "p95FrameMs": 16.7,
+        "framesOver20Ms": 0,
+        "emptyCenterSamples": 0,
+        "pixels": 27000
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 252850,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.5,
+          "position": 505700,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.75,
+          "position": 758550,
+          "mountedRows": 61
+        },
+        {
+          "fraction": 0.95,
+          "position": 960830,
+          "mountedRows": 49
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "id": "review.js",
+          "range": {
+            "start": 1,
+            "end": 200,
+            "side": "additions"
+          }
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 76.7
+      },
+      "findRemoved": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 44.2
+      }
+    },
+    {
+      "engine": "codemirror",
+      "run": 3,
+      "errors": [],
+      "mountMs": 105.3,
+      "readyWithHighlightingMs": 305.9,
+      "requestedThroughHighlighting": {
+        "rawBytes": 418503,
+        "gzipBytes": 141573
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 2001
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 2001
+        }
+      },
+      "fidelity": {
+        "chunks": 1,
+        "impreciseChunks": 0,
+        "added": 49008,
+        "deleted": 49008
+      },
+      "scroll": {
+        "fps": 60,
+        "frames": 151,
+        "p95FrameMs": 16.8,
+        "framesOver20Ms": 0,
+        "emptyCenterSamples": 0,
+        "pixels": 27180
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 231757,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.5,
+          "position": 463513,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.75,
+          "position": 695270,
+          "mountedRows": 2101
+        },
+        {
+          "fraction": 0.95,
+          "position": 880675,
+          "mountedRows": 2101
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "anchor": 0,
+          "head": 4999
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 424.4
+      },
+      "findRemoved": {
+        "matchCount": 0,
+        "navigated": false,
+        "elapsedMs": 362.4
+      }
+    },
+    {
+      "engine": "codemirror-git",
+      "run": 3,
+      "errors": [],
+      "mountMs": 49.7,
+      "readyWithHighlightingMs": 156.2,
+      "requestedThroughHighlighting": {
+        "rawBytes": 418503,
+        "gzipBytes": 141573
+      },
+      "layout": {
+        "540": {
+          "layout": "unified",
+          "rowCount": 72
+        },
+        "1440": {
+          "layout": "unified",
+          "rowCount": 72
+        }
+      },
+      "fidelity": {
+        "chunks": 25,
+        "impreciseChunks": 0,
+        "added": 25200,
+        "deleted": 25200
+      },
+      "scroll": {
+        "fps": 60,
+        "frames": 151,
+        "p95FrameMs": 16.7,
+        "framesOver20Ms": 0,
+        "emptyCenterSamples": 0,
+        "pixels": 27180
+      },
+      "jump": [
+        {
+          "fraction": 0.25,
+          "position": 124870,
+          "mountedRows": 101
+        },
+        {
+          "fraction": 0.5,
+          "position": 249739,
+          "mountedRows": 1096
+        },
+        {
+          "fraction": 0.75,
+          "position": 388919,
+          "mountedRows": 101
+        },
+        {
+          "fraction": 0.95,
+          "position": 492630,
+          "mountedRows": 101
+        }
+      ],
+      "copy": {
+        "exact": true,
+        "copiedLines": 200,
+        "selection": {
+          "anchor": 0,
+          "head": 4999
+        }
+      },
+      "findAdded": {
+        "matchCount": 1,
+        "navigated": true,
+        "elapsedMs": 443.9
+      },
+      "findRemoved": {
+        "matchCount": 0,
+        "navigated": false,
+        "elapsedMs": 398.4
+      }
+    }
+  ]
+}
