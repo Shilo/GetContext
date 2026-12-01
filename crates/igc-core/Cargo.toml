@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+notify = "9"
 rusqlite = { version = "0.39", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 
