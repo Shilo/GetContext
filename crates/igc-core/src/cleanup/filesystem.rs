@@ -353,6 +353,9 @@ impl Walker<'_, '_> {
 
     fn record_file(&mut self, path: &Path, metadata: &Metadata, artifact: Option<BuildKind>) {
         add_file(&mut self.size, metadata);
+        if let Some(kind) = artifact {
+            add_file(&mut self.artifacts.get_mut(&kind).unwrap().size, metadata);
+        }
         let Some(evidence) = self.evidence else {
             return;
         };
@@ -366,7 +369,6 @@ impl Walker<'_, '_> {
         }
         if let Some(kind) = artifact {
             let candidate = self.artifacts.get_mut(&kind).unwrap();
-            add_file(&mut candidate.size, metadata);
             if classification == Some(&GitPath::Ignored)
                 && evidence.manifests.iter().any(|manifest| {
                     manifest.kind == kind
