@@ -110,6 +110,8 @@ pub struct HookOutput {
 #[derive(Debug)]
 pub struct CommitResult {
     pub commit: OwnedCommit,
+    /// Full message stored in the commit, including any edits made by hooks.
+    pub message: String,
     pub hooks: Vec<HookOutput>,
     /// A post-publication hook failed. The commit was already published.
     pub post_hook_errors: Vec<CommitError>,
@@ -118,17 +120,40 @@ pub struct CommitResult {
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CommitError {
-    Git { error: GitError },
-    Io { path: PathBuf, message: String },
-    Unsupported { reason: &'static str },
-    InvalidSelection { path: Vec<u8> },
+    Git {
+        error: GitError,
+    },
+    Io {
+        path: PathBuf,
+        message: String,
+    },
+    Unsupported {
+        reason: &'static str,
+    },
+    InvalidSelection {
+        path: Vec<u8>,
+    },
     InvalidMessage,
     NothingToCommit,
     Drift,
-    Busy { lock: PathBuf },
+    Busy {
+        lock: PathBuf,
+    },
     RewriteUnavailable,
-    PublicationUncertain { oid: String, error: GitError },
-    IndexAfterCommit { oid: String, message: String },
+    PublicationUncertain {
+        oid: String,
+        error: GitError,
+    },
+    /// The commit was published, but this operation did not install its index.
+    /// These facts identify the commit and the paths whose staging may need
+    /// review. Other tools may have changed HEAD or the live index since then.
+    IndexAfterCommit {
+        oid: String,
+        branch_ref: String,
+        parent_oid: Option<String>,
+        index_paths: Box<[Vec<u8>]>,
+        message: String,
+    },
 }
 
 impl fmt::Display for CommitError {
@@ -159,7 +184,7 @@ impl fmt::Display for CommitError {
                     "Check whether commit {oid} was published before retrying: {error}"
                 )
             }
-            Self::IndexAfterCommit { oid, message } => {
+            Self::IndexAfterCommit { oid, message, .. } => {
                 write!(
                     f,
                     "Commit {oid} was published but the index could not be updated: {message}"
@@ -384,6 +409,9 @@ impl Git {
         }
         let repo = &snapshot.repo;
         IndexLock::preflight(repo)?;
+        let index = repo.git_dir.join("index");
+        #[cfg(windows)]
+        IndexLock::preflight_replace(&index)?;
         let temp = Scratch::new(&repo.git_dir)?;
         let staged = temp.path.join("commit-index");
         let preserved = temp.path.join("next-index");
@@ -447,15 +475,31 @@ impl Git {
                         .rewrite_allowed
                         .store(false, Ordering::Relaxed);
                 }
+                #[cfg(windows)]
+                IndexLock::preflight_replace(&index)?;
                 Ok(())
             },
         )?;
-        index_lock
-            .install(&repo.git_dir.join("index"))
-            .map_err(|error| CommitError::IndexAfterCommit {
-                oid: result.commit.oid().to_owned(),
-                message: error.to_string(),
-            })?;
+        repo.with_published_ref_guard(self, &result.commit.head, || {
+            // Committed reference hooks run after Git releases its ref locks.
+            // Keep our index.lock and check for direct changes to the index
+            // before using the candidate.
+            if repo.index()? != snapshot.index {
+                return Err(CommitError::Drift);
+            }
+            index_lock.install(&index)
+        })
+        .map_err(|error| CommitError::IndexAfterCommit {
+            oid: result.commit.oid().to_owned(),
+            branch_ref: snapshot.head.reference.clone(),
+            parent_oid: snapshot.head.oid.clone(),
+            index_paths: snapshot
+                .index_updates
+                .iter()
+                .map(|change| change.path.clone())
+                .collect(),
+            message: error.to_string(),
+        })?;
         repo.post_hooks(self, &temp, None, &mut result);
         Ok(result)
     }
@@ -1237,6 +1281,14 @@ impl Repo {
         command.arg("-F").arg(&msg_path);
         let output = run_foreground(&mut command, "commit-tree", Instant::now())?;
         let oid = self.oid(output.checked("commit-tree", &self.root)?)?;
+        let object = self.query(git, &["cat-file", "commit", &oid])?;
+        let message_start = object
+            .windows(2)
+            .position(|pair| pair == b"\n\n")
+            .ok_or(CommitError::InvalidMessage)?
+            + 2;
+        let message = String::from_utf8(object[message_start..].to_vec())
+            .map_err(|_| CommitError::InvalidMessage)?;
         hooks.retain(|hook| !hook.stdout.is_empty() || !hook.stderr.is_empty());
         Ok(CommitResult {
             commit: OwnedCommit {
@@ -1257,6 +1309,7 @@ impl Repo {
                         .trim_start_matches("igc-commit-")
                 ),
             },
+            message,
             hooks,
             post_hook_errors: Vec::new(),
         })
@@ -1389,6 +1442,30 @@ impl Repo {
                 error,
             })
     }
+
+    fn with_published_ref_guard(
+        &self,
+        git: &Git,
+        head: &Head,
+        install_index: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let oid = head.oid.as_deref().expect("published commit has an oid");
+        let mut command = self.command(git);
+        // This transaction only verifies and locks refs. The publication
+        // transaction has already run the repository's reference hooks.
+        command.args(["-c", "core.hooksPath=", "update-ref", "--stdin"]);
+        let mut tx = RefTransaction::new(&mut command)?;
+        tx.send(
+            &format!("start\nverify HEAD {oid}\nprepare\n"),
+            "prepare: ok",
+        )?;
+        // A dereferenced verify pins both HEAD and its current branch. Also
+        // require the original branch in case HEAD switched at the same OID.
+        if &self.head(git)? != head {
+            return Err(CommitError::Drift);
+        }
+        install_index()
+    }
 }
 
 fn validate_message(message: &[u8]) -> Result<Vec<u8>> {
@@ -1463,6 +1540,36 @@ struct IndexLock {
 }
 
 impl IndexLock {
+    #[cfg(windows)]
+    fn preflight_replace(index: &Path) -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION;
+        use windows_sys::Win32::Storage::FileSystem::{DELETE, FILE_READ_ATTRIBUTES};
+
+        // A reader can allow normal index reads while preventing replacement.
+        // Probe exclusive delete access without changing the live file.
+        match OpenOptions::new()
+            .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+            .share_mode(0)
+            .open(index)
+        {
+            Ok(file) => {
+                let attributes = file.metadata().map_err(|error| io_error(index, error))?;
+                if attributes.permissions().readonly() {
+                    return Err(unsupported("The Git index is read-only"));
+                }
+                Ok(())
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => {
+                Err(CommitError::Busy {
+                    lock: index.to_owned(),
+                })
+            }
+            Err(error) => Err(io_error(index, error)),
+        }
+    }
+
     fn preflight(repo: &Repo) -> Result<()> {
         let path = repo.git_dir.join("index.lock");
         if missing_metadata(&path)?.is_some() {
@@ -1901,6 +2008,15 @@ mod tests {
         assert_eq!(f.head(), oid);
         assert_eq!(git_line(f.git(&["rev-parse", "main"])).unwrap(), oid);
         assert!(!repo.git_dir.join("HEAD.lock").exists());
+        let current = repo.head(&f.git).unwrap();
+        repo.with_published_ref_guard(&f.git, &current, || {
+            assert!(repo.git_dir.join("HEAD.lock").exists());
+            assert!(repo.git_dir.join("refs/heads/other.lock").exists());
+            Ok(())
+        })
+        .unwrap();
+        assert!(!repo.git_dir.join("HEAD.lock").exists());
+        assert!(!repo.git_dir.join("refs/heads/other.lock").exists());
     }
 
     #[test]
@@ -1933,6 +2049,7 @@ mod tests {
         assert!(result.hooks.iter().any(|hook| hook.hook == "pre-commit"
             && (hook.stdout.contains("pre hook") || hook.stderr.contains("pre hook"))));
         assert!(result.hooks.iter().any(|hook| hook.hook == "post-commit"));
+        assert_eq!(result.message, "My subject\n\nGenerated footer\n");
         assert_eq!(
             f.git(&["log", "-1", "--format=%B"]),
             b"My subject\n\nGenerated footer\n\n"
@@ -1994,6 +2111,185 @@ mod tests {
         assert_eq!(f.git(&["show", ":b"]), b"staged by another Git process\n");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn shared_live_index_blocks_publication_before_head_moves() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+        let f = Fixture::new();
+        f.seed();
+        let head = f.head();
+        f.write("a", b"selected\n");
+        f.write("b", b"excluded staging\n");
+        f.git(&["add", "b"]);
+        let snapshot = f.snapshot(CommitSource::Worktree, "a");
+        let index = f.path.join(".git/index");
+        let before = fs::read(&index).unwrap();
+        let reader = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .open(&index)
+            .unwrap();
+
+        let result = f.git.apply_commit(&snapshot, "blocked");
+        assert!(
+            matches!(result, Err(CommitError::Busy { .. })),
+            "{result:?}"
+        );
+        assert_eq!(f.head(), head);
+        assert_eq!(fs::read(&index).unwrap(), before);
+        assert!(!f.path.join(".git/index.lock").exists());
+
+        drop(reader);
+        f.git.apply_commit(&snapshot, "retry after close").unwrap();
+        assert_eq!(f.git(&["show", "HEAD:a"]), b"selected\n");
+        assert_eq!(f.git(&["diff", "--cached", "--name-only"]), b"b\n");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn late_index_sharing_reports_published_commit_and_preserves_index() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+        let f = Fixture::new();
+        f.seed();
+        let head = f.head();
+        f.write("a", b"first selected\n");
+        f.write("b", b"second selected\n");
+        f.write("c", b"excluded staging\n");
+        f.git(&["add", "c"]);
+        let snapshot = f
+            .git
+            .preview_commit(
+                &f.path,
+                &[
+                    select("a", CommitSource::Worktree),
+                    select("b", CommitSource::Worktree),
+                ],
+            )
+            .unwrap();
+        let index = f.path.join(".git/index");
+        let before = fs::read(&index).unwrap();
+        f.hook(
+            "reference-transaction",
+            r#"
+            if [ "$1" = committed ]; then
+                touch .git/refs-published
+                for i in $(seq 1 40); do
+                    [ ! -f .git/index-held ] || exit 0
+                    sleep 0.1
+                done
+            fi
+            "#,
+        );
+        let outcome = thread::scope(|scope| {
+            let applying = scope.spawn(|| f.git.apply_commit(&snapshot, "late reader"));
+            let started = Instant::now();
+            while !f.path.join(".git/refs-published").exists() {
+                assert!(started.elapsed() < Duration::from_secs(15));
+                thread::sleep(Duration::from_millis(10));
+            }
+            let reader = OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .open(&index)
+                .unwrap();
+            f.write(".git/index-held", b"");
+            let outcome = applying.join().unwrap();
+            drop(reader);
+            outcome
+        });
+
+        match outcome {
+            Err(CommitError::IndexAfterCommit {
+                oid,
+                branch_ref,
+                parent_oid,
+                index_paths,
+                ..
+            }) => {
+                assert_eq!(oid, f.head());
+                assert_eq!(branch_ref, "refs/heads/main");
+                assert_eq!(parent_oid.as_deref(), Some(head.as_str()));
+                assert_eq!(&*index_paths, &[b"a".to_vec(), b"b".to_vec()]);
+            }
+            other => panic!("expected published commit with pending index: {other:?}"),
+        }
+        assert_eq!(f.git(&["show", "HEAD:a"]), b"first selected\n");
+        assert_eq!(f.git(&["show", "HEAD:b"]), b"second selected\n");
+        assert_eq!(fs::read(&index).unwrap(), before);
+        assert_eq!(f.git(&["show", ":c"]), b"excluded staging\n");
+        assert_eq!(f.git(&["diff", "--cached", "--name-only"]), b"a\nb\nc\n");
+        assert!(!f.path.join(".git/index.lock").exists());
+        assert!(!f.path.join(".git/HEAD.lock").exists());
+    }
+
+    #[test]
+    fn preserves_index_written_by_committed_reference_hook() {
+        let f = Fixture::new();
+        f.seed();
+        f.write("a", b"selected\n");
+        f.write("b", b"staged externally\n");
+        let snapshot = f.snapshot(CommitSource::Worktree, "a");
+        f.hook(
+            "reference-transaction",
+            r#"
+            if [ "$1" = committed ]; then
+                cp .git/index .git/alternate-index
+                GIT_INDEX_FILE="$PWD/.git/alternate-index" git add b
+                cp .git/alternate-index .git/index
+            fi
+            "#,
+        );
+
+        let result = f.git.apply_commit(&snapshot, "published");
+        assert!(
+            matches!(result, Err(CommitError::IndexAfterCommit { .. })),
+            "{result:?}"
+        );
+        assert_eq!(f.git(&["show", "HEAD:a"]), b"selected\n");
+        assert_eq!(f.git(&["show", ":a"]), b"original a\n");
+        assert_eq!(f.git(&["show", ":b"]), b"staged externally\n");
+        assert!(!f.path.join(".git/index.lock").exists());
+    }
+
+    #[test]
+    fn same_oid_branch_switch_after_publication_prevents_index_install() {
+        let f = Fixture::new();
+        f.seed();
+        f.git(&["branch", "other"]);
+        f.write("a", b"selected\n");
+        let snapshot = f.snapshot(CommitSource::Worktree, "a");
+        let index = f.path.join(".git/index");
+        let before = fs::read(&index).unwrap();
+        f.hook(
+            "reference-transaction",
+            r#"
+            if [ "$1" = committed ]; then
+                git -c core.hooksPath= update-ref refs/heads/other HEAD
+                git -c core.hooksPath= symbolic-ref HEAD refs/heads/other
+            fi
+            "#,
+        );
+
+        let result = f.git.apply_commit(&snapshot, "published");
+        assert!(
+            matches!(
+                result,
+                Err(CommitError::IndexAfterCommit { ref oid, ref branch_ref, .. })
+                    if *oid == f.head() && branch_ref == "refs/heads/main"
+            ),
+            "{result:?}"
+        );
+        assert_eq!(f.git(&["symbolic-ref", "HEAD"]), b"refs/heads/other\n");
+        assert_eq!(f.git(&["show", "main:a"]), b"selected\n");
+        assert_eq!(fs::read(&index).unwrap(), before);
+        assert!(!f.path.join(".git/index.lock").exists());
+        assert!(!f.path.join(".git/HEAD.lock").exists());
+    }
+
     #[test]
     fn staged_deletion_is_explicit_even_when_path_was_recreated() {
         let f = Fixture::new();
@@ -2045,6 +2341,7 @@ mod tests {
         );
         assert_eq!(f.git(&["show", "HEAD:a"]), b"committed\n");
         assert_eq!(f.git(&["log", "-1", "--format=%s"]), b"new subject\n");
+        assert_eq!(amend.message, "new subject\n");
         assert_eq!(
             f.git(&[
                 "show",
