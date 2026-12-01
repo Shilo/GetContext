@@ -2,10 +2,11 @@
   import { FileDiff, Files, History, RefreshCw } from '@lucide/svelte';
   import type { Snippet } from 'svelte';
   import type { Checkout, CheckoutStatus, FileChange } from '../client';
+  import { fileChangeKey } from '../client';
 
   type ReviewTab = 'Changes' | 'History' | 'Files';
 
-  let { checkout, available, status, pending, error, selectedPath, onFile, tab, onTab, onRefresh, detail, otherView }: {
+  let { checkout, available, status, pending, error, selectedPath, onFile, tab, onTab, onRefresh, detail, otherView, commitAction }: {
     checkout: Checkout;
     available: boolean;
     status: CheckoutStatus | undefined;
@@ -18,20 +19,22 @@
     onRefresh: () => void;
     detail?: Snippet<[Checkout, FileChange, CheckoutStatus]>;
     otherView?: Snippet<[Exclude<ReviewTab, 'Changes'>, Checkout]>;
+    commitAction?: Snippet<[Checkout, CheckoutStatus]>;
   } = $props();
 
   const tabs: ReviewTab[] = ['Changes', 'History', 'Files'];
   let tablist: HTMLElement;
   let fileList = $state<HTMLElement>();
   const files = $derived(status?.files ?? []);
-  const selectedFile = $derived(files.find((file) => file.path === selectedPath) ?? files[0]);
+  const selectedFile = $derived(files.find((file) => fileChangeKey(file) === selectedPath) ?? files[0]);
   const updatedCount = $derived.by(() => {
     if (!pending) return 0;
-    const before = new Map(files.map((file) => [file.path, file]));
+    const before = new Map(files.map((file) => [fileChangeKey(file), file]));
     let changed = 0;
     for (const file of pending.files) {
-      const prior = before.get(file.path);
-      before.delete(file.path);
+      const key = fileChangeKey(file);
+      const prior = before.get(key);
+      before.delete(key);
       if (!prior || prior.kind !== file.kind || prior.index !== file.index ||
           prior.worktree !== file.worktree || prior.previousPath !== file.previousPath) changed += 1;
     }
@@ -55,7 +58,7 @@
     event.preventDefault();
     const index = files.indexOf(selectedFile);
     const next = Math.max(0, Math.min(files.length - 1, index + step));
-    onFile(files[next].path);
+    onFile(fileChangeKey(files[next]));
     fileList?.querySelectorAll('button')[next]?.focus();
   }
 
@@ -104,13 +107,13 @@
       {/if}
       {#if status && files.length}
         <ul class="file-list" bind:this={fileList}>
-          {#each files as file (file.path)}
+          {#each files as file (fileChangeKey(file))}
             {@const { letter, description } = fileState(file)}
             {@const { name, directory } = splitPath(file.path)}
             <li>
-              <button class="file-row" aria-current={file.path === selectedFile?.path ? 'true' : undefined}
-                tabindex={file.path === selectedFile?.path ? 0 : -1}
-                title={file.path} onclick={() => onFile(file.path)} onkeydown={fileKeys}>
+              <button class="file-row" aria-current={file === selectedFile ? 'true' : undefined}
+                tabindex={file === selectedFile ? 0 : -1}
+                title={file.path} onclick={() => onFile(fileChangeKey(file))} onkeydown={fileKeys}>
                 <span class="file-state" data-kind={letter} title={description} aria-label={description}>{letter}</span>
                 <span class="file-name">
                   <strong>{name}</strong>
@@ -130,6 +133,11 @@
           </button>
         </div>
       {/if}
+    {/if}
+    {#if status && commitAction && available}
+      <div hidden={tab !== 'Changes'} class="commit-slot">
+        {@render commitAction(checkout, status)}
+      </div>
     {/if}
   </section>
 

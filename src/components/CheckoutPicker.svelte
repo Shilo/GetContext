@@ -50,6 +50,7 @@
   }
 
   function close() {
+    if (dialog.open) return;
     open = false;
     snapshot = [];
   }
@@ -58,8 +59,8 @@
     browsing = !browsing;
     query = '';
     await tick();
-    if (browsing) browseButton?.focus();
-    else searchInput?.focus();
+    if (browsing) browseButton?.focus({ preventScroll: true });
+    else searchInput?.focus({ preventScroll: true });
   }
 
   async function enterRepository(id: string) {
@@ -103,6 +104,13 @@
     const next = event.key === 'ArrowDown' ? index + 1 : index < 0 ? buttons.length - 1 : index - 1;
     buttons[(next + buttons.length) % buttons.length].focus();
   }
+
+  function clickBackdrop(event: MouseEvent) {
+    if (event.target !== dialog) return;
+    const bounds = dialog.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+        event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  }
 </script>
 
 <dialog
@@ -112,7 +120,7 @@
   aria-label="Switch checkout"
   onclose={close}
   onkeydown={repositoryKeys}
-  onclick={(event) => { if (event.target === dialog) dialog.close(); }}
+  onclick={clickBackdrop}
 >
   {#if open}
     <div class="popover-content picker-content">

@@ -18,8 +18,15 @@
     "allow-review-tree",
     "allow-review-file",
     "allow-review-patch",
+    "allow-set-viewed",
+    "allow-review-activity",
     "allow-sync-checkout",
     "allow-open-checkout",
+    "allow-prepare-commit",
+    "allow-confirm-commit",
+    "allow-rewrite-app-commit",
+    "allow-scan-cleanup",
+    "allow-cancel-cleanup",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

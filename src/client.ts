@@ -49,6 +49,10 @@ export interface FileChange {
   kind: 'ordinary' | 'rename' | 'conflict' | 'untracked';
 }
 
+export function fileChangeKey(file: FileChange): string {
+  return `${file.kind === 'untracked' ? 'untracked' : 'tracked'}\0${file.path}`;
+}
+
 export interface CheckoutStatus {
   branch: string | null;
   head: string | null;

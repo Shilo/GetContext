@@ -3,18 +3,25 @@
   import { SvelteMap } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
-    GitBranch, Inbox, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
+    GitBranch, GitCommitHorizontal, Inbox, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
+  import CleanupPane from './components/CleanupPane.svelte';
+  import BranchCompare from './components/BranchCompare.svelte';
+  import CommitBox from './components/CommitBox.svelte';
+  import FilesPane from './components/FilesPane.svelte';
+  import HistoryPane from './components/HistoryPane.svelte';
+  import HistoryReview from './components/HistoryReview.svelte';
   import LocalReview from './components/LocalReview.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
   import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, toolNames } from './checkouts';
-  import { createClient, hasDesktopTransport } from './client';
+  import { createClient, fileChangeKey, hasDesktopTransport } from './client';
   import type { CheckoutStatus, Preference, Repository, RootFolder } from './client';
+  import { createCommitClient } from './commit-client';
   import { createReviewClient } from './review-client';
-  import type { HandoffTool, SyncAction } from './review-client';
+  import type { ActivityItem, HandoffTool, SyncAction } from './review-client';
 
-  type Page = 'review' | 'news' | 'settings';
+  type Page = 'review' | 'news' | 'settings' | 'compare' | 'cleanup';
   type Theme = 'system' | 'dark' | 'light';
   type ReviewTab = 'Changes' | 'History' | 'Files';
   interface ReviewState {
@@ -29,6 +36,7 @@
 
   const desktop = hasDesktopTransport();
   const client = createClient();
+  const commitClient = createCommitClient();
   const reviewClient = createReviewClient();
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
@@ -50,11 +58,14 @@
   let startupError = $state('');
   let notice = $state('');
   let savedCheckoutId = $state<string>();
+  let previousCheckoutId = $state<string>();
   let page = $state<Page>('review');
   let preferenceReturnPage: Exclude<Page, 'settings'> = 'review';
+  let cleanupReturnPage: Exclude<Page, 'cleanup'> = 'review';
   let tab = $state<ReviewTab>('Changes');
   let theme = $state<Theme>('system');
   let colorblind = $state(false);
+  let autoViewed = $state(true);
   let railExpanded = $state(false);
   let railRepoId = $state<string>();
   let picker: ReturnType<typeof CheckoutPicker>;
@@ -64,6 +75,10 @@
   let handoffId = $state<string>();
   let handoffTool = $state('');
   let syncing = $state<string>();
+  let news = $state.raw<ActivityItem[]>([]);
+  let newsBusy = $state(false);
+  let newsPartial = $state(false);
+  let newsCommit = $state<string>();
   let commandQuery = $state('');
 
   const choices = $derived(choicesFor(repositories));
@@ -83,9 +98,23 @@
   const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
   const recentChanges = $derived(choices.filter(({ checkout, repository }) =>
     checkout.available && repository.available && Boolean(
+      news.some((item) => item.kind === 'changes' && item.checkoutId === checkout.id) ||
       (reviews.get(checkout.id)?.pending ?? reviews.get(checkout.id)?.status)?.files.length,
     ),
   ));
+  const previousCheckout = $derived(choices.find(({ checkout, repository }) =>
+    checkout.id === previousCheckoutId && checkout.available && repository.available));
+  const nextChangingCheckout = $derived.by(() => {
+    const changing = new Set(recentChanges.map(({ checkout }) => checkout.id));
+    const index = choices.findIndex(({ checkout }) => checkout.id === targetId);
+    const next = choices.slice(index + 1).find(({ checkout }) => changing.has(checkout.id))
+      ?? choices.slice(0, index).find(({ checkout }) => changing.has(checkout.id));
+    return next?.checkout.id;
+  });
+  const newCommits = $derived(news.filter((item) => item.kind === 'commit').flatMap((item) => {
+    const candidate = choices.find(({ checkout }) => checkout.id === item.checkoutId && checkout.available);
+    return candidate ? [{ ...item, ...candidate }] : [];
+  }));
   const qualifier = $derived(target ? [
     repoPathQualifier(target.repository, shownRepositories),
     checkoutPathQualifier(target.checkout, target.repository.checkouts),
@@ -119,6 +148,7 @@
       savedCheckoutId = preferences.selectedCheckout;
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
+      autoViewed = preferences.autoViewed !== 'false';
       railExpanded = preferences.railExpanded === 'true';
     }
     const failure = [rootResult, repositoryResult, preferenceResult].find((result) => result.status === 'rejected');
@@ -282,10 +312,12 @@
   function applyStatus() {
     if (!targetId) return;
     if (review?.pending && !review.error) reviews.set(targetId, { status: review.pending });
-    else {
-      applyingStatus.add(targetId);
-      void loadStatus(targetId);
-    }
+    else refreshStatus(targetId);
+  }
+
+  function refreshStatus(checkoutId: string) {
+    applyingStatus.add(checkoutId);
+    void loadStatus(checkoutId);
   }
 
   function selectCheckout(id: string) {
@@ -293,7 +325,10 @@
       notice = 'This checkout has been removed. Choose another checkout.';
       return;
     }
-    if (id !== targetId) tab = 'Changes';
+    if (id !== targetId) {
+      previousCheckoutId = targetId;
+      tab = 'Changes';
+    }
     savedCheckoutId = id;
     page = 'review';
     savePreference('selectedCheckout', id);
@@ -314,6 +349,29 @@
   function showSettings() {
     if (page !== 'settings') preferenceReturnPage = page;
     page = 'settings';
+  }
+
+  function showCleanup() {
+    if (page !== 'cleanup') cleanupReturnPage = page;
+    page = 'cleanup';
+  }
+
+  async function showNews() {
+    page = 'news';
+    if (newsBusy || !reviewClient.activity) return;
+    news = [];
+    newsPartial = false;
+    newsBusy = true;
+    try {
+      const ids = choices.filter(({ checkout, repository }) => checkout.available && repository.available)
+        .map(({ checkout }) => checkout.id);
+      newsPartial = !await reviewClient.activity(ids, (item) => { news = [...news, item]; });
+    } catch (error) {
+      newsPartial = true;
+      notice = `Couldn’t check all repositories. ${message(error)}`;
+    } finally {
+      newsBusy = false;
+    }
   }
 
   function showCommands() {
@@ -386,17 +444,26 @@
 
   const actions = $derived([
     { label: 'Switch checkout', run: () => picker.show(target?.repository.id), enabled: Boolean(choices.length) },
-    { label: 'What’s new', run: () => { page = 'news'; }, enabled: desktop },
+    { label: 'Previous checkout', run: () => { if (previousCheckout) selectCheckout(previousCheckout.checkout.id); }, enabled: Boolean(previousCheckout), shortcut: 'Ctrl+Shift+L' },
+    { label: 'Next changing checkout', run: () => { if (nextChangingCheckout) selectCheckout(nextChangingCheckout); }, enabled: Boolean(nextChangingCheckout) },
+    { label: 'What’s new', run: showNews, enabled: desktop },
     { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
     { label: 'Refresh changes', run: applyStatus, enabled: Boolean(target?.checkout.available) },
+    { label: 'Compare with branch', run: () => { page = 'compare'; }, enabled: Boolean(review?.status?.head) },
     { label: 'Fetch', run: () => syncCheckout('fetch'), enabled: Boolean(syncAction && !review?.status?.operation) },
     { label: 'Open in', run: showHandoff, enabled: Boolean(target) },
     { label: railExpanded ? 'Collapse sidebar' : 'Expand sidebar', run: toggleRail, enabled: desktop },
     { label: 'Settings', run: showSettings, enabled: desktop },
+    { label: 'Free up space', run: showCleanup, enabled: desktop },
   ].filter((action) => action.enabled && action.label.toLowerCase().includes(commandQuery.trim().toLowerCase())));
 
   function handleKeys(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+    if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'l' && previousCheckout) {
+      event.preventDefault();
+      selectCheckout(previousCheckout.checkout.id);
+      return;
+    }
     if (event.ctrlKey && !event.altKey && (
       event.key.toLowerCase() === 'k' || (event.shiftKey && event.key.toLowerCase() === 'p')
     )) {
@@ -461,7 +528,7 @@
   </header>
 
   <nav class="rail" aria-label="Workspace">
-    <button class="rail-button" aria-label="What’s new" title="What’s new" aria-current={page === 'news' ? 'page' : undefined} onclick={() => { page = 'news'; }}>
+    <button class="rail-button" aria-label="What’s new" title="What’s new" aria-current={page === 'news' ? 'page' : undefined} onclick={showNews}>
       <Inbox />{#if railExpanded}<span>What’s new</span>{/if}
     </button>
 
@@ -502,6 +569,10 @@
         <button class="button back-button" onclick={() => { page = preferenceReturnPage; }}><ArrowLeft /> Back</button>
         <h1>Settings</h1>
 
+        {#if desktop}
+          <button class="button bordered" onclick={showCleanup}>Free up space</button>
+        {/if}
+
         <section class="settings-section" aria-labelledby="appearance-heading">
           <h2 id="appearance-heading">Appearance</h2>
           <label class="setting-row">
@@ -514,6 +585,13 @@
               <option value="light">Light</option>
               <option value="dark">Dark</option>
             </select>
+          </label>
+          <label class="setting-row">
+            Mark diffs viewed after opening them
+            <input type="checkbox" checked={autoViewed} onchange={(event) => {
+              autoViewed = event.currentTarget.checked;
+              if (desktop) savePreference('autoViewed', String(autoViewed));
+            }} />
           </label>
           <label class="setting-row">
             Colorblind diff colors
@@ -552,6 +630,8 @@
     {:else if page === 'news'}
       <div class="news-page">
         <h1>What’s new</h1>
+        {#if newsBusy}<p class="muted" role="status">Checking your checkouts…</p>{/if}
+        {#if newsPartial}<p class="muted">Showing the checkouts that completed in this scan.</p>{/if}
         <section aria-labelledby="changes-heading">
           <h2 id="changes-heading">Current changes</h2>
           {#each recentChanges as { repository, checkout } (checkout.id)}
@@ -564,10 +644,35 @@
               <span class="picker-meta">{checkout.tool ? toolNames[checkout.tool] : ''}</span>
             </button>
           {:else}
-            <p class="muted">Changes from checkouts you’ve opened will appear here.</p>
+            {#if !newsBusy}<p class="muted">No local changes in the checkouts checked.</p>{/if}
+          {/each}
+        </section>
+        <section aria-labelledby="new-commits-heading">
+          <h2 id="new-commits-heading">Unreviewed commits</h2>
+          {#each newCommits as item (`${item.checkoutId}:${item.oid}`)}
+            <button class="picker-row news-row" onclick={() => {
+              selectCheckout(item.checkoutId);
+              newsCommit = item.oid;
+              tab = 'History';
+            }}>
+              <GitCommitHorizontal />
+              <span class="picker-label">
+                <strong>{item.subject || item.oid.slice(0, 8)}</strong>
+                <span class="muted">{item.repository.name} · {checkoutLabel(item.checkout)}</span>
+              </span>
+            </button>
+          {:else}
+            {#if !newsBusy}<p class="muted">No unreviewed commits found.</p>{/if}
           {/each}
         </section>
       </div>
+    {:else if page === 'cleanup'}
+      <CleanupPane onBack={() => { page = cleanupReturnPage; }} />
+    {:else if page === 'compare' && target && review?.status?.head}
+      {#key target.checkout.id}
+        <BranchCompare checkoutId={target.checkout.id} head={review.status.head} client={reviewClient} {theme} {colorblind}
+          onBack={() => { page = 'review'; tab = 'Changes'; }} />
+      {/key}
     {:else if target}
       <ReviewPane
         checkout={target.checkout}
@@ -582,9 +687,29 @@
         onRefresh={applyStatus}
       >
         {#snippet detail(checkout, file, status)}
-          {#key `${checkout.id}\0${file.path}`}
+          {#key `${checkout.id}\0${fileChangeKey(file)}`}
             <LocalReview checkoutId={checkout.id} context={`${target.repository.name} · ${checkoutLabel(checkout)}\n${checkout.path}`}
-              {file} {status} client={reviewClient} {theme} {colorblind} notify={(value) => { notice = value; }} />
+              {file} {status} client={reviewClient} {theme} {colorblind} {autoViewed} notify={(value) => { notice = value; }} />
+          {/key}
+        {/snippet}
+        {#snippet commitAction(checkout, status)}
+          {#key checkout.id}
+            <CommitBox checkoutId={checkout.id} {status} client={commitClient} onComplete={() => refreshStatus(checkout.id)} />
+          {/key}
+        {/snippet}
+        {#snippet otherView(view, checkout)}
+          {#key `${checkout.id}\0${view}`}
+            {#if view === 'History'}
+              <HistoryPane checkoutId={checkout.id} client={reviewClient} initialCommit={newsCommit}>
+                {#snippet renderPatch(item)}
+                  {#key item.patch}
+                    <HistoryReview {item} client={reviewClient} {theme} {colorblind} {autoViewed} />
+                  {/key}
+                {/snippet}
+              </HistoryPane>
+            {:else}
+              <FilesPane checkoutId={checkout.id} client={reviewClient} />
+            {/if}
           {/key}
         {/snippet}
       </ReviewPane>
@@ -639,7 +764,9 @@
       <label class="search-field"><Search /> <input type="search" aria-label="Search commands" placeholder="Search commands" bind:value={commandQuery} /></label>
       <div class="command-list">
         {#each actions as action (action.label)}
-          <button class="picker-row" onclick={() => { commands.close(); void action.run(); }}>{action.label}</button>
+          <button class="picker-row" onclick={() => { commands.close(); void action.run(); }}>
+            {action.label}{#if action.shortcut}<kbd>{action.shortcut}</kbd>{/if}
+          </button>
         {:else}
           <p class="picker-empty">No commands available.</p>
         {/each}

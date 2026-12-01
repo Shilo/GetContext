@@ -16,8 +16,15 @@ fn main() {
             "review_tree",
             "review_file",
             "review_patch",
+            "set_viewed",
+            "review_activity",
             "sync_checkout",
             "open_checkout",
+            "prepare_commit",
+            "confirm_commit",
+            "rewrite_app_commit",
+            "scan_cleanup",
+            "cancel_cleanup",
         ]),
     ))
     .expect("build Tauri app metadata");

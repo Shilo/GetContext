@@ -9,6 +9,8 @@ use tauri_plugin_dialog::DialogExt;
 
 mod actions;
 mod catalog;
+mod cleanup_view;
+mod commit;
 mod live;
 mod review;
 
@@ -170,6 +172,7 @@ pub fn run() {
             let store = Store::open(&app_data_dir.join("state.db"))?;
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
+            app.manage(commit::Commits::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -189,8 +192,15 @@ pub fn run() {
             review::review_tree,
             review::review_file,
             review::review_patch,
+            review::set_viewed,
+            review::review_activity,
             actions::sync_checkout,
             actions::open_checkout,
+            commit::prepare_commit,
+            commit::confirm_commit,
+            commit::rewrite_app_commit,
+            cleanup_view::scan_cleanup,
+            cleanup_view::cancel_cleanup,
         ])
         .build(tauri::generate_context!())
         .expect("build Intuitive Git Client")

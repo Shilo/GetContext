@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import type { CheckoutStatus, FileChange } from './client';
 
 export type LocalDiff = 'staged' | 'unstaged' | 'untracked';
@@ -55,6 +55,7 @@ export interface ReviewChange {
 export interface RangeFiles {
   range: ReviewRange;
   files: ReviewChange[];
+  viewed_paths?: number[][];
 }
 
 export interface FileMetadata {
@@ -72,6 +73,19 @@ export interface PatchMetadata {
   binary: boolean;
   line_endings_only: boolean;
   too_large: boolean;
+  review_identity?: ReviewIdentity | null;
+  review_state?: ViewedState | null;
+}
+
+export type ViewedState = 'unseen' | 'seen' | 'changedSinceSeen';
+export type ActivityItem = { kind: 'changes'; checkoutId: string; count: number } |
+  { kind: 'commit'; checkoutId: string; oid: string; subject: string };
+export interface ReviewIdentity {
+  path: number[];
+  old_path: number[] | null;
+  kind: ReviewChange['kind'];
+  before: { oid: string; mode: number } | null;
+  after: { oid: string; mode: number } | null;
 }
 
 export interface BinaryResponse<T> {
@@ -88,6 +102,8 @@ export interface ReviewClient {
   patch(checkoutId: string, scope: PatchScope, path: number[], oldPath?: number[]): Promise<BinaryResponse<PatchMetadata>>;
   sync(checkoutId: string, action: SyncAction, status: CheckoutStatus): Promise<void>;
   open(checkoutId: string, tool: HandoffTool): Promise<void>;
+  setViewed?(checkoutId: string, identity: ReviewIdentity, viewed: boolean): Promise<ViewedState>;
+  activity?(checkoutIds: string[], update: (item: ActivityItem) => void): Promise<boolean>;
 }
 
 declare global {
@@ -107,6 +123,8 @@ export function createReviewClient(): ReviewClient {
       checkoutId, action, expectedBranch: status.branch, expectedHead: status.head, expectedUpstream: status.upstream,
     }),
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
+    setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
+    activity: (checkoutIds, update) => invoke('review_activity', { checkoutIds, updates: new Channel(update) }),
   };
 }
 

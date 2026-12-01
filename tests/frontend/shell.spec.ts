@@ -29,7 +29,7 @@ const streamedRepo: Repository = {
   name: 'api',
   checkouts: [{ ...duplicateRepo.checkouts[0], id: 'api-main' }],
 };
-const firstFile: FileChange = { path: 'src/layout.ts', index: '.', worktree: 'M', kind: 'ordinary' };
+const firstFile: FileChange = { path: 'src/layout.ts', index: '', worktree: 'M', kind: 'ordinary' };
 const newFile: FileChange = { path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' };
 const status: CheckoutStatus = {
   branch: 't3/nav-polish', head: '42', hasRemote: false, upstream: null,
@@ -77,6 +77,17 @@ async function mockTransport(page: Page, cached: boolean) {
         return id === 'agent' ? { ...status, files } : { ...status, branch: 'main', files: [] };
       },
       watch: async (listener) => { invalidate = listener; return () => {}; },
+    };
+    const oid = '4'.repeat(40);
+    window.__IGC_TEST_REVIEW__ = {
+      history: async () => ({ tip: oid, commits: [{ oid, parents: [], author_name: 'Fixture', author_email: '', authored_at: 1, subject: 'Build navigation' }], next_offset: null }),
+      refs: async () => ({ refs: [], has_more: false }),
+      rangeFiles: async () => ({ range: { before: null, after: oid }, files: [] }),
+      tree: async () => ({ commit: oid, entries: [{ name: [115, 114, 99], oid, mode: 0o040000, kind: 'directory' }] }),
+      file: async () => ({ metadata: { size: 0, too_large: false, binary: false, lfs: null, line_endings: 'none' }, bytes: new Uint8Array() }),
+      patch: async () => ({ metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false }, bytes: new Uint8Array() }),
+      sync: async () => {},
+      open: async () => {},
     };
     window.mock = {
       finish: () => finishScan(),
@@ -166,8 +177,8 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await page.getByRole('tab', { name: /Changes/ }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'History' })).toBeFocused();
-  await expect(page.getByRole('tabpanel')).toContainText('Commit history unavailable');
+  await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Build navigation' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tabpanel')).toContainText('File browser unavailable');
+  await expect(page.getByRole('tabpanel').getByRole('button', { name: /src/ })).toBeVisible();
   await page.evaluate(() => window.mock.finish());
 });
