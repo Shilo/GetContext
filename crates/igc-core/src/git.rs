@@ -2,6 +2,7 @@
 
 mod isolation;
 mod status;
+pub mod sync;
 
 pub use status::{
     Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
