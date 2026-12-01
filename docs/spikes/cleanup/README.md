@@ -4,6 +4,8 @@ Measures how much disk agent worktrees (T3 Code, Claude, Codex, others) hold, ho
 
 The separate [Phase 0 Windows safety fixture](WINDOWS-SAFETY.md) runs removal experiments inside a fresh temporary repo. Its setup, teardown and results are documented alongside the fixture.
 
+The [Windows Recycle Bin fixture](WINDOWS-RECYCLE-BOUNDARY.md) tests whether a queued Shell deletion retains file identity across replacement of the file or its parent.
+
 ## Safety
 
 **The three measurement scripts below only read repository and tool data.**
