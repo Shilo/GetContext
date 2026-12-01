@@ -1,0 +1,37 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+The web interface runs in a Windows desktop app with local filesystem and Git access through Tauri.
+
+## Stack
+
+The handoff specifies Tauri 2, Rust, Svelte 5, TypeScript, Vite, the system Git CLI, and SQLite. Phase 0 measures the Windows shell and compares diff viewers before the design becomes app code.
+
+## Users
+
+Developers who review what coding agents changed across several local projects and worktrees. The primary user works with T3 Code, Claude, and Codex on Windows 11.
+
+## Product Purpose
+
+Find projects from parent folders, switch to the relevant checkout, review the changes, and bring context back to the agent. The client also provides routine Git actions and helps identify disk space held by old agent worktrees.
+
+## Product Principles
+
+- Keep the review focused on one checkout and keep switching to another agent's work easy.
+- Put the changes and diff first. Use progressive disclosure for secondary actions and show a unified diff by default.
+- Use Git blob IDs to carry review state with the content across commits and rebases.
+- Run background Git reads without optional locks. Git writes require an explicit action, and cleanup requires fresh evidence.
+- Use local agent tooling for commit messages and hand-offs. Preserve the user's agent workflow and credentials.
+
+## Accessibility & Inclusion
+
+Dark, light and system themes, a colorblind diff palette, keyboard navigation with discoverable shortcuts, and reduced motion are part of v1.
+
+## Evidence on Hand
+
+[The original brief and user feedback](AGENTS.md), [the handoff](HANDOFF.md), [the feature list](docs/FEATURES.md), and [the archived prototypes](docs/design/README.md) record the product decisions.

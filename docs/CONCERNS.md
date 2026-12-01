@@ -235,25 +235,25 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 ---
 
-## 5. Unanswered questions for the user
+## 5. Defaults for autonomous implementation
 
-From [PROPOSAL §9](PROPOSAL.md), plus new ones:
+From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked answered, each item is **decided by default (autonomous), revisit with the user**.
 
-1. Browse (GitHub Desktop + unread dots) or triage (inbox to zero)?
-2. Is "seen" automatic on open, or only when you tick it?
+1. Browse with unread dots and a separate What's new view.
+2. Mark seen after about one second on open, with an optional Viewed control.
 3. ~~Which agent tools must be recognized on day one?~~ **Answered:** Claude, Codex **and T3 Code**.
-4. Is Windows-only OK for v1?
-5. Does "lightweight" mean a tiny download (Tauri vs Electron)?
-6. Push credentials: HTTPS through GCM, SSH with passphrase, or both?
-7. Smaller v1 in ~2–3 months, or fuller in ~5–6?
-8. Open source? A real name?
-9. **New:** for AI commit, which CLI by default (Claude Code, Codex, or ask)? Should "Commit" also push by default, or stay separate?
-10. **New:** if no agent CLI is installed, is an optional API-key provider acceptable, or stay CLI-only?
-11. **Free up space:** should Step 1 ship in v1 (proposed, given the full disk), or stay in v1.1?
-12. **Free up space:** is a 24 h quiet period right for one-click cleanup?
-13. **Free up space:** is permanent deletion acceptable for regenerable dependencies and build output, since the Recycle Bin doesn't free space?
-14. **Free up space:** is "restorable for about two weeks" enough for deleted squash-merged branches?
-15. **Free up space:** should `archive/*` branches be protected by default? Should the page say "workspace" or "worktree"? Sizes computed only when the page opens, or refreshed daily?
+4. Windows first, with portable code where practical.
+5. Target a small download with Tauri.
+6. Support HTTPS through Git Credential Manager and SSH with askpass.
+7. Deliver the full v1 in the handoff.
+8. Keep the working name and defer publication.
+9. Detect Claude Code first and Codex second, with a Settings override. Commit locally by default, with Commit & push available separately.
+10. Use manual commit fields when no supported agent CLI is available.
+11. Ship Free up space Step 1 in v1.
+12. Use a 24-hour quiet period.
+13. Confirm permanent removal of regenerable files and use the Recycle Bin for unique files.
+14. Aim for about two weeks of branch restore while the Git objects are retained.
+15. Protect `archive/*` by default. Use "worktree" in Settings and technical copy. Show `repo · branch` in review. Measure sizes on page open and check free space separately.
 
 ---
 

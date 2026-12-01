@@ -267,3 +267,26 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Settings button | Expanded sidebar only → **also in the collapsed rail** (leaning; confirm in review) | Settings shouldn't disappear when the sidebar collapses |
 | Worktree cleanup | A small v1.1 assistant → **"Free up space" page; Step 1 proposed for v1** | User's SSD is full and freezing. 37.6 GB in 156 agent worktree folders measured here, 24 GB of it rebuildable. Agent tools' own cleanup is missing or buggy |
 | Simplicity | Assumed solved by v0.2 → **open concern: needs a dedicated simplicity review (visual clutter / cognitive load) before UI build** | User feels too much is on screen at once ([CONCERNS §1](CONCERNS.md)) |
+
+### Implementation defaults from the handoff
+
+| Changed | From → To | Reason |
+|---|---|---|
+| Review workflow | Browse or inbox triage → **browse**, with unread dots and What's new available | Start with changes in one checkout and make catch-up optional |
+| Viewed state | Open or tick → **mark after about one second** with optional explicit Viewed | Preserve progress during routine reading while allowing direct control |
+| Day-one tools | Confirmed → **Claude, Codex and T3 Code** | The user explicitly requested all three |
+| Platform | Open → **Windows first**, with portable code where practical | Windows is the user's daily environment |
+| Download size | Open → **Tauri** under Phase 0 measurement | The user prioritizes a lightweight download and runtime |
+| Credentials | HTTPS or SSH → **both**, with Git Credential Manager and SSH askpass | Use the system Git credentials for either remote type |
+| Release scope | Schedule-dependent cut line → **full handoff v1** | The user authorized the full build and acceptance checks |
+| AI commit CLI | Open → **detect Claude Code then Codex**, with a Settings override | Provide a default using the user's existing tool |
+| Commit and push | Open → **commit locally** with a separate Commit & push choice | Give remote publication its own deliberate action |
+| Missing agent CLI | Open → **manual message form** | Keep commits available with the system Git CLI |
+| Free up space | Step 1 proposed → **Step 1 in v1** | Worktree disk pressure disrupted the user's machine |
+| Quiet period | Open → **24 hours by default** | Recent activity is a conservative reason to keep a worktree |
+| Regenerable content | Open → **confirm permanent removal**; use Recycle Bin for unique files | Free space from regenerable files while preserving recoverability of unique files |
+| Branch restore | Open → **about two weeks**, subject to object retention | Git's eventual expiry bounds restore without persisting file copies |
+| Protected branches | Open → **protect `archive/*` by default** | An explicit archive name signals deliberate retention |
+| Checkout terminology | Workspace or worktree → **worktree** in technical copy and Settings; `repo · branch` in the review UI | Show the identity readers use to navigate and use Git terminology when needed |
+| Size refresh | Open → **measure on opening Free up space**, with a separate cheap free-space check | Bound background IO during review |
+| Name and publication | Open → **keep the working name and develop locally** | The handoff reserves publication decisions for the user |

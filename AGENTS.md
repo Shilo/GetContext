@@ -4,7 +4,7 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-11-30)
 
-- **Research and design are complete. No app code exists yet.** On 2026-11-30 the user **authorized full autonomous implementation** of the entire project. Read **[HANDOFF.md](HANDOFF.md) first**: it is the mandate (orchestrate with sub-agents on GPT Sol 6.2 at medium effort, challenge everything, implement, test on self-made sandbox repos and worktrees, iterate until done) and the summary of everything decided so far.
+- **Implementation is underway in the challenge, simplicity review, and Phase 0.** Read **[HANDOFF.md](HANDOFF.md) first** for the user's mandate, then [STATUS.md](docs/STATUS.md) for current progress. The handoff prototype is frozen in the design archive. App UI follows the simplicity review.
 - **Before any UI is built**, the design must go through a dedicated **simplicity review targeting visual clutter and cognitive load**. The user is concerned the screen shows too many buttons and too much text at once. This is not about information density: dense *content* is fine, competing *chrome* is not ([docs/CONCERNS.md §1](docs/CONCERNS.md)).
 - The next engineering step is **Phase 0 spikes** ([docs/PROPOSAL.md §7](docs/PROPOSAL.md), [docs/CONCERNS.md §6](docs/CONCERNS.md)):
   - Rust/Tauri RAM measurement;
@@ -14,7 +14,7 @@ Read this file first. It says what the project is, where it stands, and which de
   - autocrlf blob hashing;
   - AI commit CLI timing;
   - cleanup safety (junction hazard, partial removal, squash detection, sizing, and tool reactions), on throwaway repos only.
-- Several user questions are still open ([docs/CONCERNS.md §5](docs/CONCERNS.md)). When working autonomously, use the defaults in [HANDOFF.md §9](HANDOFF.md) and log each one in the PROPOSAL decision log.
+- The autonomous defaults from [HANDOFF.md §9](HANDOFF.md) are recorded in [CONCERNS §5](docs/CONCERNS.md) and the [PROPOSAL decision log](docs/PROPOSAL.md).
 
 ## Read in this order
 
@@ -87,6 +87,6 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Environment notes
 
-- Windows 11, Git 2.56 (`core.autocrlf=true`), Node 25, Bun 1.2. **No Rust toolchain installed yet.**
+- Windows 11, Git 2.56 (`core.autocrlf=true`), Node 25, Bun 1.2, Rust 1.100.1 MSVC, Visual Studio Community 2026 C++ tools, and Windows SDK 10.0.26100.0.
 - T3 Code (Nightly) is installed at `%LOCALAPPDATA%\Programs\t3code\` and registers the `t3code://` protocol. Whether it can open a folder is unverified.
 - The user's projects live under `C:\Programming_Files` (about 177 top-level repos, plus many agent worktrees). Treat them as **read-only** during research: never fetch, gc, checkout or change config.
