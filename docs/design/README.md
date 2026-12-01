@@ -16,6 +16,7 @@
 | Attempt | Summary | User verdict |
 |---|---|---|
 | [2026-11-30-v0.2-three-pane](archive/2026-11-30-v0.2-three-pane/README.md) | Three panes (sidebar · list · diff), tabs, visible commit box, cross-repo "What's new" | Function is right, but too much on screen. The **collapsed icon-rail sidebar is the preferred default**. The sidebar categories are confusing |
+| [2026-11-30-v0.2-cleanup-baseline](archive/2026-11-30-v0.2-cleanup-baseline/README.md) | Handoff baseline with unified diff, Settings in the rail, and Free up space | The simplicity review carries forward the feedback on the three-pane attempt. The cleanup screen awaits evaluation |
 
 ## Rule for new design directions
 Before changing `mockup.html` substantially:
