@@ -343,6 +343,9 @@ fn run_scan(
         .into_iter()
         .find(|root| root.id == root_id)
         .ok_or("The folder was removed from the client")?;
+    // Arm a newly added root before traversing it. The catalog can stream its
+    // first checkout while discovery is still working through other folders.
+    super::live::ensure_root_watched(app, root_id);
     let git = catalog.git().map_err(|e| e.to_string())?;
     let scan = Scan {
         root_id,
