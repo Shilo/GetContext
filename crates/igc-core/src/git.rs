@@ -1,6 +1,7 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
 mod status;
+pub mod commit;
 
 pub use status::{
     Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
@@ -574,6 +575,16 @@ fn run_with_timeout(
     started: Instant,
     timeout: Duration,
 ) -> Result<Output, GitError> {
+    run_with_stdin(command, label, started, timeout, Stdio::null())
+}
+
+fn run_with_stdin(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+    timeout: Duration,
+    stdin: Stdio,
+) -> Result<Output, GitError> {
     let io_error = |stage, error: io::Error| GitError::Io {
         command: label.to_owned(),
         stage,
@@ -587,7 +598,7 @@ fn run_with_timeout(
         return Err(timed_out());
     }
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
