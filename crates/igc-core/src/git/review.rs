@@ -1,0 +1,1492 @@
+//! Guarded review queries. Paths retain Git's original bytes and refs are pinned to OIDs.
+
+use super::{Git, GitError, background_command, os_string, run_bounded, run_patch_output};
+use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Instant;
+
+pub const REVIEW_FILE_LIMIT: usize = 2 * 1024 * 1024;
+pub const REVIEW_PATCH_LIMIT: usize = 4 * 1024 * 1024;
+pub const REVIEW_HISTORY_LIMIT: usize = 500;
+const LIST_LIMIT: usize = 8 * 1024 * 1024;
+const REF_LIMIT: usize = 2000;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewRange {
+    pub before: Option<String>,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HistoryPage {
+    pub tip: Option<String>,
+    pub commits: Vec<ReviewCommit>,
+    pub next_offset: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewCommit {
+    pub oid: String,
+    pub parents: Vec<String>,
+    pub author_name: String,
+    pub author_email: String,
+    pub authored_at: i64,
+    pub subject: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewRef {
+    pub name: Vec<u8>,
+    /// The target object. For annotated tags this is the tag object.
+    pub oid: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewRefs {
+    pub refs: Vec<ReviewRef>,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TreeEntry {
+    /// Name relative to the requested directory.
+    pub name: Vec<u8>,
+    pub oid: String,
+    pub mode: u32,
+    pub kind: TreeKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TreeKind {
+    Directory,
+    File,
+    Symlink,
+    Submodule,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewTree {
+    pub commit: Option<String>,
+    pub entries: Vec<TreeEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewChange {
+    pub path: Vec<u8>,
+    pub old_path: Option<Vec<u8>>,
+    pub kind: ReviewChangeKind,
+    pub similarity: Option<u8>,
+    pub before: Option<ReviewSide>,
+    pub after: Option<ReviewSide>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewChangeKind {
+    Added,
+    Modified,
+    Deleted,
+    Renamed,
+    Copied,
+    TypeChanged,
+    Unmerged,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReviewSide {
+    pub oid: Option<String>,
+    pub mode: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalDiff {
+    Staged,
+    Unstaged,
+    Untracked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+pub struct FileMetadata {
+    pub size: u64,
+    pub too_large: bool,
+    /// Unknown when the file exceeds the read limit.
+    pub binary: Option<bool>,
+    pub lfs: Option<LfsPointer>,
+    pub line_endings: Option<LineEndings>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineEndings {
+    None,
+    Lf,
+    Crlf,
+    Mixed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LfsPointer {
+    pub sha256: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewFile {
+    pub metadata: FileMetadata,
+    /// Empty when too_large is true.
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
+pub struct PatchMetadata {
+    pub change: Option<ReviewChange>,
+    pub before: Option<FileMetadata>,
+    pub after: Option<FileMetadata>,
+    pub binary: bool,
+    pub line_endings_only: bool,
+    pub too_large: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReviewPatch {
+    pub metadata: PatchMetadata,
+    /// Unified patch bytes. Empty when too_large is true.
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
+pub enum ReviewError {
+    Git(GitError),
+    InvalidRevision,
+    InvalidPath,
+    InvalidLimit,
+    MissingRevision,
+    UnrelatedHistories,
+    MissingPath,
+    NotDirectory,
+    NotFile,
+    UnsafeWorktreePath,
+    WorktreeChanged,
+    MultipleChanges,
+    UnexpectedOutput(&'static str),
+}
+
+impl From<GitError> for ReviewError {
+    fn from(error: GitError) -> Self {
+        Self::Git(error)
+    }
+}
+
+impl std::fmt::Display for ReviewError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Git(error) => error.fmt(f),
+            Self::InvalidRevision => f.write_str("Invalid Git ref or full object ID"),
+            Self::InvalidPath => f.write_str("Invalid repository-relative path"),
+            Self::InvalidLimit => f.write_str("Invalid review page size or offset"),
+            Self::MissingRevision => f.write_str("Git revision is unavailable"),
+            Self::UnrelatedHistories => {
+                f.write_str("The selected branches have no common ancestor")
+            }
+            Self::MissingPath => f.write_str("The selected path no longer exists"),
+            Self::NotDirectory => f.write_str("The selected Git object is not a directory"),
+            Self::NotFile => f.write_str("The selected Git object is not a file"),
+            Self::UnsafeWorktreePath => {
+                f.write_str("The worktree path crosses a link, reparse point, or special file")
+            }
+            Self::WorktreeChanged => {
+                f.write_str("The file changed during review. Refresh and retry.")
+            }
+            Self::MultipleChanges => f.write_str("The selection contains multiple changes"),
+            Self::UnexpectedOutput(label) => write!(f, "Unexpected Git {label} output"),
+        }
+    }
+}
+
+impl std::error::Error for ReviewError {}
+
+type Result<T> = std::result::Result<T, ReviewError>;
+
+impl Git {
+    /// Returns a pinned commit. An unborn HEAD returns None.
+    pub fn resolve_review_ref(&self, cwd: &Path, revision: &[u8]) -> Result<Option<String>> {
+        Review::new(self, cwd)?.resolve(revision)
+    }
+
+    /// Pass the returned tip as revision when requesting later history pages.
+    pub fn history(
+        &self,
+        cwd: &Path,
+        revision: &[u8],
+        offset: usize,
+        limit: usize,
+    ) -> Result<HistoryPage> {
+        if !(1..=REVIEW_HISTORY_LIMIT).contains(&limit) || offset > i32::MAX as usize - limit {
+            return Err(ReviewError::InvalidLimit);
+        }
+        let review = Review::new(self, cwd)?;
+        let tip = review.resolve(revision)?;
+        let mut commits = Vec::new();
+        if let Some(tip) = &tip {
+            let bytes = review.query(
+                &[
+                    "log",
+                    "--no-show-signature",
+                    "--no-notes",
+                    "--no-decorate",
+                    "--encoding=UTF-8",
+                    "-z",
+                    "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
+                    &format!("--skip={offset}"),
+                    &format!("--max-count={}", limit + 1),
+                    tip,
+                    "--",
+                ],
+                LIST_LIMIT,
+            )?;
+            let fields = records(&bytes, b'\0', "log")?;
+            let (rows, remainder) = fields.as_chunks::<6>();
+            if !remainder.is_empty() {
+                return Err(ReviewError::UnexpectedOutput("log"));
+            }
+            for row in rows {
+                commits.push(ReviewCommit {
+                    oid: oid(row[0])?,
+                    parents: parse_parents(row[1])?,
+                    author_name: display(row[2]),
+                    author_email: display(row[3]),
+                    authored_at: number(row[4], "log")?,
+                    subject: display(row[5]),
+                });
+            }
+        }
+        let next_offset = (commits.len() > limit).then_some(offset + limit);
+        commits.truncate(limit);
+        Ok(HistoryPage {
+            tip,
+            commits,
+            next_offset,
+        })
+    }
+
+    pub fn review_refs(&self, cwd: &Path) -> Result<ReviewRefs> {
+        let review = Review::new(self, cwd)?;
+        let bytes = review.query(
+            &[
+                "for-each-ref",
+                "--sort=refname",
+                "--format=%(refname)%00%(objectname)",
+                &format!("--count={}", REF_LIMIT + 1),
+                "refs/heads",
+                "refs/remotes",
+                "refs/tags",
+            ],
+            LIST_LIMIT,
+        )?;
+        let mut refs = Vec::new();
+        for row in records(&bytes, b'\n', "for-each-ref")? {
+            let (name, object) = split_at(row, b'\0', "for-each-ref")?;
+            refs.push(ReviewRef {
+                name: name.to_vec(),
+                oid: oid(object)?,
+            });
+        }
+        let has_more = refs.len() > REF_LIMIT;
+        refs.truncate(REF_LIMIT);
+        Ok(ReviewRefs { refs, has_more })
+    }
+
+    /// Resolves a commit and its first parent. A shallow boundary is treated as a root.
+    pub fn commit_range(&self, cwd: &Path, revision: &[u8]) -> Result<ReviewRange> {
+        let review = Review::new(self, cwd)?;
+        let after = review
+            .resolve(revision)?
+            .ok_or(ReviewError::MissingRevision)?;
+        let bytes = review.query(&["rev-list", "--parents", "-n1", &after, "--"], LIST_LIMIT)?;
+        let mut fields = trim_lf(&bytes).split(|byte| *byte == b' ');
+        if fields.next().map(oid).transpose()?.as_ref() != Some(&after) {
+            return Err(ReviewError::UnexpectedOutput("rev-list"));
+        }
+        let before = fields.next().map(oid).transpose()?;
+        Ok(ReviewRange { before, after })
+    }
+
+    /// Pins the merge base and head to reuse when opening individual files.
+    pub fn branch_range(&self, cwd: &Path, base: &[u8], head: &[u8]) -> Result<ReviewRange> {
+        let review = Review::new(self, cwd)?;
+        let base = review.resolve(base)?.ok_or(ReviewError::MissingRevision)?;
+        let after = review.resolve(head)?.ok_or(ReviewError::MissingRevision)?;
+        let mut command = review.command();
+        command.args(["merge-base", &base, &after]);
+        let output = run_bounded(&mut command, "merge-base", review.started, 128, None)?;
+        if no_match(&output) {
+            return Err(ReviewError::UnrelatedHistories);
+        }
+        let before = oid(trim_lf(&output.checked("merge-base", cwd)?))?;
+        Ok(ReviewRange {
+            before: Some(before),
+            after,
+        })
+    }
+
+    pub fn range_files(&self, cwd: &Path, range: &ReviewRange) -> Result<Vec<ReviewChange>> {
+        let review = Review::new(self, cwd)?;
+        let mut command = review.range_diff(range)?;
+        command.arg("--");
+        let bytes = review.output(&mut command, "diff-tree", LIST_LIMIT)?;
+        Ok(parse_raw(&bytes, false)?.0)
+    }
+
+    /// Lists direct children only. Pass an empty path for the root, and reuse
+    /// the returned commit to keep subsequent directory opens on the same tree.
+    pub fn review_tree(&self, cwd: &Path, revision: &[u8], directory: &[u8]) -> Result<ReviewTree> {
+        let review = Review::new(self, cwd)?;
+        let commit = review.resolve(revision)?;
+        let entries = if let Some(commit) = &commit {
+            let tree = review.tree_object(commit, directory)?;
+            parse_tree(&review.query(&["ls-tree", "--full-tree", "-z", &tree], LIST_LIMIT)?)?
+        } else {
+            if !directory.is_empty() {
+                return Err(ReviewError::MissingPath);
+            }
+            Vec::new()
+        };
+        Ok(ReviewTree { commit, entries })
+    }
+
+    pub fn read_commit_file(&self, cwd: &Path, revision: &[u8], path: &[u8]) -> Result<ReviewFile> {
+        let review = Review::new(self, cwd)?;
+        let commit = review
+            .resolve(revision)?
+            .ok_or(ReviewError::MissingRevision)?;
+        let (directory, name) = split_path(path)?;
+        let tree = review.tree_object(&commit, directory)?;
+        let mut command = review.command();
+        command
+            .arg("--literal-pathspecs")
+            .args(["ls-tree", "--full-tree", "-z", &tree, "--"])
+            .arg(git_path(name)?);
+        let bytes = review.output(&mut command, "ls-tree", LIST_LIMIT)?;
+        let entry = parse_tree(&bytes)?
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .ok_or(ReviewError::MissingPath)?;
+        if matches!(entry.kind, TreeKind::Directory | TreeKind::Submodule) {
+            return Err(ReviewError::NotFile);
+        }
+        review.blob(&entry.oid)
+    }
+
+    /// Reads a raw blob by its full OID.
+    pub fn read_review_blob(&self, cwd: &Path, object: &str) -> Result<ReviewFile> {
+        Review::new(self, cwd)?.blob(object)
+    }
+
+    pub fn read_worktree_file(&self, cwd: &Path, path: &[u8]) -> Result<ReviewFile> {
+        let review = Review::new(self, cwd)?;
+        open_worktree_file(&review.worktree_root()?, path)?
+            .ok_or(ReviewError::MissingPath)?
+            .read()
+    }
+
+    /// Supply both paths for a rename as returned by range_files.
+    pub fn range_patch(
+        &self,
+        cwd: &Path,
+        range: &ReviewRange,
+        path: &[u8],
+        old_path: Option<&[u8]>,
+    ) -> Result<ReviewPatch> {
+        let review = Review::new(self, cwd)?;
+        let command = review.range_diff(range)?;
+        review.selected_patch(command, "diff-tree", path, old_path, None)
+    }
+
+    /// Staged compares HEAD with the index. Unstaged compares the index with
+    /// the worktree. Untracked compares a safely opened worktree file with empty.
+    /// For a staged rename, provide both paths from Git status.
+    pub fn local_patch(
+        &self,
+        cwd: &Path,
+        scope: LocalDiff,
+        path: &[u8],
+        old_path: Option<&[u8]>,
+    ) -> Result<ReviewPatch> {
+        validate_path(path)?;
+        let review = Review::new(self, cwd)?;
+        if scope == LocalDiff::Staged {
+            let head = review.resolve(b"HEAD")?;
+            let before = match head.as_deref() {
+                Some(head) => head,
+                None => review.empty_tree()?,
+            };
+            let mut command = review.command();
+            command.args(["diff", "--cached"]);
+            diff_options(&mut command);
+            command.arg(before);
+            return review.selected_patch(command, "diff --cached", path, old_path, None);
+        }
+        // Worktree renames surface as a deletion plus an untracked addition.
+        if old_path.is_some_and(|old| old != path) {
+            return Err(ReviewError::InvalidPath);
+        }
+        let root = review.worktree_root()?;
+        let file = match open_worktree_file(&root, path) {
+            Err(ReviewError::NotFile) if scope == LocalDiff::Unstaged => {
+                return review.deleted_worktree_patch(path, true);
+            }
+            result => result?,
+        };
+        if scope == LocalDiff::Untracked {
+            let file = file.ok_or(ReviewError::MissingPath)?;
+            let current = file.read()?;
+            let change = ReviewChange {
+                path: path.to_vec(),
+                old_path: None,
+                kind: ReviewChangeKind::Added,
+                similarity: None,
+                before: None,
+                after: Some(ReviewSide {
+                    oid: None,
+                    mode: current_mode(&file.file)?,
+                }),
+            };
+            return review.one_sided_patch(change, current, false);
+        }
+        let Some(file) = file else {
+            // A missing path cannot be pinned. Diff its index blob through stdin
+            // so a concurrently created link cannot redirect the read.
+            return review.deleted_worktree_patch(path, false);
+        };
+        let current = file.read()?;
+        let mut command = review.command();
+        command.args(["diff-files"]);
+        diff_options(&mut command);
+        // Only this command can run Git's clean conversion. Reuse the runner's
+        // config snapshot to suppress the registered clean/process drivers.
+        self.disable_status_filters(cwd, review.started, &mut command)?;
+        review.selected_patch(command, "diff-files", path, None, Some((current, file)))
+    }
+}
+
+struct Review<'a> {
+    git: &'a Git,
+    cwd: &'a Path,
+    started: Instant,
+}
+
+impl<'a> Review<'a> {
+    fn new(git: &'a Git, cwd: &'a Path) -> Result<Self> {
+        let started = Instant::now();
+        git.check_old_partial_clone(cwd, started)?;
+        Ok(Self { git, cwd, started })
+    }
+
+    fn command(&self) -> Command {
+        let mut command = background_command(&self.git.executable, self.cwd);
+        command.args([
+            "--no-replace-objects",
+            "-c",
+            "core.bigFileThreshold=2m",
+            "-c",
+            "diff.mnemonicPrefix=false",
+            "-c",
+            "diff.noprefix=false",
+        ]);
+        command
+    }
+
+    fn output(&self, command: &mut Command, label: &str, cap: usize) -> Result<Vec<u8>> {
+        Ok(run_bounded(command, label, self.started, cap, None)?.checked(label, self.cwd)?)
+    }
+
+    fn query(&self, args: &[&str], cap: usize) -> Result<Vec<u8>> {
+        let mut command = self.command();
+        command.args(args);
+        self.output(&mut command, args[0], cap)
+    }
+
+    fn resolve(&self, revision: &[u8]) -> Result<Option<String>> {
+        // The only revision suffix is the peel added here.
+        if revision.is_empty()
+            || revision.starts_with(b"-")
+            || revision == b"@"
+            || revision
+                .windows(2)
+                .any(|pair| matches!(pair, b".." | b"@{"))
+            || revision
+                .iter()
+                .any(|byte| *byte <= b' ' || b"\\:~^?*[\x7f".contains(byte))
+        {
+            return Err(ReviewError::InvalidRevision);
+        }
+        let peeled =
+            os_string(&[revision, b"^{commit}"].concat()).ok_or(ReviewError::InvalidRevision)?;
+        let mut command = self.command();
+        command
+            .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
+            .arg(peeled);
+        let output = run_bounded(&mut command, "rev-parse", self.started, 128, None)?;
+        if no_match(&output) {
+            if revision == b"HEAD" {
+                let mut command = self.command();
+                command.args(["symbolic-ref", "-q", "HEAD"]);
+                let reference =
+                    run_bounded(&mut command, "symbolic-ref", self.started, 4096, None)?;
+                if reference.status.success() {
+                    let name = git_path(trim_lf(&reference.stdout))?;
+                    let mut command = self.command();
+                    command
+                        .args(["show-ref", "--verify", "--quiet", "--"])
+                        .arg(name);
+                    let output = run_bounded(&mut command, "show-ref", self.started, 4096, None)?;
+                    if no_match(&output) {
+                        return Ok(None);
+                    }
+                }
+            }
+            return Err(ReviewError::MissingRevision);
+        }
+        Ok(Some(oid(trim_lf(&output.checked("rev-parse", self.cwd)?))?))
+    }
+
+    fn empty_tree(&self) -> Result<&'static str> {
+        match trim_lf(&self.query(&["rev-parse", "--show-object-format"], 128)?) {
+            b"sha1" => Ok("4b825dc642cb6eb9a060e54bf8d69288fbee4904"),
+            b"sha256" => Ok("6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"),
+            _ => Err(ReviewError::UnexpectedOutput("rev-parse")),
+        }
+    }
+
+    fn worktree_root(&self) -> Result<PathBuf> {
+        let bytes = self.query(&["rev-parse", "--show-toplevel"], 32768)?;
+        let path = PathBuf::from(git_path(trim_lf(&bytes))?);
+        if !path.is_absolute() {
+            return Err(ReviewError::UnexpectedOutput("rev-parse"));
+        }
+        Ok(path)
+    }
+
+    fn tree_object(&self, commit: &str, directory: &[u8]) -> Result<String> {
+        let object = if directory.is_empty() {
+            format!("{commit}^{{tree}}").into_bytes()
+        } else {
+            validate_path(directory)?;
+            [commit.as_bytes(), b":", directory].concat()
+        };
+        let mut command = self.command();
+        command
+            .args(["rev-parse", "--verify", "--quiet", "--end-of-options"])
+            .arg(git_path(&object)?);
+        let output = run_bounded(&mut command, "rev-parse tree", self.started, 128, None)?;
+        if no_match(&output) {
+            return Err(ReviewError::MissingPath);
+        }
+        let tree = oid(trim_lf(&output.checked("rev-parse tree", self.cwd)?))?;
+        if trim_lf(&self.query(&["cat-file", "-t", &tree], 128)?) != b"tree" {
+            return Err(ReviewError::NotDirectory);
+        }
+        Ok(tree)
+    }
+
+    fn blob(&self, object: &str) -> Result<ReviewFile> {
+        oid(object.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
+        let mut command = self.command();
+        command.args(["cat-file", "--batch-check=%(objecttype) %(objectsize)"]);
+        let info = run_bounded(
+            &mut command,
+            "cat-file",
+            self.started,
+            128,
+            Some(format!("{object}\n").into_bytes()),
+        )?
+        .checked("cat-file", self.cwd)?;
+        let (kind, size) = split_at(trim_lf(&info), b' ', "cat-file")?;
+        if size == b"missing" {
+            return Err(ReviewError::MissingRevision);
+        }
+        if kind != b"blob" {
+            return Err(ReviewError::NotFile);
+        }
+        let size = number(size, "cat-file")?;
+        if size > REVIEW_FILE_LIMIT as u64 {
+            return Ok(large_file(size));
+        }
+        let bytes = self.query(&["cat-file", "blob", object], REVIEW_FILE_LIMIT)?;
+        if bytes.len() as u64 != size {
+            return Err(ReviewError::UnexpectedOutput("cat-file"));
+        }
+        Ok(review_file(bytes))
+    }
+
+    fn range_diff(&self, range: &ReviewRange) -> Result<Command> {
+        let mut command = self.command();
+        command.args(["diff-tree", "-r", "--no-commit-id"]);
+        diff_options(&mut command);
+        oid(range.after.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
+        if let Some(before) = &range.before {
+            oid(before.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
+            command.arg(before);
+        } else {
+            command.arg(self.empty_tree()?);
+        }
+        command.arg(&range.after);
+        // Prefer the selected commit's attributes even if HEAD, or the
+        // checked-out .gitattributes, moved since this range was opened.
+        if self.git.version
+            >= (super::GitVersion {
+                major: 2,
+                minor: 43,
+            })
+        {
+            command.env("GIT_ATTR_SOURCE", &range.after);
+        }
+        Ok(command)
+    }
+
+    fn selected_patch(
+        &self,
+        mut command: Command,
+        label: &str,
+        path: &[u8],
+        old_path: Option<&[u8]>,
+        current: Option<(ReviewFile, WorktreeFile)>,
+    ) -> Result<ReviewPatch> {
+        command.args(["--patch", "--unified=3"]);
+        add_selection(&mut command, path, old_path)?;
+        let output = run_patch_output(&mut command, label, self.started, REVIEW_PATCH_LIMIT, None);
+        let current = current
+            .map(|(contents, file)| {
+                file.verify()?;
+                Ok::<_, ReviewError>(contents)
+            })
+            .transpose()?;
+        let output = output?;
+        let limited = output.stdout_limited;
+        let output = if limited {
+            output.stdout
+        } else {
+            output.checked(label, self.cwd)?
+        };
+        let (mut changes, bytes) = match parse_raw(&output, true) {
+            Ok(parsed) => parsed,
+            Err(_) if limited => {
+                return Ok(ReviewPatch {
+                    metadata: PatchMetadata {
+                        after: current.map(|file| file.metadata),
+                        too_large: true,
+                        ..PatchMetadata::default()
+                    },
+                    bytes: Vec::new(),
+                });
+            }
+            Err(error) => return Err(error),
+        };
+        if changes.is_empty() {
+            return Ok(ReviewPatch::default());
+        }
+        if changes.len() != 1 || changes[0].path != path {
+            return Err(ReviewError::MultipleChanges);
+        }
+        let change = changes.pop().unwrap();
+        let before = self.read_side(change.before.as_ref())?;
+        let after = if change.after.as_ref().is_some_and(|side| side.oid.is_none()) {
+            current
+        } else {
+            self.read_side(change.after.as_ref())?
+        };
+        let bytes = if limited { Vec::new() } else { bytes.to_vec() };
+        let mut patch = make_patch(change, before, after, bytes);
+        patch.metadata.too_large |= limited;
+        Ok(patch)
+    }
+
+    fn read_side(&self, side: Option<&ReviewSide>) -> Result<Option<ReviewFile>> {
+        match side {
+            Some(ReviewSide {
+                oid: Some(oid),
+                mode,
+            }) if *mode != 0o160000 => Ok(Some(self.blob(oid)?)),
+            _ => Ok(None),
+        }
+    }
+
+    fn deleted_worktree_patch(
+        &self,
+        path: &[u8],
+        replaced_by_directory: bool,
+    ) -> Result<ReviewPatch> {
+        let mut command = self.command();
+        command.args(["ls-files", "--stage", "--full-name", "-z"]);
+        add_selection(&mut command, path, None)?;
+        let bytes = self.output(&mut command, "ls-files", LIST_LIMIT)?;
+        let mut side = None;
+        for row in records(&bytes, b'\0', "ls-files")? {
+            let (header, name) = split_at(row, b'\t', "ls-files")?;
+            if name == path {
+                let fields: Vec<_> = header.split(|byte| *byte == b' ').collect();
+                let [mode, object, stage] = *fields.as_slice() else {
+                    return Err(ReviewError::UnexpectedOutput("ls-files"));
+                };
+                if stage != b"0" {
+                    return Err(ReviewError::MultipleChanges);
+                }
+                side = Some(ReviewSide {
+                    oid: Some(oid(object)?),
+                    mode: parse_mode(mode, "ls-files")?,
+                });
+            }
+        }
+        let Some(side) = side else {
+            return Ok(ReviewPatch::default());
+        };
+        if replaced_by_directory && side.mode == 0o160000 {
+            return Err(ReviewError::NotFile);
+        }
+        let change = ReviewChange {
+            path: path.to_vec(),
+            old_path: None,
+            kind: ReviewChangeKind::Deleted,
+            similarity: None,
+            before: Some(side),
+            after: None,
+        };
+        let Some(file) = self.read_side(change.before.as_ref())? else {
+            return Ok(make_patch(change, None, None, Vec::new()));
+        };
+        self.one_sided_patch(change, file, true)
+    }
+
+    fn one_sided_patch(
+        &self,
+        change: ReviewChange,
+        mut file: ReviewFile,
+        deleted: bool,
+    ) -> Result<ReviewPatch> {
+        let mut patch = Vec::new();
+        let mut limited = false;
+        if !file.metadata.too_large {
+            let mut command = self.command();
+            command.args([
+                "diff",
+                "--no-index",
+                "--patch",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--unified=3",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+            ]);
+            if deleted {
+                command.arg("-R");
+            }
+            command.args(["--", "/dev/null", "-"]);
+            let output = run_patch_output(
+                &mut command,
+                "diff --no-index",
+                self.started,
+                REVIEW_PATCH_LIMIT,
+                Some(std::mem::take(&mut file.bytes)),
+            )?;
+            limited = output.stdout_limited;
+            if !limited {
+                let bytes = if output.status.code() == Some(1) && !output.stdout.is_empty() {
+                    output.stdout
+                } else {
+                    output.checked("diff --no-index", self.cwd)?
+                };
+                patch = relabel_stdin_patch(&bytes, &change, deleted)?;
+            }
+        }
+        let (before, after) = if deleted {
+            (Some(file), None)
+        } else {
+            (None, Some(file))
+        };
+        let mut patch = make_patch(change, before, after, patch);
+        patch.metadata.too_large |= limited;
+        Ok(patch)
+    }
+}
+
+fn no_match(output: &super::Output) -> bool {
+    output.status.code() == Some(1) && output.stdout.is_empty() && output.stderr.is_empty()
+}
+
+fn diff_options(command: &mut Command) {
+    command.args([
+        "--raw",
+        "-z",
+        "--no-abbrev",
+        "--find-renames=50%",
+        "-l1000",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-relative",
+        "--ignore-submodules=dirty",
+        "--submodule=short",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--no-diff-merges",
+        "-O/dev/null",
+    ]);
+}
+
+fn add_selection(command: &mut Command, path: &[u8], old_path: Option<&[u8]>) -> Result<()> {
+    // Explicit literal top-level pathspecs also work when invoked below the root.
+    // Exclude descendants because even literal pathspecs can match directories.
+    validate_path(path)?;
+    if let Some(old) = old_path {
+        validate_path(old)?;
+    }
+    command.arg("--");
+    let paths = [Some(path), old_path.filter(|old| *old != path)];
+    for selected in paths.into_iter().flatten() {
+        command.arg(git_path(&[b":(top,literal)", selected].concat())?);
+        if paths.into_iter().flatten().any(|other| {
+            other
+                .strip_prefix(selected)
+                .is_some_and(|suffix| suffix.starts_with(b"/"))
+        }) {
+            continue;
+        }
+        let mut exclude = b":(top,exclude,glob)".to_vec();
+        for byte in selected {
+            if b"\\*?[".contains(byte) {
+                exclude.push(b'\\');
+            }
+            exclude.push(*byte);
+        }
+        exclude.extend_from_slice(b"/**");
+        command.arg(git_path(&exclude)?);
+    }
+    Ok(())
+}
+
+fn parse_raw(mut bytes: &[u8], patch: bool) -> Result<(Vec<ReviewChange>, &[u8])> {
+    let mut changes = Vec::new();
+    while !bytes.is_empty() {
+        let (header, rest) = split_at(bytes, b'\0', "diff")?;
+        if header.is_empty() && patch {
+            return Ok((changes, rest));
+        }
+        let header = header
+            .strip_prefix(b":")
+            .ok_or(ReviewError::UnexpectedOutput("diff"))?;
+        let fields: Vec<_> = header.split(|byte| *byte == b' ').collect();
+        let [old_mode, new_mode, old_oid, new_oid, status] = *fields.as_slice() else {
+            return Err(ReviewError::UnexpectedOutput("diff"));
+        };
+        let (&code, score) = status
+            .split_first()
+            .ok_or(ReviewError::UnexpectedOutput("diff"))?;
+        let kind = match code {
+            b'A' => ReviewChangeKind::Added,
+            b'M' => ReviewChangeKind::Modified,
+            b'D' => ReviewChangeKind::Deleted,
+            b'R' => ReviewChangeKind::Renamed,
+            b'C' => ReviewChangeKind::Copied,
+            b'T' => ReviewChangeKind::TypeChanged,
+            b'U' => ReviewChangeKind::Unmerged,
+            _ => return Err(ReviewError::UnexpectedOutput("diff")),
+        };
+        let (first, rest) = split_at(rest, b'\0', "diff")?;
+        let (path, old_path, rest) = if matches!(code, b'R' | b'C') {
+            let (second, rest) = split_at(rest, b'\0', "diff")?;
+            (second, Some(first.to_vec()), rest)
+        } else {
+            (first, None, rest)
+        };
+        changes.push(ReviewChange {
+            path: path.to_vec(),
+            old_path,
+            kind,
+            similarity: if score.is_empty() {
+                None
+            } else {
+                Some(number(score, "diff")?)
+            },
+            before: parse_side(old_mode, old_oid)?,
+            after: parse_side(new_mode, new_oid)?,
+        });
+        bytes = rest;
+    }
+    Ok((changes, bytes))
+}
+
+fn parse_side(mode: &[u8], object: &[u8]) -> Result<Option<ReviewSide>> {
+    let mode = parse_mode(mode, "diff")?;
+    if mode == 0 {
+        return Ok(None);
+    }
+    let object = oid(object)?;
+    Ok(Some(ReviewSide {
+        mode,
+        oid: (!object.bytes().all(|byte| byte == b'0')).then_some(object),
+    }))
+}
+
+fn parse_tree(bytes: &[u8]) -> Result<Vec<TreeEntry>> {
+    records(bytes, b'\0', "ls-tree")?
+        .into_iter()
+        .map(|row| {
+            let (header, name) = split_at(row, b'\t', "ls-tree")?;
+            let fields: Vec<_> = header.split(|byte| *byte == b' ').collect();
+            let [mode, object_type, object] = *fields.as_slice() else {
+                return Err(ReviewError::UnexpectedOutput("ls-tree"));
+            };
+            let mode = parse_mode(mode, "ls-tree")?;
+            let kind = match (object_type, mode) {
+                (b"tree", 0o040000) => TreeKind::Directory,
+                (b"commit", 0o160000) => TreeKind::Submodule,
+                (b"blob", 0o120000) => TreeKind::Symlink,
+                (b"blob", _) => TreeKind::File,
+                _ => return Err(ReviewError::UnexpectedOutput("ls-tree")),
+            };
+            Ok(TreeEntry {
+                name: name.to_vec(),
+                oid: oid(object)?,
+                mode,
+                kind,
+            })
+        })
+        .collect()
+}
+
+fn records<'a>(bytes: &'a [u8], separator: u8, label: &'static str) -> Result<Vec<&'a [u8]>> {
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let body = bytes
+        .strip_suffix(&[separator])
+        .ok_or(ReviewError::UnexpectedOutput(label))?;
+    Ok(body.split(|byte| *byte == separator).collect())
+}
+
+fn split_at<'a>(
+    bytes: &'a [u8],
+    separator: u8,
+    label: &'static str,
+) -> Result<(&'a [u8], &'a [u8])> {
+    let at = bytes
+        .iter()
+        .position(|byte| *byte == separator)
+        .ok_or(ReviewError::UnexpectedOutput(label))?;
+    Ok((&bytes[..at], &bytes[at + 1..]))
+}
+
+fn trim_lf(bytes: &[u8]) -> &[u8] {
+    bytes.strip_suffix(b"\n").unwrap_or(bytes)
+}
+
+fn parse_parents(bytes: &[u8]) -> Result<Vec<String>> {
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    bytes.split(|byte| *byte == b' ').map(oid).collect()
+}
+
+fn oid(bytes: &[u8]) -> Result<String> {
+    if !matches!(bytes.len(), 40 | 64) || !bytes.iter().all(u8::is_ascii_hexdigit) {
+        return Err(ReviewError::UnexpectedOutput("object ID"));
+    }
+    Ok(std::str::from_utf8(bytes).unwrap().to_ascii_lowercase())
+}
+
+fn number<T: std::str::FromStr>(bytes: &[u8], label: &'static str) -> Result<T> {
+    std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .ok_or(ReviewError::UnexpectedOutput(label))
+}
+
+fn parse_mode(bytes: &[u8], label: &'static str) -> Result<u32> {
+    std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|text| u32::from_str_radix(text, 8).ok())
+        .ok_or(ReviewError::UnexpectedOutput(label))
+}
+
+fn display(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn git_path(bytes: &[u8]) -> Result<OsString> {
+    os_string(bytes).ok_or(ReviewError::InvalidPath)
+}
+
+fn validate_path(path: &[u8]) -> Result<()> {
+    if path.contains(&0)
+        || path.split(|byte| *byte == b'/').any(|component| {
+            matches!(component, b"" | b"." | b"..") || component.eq_ignore_ascii_case(b".git")
+        })
+    {
+        return Err(ReviewError::InvalidPath);
+    }
+    Ok(())
+}
+
+fn split_path(path: &[u8]) -> Result<(&[u8], &[u8])> {
+    validate_path(path)?;
+    Ok(path
+        .iter()
+        .rposition(|byte| *byte == b'/')
+        .map_or((&[], path), |at| (&path[..at], &path[at + 1..])))
+}
+
+fn review_file(bytes: Vec<u8>) -> ReviewFile {
+    let binary =
+        bytes.iter().take(8000).any(|byte| *byte == 0) || std::str::from_utf8(&bytes).is_err();
+    let line_endings = if binary {
+        None
+    } else {
+        let mut crlf = false;
+        let mut lf = false;
+        for (index, byte) in bytes.iter().enumerate() {
+            if *byte == b'\n' {
+                if index > 0 && bytes[index - 1] == b'\r' {
+                    crlf = true;
+                } else {
+                    lf = true;
+                }
+            }
+        }
+        Some(match (crlf, lf) {
+            (true, true) => LineEndings::Mixed,
+            (true, false) => LineEndings::Crlf,
+            (false, true) => LineEndings::Lf,
+            (false, false) => LineEndings::None,
+        })
+    };
+    ReviewFile {
+        metadata: FileMetadata {
+            size: bytes.len() as u64,
+            too_large: false,
+            binary: Some(binary),
+            lfs: lfs_pointer(&bytes),
+            line_endings,
+        },
+        bytes,
+    }
+}
+
+fn lfs_pointer(bytes: &[u8]) -> Option<LfsPointer> {
+    if bytes.len() > 1024 {
+        return None;
+    }
+    let mut lines = std::str::from_utf8(bytes).ok()?.lines();
+    if lines.next()? != "version https://git-lfs.github.com/spec/v1" {
+        return None;
+    }
+    let mut object = None;
+    let mut size = None;
+    for line in lines {
+        if let Some(hash) = line.strip_prefix("oid sha256:")
+            && hash.len() == 64
+            && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            && object.is_none()
+        {
+            object = Some(hash.to_owned());
+        } else if let Some(length) = line.strip_prefix("size ")
+            && size.is_none()
+        {
+            size = length.parse().ok();
+        } else if !line.starts_with("ext-") {
+            return None;
+        }
+    }
+    Some(LfsPointer {
+        sha256: object?,
+        size: size?,
+    })
+}
+
+fn large_file(size: u64) -> ReviewFile {
+    ReviewFile {
+        metadata: FileMetadata {
+            size,
+            too_large: true,
+            ..FileMetadata::default()
+        },
+        bytes: Vec::new(),
+    }
+}
+
+fn make_patch(
+    change: ReviewChange,
+    before: Option<ReviewFile>,
+    after: Option<ReviewFile>,
+    mut bytes: Vec<u8>,
+) -> ReviewPatch {
+    let binary = bytes
+        .split(|byte| *byte == b'\n')
+        .any(|line| line.starts_with(b"Binary files "))
+        || [&before, &after]
+            .into_iter()
+            .flatten()
+            .any(|file| file.metadata.binary == Some(true));
+    let line_endings_only = !binary
+        && change.kind == ReviewChangeKind::Modified
+        && change
+            .before
+            .as_ref()
+            .zip(change.after.as_ref())
+            .is_some_and(|(old, new)| old.mode == new.mode)
+        && before
+            .as_ref()
+            .zip(after.as_ref())
+            .is_some_and(|(old, new)| {
+                old.bytes != new.bytes
+                    && !old.metadata.too_large
+                    && !new.metadata.too_large
+                    && normalized_eol(&old.bytes).eq(normalized_eol(&new.bytes))
+            });
+    let too_large = [&before, &after]
+        .into_iter()
+        .flatten()
+        .any(|file| file.metadata.too_large);
+    if too_large {
+        bytes.clear();
+    }
+    ReviewPatch {
+        metadata: PatchMetadata {
+            change: Some(change),
+            before: before.map(|file| file.metadata),
+            after: after.map(|file| file.metadata),
+            binary,
+            line_endings_only,
+            too_large,
+        },
+        bytes,
+    }
+}
+
+fn normalized_eol(bytes: &[u8]) -> impl Iterator<Item = u8> {
+    bytes
+        .iter()
+        .copied()
+        .enumerate()
+        .filter_map(|(index, byte)| {
+            (byte != b'\r' || bytes.get(index + 1) != Some(&b'\n')).then_some(byte)
+        })
+}
+
+fn relabel_stdin_patch(bytes: &[u8], change: &ReviewChange, deleted: bool) -> Result<Vec<u8>> {
+    let mut patch = Vec::new();
+    let source = patch_path(b"a/", &change.path);
+    let target = patch_path(b"b/", &change.path);
+    let mode = change
+        .before
+        .as_ref()
+        .or(change.after.as_ref())
+        .unwrap()
+        .mode;
+    let mut lines = bytes.split_inclusive(|byte| *byte == b'\n');
+    for line in lines.by_ref() {
+        if line.starts_with(b"@@ ") {
+            patch.extend_from_slice(line);
+            break;
+        }
+        if line.starts_with(b"diff --git ") {
+            patch.extend_from_slice(b"diff --git ");
+            patch.extend_from_slice(&source);
+            patch.push(b' ');
+            patch.extend_from_slice(&target);
+            patch.push(b'\n');
+        } else if line.starts_with(b"new file mode ") {
+            patch.extend_from_slice(format!("new file mode {mode:06o}\n").as_bytes());
+        } else if line.starts_with(b"deleted file mode ") {
+            patch.extend_from_slice(format!("deleted file mode {mode:06o}\n").as_bytes());
+        } else if line == b"--- b/-\n" {
+            patch.extend_from_slice(b"--- ");
+            patch.extend_from_slice(&source);
+            patch.push(b'\n');
+        } else if line == b"+++ b/-\n" {
+            patch.extend_from_slice(b"+++ ");
+            patch.extend_from_slice(&target);
+            patch.push(b'\n');
+        } else if line.starts_with(b"Binary files ") {
+            patch.extend_from_slice(b"Binary files ");
+            patch.extend_from_slice(if deleted { &source } else { b"/dev/null" });
+            patch.extend_from_slice(b" and ");
+            patch.extend_from_slice(if deleted { b"/dev/null" } else { &target });
+            patch.extend_from_slice(b" differ\n");
+        } else if line == b"--- /dev/null\n"
+            || line == b"+++ /dev/null\n"
+            || line.starts_with(b"index ")
+        {
+            patch.extend_from_slice(line);
+        } else {
+            return Err(ReviewError::UnexpectedOutput("diff --no-index"));
+        }
+    }
+    for line in lines {
+        patch.extend_from_slice(line);
+    }
+    Ok(patch)
+}
+
+fn patch_path(prefix: &[u8], path: &[u8]) -> Vec<u8> {
+    if !path
+        .iter()
+        .any(|byte| *byte <= b' ' || b"\\\"\x7f".contains(byte))
+    {
+        return [prefix, path].concat();
+    }
+    let mut quoted = vec![b'"'];
+    quoted.extend_from_slice(prefix);
+    for byte in path {
+        match byte {
+            b'"' | b'\\' => quoted.extend_from_slice(&[b'\\', *byte]),
+            0..=31 | 127 => quoted.extend_from_slice(format!("\\{byte:03o}").as_bytes()),
+            _ => quoted.push(*byte),
+        }
+    }
+    quoted.push(b'"');
+    quoted
+}
+
+struct WorktreeFile {
+    file: File,
+    original: fs::Metadata,
+    path: PathBuf,
+    // On Windows, retaining these handles prevents replacement of path
+    // components while Git opens the same name. File content remains writable.
+    directories: Vec<File>,
+}
+
+impl WorktreeFile {
+    fn read(&self) -> Result<ReviewFile> {
+        if self.original.len() > REVIEW_FILE_LIMIT as u64 {
+            self.verify()?;
+            return Ok(large_file(self.original.len()));
+        }
+        let mut bytes = Vec::new();
+        (&self.file)
+            .take(REVIEW_FILE_LIMIT as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(worktree_io)?;
+        self.verify()?;
+        if bytes.len() as u64 != self.original.len() {
+            return Err(ReviewError::WorktreeChanged);
+        }
+        Ok(review_file(bytes))
+    }
+
+    fn verify(&self) -> Result<()> {
+        for directory in &self.directories {
+            if is_link(&directory.metadata().map_err(worktree_io)?) {
+                return Err(ReviewError::UnsafeWorktreePath);
+            }
+        }
+        let checked = fs::symlink_metadata(&self.path).map_err(worktree_io)?;
+        let current = self.file.metadata().map_err(worktree_io)?;
+        if is_link(&checked)
+            || is_link(&current)
+            || !same_file_state(&self.original, &current)
+            || !same_file_state(&self.original, &checked)
+        {
+            return Err(ReviewError::WorktreeChanged);
+        }
+        Ok(())
+    }
+}
+
+fn same_file_state(old: &fs::Metadata, new: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (old.dev(), old.ino(), old.ctime(), old.ctime_nsec())
+            != (new.dev(), new.ino(), new.ctime(), new.ctime_nsec())
+        {
+            return false;
+        }
+    }
+    new.is_file() && old.len() == new.len() && old.modified().ok() == new.modified().ok()
+}
+
+fn open_worktree_file(root: &Path, path: &[u8]) -> Result<Option<WorktreeFile>> {
+    validate_path(path)?;
+    let components: Vec<_> = path.split(|byte| *byte == b'/').collect();
+    for name in &components {
+        validate_worktree_component(name)?;
+    }
+    let mut directories = Vec::new();
+    let mut current = PathBuf::new();
+    // Include the worktree's ancestors so a junction above its root cannot
+    // silently send the selected read to another directory.
+    for component in root.components() {
+        current.push(component);
+        if matches!(component, std::path::Component::Normal(_))
+            && !check_directory(&current, &mut directories)?
+        {
+            return Err(ReviewError::UnsafeWorktreePath);
+        }
+    }
+    let (leaf, parents) = components.split_last().unwrap();
+    for parent in parents {
+        current.push(git_path(parent)?);
+        if !check_directory(&current, &mut directories)? {
+            return Ok(None);
+        }
+    }
+    current.push(git_path(leaf)?);
+    let metadata = match fs::symlink_metadata(&current) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(worktree_io(error)),
+    };
+    if is_link(&metadata) || (!metadata.is_file() && !metadata.is_dir()) {
+        return Err(ReviewError::UnsafeWorktreePath);
+    }
+    if metadata.is_dir() {
+        return Err(ReviewError::NotFile);
+    }
+    let file = open_leaf(&current).map_err(worktree_io)?;
+    let opened = file.metadata().map_err(worktree_io)?;
+    if is_link(&opened) || !opened.is_file() {
+        return Err(ReviewError::UnsafeWorktreePath);
+    }
+    if !same_file_state(&metadata, &opened) {
+        return Err(ReviewError::WorktreeChanged);
+    }
+    Ok(Some(WorktreeFile {
+        file,
+        original: opened,
+        path: current,
+        directories,
+    }))
+}
+
+fn check_directory(path: &Path, directories: &mut Vec<File>) -> Result<bool> {
+    #[cfg(windows)]
+    let info = {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS.
+        // Holding without FILE_SHARE_DELETE pins the parent name.
+        match File::options()
+            .access_mode(0)
+            .share_mode(3)
+            .custom_flags(0x0220_0000)
+            .open(path)
+        {
+            Ok(file) => {
+                let metadata = file.metadata().map_err(worktree_io)?;
+                directories.push(file);
+                Ok(metadata)
+            }
+            Err(error) => Err(error),
+        }
+    };
+    #[cfg(not(windows))]
+    let info = {
+        let _ = directories;
+        fs::symlink_metadata(path)
+    };
+    match info {
+        Ok(metadata) if is_link(&metadata) => Err(ReviewError::UnsafeWorktreePath),
+        Ok(metadata) => Ok(metadata.is_dir()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(worktree_io(error)),
+    }
+}
+
+fn open_leaf(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // OPEN_REPARSE_POINT prevents opening the target if the leaf changed
+        // since the initial metadata check. Sharing read/write permits edits.
+        options.share_mode(3).custom_flags(0x0020_0000);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(0x20000 | 0x800); // O_NOFOLLOW | O_NONBLOCK
+    }
+    options.open(path)
+}
+
+fn is_link(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        metadata.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
+    }
+}
+
+fn current_mode(file: &File) -> Result<u32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if file.metadata().map_err(worktree_io)?.permissions().mode() & 0o100 != 0 {
+            return Ok(0o100755);
+        }
+    }
+    let _ = file;
+    Ok(0o100644)
+}
+
+fn validate_worktree_component(name: &[u8]) -> Result<()> {
+    #[cfg(windows)]
+    {
+        // Reject Win32 aliases, alternate streams, path syntax and DOS devices
+        // before passing a component to filesystem APIs.
+        let component = std::str::from_utf8(name).map_err(|_| ReviewError::InvalidPath)?;
+        let stem = component
+            .split('.')
+            .next()
+            .unwrap()
+            .trim_end_matches(' ')
+            .to_ascii_uppercase();
+        let number = stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"));
+        if component.ends_with(['.', ' '])
+            || name
+                .iter()
+                .any(|byte| *byte < 32 || b"\\:<>\"|?*".contains(byte))
+            || stem.strip_prefix("GIT~").is_some_and(|suffix| {
+                !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+            })
+            || matches!(
+                stem.as_str(),
+                "CON" | "AUX" | "NUL" | "PRN" | "CONIN$" | "CONOUT$"
+            )
+            || number.is_some_and(|number| {
+                matches!(
+                    number,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+        {
+            return Err(ReviewError::InvalidPath);
+        }
+    }
+    let _ = name;
+    Ok(())
+}
+
+fn worktree_io(error: io::Error) -> ReviewError {
+    GitError::Io {
+        command: "worktree file".into(),
+        stage: "open or read file",
+        message: error.to_string(),
+    }
+    .into()
+}
