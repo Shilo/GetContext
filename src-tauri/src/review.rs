@@ -376,7 +376,7 @@ pub async fn review_activity(
 
 // Prefix metadata with its byte count so the payload can travel as a raw IPC
 // response without base64, a large JSON array, or a second Git read.
-fn binary_response(metadata: &impl Serialize, bytes: Vec<u8>) -> Result<Response, String> {
+pub(super) fn binary_response(metadata: &impl Serialize, bytes: Vec<u8>) -> Result<Response, String> {
     let metadata = serde_json::to_vec(metadata).map_err(string_error)?;
     let size = u32::try_from(metadata.len()).map_err(string_error)?;
     let mut response = Vec::with_capacity(4 + metadata.len() + bytes.len());
