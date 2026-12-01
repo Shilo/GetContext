@@ -138,6 +138,11 @@ kbd {
   border-block-end: 1px solid var(--line);
 }
 .toolbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.shell:has(.integrated-toolbar) { --toolbar-height: 44px; }
+.integrated-toolbar { justify-content: start; gap: 7px; padding-inline-end: 0; }
+.toolbar-drag { align-self: stretch; flex: 1 0 18px; user-select: none; }
+.integrated-toolbar .app-name { user-select: none; }
+.integrated-toolbar .app-name svg { pointer-events: none; }
 .app-name, .checkout-trigger, .button {
   display: inline-flex;
   align-items: center;
@@ -168,7 +173,8 @@ kbd {
   white-space: nowrap;
 }
 .repo-name { flex: 0 1 auto; }
-.branch-name, .separator, .target-qualifier { color: var(--muted); }
+.branch-name, .separator, .target-qualifier, .checkout-tool { color: var(--muted); }
+.checkout-tool { flex: none; white-space: nowrap; font-size: 11px; }
 .target-qualifier { font-size: 11px; flex: 0 1 auto; }
 .disclosure-icon { width: 13px; height: 13px; color: var(--muted); }
 .rail {

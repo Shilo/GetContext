@@ -98,6 +98,7 @@ enum Preference {
     Theme,
     ColorblindDiff,
     AutoViewed,
+    NativeTitleBar,
     RailExpanded,
     SelectedCheckout,
 }
@@ -108,6 +109,7 @@ impl Preference {
             Self::Theme => "theme",
             Self::ColorblindDiff => "colorblindDiff",
             Self::AutoViewed => "autoViewed",
+            Self::NativeTitleBar => "nativeTitleBar",
             Self::RailExpanded => "railExpanded",
             Self::SelectedCheckout => "selectedCheckout",
         }
@@ -116,7 +118,7 @@ impl Preference {
     fn accepts(self, value: &str) -> bool {
         match self {
             Self::Theme => matches!(value, "light" | "dark" | "system"),
-            Self::ColorblindDiff | Self::AutoViewed | Self::RailExpanded => {
+            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar | Self::RailExpanded => {
                 matches!(value, "true" | "false")
             }
             Self::SelectedCheckout => value.len() <= 32_768 && !value.contains('\0'),
@@ -134,6 +136,7 @@ async fn get_preferences(
         Preference::Theme,
         Preference::ColorblindDiff,
         Preference::AutoViewed,
+        Preference::NativeTitleBar,
         Preference::RailExpanded,
         Preference::SelectedCheckout,
     ] {

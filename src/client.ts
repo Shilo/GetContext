@@ -39,7 +39,7 @@ export interface ScanResult {
   count: number;
 }
 
-export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'railExpanded' | 'selectedCheckout';
+export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'railExpanded' | 'selectedCheckout';
 
 export interface FileChange {
   path: string;

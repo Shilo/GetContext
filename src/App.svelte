@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { isTauri } from '@tauri-apps/api/core';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { SvelteMap } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
@@ -14,6 +16,7 @@
   import HistoryReview from './components/HistoryReview.svelte';
   import LocalReview from './components/LocalReview.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
+  import WindowControls from './components/WindowControls.svelte';
   import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, toolNames } from './checkouts';
   import { createClient, fileChangeKey, hasDesktopTransport } from './client';
   import type { CheckoutStatus, Preference, Repository, RootFolder } from './client';
@@ -34,6 +37,7 @@
   }
 
   const desktop = hasDesktopTransport();
+  const nativeWindow = isTauri();
   const client = createClient();
   const commitClient = createCommitClient();
   const reviewClient = createReviewClient();
@@ -66,6 +70,8 @@
   let theme = $state<Theme>('system');
   let colorblind = $state(false);
   let autoViewed = $state(true);
+  let nativeTitleBar = $state(false);
+  let changingTitleBar = $state(false);
   let railExpanded = $state(false);
   let railRepoId = $state<string>();
   let picker: ReturnType<typeof CheckoutPicker>;
@@ -83,6 +89,7 @@
   let commandQuery = $state('');
 
   const choices = $derived(choicesFor(repositories));
+  const integratedTitleBar = $derived(nativeWindow && !nativeTitleBar);
   const shownRepositories = $derived(repositories.filter((repo) => !repo.hidden));
   const hiddenRepositories = $derived(repositories.filter((repo) => repo.hidden));
   const target = $derived(choices.find(({ checkout }) => checkout.id === savedCheckoutId)
@@ -166,6 +173,7 @@
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
       autoViewed = preferences.autoViewed !== 'false';
+      if (nativeWindow && preferences.nativeTitleBar === 'true') void changeTitleBar(true, false);
       railExpanded = preferences.railExpanded === 'true';
     }
     const failure = [rootResult, repositoryResult, preferenceResult].find((result) => result.status === 'rejected');
@@ -367,12 +375,26 @@
   }
 
   function showSettings() {
-    if (page !== 'settings') preferenceReturnPage = page;
+    if (page !== 'settings' && !(page === 'cleanup' && cleanupReturnPage === 'settings')) preferenceReturnPage = page;
     page = 'settings';
   }
 
+  async function changeTitleBar(native: boolean, persist = true) {
+    if (!nativeWindow || changingTitleBar) return;
+    changingTitleBar = true;
+    try {
+      await getCurrentWindow().setDecorations(native);
+      nativeTitleBar = native;
+      if (persist) savePreference('nativeTitleBar', String(native));
+    } catch {
+      notice = 'Couldn’t change the title bar.';
+    } finally {
+      changingTitleBar = false;
+    }
+  }
+
   function showCleanup() {
-    if (page !== 'cleanup') cleanupReturnPage = page;
+    if (page !== 'cleanup' && !(page === 'settings' && preferenceReturnPage === 'cleanup')) cleanupReturnPage = page;
     page = 'cleanup';
   }
 
@@ -517,7 +539,7 @@
 <svelte:window onkeydown={handleKeys} />
 
 <div class={['shell', { 'rail-expanded': railExpanded }]} data-theme={theme} data-colorblind={colorblind}>
-  <header class="toolbar">
+  <header class={['toolbar', { 'integrated-toolbar': integratedTitleBar }]}>
     {#if target}
       <button
         class="checkout-trigger"
@@ -531,13 +553,15 @@
           <strong class="repo-name">{target.repository.name}</strong>
           <span class="separator">·</span>
           <span class="branch-name">{displayedStatus?.branch ?? checkoutLabel(target.checkout)}</span>
+          {#if target.checkout.tool}<span class="checkout-tool">· {toolNames[target.checkout.tool]}</span>{/if}
           {#if qualifier}<span class="target-qualifier" title={qualifier}>({qualifier})</span>{/if}
         </span>
         <ChevronDown class="disclosure-icon" />
       </button>
     {:else}
-      <span class="app-name"><GitBranch /> Intuitive Git Client</span>
+      <span class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}><GitBranch /> Intuitive Git Client</span>
     {/if}
+    {#if integratedTitleBar}<div class="toolbar-drag" data-tauri-drag-region aria-hidden="true"></div>{/if}
 
     <div class="toolbar-actions">
       {#if target}
@@ -557,6 +581,7 @@
         <Search /> <span>Commands</span> <kbd>Ctrl K</kbd>
       </button>
     </div>
+    {#if integratedTitleBar}<WindowControls onError={(value) => { notice = value; }} />{/if}
   </header>
 
   <nav class="rail" aria-label="Workspace">
@@ -644,6 +669,12 @@
               if (desktop) savePreference('colorblindDiff', String(colorblind));
             }} />
           </label>
+          {#if nativeWindow}
+            <label class="setting-row">
+              Use Windows title bar
+              <input type="checkbox" checked={nativeTitleBar} disabled={changingTitleBar} onchange={(event) => changeTitleBar(event.currentTarget.checked)} />
+            </label>
+          {/if}
         </section>
 
         {#if desktop}
