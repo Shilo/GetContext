@@ -18,7 +18,9 @@ fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::
         let path = std::path::PathBuf::from(path).canonicalize()?;
         let temp = std::env::temp_dir().canonicalize()?;
         let fixture = path.parent() == Some(&temp)
-            && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("igc-native-"));
+            && path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("igc-native-"));
         if !fixture {
             return Err("Test app data must be an existing igc-native directory inside the system temp folder".into());
         }
