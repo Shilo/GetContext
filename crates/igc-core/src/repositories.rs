@@ -209,8 +209,8 @@ fn identify<E>(
     root: PathBuf,
     read: &mut impl FnMut(&Path, &[&OsStr]) -> Result<Vec<u8>, E>,
 ) -> Result<CheckoutIdentity, RepositoryError<E>> {
-    // Git emits the common directory last so a newline in a filesystem name
-    // cannot be mistaken for one of the fixed fields above it.
+    // On Unix each path has its own output so embedded newlines stay intact.
+    // Git for Windows paths cannot contain newlines, so one query can emit both.
     let output = git(
         read,
         &root,
@@ -221,6 +221,8 @@ fn identify<E>(
             "--show-cdup",
             "--path-format=absolute",
             "--git-common-dir",
+            #[cfg(windows)]
+            "--absolute-git-dir",
         ],
     )?;
     let output = utf8(&output).map_err(RepositoryError::Output)?;
@@ -236,15 +238,32 @@ fn identify<E>(
             "Invalid rev-parse output",
         )));
     };
+    #[cfg(windows)]
+    let (common_dir, git_dir) = common_dir
+        .split_once('\n')
+        .filter(|(_, git_dir)| {
+            git_dir
+                .strip_suffix('\n')
+                .is_some_and(|path| !path.contains('\n'))
+        })
+        .ok_or(RepositoryError::Output(ParseError(
+            "Invalid rev-parse directory fields",
+        )))?;
+    #[cfg(windows)]
+    let common_dir = absolute_path(common_dir).ok_or(RepositoryError::Output(ParseError(
+        "Invalid common directory",
+    )))?;
+    #[cfg(not(windows))]
     let common_dir = output_path(common_dir).map_err(RepositoryError::Output)?;
     let common_dir = canonicalize(&common_dir).map_err(RepositoryError::Filesystem)?;
     if bare && common_dir != root {
         return Err(RepositoryError::NotCheckoutRoot);
     }
+    #[cfg(not(windows))]
     let output = git(read, &root, ["rev-parse", "--absolute-git-dir"])?;
-    let git_dir = utf8(&output)
-        .and_then(output_path)
-        .map_err(RepositoryError::Output)?;
+    #[cfg(not(windows))]
+    let git_dir = utf8(&output).map_err(RepositoryError::Output)?;
+    let git_dir = output_path(git_dir).map_err(RepositoryError::Output)?;
     let git_dir = canonicalize(&git_dir).map_err(RepositoryError::Filesystem)?;
     Ok(CheckoutIdentity {
         root,
