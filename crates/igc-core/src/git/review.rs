@@ -85,7 +85,7 @@ pub struct ReviewChange {
     pub after: Option<ReviewSide>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReviewChangeKind {
     Added,
@@ -101,6 +101,58 @@ pub enum ReviewChangeKind {
 pub struct ReviewSide {
     pub oid: Option<String>,
     pub mode: u32,
+}
+
+/// A file's normalized tree transition. Scope this key to the repository.
+/// Commit IDs, diff similarity and presentation are independent of this key.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ReviewIdentity {
+    pub path: Vec<u8>,
+    pub old_path: Option<Vec<u8>>,
+    pub kind: ReviewChangeKind,
+    pub before: Option<ReviewIdentitySide>,
+    pub after: Option<ReviewIdentitySide>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ReviewIdentitySide {
+    pub oid: String,
+    pub mode: u32,
+}
+
+impl ReviewChange {
+    /// Build an identity from Git's known object IDs. For a patch with worktree
+    /// contents, use `PatchMetadata::review_identity` for the normalized result.
+    pub fn review_identity(&self) -> Option<ReviewIdentity> {
+        self.identity_with_worktree_oid(None)
+    }
+
+    fn identity_with_worktree_oid(&self, worktree_oid: Option<&str>) -> Option<ReviewIdentity> {
+        if self.kind == ReviewChangeKind::Unmerged
+            || (self.before.is_none() && self.after.is_none())
+        {
+            return None;
+        }
+        let side = |side: &ReviewSide, fallback: Option<&str>| {
+            Some(ReviewIdentitySide {
+                oid: side.oid.as_deref().or(fallback)?.to_owned(),
+                mode: side.mode,
+            })
+        };
+        Some(ReviewIdentity {
+            path: self.path.clone(),
+            old_path: self.old_path.clone(),
+            kind: self.kind,
+            before: match self.before.as_ref() {
+                Some(before) => Some(side(before, None)?),
+                None => None,
+            },
+            after: match self.after.as_ref() {
+                Some(after) => Some(side(after, worktree_oid)?),
+                None => None,
+            },
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -146,6 +198,10 @@ pub struct ReviewFile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
 pub struct PatchMetadata {
     pub change: Option<ReviewChange>,
+    /// Comparable with an identity from a staged or committed change. A
+    /// worktree OID hashes the guarded bytes and need not exist in Git's store.
+    /// Unavailable worktree normalization (including external filters) yields None.
+    pub review_identity: Option<ReviewIdentity>,
     pub before: Option<FileMetadata>,
     pub after: Option<FileMetadata>,
     pub binary: bool,
@@ -438,6 +494,10 @@ impl Git {
             return Err(ReviewError::InvalidPath);
         }
         let root = review.worktree_root()?;
+        let review = Review {
+            cwd: &root,
+            ..review
+        };
         let file = match open_worktree_file(&root, path) {
             Err(ReviewError::NotFile) if scope == LocalDiff::Unstaged => {
                 return review.deleted_worktree_patch(path, true);
@@ -455,10 +515,12 @@ impl Git {
                 before: None,
                 after: Some(ReviewSide {
                     oid: None,
-                    mode: current_mode(&file.file)?,
+                    mode: review.untracked_mode(&file.file)?,
                 }),
             };
-            return review.one_sided_patch(change, current, false);
+            let worktree_oid = review.normalized_worktree_oid(path, &current, None)?;
+            file.verify()?;
+            return review.one_sided_patch(change, current, false, worktree_oid.as_deref());
         }
         let Some(file) = file else {
             // A missing path cannot be pinned. Diff its index blob through stdin
@@ -467,7 +529,7 @@ impl Git {
         };
         let current = file.read()?;
         let mut command = review.command();
-        command.args(["diff-files"]);
+        command.args(["diff-files", "--full-index"]);
         diff_options(&mut command);
         // Only this command can run Git's clean conversion. Reuse the runner's
         // config snapshot to suppress the registered clean/process drivers.
@@ -511,6 +573,151 @@ impl<'a> Review<'a> {
         let mut command = self.command();
         command.args(args);
         self.output(&mut command, args[0], cap)
+    }
+
+    fn untracked_mode(&self, file: &File) -> Result<u32> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if file.metadata().map_err(worktree_io)?.permissions().mode() & 0o100 != 0 {
+                let mut config = self.command();
+                config.args(["config", "--type=bool", "--get", "core.filemode"]);
+                let label = "config (file mode)";
+                let output = run_bounded(&mut config, label, self.started, 16, None)?;
+                if no_match(&output) || output.checked(label, self.cwd)? == b"true\n" {
+                    return Ok(0o100755);
+                }
+            }
+        }
+        let _ = file;
+        Ok(0o100644)
+    }
+
+    fn normalized_worktree_oid(
+        &self,
+        path: &[u8],
+        file: &ReviewFile,
+        expected: Option<&str>,
+    ) -> Result<Option<String>> {
+        if file.metadata.too_large {
+            return Ok(None);
+        }
+
+        let mut attrs = self.command();
+        attrs
+            .args([
+                "check-attr",
+                "-z",
+                "filter",
+                "text",
+                "crlf",
+                "eol",
+                "ident",
+                "working-tree-encoding",
+                "--",
+            ])
+            .arg(git_path(path)?);
+        let output = self.output(&mut attrs, "check-attr", LIST_LIMIT)?;
+        let fields = records(&output, b'\0', "check-attr")?;
+        let [reported_path, b"filter", driver, ..] = *fields.as_slice() else {
+            return Err(ReviewError::UnexpectedOutput("check-attr"));
+        };
+        if reported_path != path {
+            return Err(ReviewError::UnexpectedOutput("check-attr"));
+        }
+        // check-attr also spells boolean or missing attributes as "set",
+        // "unset" and "unspecified". A literal driver can have any of those
+        // names, so check the corresponding config even for these values.
+        if self.has_external_clean_conversion(driver)? {
+            return Ok(None);
+        }
+
+        if expected.is_none() {
+            // hash-object does not load the index. For additions there is no
+            // diff-files OID to check, so detect attributes that hash-object
+            // would miss when a .gitattributes file exists only in the index.
+            attrs.env("GIT_INDEX_FILE", "");
+            if self.output(&mut attrs, "check-attr (without index)", LIST_LIMIT)? != output {
+                return Ok(None);
+            }
+        }
+        let Some(normalized) = self.hash_worktree_bytes(Some(path), &file.bytes)? else {
+            return Ok(None);
+        };
+        if expected.is_none() || expected == Some(normalized.as_str()) {
+            return Ok(Some(normalized));
+        }
+
+        // In automatic EOL mode Git may keep CRLF if the index already has
+        // CRLF. Accept the raw hash only if the indexed diff proves it matches.
+        let raw = self.hash_worktree_bytes(None, &file.bytes)?;
+        Ok(raw.filter(|oid| Some(oid.as_str()) == expected))
+    }
+
+    fn hash_worktree_bytes(&self, path: Option<&[u8]>, bytes: &[u8]) -> Result<Option<String>> {
+        let mut command = self.command();
+        if let Some(path) = path {
+            self.git
+                .disable_status_filters(self.cwd, self.started, &mut command)?;
+            let mut virtual_path = OsString::from("--path=");
+            virtual_path.push(git_path(path)?);
+            command.args(["hash-object", "--stdin"]).arg(virtual_path);
+        } else {
+            command.args(["hash-object", "--stdin", "--no-filters"]);
+        }
+        let output = run_bounded(
+            &mut command,
+            "hash-object",
+            self.started,
+            128,
+            Some(bytes.to_vec()),
+        )?;
+        // Git can report a failed built-in conversion and still emit a hash
+        // of the untranslated bytes, for example for an invalid encoding.
+        if !output.status.success() || !output.stderr.is_empty() {
+            return Ok(None);
+        }
+        oid(trim_lf(&output.stdout)).map(Some)
+    }
+
+    fn has_external_clean_conversion(&self, driver: &[u8]) -> Result<bool> {
+        let mut config = self.command();
+        config.args([
+            "config",
+            "--includes",
+            "--null",
+            "--get-regexp",
+            r"^filter\..*\.(clean|process|required)$",
+        ]);
+        let label = "config (review filters)";
+        let output = run_bounded(&mut config, label, self.started, LIST_LIMIT, None)?;
+        if no_match(&output) {
+            return Ok(false);
+        }
+        let bytes = output.checked(label, self.cwd)?;
+        let prefix = [b"filter.", driver, b"."].concat();
+        let (mut clean, mut process, mut required) = (false, false, false);
+        for record in records(&bytes, b'\0', label)? {
+            let (key, value) = match record.iter().position(|byte| *byte == b'\n') {
+                Some(at) => (&record[..at], Some(&record[at + 1..])),
+                None => (record, None),
+            };
+            match key.strip_prefix(prefix.as_slice()) {
+                Some(b"clean") => clean = value.is_none_or(|value| !value.is_empty()),
+                Some(b"process") => process = value.is_none_or(|value| !value.is_empty()),
+                Some(b"required") => required = true,
+                _ => {}
+            }
+        }
+        if clean || process || !required {
+            return Ok(clean || process);
+        }
+        let mut config = self.command();
+        config
+            .args(["config", "--includes", "--type=bool", "--get"])
+            .arg(git_path(&[prefix.as_slice(), b"required"].concat())?);
+        let output = self.output(&mut config, label, 16)?;
+        Ok(output != b"false\n")
     }
 
     fn resolve(&self, revision: &[u8]) -> Result<Option<String>> {
@@ -662,12 +869,9 @@ impl<'a> Review<'a> {
         command.args(["--patch", "--unified=3"]);
         add_selection(&mut command, path, old_path)?;
         let output = run_patch_output(&mut command, label, self.started, REVIEW_PATCH_LIMIT, None);
-        let current = current
-            .map(|(contents, file)| {
-                file.verify()?;
-                Ok::<_, ReviewError>(contents)
-            })
-            .transpose()?;
+        if let Some((_, file)) = &current {
+            file.verify()?;
+        }
         let output = output?;
         let limited = output.stdout_limited;
         let output = if limited {
@@ -680,7 +884,7 @@ impl<'a> Review<'a> {
             Err(_) if limited => {
                 return Ok(ReviewPatch {
                     metadata: PatchMetadata {
-                        after: current.map(|file| file.metadata),
+                        after: current.map(|(contents, _)| contents.metadata),
                         too_large: true,
                         ..PatchMetadata::default()
                     },
@@ -697,13 +901,26 @@ impl<'a> Review<'a> {
         }
         let change = changes.pop().unwrap();
         let before = self.read_side(change.before.as_ref())?;
-        let after = if change.after.as_ref().is_some_and(|side| side.oid.is_none()) {
-            current
+        let (after, worktree_oid) = if change.after.as_ref().is_some_and(|side| side.oid.is_none())
+        {
+            match current {
+                Some((contents, file)) => {
+                    let object = match worktree_diff_oid(&change, bytes)? {
+                        Some(expected) => {
+                            self.normalized_worktree_oid(path, &contents, Some(&expected))?
+                        }
+                        None => None,
+                    };
+                    file.verify()?;
+                    (Some(contents), object)
+                }
+                None => (None, None),
+            }
         } else {
-            self.read_side(change.after.as_ref())?
+            (self.read_side(change.after.as_ref())?, None)
         };
         let bytes = if limited { Vec::new() } else { bytes.to_vec() };
-        let mut patch = make_patch(change, before, after, bytes);
+        let mut patch = make_patch(change, before, after, bytes, worktree_oid.as_deref());
         patch.metadata.too_large |= limited;
         Ok(patch)
     }
@@ -759,9 +976,9 @@ impl<'a> Review<'a> {
             after: None,
         };
         let Some(file) = self.read_side(change.before.as_ref())? else {
-            return Ok(make_patch(change, None, None, Vec::new()));
+            return Ok(make_patch(change, None, None, Vec::new(), None));
         };
-        self.one_sided_patch(change, file, true)
+        self.one_sided_patch(change, file, true, None)
     }
 
     fn one_sided_patch(
@@ -769,6 +986,7 @@ impl<'a> Review<'a> {
         change: ReviewChange,
         mut file: ReviewFile,
         deleted: bool,
+        worktree_oid: Option<&str>,
     ) -> Result<ReviewPatch> {
         let mut patch = Vec::new();
         let mut limited = false;
@@ -811,7 +1029,7 @@ impl<'a> Review<'a> {
         } else {
             (None, Some(file))
         };
-        let mut patch = make_patch(change, before, after, patch);
+        let mut patch = make_patch(change, before, after, patch, worktree_oid);
         patch.metadata.too_large |= limited;
         Ok(patch)
     }
@@ -933,6 +1151,39 @@ fn parse_side(mode: &[u8], object: &[u8]) -> Result<Option<ReviewSide>> {
         mode,
         oid: (!object.bytes().all(|byte| byte == b'0')).then_some(object),
     }))
+}
+
+fn worktree_diff_oid(change: &ReviewChange, patch: &[u8]) -> Result<Option<String>> {
+    if change.kind == ReviewChangeKind::Unmerged
+        || !matches!(
+            change.after.as_ref().map(|side| side.mode),
+            Some(0o100644 | 0o100755)
+        )
+    {
+        return Ok(None);
+    }
+    let mut after = None;
+    for line in patch.split(|byte| *byte == b'\n') {
+        if line.starts_with(b"@@ ") || line.starts_with(b"Binary files ") {
+            break;
+        }
+        if let Some(index) = line.strip_prefix(b"index ") {
+            let (_, objects) = split_at(index, b'.', "diff --full-index")?;
+            let object = objects
+                .strip_prefix(b".")
+                .ok_or(ReviewError::UnexpectedOutput("diff --full-index"))?;
+            let object = object.split(|byte| *byte == b' ').next().unwrap();
+            if !object.iter().all(|byte| *byte == b'0') {
+                after = Some(oid(object)?);
+            }
+        }
+    }
+    if after.is_none() && change.kind == ReviewChangeKind::Modified {
+        // The index line is omitted when only the mode or checkout line
+        // endings changed; both versions use the same normalized blob.
+        after = change.before.as_ref().and_then(|side| side.oid.clone());
+    }
+    Ok(after)
 }
 
 fn parse_tree(bytes: &[u8]) -> Result<Vec<TreeEntry>> {
@@ -1126,6 +1377,7 @@ fn make_patch(
     before: Option<ReviewFile>,
     after: Option<ReviewFile>,
     mut bytes: Vec<u8>,
+    worktree_oid: Option<&str>,
 ) -> ReviewPatch {
     let binary = bytes
         .split(|byte| *byte == b'\n')
@@ -1159,6 +1411,7 @@ fn make_patch(
     }
     ReviewPatch {
         metadata: PatchMetadata {
+            review_identity: change.identity_with_worktree_oid(worktree_oid),
             change: Some(change),
             before: before.map(|file| file.metadata),
             after: after.map(|file| file.metadata),
@@ -1428,18 +1681,6 @@ fn is_link(metadata: &fs::Metadata) -> bool {
     {
         metadata.file_type().is_symlink()
     }
-}
-
-fn current_mode(file: &File) -> Result<u32> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if file.metadata().map_err(worktree_io)?.permissions().mode() & 0o100 != 0 {
-            return Ok(0o100755);
-        }
-    }
-    let _ = file;
-    Ok(0o100644)
 }
 
 fn validate_worktree_component(name: &[u8]) -> Result<()> {
