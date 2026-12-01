@@ -1,6 +1,9 @@
+use std::path::Path;
 use std::sync::Mutex;
 
+use igc_core::discovery::canonical_folder;
 use igc_core::store::{Root, Store};
+use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
@@ -36,6 +39,99 @@ async fn choose_folder(window: WebviewWindow) -> Result<Option<String>, String> 
         .transpose()
 }
 
+#[tauri::command]
+async fn add_root(store: State<'_, Mutex<Store>>, path: String) -> Result<Root, String> {
+    let path = tauri::async_runtime::spawn_blocking(move || canonical_folder(Path::new(&path)))
+        .await
+        .map_err(|error| format!("Cannot check the selected folder: {error}"))?
+        .map_err(|issue| format!("Cannot scan the selected folder: {issue:?}"))?;
+    store
+        .lock()
+        .map_err(|_| "App state is unavailable".to_owned())?
+        .add_root(&path)
+        .map_err(|error| format!("Cannot save the selected folder: {error}"))
+}
+
+#[tauri::command]
+async fn remove_root(store: State<'_, Mutex<Store>>, id: i64) -> Result<bool, String> {
+    store
+        .lock()
+        .map_err(|_| "App state is unavailable".to_owned())?
+        .remove_root(id)
+        .map_err(|error| format!("Cannot remove the folder from the client: {error}"))
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum Preference {
+    Theme,
+    ColorblindDiff,
+    AutoViewed,
+    RailExpanded,
+    SelectedCheckout,
+}
+
+impl Preference {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Theme => "theme",
+            Self::ColorblindDiff => "colorblindDiff",
+            Self::AutoViewed => "autoViewed",
+            Self::RailExpanded => "railExpanded",
+            Self::SelectedCheckout => "selectedCheckout",
+        }
+    }
+
+    fn accepts(self, value: &str) -> bool {
+        match self {
+            Self::Theme => matches!(value, "light" | "dark" | "system"),
+            Self::ColorblindDiff | Self::AutoViewed | Self::RailExpanded => {
+                matches!(value, "true" | "false")
+            }
+            Self::SelectedCheckout => value.len() <= 32_768 && !value.contains('\0'),
+        }
+    }
+}
+
+#[tauri::command]
+async fn get_preferences(
+    store: State<'_, Mutex<Store>>,
+) -> Result<std::collections::BTreeMap<&'static str, String>, String> {
+    let store = store.lock().map_err(|_| "App state is unavailable")?;
+    let mut choices = std::collections::BTreeMap::new();
+    for key in [
+        Preference::Theme,
+        Preference::ColorblindDiff,
+        Preference::AutoViewed,
+        Preference::RailExpanded,
+        Preference::SelectedCheckout,
+    ] {
+        if let Some(value) = store
+            .setting(key.key())
+            .map_err(|error| error.to_string())?
+        {
+            choices.insert(key.key(), value);
+        }
+    }
+    Ok(choices)
+}
+
+#[tauri::command]
+async fn set_preference(
+    store: State<'_, Mutex<Store>>,
+    preference: Preference,
+    value: String,
+) -> Result<(), String> {
+    if !preference.accepts(&value) {
+        return Err("Invalid preference value".into());
+    }
+    store
+        .lock()
+        .map_err(|_| "App state is unavailable")?
+        .set_setting(preference.key(), &value)
+        .map_err(|error| format!("Cannot save the preference: {error}"))
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -46,7 +142,14 @@ pub fn run() {
             app.manage(Mutex::new(store));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_roots, choose_folder])
+        .invoke_handler(tauri::generate_handler![
+            get_roots,
+            choose_folder,
+            add_root,
+            remove_root,
+            get_preferences,
+            set_preference,
+        ])
         .run(tauri::generate_context!())
         .expect("run Intuitive Git Client");
 }

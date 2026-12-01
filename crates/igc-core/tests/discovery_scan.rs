@@ -186,7 +186,7 @@ fn bounds_depth_and_entries_and_checks_cancellation_without_candidates() {
             || false,
             |_| panic!("candidate is below the depth limit"),
         ),
-        ScanOutcome::Complete
+        ScanOutcome::DepthLimitReached
     );
     assert_eq!(
         scan_with_limits(

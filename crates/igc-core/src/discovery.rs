@@ -63,6 +63,8 @@ pub enum DiscoveryEvent {
 pub enum ScanOutcome {
     Complete,
     Cancelled,
+    /// At least one directory could not be searched below the depth limit.
+    DepthLimitReached,
     /// The entry budget was exhausted before the scan could finish.
     EntryLimitReached,
 }
@@ -70,6 +72,14 @@ pub enum ScanOutcome {
 /// Scan one folder with the default limits. Return `Break(())` from `emit` to stop.
 pub fn scan(root: &Path, emit: impl FnMut(DiscoveryEvent) -> ControlFlow<()>) -> ScanOutcome {
     scan_with_limits(&[root], ScanLimits::default(), || false, emit)
+}
+
+/// Validate a user-selected root and return its canonical path spelling.
+pub fn canonical_folder(root: &Path) -> Result<String, DiscoveryIssue> {
+    let path = canonical_root(root)?;
+    path.to_str()
+        .map(normal_path)
+        .ok_or(DiscoveryIssue::NonUtf8Path)
 }
 
 /// Scan folders breadth-first, sharing a budget and a canonical path set.
@@ -90,6 +100,7 @@ pub fn scan_with_limits(
     mut emit: impl FnMut(DiscoveryEvent) -> ControlFlow<()>,
 ) -> ScanOutcome {
     let mut remaining = limits.max_entries;
+    let mut depth_limited = false;
     let mut pending = VecDeque::new();
     let mut seen = HashSet::new();
 
@@ -109,6 +120,7 @@ pub fn scan_with_limits(
                         ControlFlow::Continue(true) if limits.max_depth > 0 => {
                             pending.push_back((path, 0));
                         }
+                        ControlFlow::Continue(true) => depth_limited = true,
                         ControlFlow::Continue(_) => {}
                         ControlFlow::Break(()) => return ScanOutcome::Cancelled,
                     }
@@ -126,7 +138,7 @@ pub fn scan_with_limits(
             return ScanOutcome::Cancelled;
         }
         // Recheck queued directories in case a checkout was moved or replaced.
-        let mut entries = match directory_metadata(&path)
+        let mut entries = match validate_directory_ancestry(&path)
             .and_then(|()| fs::read_dir(&path).map_err(filesystem_issue))
         {
             Ok(entries) => entries,
@@ -178,13 +190,18 @@ pub fn scan_with_limits(
                     ControlFlow::Continue(true) if depth + 1 < limits.max_depth => {
                         pending.push_back((child, depth + 1));
                     }
+                    ControlFlow::Continue(true) => depth_limited = true,
                     ControlFlow::Continue(_) => {}
                     ControlFlow::Break(()) => return ScanOutcome::Cancelled,
                 }
             }
         }
     }
-    ScanOutcome::Complete
+    if depth_limited {
+        ScanOutcome::DepthLimitReached
+    } else {
+        ScanOutcome::Complete
+    }
 }
 
 /// True means the directory can be searched for deeper candidates.
@@ -275,6 +292,11 @@ fn check_gitfile(path: &Path) -> Result<(), DiscoveryIssue> {
 
 fn canonical_root(root: &Path) -> Result<PathBuf, DiscoveryIssue> {
     let absolute = std::path::absolute(root).map_err(filesystem_issue)?;
+    validate_directory_ancestry(&absolute)?;
+    fs::canonicalize(absolute).map_err(filesystem_issue)
+}
+
+fn validate_directory_ancestry(absolute: &Path) -> Result<(), DiscoveryIssue> {
     // Check from the filesystem root down so symlink_metadata never needs to
     // traverse an already-observed symlink or reparse point.
     let ancestors: Vec<_> = absolute
@@ -284,7 +306,7 @@ fn canonical_root(root: &Path) -> Result<PathBuf, DiscoveryIssue> {
     for path in ancestors.into_iter().rev() {
         directory_metadata(path)?;
     }
-    fs::canonicalize(absolute).map_err(filesystem_issue)
+    Ok(())
 }
 
 fn directory_metadata(path: &Path) -> Result<(), DiscoveryIssue> {

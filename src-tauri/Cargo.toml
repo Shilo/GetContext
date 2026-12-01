@@ -13,6 +13,7 @@ tauri-build = "2.8"
 
 [dependencies]
 igc-core = { path = "../crates/igc-core" }
+serde = { version = "1", features = ["derive"] }
 tauri = "2.13"
 tauri-plugin-dialog = "2"
 

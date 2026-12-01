@@ -1506,6 +1506,7 @@ name = "intuitive-git-client"
 version = "0.1.0"
 dependencies = [
  "igc-core",
+ "serde",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
