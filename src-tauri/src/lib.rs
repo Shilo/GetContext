@@ -12,6 +12,21 @@ mod catalog;
 mod live;
 mod review;
 
+fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("IGC_TEST_APP_DATA") {
+        let path = std::path::PathBuf::from(path).canonicalize()?;
+        let temp = std::env::temp_dir().canonicalize()?;
+        let fixture = path.parent() == Some(&temp)
+            && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("igc-native-"));
+        if !fixture {
+            return Err("Test app data must be an existing igc-native directory inside the system temp folder".into());
+        }
+        return Ok(path);
+    }
+    Ok(app.path().app_data_dir()?)
+}
+
 #[tauri::command]
 async fn get_roots(store: State<'_, Mutex<Store>>) -> Result<Vec<Root>, String> {
     store
@@ -148,7 +163,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let app_data_dir = app.path().app_data_dir()?;
+            let app_data_dir = app_data(app)?;
             std::fs::create_dir_all(&app_data_dir)?;
             let store = Store::open(&app_data_dir.join("state.db"))?;
             app.manage(Mutex::new(store));
