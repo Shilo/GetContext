@@ -758,16 +758,11 @@ pub fn for_checkout<T>(
 
 fn read_status(app: &AppHandle, checkout_id: &str) -> Result<CheckoutStatus, String> {
     for_checkout(app, checkout_id, |git, checkout| {
-        let status = git
-            .status(&checkout.root)
+        let (status, has_remote) = git
+            .status_with_remote(&checkout.root)
             .map_err(|error| error.to_string())?;
         let upstream = status.branch.upstream.map(|bytes| shown_git_path(&bytes));
         let [ahead, behind] = status.branch.ahead_behind.unwrap_or_default();
-        let has_remote = upstream.is_some()
-            || git
-                .read(&checkout.root, &[OsStr::new("remote")])
-                .map(|bytes| !bytes.is_empty())
-                .unwrap_or(false);
         Ok(CheckoutStatus {
             branch: status.branch.head.and_then(|head| match head {
                 BranchHead::Named(name) => Some(shown_git_path(&name)),

@@ -40,13 +40,9 @@ const NO_LAZY_FETCH: GitVersion = GitVersion {
     major: 2,
     minor: 45,
 };
-const STATUS_ARGUMENTS: &[&str] = &[
-    "status",
-    "--porcelain=v2",
-    "-z",
-    "--branch",
-    "--untracked-files=all",
-];
+const STATUS_OPTIONS: &[&str] = &["--porcelain=v2", "-z", "--branch", "--untracked-files=all"];
+const STATUS_SAFETY_KEYS: &str =
+    r"^filter\..*\.(clean|process|required)$|^extensions\.partialclone$|^remote\..*\.promisor$";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct GitVersion {
@@ -259,12 +255,14 @@ impl Git {
             });
         }
         let started = Instant::now();
+        if name == "status" {
+            return self
+                .read_status(cwd, &args[1..], started, false)
+                .map(|(output, _)| output);
+        }
         let mut command = background_command(&self.executable, cwd);
         command.arg(args[0]);
-        if name == "status" {
-            command.arg("--ignore-submodules=dirty");
-            self.disable_status_filters(cwd, started, &mut command)?;
-        } else if name == "rev-parse" && same_args(&args[1..], &["--verify", "HEAD"]) {
+        if name == "rev-parse" && same_args(&args[1..], &["--verify", "HEAD"]) {
             // An older Git may fetch a missing object while resolving a revision.
             self.check_old_partial_clone(cwd, started)?;
         }
@@ -280,8 +278,37 @@ impl Git {
     /// Windows job still blocks external processes. Use local repositories under
     /// user control.
     pub fn status(&self, cwd: &Path) -> Result<Status, GitError> {
-        let args: Vec<_> = STATUS_ARGUMENTS.iter().map(OsStr::new).collect();
-        parse_status(&self.read(cwd, &args)?).map_err(|error| GitError::InvalidStatus { error })
+        self.status_snapshot(cwd, false).map(|(status, _)| status)
+    }
+
+    /// Also reports whether status has an upstream or the config preflight saw
+    /// a named remote. This is a snapshot for display.
+    pub fn status_with_remote(&self, cwd: &Path) -> Result<(Status, bool), GitError> {
+        let (status, configured_remote) = self.status_snapshot(cwd, true)?;
+        let has_remote = configured_remote || status.branch.upstream.is_some();
+        Ok((status, has_remote))
+    }
+
+    fn status_snapshot(&self, cwd: &Path, with_remote: bool) -> Result<(Status, bool), GitError> {
+        let options: Vec<_> = STATUS_OPTIONS.iter().map(OsStr::new).collect();
+        let (output, has_remote) = self.read_status(cwd, &options, Instant::now(), with_remote)?;
+        let status = parse_status(&output).map_err(|error| GitError::InvalidStatus { error })?;
+        Ok((status, has_remote))
+    }
+
+    fn read_status(
+        &self,
+        cwd: &Path,
+        options: &[&OsStr],
+        started: Instant,
+        with_remote: bool,
+    ) -> Result<(Vec<u8>, bool), GitError> {
+        let mut command = background_command(&self.executable, cwd);
+        command.args(["status", "--ignore-submodules=dirty"]);
+        let has_remote = self.status_config(cwd, started, &mut command, with_remote)?;
+        command.args(options);
+        let output = run(&mut command, "status", started)?.checked("status", cwd)?;
+        Ok((output, has_remote))
     }
 
     fn check_old_partial_clone(&self, cwd: &Path, started: Instant) -> Result<(), GitError> {
@@ -306,12 +333,26 @@ impl Git {
         started: Instant,
         command: &mut Command,
     ) -> Result<(), GitError> {
-        let names = self.config_names(
-            cwd,
-            started,
-            r"^filter\..*\.(clean|process|required)$|^extensions\.partialclone$|^remote\..*\.promisor$",
-        )?;
+        self.status_config(cwd, started, command, false).map(|_| ())
+    }
+
+    fn status_config(
+        &self,
+        cwd: &Path,
+        started: Instant,
+        command: &mut Command,
+        with_remote: bool,
+    ) -> Result<bool, GitError> {
+        let remote_keys;
+        let pattern = if with_remote {
+            remote_keys = format!(r"{STATUS_SAFETY_KEYS}|^remote\..*\.[^.]+$");
+            &remote_keys
+        } else {
+            STATUS_SAFETY_KEYS
+        };
+        let names = self.config_names(cwd, started, pattern)?;
         let mut overrides = BTreeSet::new();
+        let mut has_remote = false;
         if !names.is_empty() {
             let records = names.strip_suffix(&[0]).ok_or(GitError::InvalidConfigKey)?;
             for name in records.split(|byte| *byte == 0) {
@@ -321,10 +362,21 @@ impl Git {
                 if name.starts_with(b"filter.") {
                     overrides
                         .insert(os_string(&name[..separator]).ok_or(GitError::InvalidConfigKey)?);
-                } else if self.version < NO_LAZY_FETCH {
+                    continue;
+                }
+                if self.version < NO_LAZY_FETCH
+                    && (name == b"extensions.partialclone" || name.ends_with(b".promisor"))
+                {
                     return Err(GitError::PartialCloneRequiresNewerGit {
                         version: self.version,
                     });
+                }
+                // Git lists a name for any key in a remote subsection, even
+                // without a URL. Names beginning with '/' are ignored.
+                if let Some(remote_name) = name[..separator].strip_prefix(b"remote.")
+                    && !remote_name.starts_with(b"/")
+                {
+                    has_remote = true;
                 }
             }
         }
@@ -344,7 +396,7 @@ impl Git {
                 command.env(format!("GIT_CONFIG_VALUE_{index}"), value);
             }
         }
-        Ok(())
+        Ok(has_remote)
     }
 
     fn config_names(
@@ -827,6 +879,51 @@ mod tests {
         assert!(parse_version(b"git version 2.36.9\n").unwrap() < MINIMUM);
         assert_eq!(parse_version(b"git version 2.37.fake\n"), None);
         assert_eq!(parse_version(b"some program version 2.37.0\n"), None);
+    }
+
+    #[test]
+    fn status_remote_snapshot_uses_includes_without_relaxing_partial_clone_checks() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        let git = Git::detect().unwrap();
+        let mut init = background_command(git.executable(), root);
+        init.args(["init", "--template=", "--initial-branch=main"]);
+        run(&mut init, "fixture init", Instant::now())
+            .unwrap()
+            .checked("fixture init", root)
+            .unwrap();
+
+        let (_, original) = git.status_with_remote(root).unwrap();
+        let config = root.join(".git/config");
+        let mut config = fs::OpenOptions::new().append(true).open(config).unwrap();
+        writeln!(
+            config,
+            "\n[remote]\n\tpushDefault = unused\n[include]\n\tpath = status-config"
+        )
+        .unwrap();
+        drop(config);
+        let include = root.join(".git/status-config");
+        fs::write(&include, "[remote \"/ignored\"]\n\turl = unused\n").unwrap();
+        assert_eq!(git.status_with_remote(root).unwrap().1, original);
+
+        fs::write(&include, "[remote \"Dotted.Name\"]\n\tpushurl = unused\n").unwrap();
+        let (status, has_remote) = git.status_with_remote(root).unwrap();
+        assert!(has_remote);
+        assert_eq!(status, git.status(root).unwrap());
+        assert!(status.branch.upstream.is_none());
+
+        let older_git = Git {
+            version: MINIMUM,
+            ..git
+        };
+        // Exercise the compatibility gate with the installed executable and
+        // the minimum supported version as the cached version.
+        assert!(older_git.status_with_remote(root).unwrap().1);
+        fs::write(&include, "[remote \"Dotted.Name\"]\n\tpromisor = true\n").unwrap();
+        assert!(matches!(
+            older_git.status_with_remote(root),
+            Err(GitError::PartialCloneRequiresNewerGit { version: MINIMUM })
+        ));
     }
 
     #[test]
