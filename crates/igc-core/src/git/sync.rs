@@ -677,6 +677,7 @@ fn run_write(
                         status,
                         stdout,
                         stderr,
+                        stdout_limited: false,
                     },
                 ));
             }

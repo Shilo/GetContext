@@ -1,8 +1,11 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
 mod isolation;
+mod review;
 mod status;
 pub mod sync;
+
+pub use review::*;
 
 pub use status::{
     Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
@@ -15,13 +18,14 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+const DEFAULT_READ_LIMIT: usize = 16 * 1024 * 1024;
 
 /// Whether this build requires a single-process job for background Git reads.
 /// Other platforms use a development fallback that can only reap the Git process.
@@ -68,6 +72,10 @@ pub enum GitError {
         version: GitVersion,
     },
     InvalidConfigKey,
+    OutputLimit {
+        command: String,
+        bytes: usize,
+    },
     Io {
         command: String,
         stage: &'static str,
@@ -123,6 +131,9 @@ impl fmt::Display for GitError {
                 )
             }
             Self::InvalidConfigKey => write!(f, "Could not safely read Git filter configuration"),
+            Self::OutputLimit { command, bytes } => {
+                write!(f, "Git {command} exceeded the {bytes}-byte output limit")
+            }
             Self::Io {
                 command,
                 stage,
@@ -351,7 +362,7 @@ impl Git {
             "--get-regexp",
             pattern,
         ]);
-        let output = run(&mut command, label, started)?;
+        let output = run_bounded(&mut command, label, started, 1024 * 1024, None)?;
         if output.status.code() == Some(1) && output.stderr.is_empty() && output.stdout.is_empty() {
             return Ok(Vec::new());
         }
@@ -546,6 +557,7 @@ struct Output {
     status: ExitStatus,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
+    stdout_limited: bool,
 }
 
 impl Output {
@@ -583,6 +595,48 @@ fn run_with_timeout(
     started: Instant,
     timeout: Duration,
 ) -> Result<Output, GitError> {
+    run_process(
+        command,
+        label,
+        started,
+        timeout,
+        DEFAULT_READ_LIMIT,
+        None,
+        false,
+    )
+}
+
+fn run_bounded(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+    limit: usize,
+    stdin: Option<Vec<u8>>,
+) -> Result<Output, GitError> {
+    run_process(command, label, started, TIMEOUT, limit, stdin, false)
+}
+
+// A patch carries a NUL-terminated raw file header before its potentially
+// large body. Its caller can still use that header when the body is cut off.
+fn run_patch_output(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+    limit: usize,
+    stdin: Option<Vec<u8>>,
+) -> Result<Output, GitError> {
+    run_process(command, label, started, TIMEOUT, limit, stdin, true)
+}
+
+fn run_process(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+    timeout: Duration,
+    limit: usize,
+    stdin: Option<Vec<u8>>,
+    allow_partial_stdout: bool,
+) -> Result<Output, GitError> {
     let io_error = |stage, error: io::Error| GitError::Io {
         command: label.to_owned(),
         stage,
@@ -595,31 +649,79 @@ fn run_with_timeout(
     if started.elapsed() >= timeout {
         return Err(timed_out());
     }
-    let mut process = isolation::spawn(command).map_err(|(stage, error)| io_error(stage, error))?;
+    let mut process = isolation::spawn(command, stdin.is_some())
+        .map_err(|(stage, error)| io_error(stage, error))?;
     let child = &mut process.child;
 
     let result = (|| {
-        let stdout = pipe_reader(child.stdout.take().expect("stdout was piped"))
+        let stdout = pipe_reader(child.stdout.take().expect("stdout was piped"), limit + 1)
             .map_err(|error| io_error("start stdout reader", error))?;
-        let stderr = pipe_reader(child.stderr.take().expect("stderr was piped"))
-            .map_err(|error| io_error("start stderr reader", error))?;
+        let stderr = pipe_reader(
+            child.stderr.take().expect("stderr was piped"),
+            64 * 1024 + 1,
+        )
+        .map_err(|error| io_error("start stderr reader", error))?;
+        let writer = if let Some(bytes) = stdin {
+            let mut pipe = child.stdin.take().expect("stdin was piped");
+            Some(
+                thread::Builder::new()
+                    .spawn(move || pipe.write_all(&bytes))
+                    .map_err(|error| io_error("start stdin writer", error))?,
+            )
+        } else {
+            None
+        };
+        let mut stdout = Some(stdout);
+        let mut stderr = Some(stderr);
+        let mut captured_stdout = Vec::new();
+        let mut captured_stderr = Vec::new();
         loop {
+            for (reader, captured, cap, stage) in [
+                (&mut stdout, &mut captured_stdout, limit, "read stdout"),
+                (&mut stderr, &mut captured_stderr, 64 * 1024, "read stderr"),
+            ] {
+                if reader.as_ref().is_some_and(|reader| reader.is_finished()) {
+                    *captured = reader
+                        .take()
+                        .unwrap()
+                        .join()
+                        .expect("pipe reader panicked")
+                        .map_err(|error| io_error(stage, error))?;
+                    if captured.len() > cap {
+                        if allow_partial_stdout && stage == "read stdout" {
+                            captured.truncate(cap);
+                            let _ = child.kill();
+                            let status = child.wait().map_err(|error| io_error("wait", error))?;
+                            return Ok(Output {
+                                status,
+                                stdout: std::mem::take(captured),
+                                stderr: Vec::new(),
+                                stdout_limited: true,
+                            });
+                        }
+                        return Err(GitError::OutputLimit {
+                            command: label.to_owned(),
+                            bytes: cap,
+                        });
+                    }
+                }
+            }
             if let Some(status) = child.try_wait().map_err(|error| io_error("wait", error))?
-                && stdout.is_finished()
-                && stderr.is_finished()
+                && stdout.is_none()
+                && stderr.is_none()
+                && writer.as_ref().is_none_or(|writer| writer.is_finished())
             {
-                let stdout = stdout
-                    .join()
-                    .expect("stdout reader panicked")
-                    .map_err(|error| io_error("read stdout", error))?;
-                let stderr = stderr
-                    .join()
-                    .expect("stderr reader panicked")
-                    .map_err(|error| io_error("read stderr", error))?;
+                if let Some(writer) = writer {
+                    let result = writer.join().expect("stdin writer panicked");
+                    if status.success() {
+                        result.map_err(|error| io_error("write stdin", error))?;
+                    }
+                }
                 return Ok(Output {
                     status,
-                    stdout,
-                    stderr,
+                    stdout: captured_stdout,
+                    stderr: captured_stderr,
+                    stdout_limited: false,
                 });
             }
             let remaining = timeout.saturating_sub(started.elapsed());
@@ -638,11 +740,12 @@ fn run_with_timeout(
 }
 
 fn pipe_reader(
-    mut pipe: impl Read + Send + 'static,
+    pipe: impl Read + Send + 'static,
+    limit: usize,
 ) -> io::Result<thread::JoinHandle<io::Result<Vec<u8>>>> {
     thread::Builder::new().spawn(move || {
         let mut bytes = Vec::new();
-        pipe.read_to_end(&mut bytes)?;
+        pipe.take(limit as u64).read_to_end(&mut bytes)?;
         Ok(bytes)
     })
 }

@@ -12,9 +12,16 @@ pub(super) struct Process {
 }
 
 /// The returned process owns the restriction for the lifetime of the query.
-pub(super) fn spawn(command: &mut Command) -> Result<Process, (&'static str, io::Error)> {
+pub(super) fn spawn(
+    command: &mut Command,
+    pipe_stdin: bool,
+) -> Result<Process, (&'static str, io::Error)> {
     command
-        .stdin(Stdio::null())
+        .stdin(if pipe_stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -158,7 +165,7 @@ mod windows {
             ] {
                 let mut command = background_command(git.executable(), temp.path());
                 command.args(args);
-                let process = spawn_restricted(&mut command).unwrap();
+                let process = spawn_restricted(&mut command, false).unwrap();
                 let output = process.child.wait_with_output().unwrap();
                 assert!(
                     output.status.success(),
@@ -178,7 +185,7 @@ mod windows {
             assert!(marker.is_file());
             fs::remove_file(&marker).unwrap();
 
-            let process = spawn_restricted(&mut fixture_command("deny", &marker)).unwrap();
+            let process = spawn_restricted(&mut fixture_command("deny", &marker), false).unwrap();
             let output = process.child.wait_with_output().unwrap();
             assert!(
                 output.status.success(),
@@ -209,7 +216,7 @@ mod windows {
             let Process {
                 mut child,
                 _job: job,
-            } = spawn_restricted(&mut fixture_command("sleep", &marker)).unwrap();
+            } = spawn_restricted(&mut fixture_command("sleep", &marker), false).unwrap();
             let started = Instant::now();
             while !marker.is_file() && started.elapsed() < Duration::from_secs(5) {
                 thread::sleep(Duration::from_millis(5));
@@ -243,7 +250,7 @@ mod windows {
         fn reports_missing_executable_as_spawn_error() {
             let temp = tempfile::tempdir().unwrap();
             let mut command = Command::new(temp.path().join("missing.exe"));
-            let Err((stage, error)) = spawn_restricted(&mut command) else {
+            let Err((stage, error)) = spawn_restricted(&mut command, false) else {
                 panic!("spawn succeeded for an absent executable");
             };
             assert_eq!(stage, "spawn");
@@ -266,7 +273,8 @@ mod windows {
                 "allow" => assert!(fixture_command("mark", marker).status().unwrap().success()),
                 "deny" => assert!(fixture_command("mark", marker).status().is_err()),
                 "nested" => {
-                    let process = spawn_restricted(&mut fixture_command("deny", marker)).unwrap();
+                    let process =
+                        spawn_restricted(&mut fixture_command("deny", marker), false).unwrap();
                     let output = process.child.wait_with_output().unwrap();
                     assert!(
                         output.status.success(),
