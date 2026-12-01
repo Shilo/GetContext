@@ -1,6 +1,6 @@
 # Design spike: docs index
 
-Research and design for a lightweight, AI-era Git client that reviews agent-written code across many repos. No app code exists yet. The project guide for AI agents is [../AGENTS.md](../AGENTS.md) (`CLAUDE.md` imports it). It covers status, rules, the user's original brief and next steps.
+Research and design for a lightweight, AI-era Git client that reviews agent-written code across many repos. No app code exists yet. **To implement the project, start with [../HANDOFF.md](../HANDOFF.md).** The project guide for AI agents is [../AGENTS.md](../AGENTS.md) (`CLAUDE.md` imports it). It covers status, rules, the user's original brief and next steps.
 
 | Doc | What it covers |
 |---|---|

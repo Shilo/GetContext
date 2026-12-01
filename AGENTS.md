@@ -4,7 +4,7 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-11-30)
 
-- **Phase: research, design and planning only. No app code exists yet.** Don't start implementation unless the user asks.
+- **Research and design are complete. No app code exists yet.** On 2026-11-30 the user **authorized full autonomous implementation** of the entire project. Read **[HANDOFF.md](HANDOFF.md) first**: it is the mandate (orchestrate with sub-agents on GPT Sol 6.2 at medium effort, challenge everything, implement, test on self-made sandbox repos and worktrees, iterate until done) and the summary of everything decided so far.
 - **Before any UI is built**, the design must go through a dedicated **simplicity review targeting visual clutter and cognitive load**. The user is concerned the screen shows too many buttons and too much text at once. This is not about information density: dense *content* is fine, competing *chrome* is not ([docs/CONCERNS.md §1](docs/CONCERNS.md)).
 - The next engineering step is **Phase 0 spikes** ([docs/PROPOSAL.md §7](docs/PROPOSAL.md), [docs/CONCERNS.md §6](docs/CONCERNS.md)):
   - Rust/Tauri RAM measurement;
@@ -14,10 +14,11 @@ Read this file first. It says what the project is, where it stands, and which de
   - autocrlf blob hashing;
   - AI commit CLI timing;
   - cleanup safety (junction hazard, partial removal, squash detection, sizing, and tool reactions), on throwaway repos only.
-- Several user questions are still open ([docs/CONCERNS.md §5](docs/CONCERNS.md)). Ask before making choices that depend on them.
+- Several user questions are still open ([docs/CONCERNS.md §5](docs/CONCERNS.md)). When working autonomously, use the defaults in [HANDOFF.md §9](HANDOFF.md) and log each one in the PROPOSAL decision log.
 
 ## Read in this order
 
+0. [HANDOFF.md](HANDOFF.md): the implementation mandate, product summary, plan, testing mandate and definition of done.
 1. [docs/FEATURES.md](docs/FEATURES.md): every feature with v1/v1.1/v1.2 status, the AI-native philosophy, and the test for new ideas.
 2. [docs/CONCERNS.md](docs/CONCERNS.md): open concerns (visual clutter / cognitive load, AI commit, T3 Code), risks, unanswered questions, and the to-do backlog.
 3. [docs/PROPOSAL.md](docs/PROPOSAL.md) **v0.2**: authoritative decisions on stack, architecture, concurrency rules, error states and roadmap, with a decision log.
