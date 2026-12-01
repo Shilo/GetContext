@@ -1,6 +1,7 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
 mod status;
+pub mod sync;
 
 pub use status::{
     Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
