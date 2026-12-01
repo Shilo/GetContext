@@ -41,6 +41,7 @@ type MockControls = {
   publish: (repo: Repository) => void;
   updateStatus: (files: FileChange[]) => void;
   statusReads: string[];
+  patchReads: number;
   preferences: Record<string, string>;
 };
 
@@ -54,6 +55,7 @@ async function mockTransport(page: Page, cached: boolean) {
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
     const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark' } : {};
     const statusReads: string[] = [];
+    let patchReads = 0;
     let files = status.files;
     let emit: (update: ScanUpdate) => void;
     let invalidate: (event: Invalidation) => void;
@@ -89,20 +91,52 @@ async function mockTransport(page: Page, cached: boolean) {
       rangeFiles: async () => ({ range: { before: null, after: oid }, files: [] }),
       tree: async () => ({ commit: oid, entries: [{ name: [115, 114, 99], oid, mode: 0o040000, kind: 'directory' }] }),
       file: async () => ({ metadata: { size: 0, too_large: false, binary: false, lfs: null, line_endings: 'none' }, bytes: new Uint8Array() }),
-      patch: async () => ({ metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false }, bytes: new Uint8Array() }),
+      patch: async () => {
+        patchReads += 1;
+        return {
+          metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false },
+          bytes: new TextEncoder().encode('diff --git a/src/layout.ts b/src/layout.ts\n--- a/src/layout.ts\n+++ b/src/layout.ts\n@@ -1 +1 @@\n-before\n+after\n'),
+        };
+      },
       sync: async () => {},
       open: async () => {},
     };
     window.mock = {
       finish: () => finishScan(),
-      publish: (repo) => { repositories.push(repo); emit({ kind: 'repository', repository: repo }); },
+      publish: (repo) => {
+        const index = repositories.findIndex(({ id }) => id === repo.id);
+        if (index < 0) repositories.push(repo);
+        else repositories[index] = repo;
+        emit({ kind: 'repository', repository: repo });
+      },
       updateStatus: (next) => { files = next; invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
       statusReads,
+      get patchReads() { return patchReads; },
       preferences,
     };
   }, { root, firstRepo, duplicateRepo, status, cached });
   await page.goto('/');
 }
+
+test('watcher and catalog updates leave the selected diff mounted until refresh', async ({ page }) => {
+  await mockTransport(page, true);
+  const viewport = page.getByRole('region', { name: 'Diff for src/layout.ts' }).locator('.viewport');
+  await expect(viewport).toBeAttached();
+  const original = await viewport.elementHandle();
+  const initialReads = await page.evaluate(() => window.mock.patchReads);
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  await expect(page.getByRole('button', { name: /1 file updated/ })).toBeVisible();
+  expect(await page.evaluate(() => window.mock.patchReads)).toBe(initialReads);
+  await page.evaluate((repo) => window.mock.publish(repo), firstRepo);
+  expect(await original.evaluate((element) => ({
+    connected: element.isConnected,
+    requests: window.mock.patchReads,
+  }))).toEqual({ connected: true, requests: initialReads });
+  await page.getByRole('button', { name: /1 file updated/ }).click();
+  await expect(page.getByRole('button', { name: /header.ts/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.mock.patchReads)).toBe(initialReads + 1);
+  expect(await original.evaluate((element) => element.isConnected)).toBe(true);
+});
 
 test('chooses a root and streams an actionable checkout before discovery completes', async ({ page }) => {
   await mockTransport(page, false);

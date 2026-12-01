@@ -35,7 +35,9 @@
     : result?.metadata.binary || result?.metadata.after?.lfs || result?.metadata.before?.lfs ? 'binary'
     : result?.metadata.line_endings_only || !patch ? 'empty' : 'text');
 
-  const activeRequest = $derived.by(() => ({ checkoutId, path: file.path, previousPath: file.previousPath, source, client, status, retry }));
+  // Discovery can replace the checkout object while the selected ID stays the same.
+  const requestCheckoutId = $derived(checkoutId);
+  const activeRequest = $derived.by(() => ({ checkoutId: requestCheckoutId, path: file.path, previousPath: file.previousPath, source, client, status, retry }));
 
   $effect(() => {
     const target = activeRequest;
