@@ -1,22 +1,33 @@
+use std::collections::{VecDeque, hash_map::RandomState};
+use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{LazyLock, Mutex};
 
-use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError};
+use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError, SyncTarget};
 use serde::Deserialize;
 use tauri::AppHandle;
 
 use super::catalog::{for_checkout, shown_path};
 use super::review::blocking;
 
+const MAX_SYNC_REVIEWS: usize = 128;
+static SYNC_REVIEWS: LazyLock<Mutex<VecDeque<ReviewedSyncTarget>>> = LazyLock::new(Mutex::default);
+
+struct ReviewedSyncTarget {
+    checkout_id: String,
+    token: String,
+    target: SyncTarget,
+}
+
 #[tauri::command]
-pub async fn sync_checkout(
+pub async fn review_sync_target(
     app: AppHandle,
     checkout_id: String,
-    action: SyncAction,
     expected_head: String,
     expected_branch: String,
     expected_upstream: String,
-) -> Result<(), String> {
+) -> Result<String, String> {
     blocking(move || {
         for_checkout(&app, &checkout_id, |git, checkout| {
             let target = git.sync_target(&checkout.root).map_err(sync_error)?;
@@ -36,6 +47,52 @@ pub async fn sync_checkout(
             }
             if target.common_dir != checkout.common_dir {
                 return Err("This checkout now belongs to a different repository.".into());
+            }
+            let mut reviews = SYNC_REVIEWS
+                .lock()
+                .map_err(|_| "Sync review is unavailable.")?;
+            let reviewed = reviews
+                .iter()
+                .position(|review| review.checkout_id == checkout_id && review.target == target)
+                .and_then(|index| reviews.remove(index))
+                .unwrap_or_else(|| ReviewedSyncTarget {
+                    checkout_id: checkout_id.clone(),
+                    token: format!(
+                        "{:016x}{:016x}",
+                        RandomState::new().hash_one(0),
+                        RandomState::new().hash_one(1),
+                    ),
+                    target,
+                });
+            let token = reviewed.token.clone();
+            if reviews.len() >= MAX_SYNC_REVIEWS {
+                reviews.pop_front();
+            }
+            reviews.push_back(reviewed);
+            Ok(token)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn sync_checkout(
+    app: AppHandle,
+    checkout_id: String,
+    action: SyncAction,
+    reviewed_target: String,
+) -> Result<(), String> {
+    blocking(move || {
+        let target = SYNC_REVIEWS
+            .lock()
+            .map_err(|_| "Sync review is unavailable.")?
+            .iter()
+            .find(|review| review.checkout_id == checkout_id && review.token == reviewed_target)
+            .map(|review| review.target.clone())
+            .ok_or("The sync review expired. Refresh the review and try again.")?;
+        for_checkout(&app, &checkout_id, |git, checkout| {
+            if target.common_dir != checkout.common_dir || target.root != checkout.root {
+                return Err("This checkout changed. Refresh the review and try again.".into());
             }
             git.sync(&target, action, &SyncCredentials::default())
                 .map_err(sync_error)

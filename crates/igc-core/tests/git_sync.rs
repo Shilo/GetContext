@@ -127,6 +127,10 @@ fn pushes_reviewed_commit_then_fetches_and_fast_forwards() {
         local_head
     );
     assert_eq!(
+        fixture.run(&fixture.local, &["rev-parse", "origin/main"]),
+        local_head
+    );
+    assert_eq!(
         fixture.run(&fixture.remote, &["for-each-ref", "--format=%(refname)"]),
         "refs/heads/main"
     );
@@ -167,6 +171,8 @@ fn pushes_reviewed_commit_then_fetches_and_fast_forwards() {
 #[test]
 fn rejects_non_fast_forward_push_and_divergent_pull() {
     let fixture = Fixture::new();
+    let original = fixture.run(&fixture.local, &["rev-parse", "HEAD"]);
+    fixture.run(&fixture.local, &["update-ref", "ORIG_HEAD", &original]);
     fixture.commit(&fixture.local, "local.txt", "local");
     fixture.commit(&fixture.peer, "peer.txt", "peer");
     fixture.run(&fixture.peer, &["push"]);
@@ -187,6 +193,178 @@ fn rejects_non_fast_forward_push_and_divergent_pull() {
     );
     assert!(!fixture.local.join(".git/MERGE_HEAD").exists());
     assert!(!fixture.local.join(".git/rebase-merge").exists());
+    assert_eq!(
+        fixture.run(&fixture.local, &["rev-parse", "ORIG_HEAD"]),
+        original
+    );
+}
+
+#[test]
+fn rejects_fetch_and_push_destination_changes_since_review() {
+    let fixture = Fixture::new();
+    let alternate = fixture._sandbox.path().join("alternate.git");
+    let alternate = alternate.to_str().unwrap();
+    fixture.run(
+        fixture._sandbox.path(),
+        &[
+            "clone",
+            "--bare",
+            fixture.remote.to_str().unwrap(),
+            alternate,
+        ],
+    );
+    let initial = fixture.run(&fixture.local, &["rev-parse", "HEAD"]);
+    fixture.commit(&fixture.local, "local.txt", "local");
+    let reviewed = fixture.git.sync_target(&fixture.local).unwrap();
+    fixture.run(
+        &fixture.local,
+        &["remote", "set-url", "--push", "origin", alternate],
+    );
+    assert_eq!(
+        fixture
+            .git
+            .sync(&reviewed, SyncAction::Push, &SyncCredentials::default()),
+        Err(SyncError::CheckoutChanged),
+    );
+    assert_eq!(
+        fixture.run(Path::new(alternate), &["rev-parse", "main"]),
+        initial
+    );
+
+    let reviewed = fixture.git.sync_target(&fixture.local).unwrap();
+    fixture.commit(&fixture.peer, "peer.txt", "peer");
+    fixture.run(&fixture.peer, &["push", alternate, "main"]);
+    fixture.run(&fixture.local, &["remote", "set-url", "origin", alternate]);
+    assert_eq!(
+        fixture
+            .git
+            .sync(&reviewed, SyncAction::Fetch, &SyncCredentials::default()),
+        Err(SyncError::CheckoutChanged),
+    );
+    assert_eq!(
+        fixture.run(&fixture.local, &["rev-parse", "origin/main"]),
+        initial
+    );
+}
+
+#[test]
+fn pins_the_first_rewrite_and_rejects_changed_rewrite_rules() {
+    let fixture = Fixture::new();
+    let alternate = fixture._sandbox.path().join("alternate.git");
+    let alternate = alternate.to_str().unwrap();
+    let remote = fixture.remote.to_str().unwrap();
+    fixture.run(
+        fixture._sandbox.path(),
+        &["clone", "--bare", remote, alternate],
+    );
+    let initial = fixture.run(&fixture.local, &["rev-parse", "HEAD"]);
+    fixture.commit(&fixture.local, "local.txt", "local");
+    fixture.run(
+        &fixture.local,
+        &["remote", "set-url", "origin", "igc-fixture:"],
+    );
+    fixture.run(
+        &fixture.local,
+        &["config", &format!("url.{remote}.insteadOf"), "igc-fixture:"],
+    );
+    fixture.run(
+        &fixture.local,
+        &["config", &format!("url.{alternate}.insteadOf"), remote],
+    );
+    let reviewed = fixture.git.sync_target(&fixture.local).unwrap();
+    fixture
+        .git
+        .sync(&reviewed, SyncAction::Push, &SyncCredentials::default())
+        .unwrap();
+    assert_eq!(
+        fixture.run(&fixture.remote, &["rev-parse", "main"]),
+        reviewed.head
+    );
+    assert_eq!(
+        fixture.run(Path::new(alternate), &["rev-parse", "main"]),
+        initial
+    );
+
+    fixture.run(
+        &fixture.local,
+        &[
+            "config",
+            "--add",
+            &format!("url.{remote}.insteadOf"),
+            "other-spelling:",
+        ],
+    );
+    fixture.run(
+        &fixture.local,
+        &["remote", "set-url", "origin", "other-spelling:"],
+    );
+    assert_eq!(
+        fixture
+            .git
+            .sync(&reviewed, SyncAction::Fetch, &SyncCredentials::default()),
+        Err(SyncError::CheckoutChanged),
+    );
+    fixture.run(
+        &fixture.local,
+        &["remote", "set-url", "origin", "igc-fixture:"],
+    );
+    fixture.run(
+        &fixture.local,
+        &["config", "--unset-all", &format!("url.{remote}.insteadOf")],
+    );
+    fixture.run(
+        &fixture.local,
+        &[
+            "config",
+            "--add",
+            &format!("url.{alternate}.insteadOf"),
+            "igc-fixture:",
+        ],
+    );
+    assert_eq!(
+        fixture
+            .git
+            .sync(&reviewed, SyncAction::Fetch, &SyncCredentials::default()),
+        Err(SyncError::CheckoutChanged),
+    );
+}
+
+#[test]
+fn fast_forwards_the_reviewed_linked_worktree() {
+    let fixture = Fixture::new();
+    let linked = fixture._sandbox.path().join("linked checkout");
+    fixture.run(
+        &fixture.local,
+        &[
+            "worktree",
+            "add",
+            "--track",
+            "-b",
+            "linked",
+            linked.to_str().unwrap(),
+            "origin/main",
+        ],
+    );
+    let reviewed = fixture.git.sync_target(&linked).unwrap();
+    fixture.commit(&fixture.peer, "peer.txt", "peer");
+    fixture.run(&fixture.peer, &["push"]);
+    fixture
+        .git
+        .sync(
+            &reviewed,
+            SyncAction::PullFastForward,
+            &SyncCredentials::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        fixture.run(&linked, &["rev-parse", "HEAD"]),
+        fixture.run(&fixture.peer, &["rev-parse", "HEAD"])
+    );
+    assert_eq!(
+        fixture.run(&fixture.local, &["rev-parse", "HEAD"]),
+        reviewed.head
+    );
+    assert!(!fixture.local.join("peer.txt").exists());
 }
 
 #[test]
@@ -299,7 +477,6 @@ fn pull_revalidates_checkout_after_the_remote_transfer() {
     fixture.run(&fixture.local, &["branch", "other"]);
     fixture.commit(&fixture.peer, "peer.txt", "peer");
     fixture.run(&fixture.peer, &["push"]);
-    let reviewed = fixture.git.sync_target(&fixture.local).unwrap();
     // A fixture-only upload-pack wrapper gives the competing checkout change
     // deterministic timing, while the pull is in its network phase.
     fs::write(
@@ -315,6 +492,7 @@ fn pull_revalidates_checkout_after_the_remote_transfer() {
             "sh ./switch-on-fetch.sh",
         ],
     );
+    let reviewed = fixture.git.sync_target(&fixture.local).unwrap();
     assert_eq!(
         fixture.git.sync(
             &reviewed,
