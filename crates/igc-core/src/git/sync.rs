@@ -2,10 +2,11 @@
 
 use super::{Git, GitError, GitVersion, Output, background_command, os_string, run};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashSet, hash_map::RandomState};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
+use std::hash::BuildHasher;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -21,7 +22,7 @@ const FETCH_PORCELAIN: GitVersion = GitVersion {
 };
 static WRITE_REPOS: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SyncTarget {
     pub root: PathBuf,
     pub git_dir: PathBuf,
@@ -32,11 +33,34 @@ pub struct SyncTarget {
     pub upstream: Option<SyncUpstream>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SyncUpstream {
     pub remote: Vec<u8>,
     pub remote_ref: Vec<u8>,
     pub tracking_ref: Vec<u8>,
+    destination: RemoteDestination,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct RemoteDestination {
+    configured: Vec<(String, Vec<u8>)>,
+    fetch_urls: Vec<u8>,
+    push_urls: Vec<u8>,
+}
+
+impl RemoteDestination {
+    fn url(&self, action: SyncAction) -> Result<OsString, SyncError> {
+        let urls = if action == SyncAction::Push {
+            &self.push_urls
+        } else {
+            &self.fetch_urls
+        };
+        let url = urls.strip_suffix(b"\n").unwrap_or(urls);
+        if url.is_empty() || url.iter().any(u8::is_ascii_control) {
+            return Err(SyncError::UnsupportedUpstream);
+        }
+        os_string(url).ok_or(SyncError::UnsupportedUpstream)
+    }
 }
 
 /// Optional executable paths for user-controlled Git and SSH prompt callbacks.
@@ -197,20 +221,21 @@ impl Git {
         let _guard = try_lock_repo_write(&target.common_dir)?;
         self.check_target(target)?;
         let upstream = target.upstream.as_ref().ok_or(SyncError::NoUpstream)?;
-        let remote = os_string(&upstream.remote).ok_or(SyncError::UnsupportedUpstream)?;
         let tracking = os_string(&upstream.tracking_ref).ok_or(SyncError::UnsupportedUpstream)?;
-        let mut refspec = os_string(&upstream.remote_ref).ok_or(SyncError::UnsupportedUpstream)?;
+        let refspec = os_string(&upstream.remote_ref).ok_or(SyncError::UnsupportedUpstream)?;
         self.check_tracking_ref(target, &tracking)?;
-        self.check_remote(target, &remote, action, started)?;
+        let mut spec = refspec.clone();
+        spec.push(":");
+        spec.push(&tracking);
+        let (mut command, remote) =
+            self.sync_command(target, credentials, &upstream.destination, action, &spec)?;
         if action == SyncAction::Push {
             // A missing local upstream requires a refresh. If the remote alone
             // deleted the branch, ordinary Git push semantics can recreate it.
             self.tracking_oid(target, &tracking)?;
-            self.check_target(target)?;
             let mut spec = OsString::from(&target.head);
             spec.push(":");
             spec.push(refspec);
-            let mut command = self.sync_command(target, credentials);
             command
                 .args([
                     "push",
@@ -222,13 +247,10 @@ impl Git {
                 ])
                 .arg(remote)
                 .arg(spec);
+            self.check_write_identity(target, started)?;
             return run_write(&mut command, "push", started).map(|_| ());
         }
 
-        self.check_target(target)?;
-        refspec.push(":");
-        refspec.push(&tracking);
-        let mut command = self.sync_command(target, credentials);
         command.arg("fetch");
         let pin_fetch = action == SyncAction::PullFastForward && self.version >= FETCH_PORCELAIN;
         if pin_fetch {
@@ -248,7 +270,8 @@ impl Git {
                 "--",
             ])
             .arg(remote)
-            .arg(refspec);
+            .arg(spec);
+        self.check_write_identity(target, started)?;
         let fetched = run_write(&mut command, "fetch", started)?;
 
         if action == SyncAction::PullFastForward {
@@ -257,14 +280,29 @@ impl Git {
                 return Err(SyncError::CheckoutChanged);
             }
             self.check_target(target)?;
+            let local_started = Instant::now();
+            // Even an ff-only merge writes ORIG_HEAD before rejecting divergence.
+            // Classify the pinned commits without invoking merge in that case.
+            let base = self.sync_query(
+                &target.root,
+                ["merge-base", &target.head, &commit],
+                local_started,
+            )?;
+            let base = base.as_deref().map(git_line);
+            if base == Some(commit.as_bytes()) {
+                return Ok(());
+            }
+            if base != Some(target.head.as_bytes()) {
+                return Err(SyncError::Diverged);
+            }
             let mut merge_options = OsString::from("branch.");
             merge_options.push(
                 os_string(&target.branch[b"refs/heads/".len()..])
                     .ok_or(SyncError::CheckoutChanged)?,
             );
             merge_options.push(".mergeOptions");
-            let mut command = background_command(&self.executable, &target.root);
-            config_override(&mut command, merge_options, "");
+            let mut command = self.checkout_command(target)?;
+            config_overrides(&mut command, [(merge_options, OsString::new())]);
             command
                 .args(["-c", "submodule.recurse=false"])
                 .args([
@@ -275,6 +313,7 @@ impl Git {
                     "--",
                 ])
                 .arg(commit);
+            self.check_write_identity(target, local_started)?;
             run_write(&mut command, "fast-forward", started)?;
         }
         Ok(())
@@ -326,7 +365,49 @@ impl Git {
             remote: remote.to_vec(),
             remote_ref: source.to_vec(),
             tracking_ref: tracking.to_vec(),
+            destination: self.sync_destination(root, remote, started)?,
         }))
+    }
+
+    fn check_write_identity(&self, target: &SyncTarget, started: Instant) -> Result<(), SyncError> {
+        let actual = self
+            .sync_query(
+                &target.root,
+                [
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--show-toplevel",
+                    "--absolute-git-dir",
+                    "--git-common-dir",
+                    "HEAD",
+                    "--symbolic-full-name",
+                    "HEAD",
+                ],
+                started,
+            )
+            .map_err(|error| match error {
+                SyncError::NotCheckout | SyncError::GitFailed { .. } => SyncError::CheckoutChanged,
+                other => other,
+            })?
+            .unwrap_or_default();
+        let lines: Vec<_> = actual.split_terminator_lines().collect();
+        let [root, git_dir, common_dir, head, branch] = lines.as_slice() else {
+            return Err(SyncError::CheckoutChanged);
+        };
+        for (reported, expected) in [
+            (root, &target.root),
+            (git_dir, &target.git_dir),
+            (common_dir, &target.common_dir),
+        ] {
+            let path = os_string(reported).ok_or(SyncError::CheckoutChanged)?;
+            if canonicalize(Path::new(&path))? != *expected {
+                return Err(SyncError::CheckoutChanged);
+            }
+        }
+        if *head != target.head.as_bytes() || *branch != target.branch {
+            return Err(SyncError::CheckoutChanged);
+        }
+        check_state(target)
     }
 
     fn check_target(&self, target: &SyncTarget) -> Result<(), SyncError> {
@@ -387,32 +468,58 @@ impl Git {
         .and_then(|bytes| oid(git_line(&bytes), "resolve upstream"))
     }
 
-    fn check_remote(
+    fn sync_destination(
         &self,
-        target: &SyncTarget,
-        remote: &OsStr,
-        action: SyncAction,
+        root: &Path,
+        remote: &[u8],
         started: Instant,
-    ) -> Result<(), SyncError> {
-        // Confirm the resolved value is a configured remote, and prevent a push
-        // that Git would send to multiple configured destinations.
-        let mut command = background_command(&self.executable, &target.root);
-        command.args(["remote", "get-url", "--all"]);
-        if action == SyncAction::Push {
-            command.arg("--push");
+    ) -> Result<RemoteDestination, SyncError> {
+        let prefix = [b"remote.", remote, b"."].concat();
+        let config = self
+            .sync_query(
+                root,
+                ["config", "--null", "--get-regexp", r"^remote\."],
+                started,
+            )?
+            .unwrap_or_default();
+        if config.len() as u64 >= OUTPUT_LIMIT {
+            return Err(SyncError::UnsupportedUpstream);
         }
-        command.arg("--").arg(remote);
-        match run_write(&mut command, "resolve remote", started) {
-            Ok(url)
-                if !url.is_empty()
-                    && (url.len() as u64) < OUTPUT_LIMIT
-                    && url.split_terminator_lines().count() == 1 =>
-            {
-                Ok(())
+        let configured = config
+            .split(|byte| *byte == 0)
+            .filter_map(|entry| {
+                let entry = entry.strip_prefix(&prefix[..])?;
+                let mut fields = entry.splitn(2, |byte| *byte == b'\n');
+                let key = std::str::from_utf8(fields.next()?).ok()?;
+                let value = fields.next()?;
+                match key {
+                    "url" | "pushurl" | "uploadpack" | "receivepack" | "proxy"
+                    | "proxyauthmethod" | "vcs" | "serveroption" => {
+                        Some((key.to_owned(), value.to_vec()))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        let remote = os_string(remote).ok_or(SyncError::UnsupportedUpstream)?;
+        let get_urls = |mode: &[&str]| {
+            let args = ["remote", "get-url", "--all"]
+                .iter()
+                .chain(mode)
+                .chain(&["--"])
+                .map(OsStr::new)
+                .chain(std::iter::once(remote.as_os_str()));
+            match self.sync_query(root, args, started) {
+                Ok(Some(urls)) if (urls.len() as u64) < OUTPUT_LIMIT => Ok(urls),
+                Ok(_) | Err(SyncError::GitFailed { .. }) => Err(SyncError::UnsupportedUpstream),
+                Err(error) => Err(error),
             }
-            Ok(_) | Err(SyncError::GitFailed { .. }) => Err(SyncError::UnsupportedUpstream),
-            Err(error) => Err(error),
-        }
+        };
+        Ok(RemoteDestination {
+            configured,
+            fetch_urls: get_urls(&[])?,
+            push_urls: get_urls(&["--push"])?,
+        })
     }
 
     fn sync_query(
@@ -434,8 +541,23 @@ impl Git {
             .map_err(|error| read_error(error, stage))
     }
 
-    fn sync_command(&self, target: &SyncTarget, credentials: &SyncCredentials) -> Command {
+    fn checkout_command(&self, target: &SyncTarget) -> Result<Command, SyncError> {
         let mut command = background_command(&self.executable, &target.root);
+        command.env("GIT_DIR", git_directory(&target.git_dir)?);
+        command.env("GIT_COMMON_DIR", git_directory(&target.common_dir)?);
+        command.env("GIT_WORK_TREE", git_directory(&target.root)?);
+        Ok(command)
+    }
+
+    fn sync_command(
+        &self,
+        target: &SyncTarget,
+        credentials: &SyncCredentials,
+        destination: &RemoteDestination,
+        action: SyncAction,
+        refspec: &OsStr,
+    ) -> Result<(Command, String), SyncError> {
+        let mut command = self.checkout_command(target)?;
         command.env("GIT_ALLOW_PROTOCOL", "file:git:http:https:ssh");
         for key in [
             "GIT_ASKPASS",
@@ -459,22 +581,42 @@ impl Git {
             command.env("SSH_ASKPASS", helper);
             command.env("SSH_ASKPASS_REQUIRE", "force");
         }
-        if let Some(upstream) = &target.upstream
-            && let Some(remote) = os_string(&upstream.remote)
-        {
-            let mut setting = OsString::from("remote.");
-            setting.push(remote);
-            setting.push(".mirror");
-            config_override(&mut command, setting, "false");
+        // Rewriting a fresh, command-only URL to the reviewed endpoint applies
+        // insteadOf exactly once. Passing the resolved URL directly can apply a
+        // second rewrite or select a configured remote with the same spelling.
+        let remote = format!("igc-sync-{:016x}", RandomState::new().hash_one(0));
+        let placeholder = format!("{remote}:pinned-destination");
+        let setting = |name| OsString::from(format!("remote.{remote}.{name}"));
+        let mut rewrite = OsString::from("url.");
+        rewrite.push(destination.url(action)?);
+        rewrite.push(".insteadOf");
+        let mut config = vec![
+            (rewrite, placeholder.clone().into()),
+            (setting("url"), placeholder.clone().into()),
+            (setting("pushurl"), placeholder.into()),
+            (setting("fetch"), refspec.to_os_string()),
+            (setting("followRemoteHEAD"), "never".into()),
+        ];
+        for (key, value) in &destination.configured {
+            if !matches!(key.as_str(), "url" | "pushurl") {
+                let value = os_string(value).ok_or(SyncError::UnsupportedUpstream)?;
+                config.push((setting(key), value));
+            }
         }
-        command
+        config_overrides(&mut command, config);
+        Ok((command, remote))
     }
 }
 
-fn config_override(command: &mut Command, key: OsString, value: &str) {
-    command.env("GIT_CONFIG_COUNT", "1");
-    command.env("GIT_CONFIG_KEY_0", key);
-    command.env("GIT_CONFIG_VALUE_0", value);
+fn config_overrides(command: &mut Command, values: impl IntoIterator<Item = (OsString, OsString)>) {
+    let values = values.into_iter();
+    let mut count = 0;
+    for (index, (key, value)) in values.enumerate() {
+        command.env(format!("GIT_CONFIG_KEY_{index}"), key);
+        command.env(format!("GIT_CONFIG_VALUE_{index}"), value);
+        count += 1;
+    }
+    command.env("GIT_CONFIG_COUNT", count.to_string());
 }
 
 fn fetched_oid(output: &[u8], tracking: &[u8]) -> Result<String, SyncError> {
@@ -589,6 +731,25 @@ fn canonicalize(path: &Path) -> Result<PathBuf, SyncError> {
             stage: "check checkout identity",
         },
     })
+}
+
+fn git_directory(path: &Path) -> Result<PathBuf, SyncError> {
+    #[cfg(windows)]
+    {
+        let raw = path.to_str().ok_or(SyncError::NotCheckout)?;
+        let ordinary = if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+            format!(r"\\{unc}")
+        } else {
+            raw.strip_prefix(r"\\?\").unwrap_or(raw).to_owned()
+        };
+        let directory = PathBuf::from(ordinary);
+        if !directory.is_absolute() || canonicalize(&directory)? != path {
+            return Err(SyncError::CheckoutChanged);
+        }
+        Ok(directory)
+    }
+    #[cfg(not(windows))]
+    Ok(path.to_owned())
 }
 
 trait GitLines {
