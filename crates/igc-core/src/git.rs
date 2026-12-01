@@ -1,5 +1,6 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
+mod isolation;
 mod status;
 
 pub use status::{
@@ -15,11 +16,16 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Whether this build requires a single-process job for background Git reads.
+/// Other platforms use a development fallback that can only reap the Git process.
+pub const BACKGROUND_READ_PROCESS_ISOLATION: bool = cfg!(windows);
+
 const MINIMUM: GitVersion = GitVersion {
     major: 2,
     minor: 37,
@@ -227,8 +233,8 @@ impl Git {
     /// rev-parse (repository metadata flags or `--verify HEAD`), and
     /// `worktree list --porcelain` with an optional trailing `-z`.
     /// The 15-second deadline covers any config preflight and the final query.
-    /// Timeout cleanup reaps the direct child. Unexpected descendants are outside
-    /// the scope of that cleanup.
+    /// On Windows, failure to establish the single-process job aborts the launch.
+    /// On other platforms, timeout cleanup reaps only the direct child.
     pub fn read(&self, cwd: &Path, args: &[&OsStr]) -> Result<Vec<u8>, GitError> {
         let name = args
             .first()
@@ -257,8 +263,9 @@ impl Git {
     /// changes and skips recursive submodule worktree scans.
     /// External filters are disabled using a snapshot of configured driver names.
     /// Working-tree comparisons that require external conversion can differ from
-    /// a foreground Git status. A new driver added during the query can escape the
-    /// snapshot, so this runner is intended for local repositories under user control.
+    /// a foreground Git status. If a new driver appears after the snapshot, the
+    /// Windows job still blocks external processes. Use local repositories under
+    /// user control.
     pub fn status(&self, cwd: &Path) -> Result<Status, GitError> {
         let args: Vec<_> = STATUS_ARGUMENTS.iter().map(OsStr::new).collect();
         parse_status(&self.read(cwd, &args)?).map_err(|error| GitError::InvalidStatus { error })
@@ -489,11 +496,6 @@ fn os_string(bytes: &[u8]) -> Option<OsString> {
 fn background_command(executable: &Path, cwd: &Path) -> Command {
     let mut command = Command::new(executable);
     command.current_dir(cwd);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
     for (name, _) in env::vars_os() {
         if name
             .to_string_lossy()
@@ -586,12 +588,8 @@ fn run_with_timeout(
     if started.elapsed() >= timeout {
         return Err(timed_out());
     }
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| io_error("spawn", error))?;
+    let mut process = isolation::spawn(command).map_err(|(stage, error)| io_error(stage, error))?;
+    let child = &mut process.child;
 
     let result = (|| {
         let stdout = pipe_reader(child.stdout.take().expect("stdout was piped"))
@@ -624,8 +622,8 @@ fn run_with_timeout(
             thread::sleep(remaining.min(Duration::from_millis(5)));
         }
     })();
-    // Reap Git on failure. If an unexpected descendant inherited a pipe, reader
-    // threads can remain blocked until it closes the pipe. They never delay return.
+    // Reap Git on failure. On platforms without a job, a descendant holding a
+    // pipe can keep a reader thread blocked after this function returns.
     if result.is_err() && child.kill().is_ok() {
         let _ = child.wait();
     }
