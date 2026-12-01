@@ -1,0 +1,598 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { SvelteMap } from 'svelte/reactivity';
+  import {
+    ArrowLeft, ChevronDown, Clipboard, FolderGit2, FolderPlus, GitBranch, Inbox, PanelLeft,
+    Search, Settings2, X,
+  } from '@lucide/svelte';
+  import CheckoutPicker from './components/CheckoutPicker.svelte';
+  import ReviewPane from './components/ReviewPane.svelte';
+  import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, toolNames } from './checkouts';
+  import { createClient, hasDesktopTransport } from './client';
+  import type { CheckoutStatus, Preference, Repository, RootFolder } from './client';
+
+  type Page = 'review' | 'news' | 'settings';
+  type Theme = 'system' | 'dark' | 'light';
+  type ReviewTab = 'Changes' | 'History' | 'Files';
+  interface ReviewState {
+    status?: CheckoutStatus;
+    pending?: CheckoutStatus;
+    error?: string;
+  }
+  interface ScanState {
+    running: boolean;
+    warning?: string;
+  }
+
+  const desktop = hasDesktopTransport();
+  const client = createClient();
+  const scans = new SvelteMap<number, ScanState>();
+  const reviews = new SvelteMap<string, ReviewState>();
+  const lastReviewed = new SvelteMap<string, string>();
+  const selectedFiles = new SvelteMap<string, string>();
+  const queuedScans = new Set<number>();
+  const queuedStatus = new Set<string>();
+  const readingStatus = new Set<string>();
+  const applyingStatus = new Set<string>();
+  const preferenceWrites = new Map<Preference, Promise<void>>();
+  let catalogRevision = 0;
+  let disposed = false;
+
+  let roots = $state.raw<RootFolder[]>([]);
+  let repositories = $state.raw<Repository[]>([]);
+  let initializing = $state(desktop);
+  let choosing = $state(false);
+  let removing = $state<number>();
+  let startupError = $state('');
+  let notice = $state('');
+  let savedCheckoutId = $state<string>();
+  let page = $state<Page>('review');
+  let preferenceReturnPage: Exclude<Page, 'settings'> = 'review';
+  let tab = $state<ReviewTab>('Changes');
+  let theme = $state<Theme>('system');
+  let colorblind = $state(false);
+  let railExpanded = $state(false);
+  let railRepoId = $state<string>();
+  let picker: ReturnType<typeof CheckoutPicker>;
+  let commands: HTMLDialogElement;
+  let handoff: HTMLDialogElement;
+  let copyPath = $state('');
+  let commandQuery = $state('');
+
+  const choices = $derived(choicesFor(repositories));
+  const shownRepositories = $derived(repositories.filter((repo) => !repo.hidden));
+  const target = $derived(choices.find(({ checkout }) => checkout.id === savedCheckoutId)
+    ?? choices.find(({ checkout, repository }) => checkout.available && repository.available)
+    ?? choices[0]);
+  const targetId = $derived(target?.checkout.id);
+  const railProject = $derived(shownRepositories.find((repo) => repo.id === railRepoId) ?? target?.repository);
+  const review = $derived(targetId ? reviews.get(targetId) : undefined);
+  const scanning = $derived([...scans.values()].some((scan) => scan.running));
+  const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
+  const recentChanges = $derived(choices.filter(({ checkout, repository }) =>
+    checkout.available && repository.available && Boolean(
+      (reviews.get(checkout.id)?.pending ?? reviews.get(checkout.id)?.status)?.files.length,
+    ),
+  ));
+  const qualifier = $derived(target ? [
+    repoPathQualifier(target.repository, shownRepositories),
+    checkoutPathQualifier(target.checkout, target.repository.checkouts),
+  ].filter(Boolean).join(' · ') : '');
+
+  function message(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  function savePreference(key: Preference, value: string) {
+    if (!desktop) return;
+    const previous = preferenceWrites.get(key) ?? Promise.resolve();
+    const write = previous.then(() => client.setPreference(key, value)).catch((error) => {
+      notice = `Couldn’t save the setting. ${message(error)}`;
+    });
+    preferenceWrites.set(key, write);
+  }
+
+  async function initialize() {
+    initializing = true;
+    startupError = '';
+    const [rootResult, repositoryResult, preferenceResult] = await Promise.allSettled([
+      client.getRoots(), client.listRepositories(), client.getPreferences(),
+    ]);
+    if (disposed) return;
+
+    if (rootResult.status === 'fulfilled') roots = rootResult.value;
+    if (repositoryResult.status === 'fulfilled') repositories = repositoryResult.value;
+    if (preferenceResult.status === 'fulfilled') {
+      const preferences = preferenceResult.value;
+      savedCheckoutId = preferences.selectedCheckout;
+      if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
+      colorblind = preferences.colorblindDiff === 'true';
+      railExpanded = preferences.railExpanded === 'true';
+    }
+    const failure = [rootResult, repositoryResult, preferenceResult].find((result) => result.status === 'rejected');
+    if (failure?.status === 'rejected') startupError = `Couldn’t load the saved workspace. ${message(failure.reason)}`;
+    initializing = false;
+    loadTarget();
+    roots.forEach((root) => void scan(root.id));
+  }
+
+  onMount(() => {
+    if (!desktop) return;
+    void initialize();
+    let unlisten: (() => void) | undefined;
+    void client.watch(({ checkoutIds, rootIds }) => {
+      if (disposed) return;
+      rootIds.filter((id) => roots.some((root) => root.id === id)).forEach((id) => void scan(id));
+      for (const id of checkoutIds) {
+        if (id === targetId || reviews.has(id)) void loadStatus(id);
+      }
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    }).catch((error) => {
+      if (!disposed) notice = `Live updates aren’t available. ${message(error)}`;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  });
+
+  function mergeRepository(repository: Repository) {
+    const previous = repositories.find((repo) => repo.id === repository.id);
+    if (previous) {
+      const rootIds = [...new Set([...previous.rootIds, ...repository.rootIds])];
+      repositories = repositories.map((repo) => repo.id === repository.id ? { ...repository, rootIds } : repo);
+    } else {
+      repositories = [...repositories, repository];
+    }
+    loadTarget();
+  }
+
+  async function reconcileCatalog() {
+    const revision = catalogRevision;
+    try {
+      const next = await client.listRepositories();
+      if (disposed || revision !== catalogRevision || scanning) return;
+      const byId = new Map(next.map((repo) => [repo.id, repo]));
+      const stable = repositories.flatMap((repo) => {
+        const updated = byId.get(repo.id);
+        byId.delete(repo.id);
+        return updated ? [updated] : [];
+      });
+      repositories = [...stable, ...byId.values()];
+      loadTarget();
+    } catch (error) {
+      if (!disposed && revision === catalogRevision) notice = `Couldn’t update the repository list. ${message(error)}`;
+    }
+  }
+
+  async function scan(id: number) {
+    if (scans.get(id)?.running) {
+      queuedScans.add(id);
+      return;
+    }
+    catalogRevision += 1;
+    scans.set(id, { running: true });
+    let warning: string | undefined;
+    try {
+      const result = await client.scanRoot(id, (update) => {
+        if (disposed || !roots.some((root) => root.id === id)) return;
+        if (update.kind === 'repository') mergeRepository(update.repository);
+        if (update.kind === 'warning') warning ??= `${update.path} · ${update.message}`;
+      });
+      if (!result.complete) warning ??= 'The scan did not finish.';
+    } catch (error) {
+      warning = message(error);
+    }
+    if (disposed || !roots.some((root) => root.id === id)) return;
+    scans.set(id, { running: false, warning });
+    if (queuedScans.delete(id)) void scan(id);
+    else if (!scanning) void reconcileCatalog();
+  }
+
+  async function chooseFolder() {
+    if (choosing) return;
+    choosing = true;
+    notice = '';
+    try {
+      const path = await client.chooseFolder();
+      if (!path) return;
+      const root = await client.addRoot(path);
+      if (!roots.some(({ id }) => id === root.id)) roots = [...roots, root];
+      await scan(root.id);
+    } catch (error) {
+      notice = `Couldn’t add the folder. ${message(error)}`;
+    } finally {
+      choosing = false;
+    }
+  }
+
+  async function removeFolder(root: RootFolder) {
+    if (removing !== undefined || scans.get(root.id)?.running) return;
+    removing = root.id;
+    try {
+      await client.removeRoot(root.id);
+      catalogRevision += 1;
+      roots = roots.filter(({ id }) => id !== root.id);
+      scans.delete(root.id);
+      repositories = repositories.flatMap((repo) => {
+        const rootIds = repo.rootIds.filter((id) => id !== root.id);
+        return rootIds.length ? [{ ...repo, rootIds }] : [];
+      });
+      loadTarget();
+      if (!scanning) await reconcileCatalog();
+    } catch (error) {
+      notice = `Couldn’t remove the folder from the client. ${message(error)}`;
+    } finally {
+      removing = undefined;
+    }
+  }
+
+  function loadTarget() {
+    if (!target?.checkout.available || !target.repository.available) return;
+    if (!railRepoId || !shownRepositories.some((repo) => repo.id === railRepoId)) railRepoId = target.repository.id;
+    lastReviewed.set(target.repository.id, target.checkout.id);
+    const id = target.checkout.id;
+    if (!reviews.has(id) && !readingStatus.has(id)) void loadStatus(id);
+  }
+
+  async function loadStatus(id: string) {
+    if (readingStatus.has(id)) {
+      queuedStatus.add(id);
+      return;
+    }
+    readingStatus.add(id);
+    try {
+      do {
+        queuedStatus.delete(id);
+        try {
+          const next = await client.checkoutStatus(id);
+          if (disposed || queuedStatus.has(id)) continue;
+          const previous = reviews.get(id)?.status;
+          // Status cannot detect a second edit to an already-modified path.
+          if (!applyingStatus.has(id) && previous && (previous.files.length || next.files.length || previous.head !== next.head)) {
+            reviews.set(id, { status: previous, pending: next });
+          } else {
+            reviews.set(id, { status: next });
+          }
+        } catch (error) {
+          if (!disposed && !queuedStatus.has(id)) reviews.set(id, { ...reviews.get(id), error: message(error) });
+        }
+      } while (!disposed && queuedStatus.has(id));
+    } finally {
+      readingStatus.delete(id);
+      queuedStatus.delete(id);
+      applyingStatus.delete(id);
+    }
+  }
+
+  function applyStatus() {
+    if (!targetId) return;
+    if (review?.pending && !review.error) reviews.set(targetId, { status: review.pending });
+    else {
+      applyingStatus.add(targetId);
+      void loadStatus(targetId);
+    }
+  }
+
+  function selectCheckout(id: string) {
+    if (!choices.some(({ checkout }) => checkout.id === id)) {
+      notice = 'This checkout has been removed. Choose another checkout.';
+      return;
+    }
+    if (id !== targetId) tab = 'Changes';
+    savedCheckoutId = id;
+    page = 'review';
+    savePreference('selectedCheckout', id);
+    loadTarget();
+  }
+
+  function toggleRail() {
+    railExpanded = !railExpanded;
+    savePreference('railExpanded', String(railExpanded));
+  }
+
+  function openRailProject(repo: Repository) {
+    const id = lastReviewed.get(repo.id);
+    if (id && repo.checkouts.some((checkout) => checkout.id === id)) selectCheckout(id);
+    else picker.show(repo.id);
+  }
+
+  function showSettings() {
+    if (page !== 'settings') preferenceReturnPage = page;
+    page = 'settings';
+  }
+
+  function showCommands() {
+    commandQuery = '';
+    if (!commands.open) commands.showModal();
+  }
+
+  function commandKeys(event: KeyboardEvent) {
+    if (event.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const buttons = [...commands.querySelectorAll('button')];
+      if (!buttons.length) return;
+      event.preventDefault();
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'ArrowDown' ? index + 1 : index < 0 ? buttons.length - 1 : index - 1;
+      buttons[(next + buttons.length) % buttons.length].focus();
+    } else if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+      event.preventDefault();
+      commands.querySelector('button')?.click();
+    }
+  }
+
+  function showHandoff() {
+    if (!target) return;
+    copyPath = target.checkout.path;
+    handoff.showModal();
+  }
+
+  async function copyCheckoutPath() {
+    const path = copyPath;
+    try {
+      await navigator.clipboard.writeText(path);
+      handoff.close();
+      notice = 'Checkout path copied.';
+    } catch {
+      const field = handoff.querySelector('input');
+      field?.focus();
+      field?.select();
+    }
+  }
+
+  const actions = $derived([
+    { label: 'Switch checkout', run: () => picker.show(target?.repository.id), enabled: Boolean(choices.length) },
+    { label: 'What’s new', run: () => { page = 'news'; }, enabled: desktop },
+    { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
+    { label: 'Refresh changes', run: applyStatus, enabled: Boolean(target?.checkout.available) },
+    { label: railExpanded ? 'Collapse sidebar' : 'Expand sidebar', run: toggleRail, enabled: desktop },
+    { label: 'Settings', run: showSettings, enabled: desktop },
+  ].filter((action) => action.enabled && action.label.toLowerCase().includes(commandQuery.trim().toLowerCase())));
+
+  function handleKeys(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+    if (event.ctrlKey && !event.altKey && (
+      event.key.toLowerCase() === 'k' || (event.shiftKey && event.key.toLowerCase() === 'p')
+    )) {
+      event.preventDefault();
+      showCommands();
+      return;
+    }
+    if (event.ctrlKey && !event.altKey && event.key === '\\' && desktop) {
+      event.preventDefault();
+      toggleRail();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey ||
+        (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+    if (event.key.toLowerCase() === 'r' && page === 'review' && review?.pending) applyStatus();
+  }
+</script>
+
+<svelte:window onkeydown={handleKeys} />
+
+<div class="shell" class:rail-expanded={railExpanded} data-theme={theme} data-colorblind={colorblind}>
+  <header class="toolbar">
+    {#if target}
+      <button
+        class="checkout-trigger"
+        aria-haspopup="dialog"
+        aria-controls="checkout-picker"
+        title={target.checkout.path}
+        onclick={() => picker.show(target.repository.id)}
+      >
+        <GitBranch />
+        <span class="checkout-identity">
+          <strong class="repo-name">{target.repository.name}</strong>
+          <span class="separator">·</span>
+          <span class="branch-name">{review?.status?.branch ?? checkoutLabel(target.checkout)}</span>
+          {#if qualifier}<span class="target-qualifier" title={qualifier}>({qualifier})</span>{/if}
+        </span>
+        <ChevronDown class="disclosure-icon" />
+      </button>
+    {:else}
+      <span class="app-name"><GitBranch /> Intuitive Git Client</span>
+    {/if}
+
+    <div class="toolbar-actions">
+      {#if target}
+        <button class="button" aria-haspopup="dialog" aria-controls="handoff-dialog" onclick={showHandoff}>
+          Open in <ChevronDown class="disclosure-icon" />
+        </button>
+      {/if}
+      <button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title="Commands (Ctrl+K)" onclick={showCommands}>
+        <Search /> <span>Commands</span> <kbd>Ctrl K</kbd>
+      </button>
+    </div>
+  </header>
+
+  <nav class="rail" aria-label="Workspace">
+    <button class="rail-button" aria-label="What’s new" title="What’s new" aria-current={page === 'news' ? 'page' : undefined} onclick={() => { page = 'news'; }}>
+      <Inbox />{#if railExpanded}<span>What’s new</span>{/if}
+    </button>
+
+    {#if railExpanded}
+      <div class="rail-projects">
+        {#each shownRepositories as repo (repo.id)}
+          {@const label = [repo.name, repoPathQualifier(repo, shownRepositories)].filter(Boolean).join(' · ')}
+          <button class="rail-button repo-shortcut" aria-haspopup="dialog" title={repo.path} onclick={() => picker.show(repo.id)}>
+            <FolderGit2 /> <span>{label}</span>
+          </button>
+        {/each}
+      </div>
+    {:else if railProject}
+      <button
+        class="rail-button"
+        aria-label={`Review ${railProject.name}`}
+        aria-current={page === 'review' && target?.repository.id === railProject.id ? 'page' : undefined}
+        title={railProject.path}
+        onclick={() => openRailProject(railProject)}
+      >
+        <span class="project-tile">{railProject.name.slice(0, 2).toUpperCase()}</span>
+      </button>
+    {/if}
+
+    <div class="rail-bottom">
+      <button class="rail-button" aria-label={railExpanded ? 'Collapse sidebar' : 'Expand sidebar'} title={railExpanded ? 'Collapse sidebar' : 'Expand sidebar'} onclick={toggleRail}>
+        <PanelLeft />{#if railExpanded}<span>Collapse sidebar</span>{/if}
+      </button>
+      <button class="rail-button" aria-label="Settings" title="Settings" aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
+        <Settings2 />{#if railExpanded}<span>Settings</span>{/if}
+      </button>
+    </div>
+  </nav>
+
+  <main class="main-content" aria-label="Workspace content">
+    {#if page === 'settings'}
+      <div class="settings-page">
+        <button class="button back-button" onclick={() => { page = preferenceReturnPage; }}><ArrowLeft /> Back</button>
+        <h1>Settings</h1>
+
+        <section class="settings-section" aria-labelledby="appearance-heading">
+          <h2 id="appearance-heading">Appearance</h2>
+          <label class="setting-row">
+            Theme
+            <select value={theme} onchange={(event) => {
+              theme = event.currentTarget.value as Theme;
+              if (desktop) savePreference('theme', theme);
+            }}>
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          <label class="setting-row">
+            Colorblind diff colors
+            <input type="checkbox" checked={colorblind} onchange={(event) => {
+              colorblind = event.currentTarget.checked;
+              if (desktop) savePreference('colorblindDiff', String(colorblind));
+            }} />
+          </label>
+        </section>
+
+        {#if desktop}
+          <section class="settings-section" aria-labelledby="folder-heading">
+            <div class="section-heading">
+              <h2 id="folder-heading">Repository folders</h2>
+              <button class="button bordered" onclick={chooseFolder} disabled={choosing}><FolderPlus /> Add folder</button>
+            </div>
+            {#each roots as root (root.id)}
+              {@const state = scans.get(root.id)}
+              <div class="root-row">
+                <div>
+                  <div class="path" title={root.path}>{root.path}</div>
+                  {#if state?.running}<p class="muted">Scanning…</p>{/if}
+                  {#if state?.warning}<p class="warning-text">{state.warning}</p>{/if}
+                </div>
+                {#if state?.warning && !state.running}
+                  <button class="button" onclick={() => scan(root.id)}>Retry scan</button>
+                {/if}
+                <button class="button" disabled={state?.running || removing !== undefined} aria-label={`Remove folder ${root.path} from client`} onclick={() => removeFolder(root)}>Remove</button>
+              </div>
+            {:else}
+              <p class="muted">Add a parent folder to discover its Git repositories.</p>
+            {/each}
+          </section>
+        {/if}
+      </div>
+    {:else if page === 'news'}
+      <div class="news-page">
+        <h1>What’s new</h1>
+        <section aria-labelledby="changes-heading">
+          <h2 id="changes-heading">Current changes</h2>
+          {#each recentChanges as { repository, checkout } (checkout.id)}
+            <button class="picker-row news-row" onclick={() => selectCheckout(checkout.id)}>
+              <GitBranch />
+              <span class="picker-label">
+                <strong>{repository.name} · {checkoutLabel(checkout)}</strong>
+                <span class="path" title={checkout.path}>{checkout.path}</span>
+              </span>
+              <span class="picker-meta">{checkout.tool ? toolNames[checkout.tool] : ''}</span>
+            </button>
+          {:else}
+            <p class="muted">Changes from checkouts you’ve opened will appear here.</p>
+          {/each}
+        </section>
+      </div>
+    {:else if target}
+      <ReviewPane
+        checkout={target.checkout}
+        available={target.checkout.available && target.repository.available}
+        status={review?.status}
+        pending={review?.pending}
+        error={review?.error}
+        selectedPath={selectedFiles.get(target.checkout.id)}
+        onFile={(path) => selectedFiles.set(target.checkout.id, path)}
+        {tab}
+        onTab={(value) => { tab = value; }}
+        onRefresh={applyStatus}
+      />
+    {:else}
+      <section class="empty-workspace">
+        <div class="empty-content">
+          <div class="empty-icon"><FolderGit2 /></div>
+          {#if !desktop}
+            <h1>Open the desktop app</h1>
+            <p>Local repositories are available from Intuitive Git Client on your computer.</p>
+          {:else if initializing}
+            <h1>Opening your workspace</h1>
+            <p role="status">Loading saved repositories…</p>
+          {:else if startupError}
+            <h1>Couldn’t open your workspace</h1>
+            <p>{startupError}</p>
+            <button class="button primary" onclick={initialize}>Try again</button>
+          {:else if scanning}
+            <h1>Finding repositories</h1>
+            <p role="status">Repositories will appear as they’re found.</p>
+          {:else}
+            <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
+            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Choose a project folder or a parent folder to discover its repositories and linked worktrees.'}</p>
+            <button class="button primary" onclick={chooseFolder} disabled={choosing}>
+              <FolderPlus /> {choosing ? 'Opening picker…' : 'Choose folder'}
+            </button>
+          {/if}
+        </div>
+      </section>
+    {/if}
+  </main>
+
+  {#if page !== 'settings' && (scanning && target || scanWarnings > 0 || startupError && target)}
+    <div class="background-status" role="status">
+      {#if startupError && target}<span>{startupError}</span>{/if}
+      {#if scanning && target}<span>Finding repositories…</span>{/if}
+      {#if scanWarnings > 0}<button class="text-button" onclick={showSettings}>Review scan issues</button>{/if}
+    </div>
+  {/if}
+
+  {#if notice}
+    <div class="notice">
+      <span role="status">{notice}</span>
+      <button class="icon-button" aria-label="Dismiss message" onclick={() => { notice = ''; }}><X /></button>
+    </div>
+  {/if}
+
+  <CheckoutPicker bind:this={picker} {repositories} selectedId={targetId} onSelect={selectCheckout} />
+
+  <dialog class="popover commands-popover" aria-label="Commands" bind:this={commands} onkeydown={commandKeys} onclick={(event) => { if (event.target === commands) commands.close(); }}>
+    <div class="popover-content">
+      <label class="search-field"><Search /> <input type="search" aria-label="Search commands" placeholder="Search commands" bind:value={commandQuery} /></label>
+      <div class="command-list">
+        {#each actions as action (action.label)}
+          <button class="picker-row" onclick={() => { commands.close(); void action.run(); }}>{action.label}</button>
+        {:else}
+          <p class="picker-empty">No commands available.</p>
+        {/each}
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="popover handoff-popover" id="handoff-dialog" aria-label="Open in" bind:this={handoff} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
+    <div class="popover-content handoff-content">
+      <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> Copy checkout path</button>
+      <input class="handoff-path path" aria-label="Checkout path" readonly value={copyPath} />
+    </div>
+  </dialog>
+</div>
