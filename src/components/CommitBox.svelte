@@ -21,6 +21,7 @@
   let busy = $state(false);
   let preparing = $state(false);
   let error = $state('');
+  let publicationNotice = $state('');
   let prepared = $state.raw<CommitPreview>();
   let receipt = $state.raw<CommitReceipt>();
   let canUndo = $state(false);
@@ -107,8 +108,18 @@
         receipt = await client.rewrite(checkoutId, previous.oid, draftMessage) ?? undefined;
       } else if (target) {
         const text = draftBody ? `${draftSubject.trim()}\n\n${draftBody}` : draftSubject.trim();
-        receipt = await client.confirm(checkoutId, target.id, text);
-        canUndo = Boolean(frozen?.head);
+        const outcome = await client.confirm(checkoutId, target.id, text);
+        if (outcome.state === 'complete') {
+          receipt = outcome.receipt;
+          canUndo = Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path));
+          publicationNotice = '';
+        } else {
+          receipt = undefined;
+          const oid = outcome.oid.slice(0, 8);
+          publicationNotice = outcome.state === 'indexNeedsReview'
+            ? `Commit ${oid} was published. Review staged changes before committing again.`
+            : `Confirm whether ${oid} appears in History and check staged changes before retrying.`;
+        }
       }
       draftSubject = '';
       draftBody = '';
@@ -147,6 +158,7 @@
 </script>
 
 <div class="commit-box">
+  {#if publicationNotice}<p class="warning-text" role="alert">{publicationNotice}</p>{/if}
   {#if receipt}
     <section class="commit-receipt" aria-label="Last commit">
       <span class="muted" role="status">Committed {receipt.oid.slice(0, 8)}</span>
@@ -162,7 +174,7 @@
     </section>
   {/if}
   {#if files.length && writingAllowed}
-    <button class="button primary commit-button" onclick={() => open(false)}>
+    <button class="button bordered commit-button" onclick={() => open(false)}>
       <GitCommitHorizontal /> Commit {files.length} {files.length === 1 ? 'file' : 'files'}
     </button>
   {/if}

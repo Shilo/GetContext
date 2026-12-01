@@ -9,6 +9,9 @@ export interface CommitReceipt {
   hookWarnings: string[];
 }
 
+export type CommitOutcome = { state: 'complete'; receipt: CommitReceipt } |
+  { state: 'indexNeedsReview' | 'publicationUncertain'; oid: string };
+
 export interface CommitPreview {
   id: number;
   files: ReviewedFile<{ text: string }>[];
@@ -28,7 +31,7 @@ export interface CommitSelection {
 
 export interface CommitClient {
   prepare(checkoutId: string, files: CommitSelection[], status: CheckoutStatus): Promise<CommitPreview>;
-  confirm(checkoutId: string, confirmation: number, message: string): Promise<CommitReceipt>;
+  confirm(checkoutId: string, confirmation: number, message: string): Promise<CommitOutcome>;
   rewrite(checkoutId: string, oid: string, message?: string): Promise<CommitReceipt | null>;
 }
 

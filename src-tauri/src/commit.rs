@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use igc_core::git::commit::{
-    CommitBlob, CommitChange, CommitResult, CommitSelection, CommitSnapshot, CommitSource,
-    OwnedCommit,
+    CommitBlob, CommitChange, CommitError, CommitResult, CommitSelection, CommitSnapshot,
+    CommitSource, OwnedCommit,
 };
 use igc_core::git::sync::try_lock_repo_write;
 use igc_core::git::{Git, LocalDiff, ReviewChangeKind, ReviewIdentity, ReviewIdentitySide};
@@ -282,6 +282,14 @@ pub struct CommitReceipt {
     hook_warnings: Vec<String>,
 }
 
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum CommitOutcome {
+    Complete { receipt: CommitReceipt },
+    IndexNeedsReview { oid: String },
+    PublicationUncertain { oid: String },
+}
+
 fn receipt_from(result: CommitResult) -> (CommitReceipt, OwnedCommit) {
     let display = CommitReceipt {
         oid: result.commit.oid().into(),
@@ -308,7 +316,7 @@ pub async fn confirm_commit(
     checkout_id: String,
     confirmation: u64,
     message: String,
-) -> Result<CommitReceipt, String> {
+) -> Result<CommitOutcome, String> {
     blocking(move || {
         for_checkout(&app, &checkout_id, |git, checkout| {
             let state = app.state::<Commits>();
@@ -328,9 +336,16 @@ pub async fn confirm_commit(
                 current.take().expect("Commit preparation was checked")
             };
             let _write = try_lock_repo_write(&checkout.common_dir).map_err(string_error)?;
-            let result = git
-                .apply_commit(&pending.snapshot, &message)
-                .map_err(string_error)?;
+            let result = match git.apply_commit(&pending.snapshot, &message) {
+                Ok(result) => result,
+                Err(CommitError::IndexAfterCommit { oid, .. }) => {
+                    return Ok(CommitOutcome::IndexNeedsReview { oid });
+                }
+                Err(CommitError::PublicationUncertain { oid, .. }) => {
+                    return Ok(CommitOutcome::PublicationUncertain { oid });
+                }
+                Err(error) => return Err(string_error(error)),
+            };
             let (receipt, owned) = receipt_from(result);
             *state
                 .receipt
@@ -339,7 +354,7 @@ pub async fn confirm_commit(
                 checkout_id: checkout_id.clone(),
                 owned,
             });
-            Ok(receipt)
+            Ok(CommitOutcome::Complete { receipt })
         })
     })
     .await
