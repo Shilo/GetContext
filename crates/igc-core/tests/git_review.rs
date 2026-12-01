@@ -1,5 +1,6 @@
 use igc_core::git::{
-    Git, LineEndings, LocalDiff, REVIEW_FILE_LIMIT, ReviewChangeKind, ReviewError, TreeKind,
+    Git, LineEndings, LocalDiff, REVIEW_FILE_LIMIT, ReviewChangeKind, ReviewError, ReviewIdentity,
+    TreeKind,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -77,6 +78,208 @@ impl Repo {
     fn commit(&self, subject: &str) {
         self.run(&["add", "-A"]);
         self.run(&["commit", "-m", subject]);
+    }
+
+    fn local_identity(&self, scope: LocalDiff, path: &str, old: Option<&str>) -> ReviewIdentity {
+        self.git
+            .local_patch(&self.path, scope, path.as_bytes(), old.map(str::as_bytes))
+            .unwrap()
+            .metadata
+            .review_identity
+            .expect("local identity")
+    }
+
+    fn commit_identity(&self, path: &str, old: Option<&str>) -> ReviewIdentity {
+        let range = self.git.commit_range(&self.path, b"HEAD").unwrap();
+        let patch = self
+            .git
+            .range_patch(&self.path, &range, path.as_bytes(), old.map(str::as_bytes))
+            .unwrap();
+        let identity = patch.metadata.review_identity.expect("commit identity");
+        assert_eq!(
+            patch.metadata.change.unwrap().review_identity().as_ref(),
+            Some(&identity)
+        );
+        identity
+    }
+}
+
+#[test]
+fn normalized_worktree_identity_survives_staging_commit_amend_and_equivalent_rebase() {
+    for format in ["sha1", "sha256"] {
+        let f = Repo::with_format(format);
+        let path = "nested/-résumé.txt";
+        f.run(&["config", "core.autocrlf", "true"]);
+        f.write("nested/base.txt", b"base\n");
+        f.commit("base");
+        f.run(&["switch", "-c", "review"]);
+
+        f.write(path, b"first\r\nsecond\r\n");
+        let untracked = f.local_identity(LocalDiff::Untracked, path, None);
+        let object = &untracked.after.as_ref().unwrap().oid;
+        assert!(
+            !f.path
+                .join(".git/objects")
+                .join(&object[..2])
+                .join(&object[2..])
+                .exists()
+        );
+        f.run(&["add", "--", path]);
+        assert_eq!(untracked, f.local_identity(LocalDiff::Staged, path, None));
+        f.run(&["commit", "-m", "add text"]);
+        assert_eq!(untracked, f.commit_identity(path, None));
+
+        f.write(path, b"first\r\nthird\r\n");
+        // Supply a repository-relative path even when invoked below the root.
+        let unstaged = f
+            .git
+            .local_patch(
+                &f.path.join("nested"),
+                LocalDiff::Unstaged,
+                path.as_bytes(),
+                None,
+            )
+            .unwrap()
+            .metadata
+            .review_identity
+            .unwrap();
+        f.run(&["add", "--", path]);
+        assert_eq!(unstaged, f.local_identity(LocalDiff::Staged, path, None));
+        f.run(&["commit", "-m", "revise text"]);
+        assert_eq!(unstaged, f.commit_identity(path, None));
+        f.run(&["commit", "--amend", "-m", "reword message"]);
+        assert_eq!(unstaged, f.commit_identity(path, None));
+
+        f.run(&["switch", "main"]);
+        f.write("unrelated.txt", b"new base commit\n");
+        f.commit("unrelated upstream");
+        f.run(&["switch", "review"]);
+        let original = f.git.commit_range(&f.path, b"HEAD").unwrap();
+        f.run(&["rebase", "main"]);
+        let rebased = f.git.commit_range(&f.path, b"HEAD").unwrap();
+        assert_ne!(original, rebased);
+        assert_eq!(unstaged, f.commit_identity(path, None));
+    }
+}
+
+#[test]
+fn review_identity_distinguishes_base_modes_and_rename_paths_and_tracks_deletions() {
+    let f = Repo::new();
+    f.write("file.txt", b"first base\n");
+    f.write("source.txt", b"same contents\n");
+    f.commit("base");
+    f.run(&["switch", "-c", "review"]);
+    f.write("file.txt", b"same result\n");
+    f.commit("update text");
+    let original = f.commit_identity("file.txt", None);
+
+    f.run(&["switch", "main"]);
+    f.write("file.txt", b"second base\n");
+    f.commit("upstream changed input");
+    f.run(&["switch", "review"]);
+    f.run(&["reset", "--hard", "main"]);
+    f.write("file.txt", b"same result\n");
+    f.commit("reapply text to changed base");
+    let changed_base = f.commit_identity("file.txt", None);
+    assert_eq!(original.after, changed_base.after);
+    assert_ne!(original, changed_base);
+
+    f.run(&["update-index", "--chmod=+x", "file.txt"]);
+    let staged_mode = f.local_identity(LocalDiff::Staged, "file.txt", None);
+    assert_eq!(staged_mode.before.as_ref().unwrap().mode, 0o100644);
+    assert_eq!(staged_mode.after.as_ref().unwrap().mode, 0o100755);
+    assert_eq!(
+        staged_mode.after.as_ref().unwrap().oid,
+        original.after.as_ref().unwrap().oid
+    );
+    assert_ne!(staged_mode, changed_base);
+    f.run(&["commit", "-m", "change mode"]);
+    assert_eq!(staged_mode, f.commit_identity("file.txt", None));
+
+    f.run(&["mv", "--", "source.txt", "target.txt"]);
+    let staged_move = f.local_identity(LocalDiff::Staged, "target.txt", Some("source.txt"));
+    f.run(&["commit", "-m", "rename"]);
+    assert_eq!(
+        staged_move,
+        f.commit_identity("target.txt", Some("source.txt"))
+    );
+    f.run(&["mv", "--", "target.txt", "alternative-source.txt"]);
+    f.run(&["commit", "-m", "change source"]);
+    f.run(&["mv", "--", "alternative-source.txt", "target.txt"]);
+    let different_source = f.local_identity(
+        LocalDiff::Staged,
+        "target.txt",
+        Some("alternative-source.txt"),
+    );
+    assert_eq!(staged_move.path, different_source.path);
+    assert_eq!(staged_move.before, different_source.before);
+    assert_eq!(staged_move.after, different_source.after);
+    assert_ne!(staged_move, different_source);
+    f.run(&["commit", "-m", "restore target"]);
+    f.run(&["mv", "--", "target.txt", "elsewhere.txt"]);
+    let second_move = f.local_identity(LocalDiff::Staged, "elsewhere.txt", Some("target.txt"));
+    assert_eq!(staged_move.after, second_move.after);
+    assert_ne!(staged_move, second_move);
+    f.run(&["commit", "-m", "rename again"]);
+
+    fs::remove_file(f.path.join("elsewhere.txt")).unwrap();
+    let deletion = f.local_identity(LocalDiff::Unstaged, "elsewhere.txt", None);
+    assert!(deletion.after.is_none());
+    assert_eq!(deletion.before, second_move.after);
+    f.run(&["add", "-A"]);
+    assert_eq!(
+        deletion,
+        f.local_identity(LocalDiff::Staged, "elsewhere.txt", None)
+    );
+    f.run(&["commit", "-m", "delete"]);
+    assert_eq!(deletion, f.commit_identity("elsewhere.txt", None));
+}
+
+#[test]
+fn legacy_index_crlf_is_preserved_and_index_only_attributes_fail_closed() {
+    let f = Repo::new();
+    f.write("legacy.txt", b"legacy index contents\r\n");
+    f.commit("CRLF blob before automatic conversion");
+    f.run(&["config", "core.autocrlf", "true"]);
+    f.write("legacy.txt", b"changed CRLF contents\r\n");
+    let unstaged = f.local_identity(LocalDiff::Unstaged, "legacy.txt", None);
+    f.run(&["add", "--", "legacy.txt"]);
+    assert_eq!(
+        unstaged,
+        f.local_identity(LocalDiff::Staged, "legacy.txt", None)
+    );
+    f.run(&["commit", "-m", "keep indexed CRLF"]);
+    assert_eq!(unstaged, f.commit_identity("legacy.txt", None));
+
+    f.run(&["config", "core.autocrlf", "false"]);
+    f.write(".gitattributes", b"*.txt text\n");
+    f.run(&["add", "--", ".gitattributes"]);
+    fs::remove_file(f.path.join(".gitattributes")).unwrap();
+    f.write("index-attrs.txt", b"would normalize when staged\r\n");
+    let patch = f
+        .git
+        .local_patch(&f.path, LocalDiff::Untracked, b"index-attrs.txt", None)
+        .unwrap();
+    assert!(patch.metadata.review_identity.is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn untracked_identity_uses_the_mode_git_will_stage() {
+    use std::os::unix::fs::PermissionsExt;
+
+    for (filemode, expected) in [("true", 0o100755), ("false", 0o100644)] {
+        let f = Repo::new();
+        f.run(&["config", "core.filemode", filemode]);
+        f.write("script", b"some content\n");
+        fs::set_permissions(f.path.join("script"), fs::Permissions::from_mode(0o755)).unwrap();
+        let untracked = f.local_identity(LocalDiff::Untracked, "script", None);
+        assert_eq!(untracked.after.as_ref().unwrap().mode, expected);
+        f.run(&["add", "--", "script"]);
+        assert_eq!(
+            untracked,
+            f.local_identity(LocalDiff::Staged, "script", None)
+        );
     }
 }
 
@@ -423,6 +626,7 @@ fn diff_helpers_and_clean_filters_do_not_run() {
     let patch = git
         .local_patch(cwd, LocalDiff::Unstaged, b"file.txt", None)
         .unwrap();
+    assert!(patch.metadata.review_identity.is_none());
     assert!(
         String::from_utf8(patch.bytes)
             .unwrap()
@@ -431,6 +635,37 @@ fn diff_helpers_and_clean_filters_do_not_run() {
     for marker in ["filter-ran", "diff-ran", "textconv-ran"] {
         assert!(!cwd.join(marker).exists(), "{marker}");
     }
+}
+
+#[test]
+fn only_the_effective_clean_driver_blocks_worktree_identity() {
+    let f = Repo::new();
+    f.write(
+        ".gitattributes",
+        b"*.txt filter=match\n*.dat filter=Match\n*.bin filter=inactive\n",
+    );
+    f.commit("attributes");
+    f.run(&[
+        "config",
+        "filter.match.process",
+        "echo started > process-ran",
+    ]);
+    f.run(&[
+        "config",
+        "filter.inactive.smudge",
+        "echo started > smudge-ran",
+    ]);
+    f.run(&["config", "filter.inactive.clean", ""]);
+    for path in ["new.txt", "new.dat", "new.bin", "new.md"] {
+        f.write(path, b"review contents\n");
+        let patch = f
+            .git
+            .local_patch(&f.path, LocalDiff::Untracked, path.as_bytes(), None)
+            .unwrap();
+        assert_eq!(patch.metadata.review_identity.is_none(), path == "new.txt");
+    }
+    assert!(!f.path.join("process-ran").exists());
+    assert!(!f.path.join("smudge-ran").exists());
 }
 
 #[test]
