@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import path from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium, expect } from '@playwright/test';
+import { build } from 'vite';
+import { loadManifest, put, temp } from '../fixtures/common.mjs';
+
+const project = fileURLToPath(new URL('../../', import.meta.url));
+const here = path.join(project, 'tests', 'e2e');
+const fixtureScripts = path.join(project, 'tests', 'fixtures');
+const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
+const watchFile = 'native-e2e-watch.txt';
+
+function options(args) {
+  let executable;
+  let ui = false;
+  while (args.length > 0) {
+    const option = args.shift();
+    if (option === '--exe' && !executable && args[0] && !args[0].startsWith('--')) {
+      executable = path.resolve(args.shift());
+    } else if (option === '--ui' && !ui) {
+      ui = true;
+    } else {
+      throw new Error('Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui]');
+    }
+  }
+  return { executable, ui };
+}
+
+function deadline(promise, milliseconds, label) {
+  const timer = new AbortController();
+  return Promise.race([
+    promise,
+    pause(milliseconds, undefined, { signal: timer.signal }).then(() => {
+      throw new Error(`${label} exceeded ${milliseconds} ms`);
+    }),
+  ]).finally(() => timer.abort());
+}
+
+async function until(check, milliseconds, label) {
+  const end = performance.now() + milliseconds;
+  while (performance.now() < end) {
+    const value = await deadline(check(), Math.max(1, end - performance.now()), label);
+    if (value) return value;
+    await pause(100);
+  }
+  throw new Error(`${label} exceeded ${milliseconds} ms`);
+}
+
+function stopTree(child) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const taskkill = path.join(process.env.SystemRoot, 'System32', 'taskkill.exe');
+  const result = spawnSync(taskkill, ['/PID', String(child.pid), '/T', '/F'], {
+    timeout: timeout.cleanup, windowsHide: true, stdio: 'ignore',
+  });
+  // The process can exit between checking the handle and taskkill opening it.
+  if (result.status !== 0) child.kill();
+}
+
+function exitOf(child) {
+  return new Promise((resolve, reject) => {
+    child.once('exit', resolve);
+    child.once('error', reject);
+  });
+}
+
+async function runNode(args, { label, limit, env = process.env, capture = false, quiet = false }) {
+  const child = spawn(process.execPath, args, {
+    cwd: project, env, windowsHide: true,
+    stdio: ['ignore', capture ? 'pipe' : quiet ? 'ignore' : 'inherit', quiet ? 'ignore' : 'inherit'],
+  });
+  let stdout = '';
+  child.stdout?.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+  // Close waits for the generator's manifest line to flush through the pipe.
+  const done = new Promise((resolve, reject) => {
+    child.once('close', resolve);
+    child.once('error', reject);
+  });
+  try {
+    const code = await deadline(done, limit, label);
+    assert.equal(code, 0, `${label} failed (${code ?? 'terminated'})`);
+    return stdout.trim();
+  } finally {
+    stopTree(child);
+  }
+}
+
+async function debugBuild() {
+  const target = path.join(project, 'src-tauri', 'target');
+  const cli = path.join(project, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+  await runNode([cli, 'build', '--debug', '--no-bundle'], {
+    label: 'Debug Tauri build', limit: timeout.build, env: { ...process.env, CARGO_TARGET_DIR: target },
+  });
+  return path.join(target, 'debug', 'intuitive-git-client.exe');
+}
+
+async function localPort() {
+  const server = createServer();
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    return server.address().port;
+  } finally {
+    if (server.listening) await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+function appEnvironment(fixture, appData, profile, port) {
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_APP_DATA$|CODEX_HOME$)/i.test(key)));
+  const gitControl = path.join(fixture.world, 'git-control');
+  return {
+    ...env,
+    IGC_TEST_APP_DATA: appData,
+    WEBVIEW2_USER_DATA_FOLDER: profile,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
+    CODEX_HOME: path.join(fixture.fakeHome, '.codex'),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: path.join(gitControl, 'global'),
+    GIT_CONFIG_SYSTEM: path.join(gitControl, 'system'),
+    GIT_TEMPLATE_DIR: path.join(gitControl, 'empty'),
+    GIT_ALLOW_PROTOCOL: 'file',
+  };
+}
+
+function nativePath(value) {
+  return path.win32.normalize(value.replace(/^\\\\\?\\(?=[A-Za-z]:)/, '')).toLowerCase();
+}
+
+const pathSet = (values) => values.map(nativePath).sort();
+
+async function probeBundle() {
+  const bundle = await build({
+    configFile: false,
+    logLevel: 'silent',
+    build: {
+      target: 'chrome130', write: false, minify: false,
+      lib: { entry: path.join(here, 'native-ipc.mjs'), name: 'igcNativeProbe', formats: ['iife'] },
+    },
+  });
+  const [output] = Array.isArray(bundle) ? bundle : [bundle];
+  const [chunk] = output.output;
+  assert(chunk?.type === 'chunk', 'Expected a bundled IPC probe');
+  return chunk.code;
+}
+
+async function discover(ipc, fixture, summary) {
+  assert.equal((await ipc('getRoots')).length, 0, 'The app database must start with no roots');
+  assert.equal((await ipc('listRepositories')).length, 0, 'The catalog must start empty');
+  const rootIds = new Set();
+  const streamed = [];
+  const reportedWarnings = [];
+  for (const rootPath of fixture.roots) {
+    const root = await ipc('addRoot', rootPath);
+    assert.equal(nativePath(root.path), nativePath(rootPath), 'Stored the wrong root');
+    rootIds.add(root.id);
+    const { result, paths, warnings, candidates } = await ipc('scan', root.id);
+    assert(candidates > 0, 'Expected discovery candidates on the Tauri channel');
+    assert.equal(paths.length, result.count, 'Streamed repository count differs from the scan result');
+    streamed.push(...paths);
+    reportedWarnings.push(...warnings);
+  }
+  summary.scanWarnings = reportedWarnings.length;
+  assert.deepEqual(pathSet(reportedWarnings), pathSet([fixture.discovery.brokenGitfile]),
+    'Only the fixture with a broken gitfile should trigger a discovery warning');
+  assert.equal(rootIds.size, fixture.roots.length, 'Root IDs must be distinct');
+  const repos = await ipc('listRepositories');
+  const expected = [...fixture.discovery.expectedTopLevel, fixture.discovery.submodule];
+  assert.deepEqual(pathSet(streamed), pathSet(expected), 'The discovery stream contained a different set of repositories');
+  assert.deepEqual(pathSet(repos.map(({ path }) => path)), pathSet(expected), 'The saved catalog contained a different set of repositories');
+  assert(repos.every((repo) => repo.available && repo.rootIds.length === 1 && rootIds.has(repo.rootIds[0])),
+    'Each repository must be available and associated with exactly one fixture root');
+  summary.repositories = repos.length;
+  return (repoPath) => {
+    const repo = repos.find(({ path }) => nativePath(path) === nativePath(repoPath));
+    assert(repo, 'Expected fixture repository in the catalog');
+    return repo;
+  };
+}
+
+function checkWorktrees(studio, fixture, summary) {
+  const registered = Object.entries(fixture.worktrees).filter(([name]) => name !== 'orphan');
+  assert.deepEqual(pathSet(studio.checkouts.map(({ path }) => path)),
+    pathSet([fixture.repos.studio, ...registered.map(([, tree]) => tree.path)]),
+    'Studio checkout paths differ from the exact fixture worktree registrations');
+  const byScenario = {};
+  for (const [name, tree] of registered) {
+    const checkout = studio.checkouts.find(({ path }) => nativePath(path) === nativePath(tree.path));
+    assert.equal(checkout.tool, tree.tool, `${name} has the wrong agent label`);
+    assert.equal(checkout.branch, tree.branch, `${name} has the wrong branch`);
+    assert.equal(checkout.available, name !== 'stale', `${name} has the wrong availability`);
+    assert.equal(checkout.locked, name === 'locked', `${name} has the wrong lock state`);
+    assert(!checkout.main, `${name} should be a linked checkout`);
+    byScenario[name] = checkout;
+  }
+  assert.equal(studio.checkouts.filter(({ main }) => main).length, 1, 'Expected one main checkout');
+  summary.linkedWorktrees = registered.length;
+  return byScenario;
+}
+
+async function readReviews(ipc, fixture, repo, linked) {
+  for (const [name, ahead, behind] of [['ahead', 1, 0], ['behind', 0, 1], ['diverged', 1, 1]]) {
+    const status = await ipc('status', repo(fixture.sync[name]).checkouts[0].id);
+    assert.equal(status.branch, 'main', `${name} should be on main`);
+    assert.equal(status.upstream, 'origin/main', `${name} has the wrong upstream`);
+    assert.deepEqual([status.ahead, status.behind], [ahead, behind], `${name} has wrong ahead/behind counts`);
+  }
+  const status = await ipc('status', linked.dirty.id);
+  assert.equal(status.branch, 't3/dirty');
+  assert.deepEqual(status.files, [{ path: 'README.md', index: 'M', worktree: 'M', kind: 'ordinary' }]);
+  for (const [source, line] of [['staged', '+# Staged content'], ['unstaged', '+# Unstaged content on top']]) {
+    const patch = await ipc('patch', linked.dirty.id, 'README.md', source);
+    assert.equal(patch.metadata.binary, false);
+    assert.equal(patch.metadata.too_large, false);
+    assert(patch.text.split(/\r?\n/).includes(line), `Missing expected addition in ${source} patch`);
+  }
+
+  const detached = await ipc('status', linked.detached.id);
+  assert.equal(detached.branch, null);
+  assert.equal(detached.head, linked.detached.head);
+  const history = await ipc('history', linked.detached.id);
+  assert.equal(history.tip, detached.head);
+  assert.equal(history.commits[0]?.subject, 'Add detached work');
+  const range = await ipc('range', linked.detached.id, history.tip);
+  assert.equal(range.range.after, history.tip);
+  assert.deepEqual(range.files, ['detached.txt']);
+
+  const contentId = repo(fixture.content.path).checkouts[0].id;
+  const tree = await ipc('tree', contentId, 'src');
+  assert.equal(tree.commit, fixture.content.base);
+  assert(tree.entries.some(({ name, kind }) => name === 'café 日本語.txt' && kind === 'file'),
+    'Committed file tree must decode Unicode names');
+  const binary = await ipc('file', contentId, fixture.content.paths.binary, fixture.content.base);
+  assert.equal(binary.metadata.binary, true);
+  assert.deepEqual(binary.bytes, [0, 1, 2, 128, 255], 'Committed binary bytes were changed in transit');
+}
+
+async function watchCheckout(ipc, fixture, checkout) {
+  await ipc('subscribe');
+  try {
+    const start = performance.now();
+    put(fixture.world, path.join(fixture.worktrees.dirty.path, watchFile), 'Native watcher probe\n');
+    await until(async () => (await ipc('drainInvalidations')).some(({ checkoutIds, rootIds }) =>
+      checkoutIds.length === 1 && checkoutIds[0] === checkout.id && rootIds.length === 0),
+    timeout.watch, 'Targeted external checkout invalidation');
+    const elapsed = Math.round(performance.now() - start);
+    const status = await ipc('status', checkout.id);
+    assert(status.files.some(({ path, kind }) => path === watchFile && kind === 'untracked'),
+      'Refreshed status did not include the watcher probe');
+    return elapsed;
+  } finally {
+    await ipc('unsubscribe');
+  }
+}
+
+async function checkShell(page) {
+  // Reload to exercise startup from the catalog persisted by the IPC smoke.
+  await page.reload({ timeout: timeout.launch });
+  const views = page.getByRole('tablist', { name: 'Review views' });
+  const wait = { timeout: timeout.launch };
+  await expect(views.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true', wait);
+  await page.locator('.checkout-trigger').click(wait);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill('t3/dirty', wait);
+  await search.press('Enter', wait);
+  const changes = page.getByRole('region', { name: 'Review navigation' });
+  await expect(changes.getByRole('button', { name: `Untracked ${watchFile}` }),
+    'The Changes tab should show the file unique to the external T3 worktree').toBeVisible(wait);
+  for (const name of ['History', 'Files']) {
+    await views.getByRole('tab', { name }).click(wait);
+    await expect(page.getByRole('tabpanel', { name }), `The ${name} view should open`).toBeVisible(wait);
+  }
+}
+
+async function run(args) {
+  const { executable, ui } = options(args);
+  assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
+  const exe = executable ?? await debugBuild();
+  assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
+    'Expected a debug executable with IGC_TEST_APP_DATA support');
+
+  let manifest;
+  let appData;
+  let app;
+  let appExit;
+  let browser;
+  let failure;
+  let stage = 'prepare test inputs';
+  const summary = { repositories: 0, linkedWorktrees: 0, scanWarnings: 0, consoleErrors: 0, pageErrors: 0 };
+  try {
+    const bundle = await deadline(probeBundle(), timeout.launch, 'Bundle the IPC probe');
+    manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
+      label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
+    });
+    const fixture = loadManifest(manifest);
+    appData = await mkdtemp(path.join(temp(), 'igc-native-'));
+    const profile = path.join(appData, 'webview2');
+    const port = await localPort();
+    const endpoint = `http://127.0.0.1:${port}`;
+
+    stage = 'launch Windows app and attach to WebView2';
+    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port), windowsHide: true, stdio: 'ignore' });
+    appExit = exitOf(app);
+    const exited = appExit.then((code) => { throw new Error(`App exited before the IPC test completed (${code ?? 'terminated'})`); });
+    // It can exit between phases. Mark the failure handled until the next race observes it.
+    void exited.catch(() => {});
+    await Promise.race([exited, until(async () => {
+      const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(500) }).catch(() => null);
+      return response?.ok && existsSync(path.join(appData, 'state.db')) && existsSync(profile);
+    }, timeout.launch, 'Isolated WebView2 CDP endpoint and app database')]);
+    browser = await chromium.connectOverCDP(endpoint, { timeout: timeout.launch, noDefaults: true });
+    const page = await until(async () => browser.contexts().flatMap((context) => context.pages())
+      .find((candidate) => /^https?:\/\/tauri\.localhost\//.test(candidate.url())), timeout.launch, 'Packaged Tauri WebView page');
+    page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
+    page.on('pageerror', () => { summary.pageErrors += 1; });
+    await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', undefined, { timeout: timeout.launch });
+    const cdp = await deadline(page.context().newCDPSession(page), timeout.launch, 'Create the IPC probe CDP session');
+    const injected = await deadline(cdp.send('Runtime.evaluate', { expression: `${bundle}\nvoid 0;` }), timeout.ipc, 'Install the IPC probe');
+    assert(!injected.exceptionDetails, 'The IPC probe could not initialize in WebView2');
+
+    const ipc = (method, ...parameters) => Promise.race([exited, deadline(page.evaluate(
+      ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
+    ), timeout.ipc, `Tauri IPC ${method}`)]);
+
+    stage = 'discover roots and match registered worktrees';
+    const repo = await discover(ipc, fixture, summary);
+    const linked = checkWorktrees(repo(fixture.repos.studio), fixture, summary);
+    stage = 'read status, binary patches, history and files';
+    await readReviews(ipc, fixture, repo, linked);
+    stage = 'observe a Windows watcher event for the external T3 checkout';
+    summary.watcherMs = await watchCheckout(ipc, fixture, linked.dirty);
+
+    if (ui) {
+      stage = 'open the production shell review tabs';
+      await checkShell(page);
+      assert.equal(summary.pageErrors, 0, 'WebView2 reported an uncaught JavaScript error');
+      summary.ui = true;
+    }
+  } catch (error) {
+    failure = new Error(`${stage}: ${String(error?.message ?? error).split('\n')[0]}`);
+  } finally {
+    const cleanup = async (action) => {
+      try { await action(); } catch { summary.cleanupFailed = true; }
+    };
+    if (browser) await cleanup(() => deadline(browser.close(), timeout.cleanup, 'Disconnect Playwright'));
+    if (app) await cleanup(async () => {
+      stopTree(app);
+      await deadline(appExit.catch(() => {}), timeout.cleanup, 'Stop the acceptance app');
+    });
+    if (manifest) await cleanup(() => runNode([path.join(fixtureScripts, 'dispose.mjs'), manifest], {
+      label: 'Dispose of Git fixture', limit: timeout.cleanup, quiet: true,
+    }));
+    if (appData) await cleanup(async () => {
+      assert.equal(await realpath(appData), appData);
+      assert.equal(path.dirname(appData), temp());
+      assert(path.basename(appData).startsWith('igc-native-'));
+      await rm(appData, { recursive: true, maxRetries: 6, retryDelay: 100 });
+    });
+    console.log(JSON.stringify(summary));
+  }
+  if (failure) throw failure;
+  assert(!summary.cleanupFailed, 'Could not remove the temporary fixture or WebView2 profile');
+}
+
+const args = process.argv.slice(2);
+if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
+  console.log('Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui]');
+} else {
+  try {
+    await run(args);
+    console.log('Native WebView2 acceptance passed.');
+  } catch (error) {
+    // Keep machine paths and raw Chromium diagnostics out of test reports.
+    const roots = [temp(), project, process.env.USERPROFILE].filter(Boolean);
+    const message = roots.reduce((message, root) => message.replaceAll(root, '<local>'), String(error.message ?? error));
+    console.error(message);
+    process.exitCode = 1;
+  }
+}
