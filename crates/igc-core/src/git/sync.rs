@@ -1,6 +1,6 @@
 //! Explicit, user-triggered synchronization of a checkout's configured upstream.
 
-use super::{Git, GitError, GitVersion, Output, background_command, os_string, run};
+use super::{Git, GitError, GitVersion, Output, background_command, isolation, os_string, run};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashSet, hash_map::RandomState};
 use std::ffi::{OsStr, OsString};
@@ -9,7 +9,7 @@ use std::fs;
 use std::hash::BuildHasher;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -248,7 +248,7 @@ impl Git {
                 .arg(remote)
                 .arg(spec);
             self.check_write_identity(target, started)?;
-            return run_write(&mut command, "push", started).map(|_| ());
+            return run_write(&mut command, "push", started, SYNC_TIMEOUT).map(|_| ());
         }
 
         command.arg("fetch");
@@ -272,7 +272,7 @@ impl Git {
             .arg(remote)
             .arg(spec);
         self.check_write_identity(target, started)?;
-        let fetched = run_write(&mut command, "fetch", started)?;
+        let fetched = run_write(&mut command, "fetch", started, SYNC_TIMEOUT)?;
 
         if action == SyncAction::PullFastForward {
             let commit = self.tracking_oid(target, &tracking)?;
@@ -314,7 +314,7 @@ impl Git {
                 ])
                 .arg(commit);
             self.check_write_identity(target, local_started)?;
-            run_write(&mut command, "fast-forward", started)?;
+            run_write(&mut command, "fast-forward", started, SYNC_TIMEOUT)?;
         }
         Ok(())
     }
@@ -800,18 +800,15 @@ fn run_write(
     command: &mut Command,
     stage: &'static str,
     started: Instant,
+    budget: Duration,
 ) -> Result<Vec<u8>, SyncError> {
     let io_error = || SyncError::Io { stage };
     let timeout = || SyncError::Timeout { stage };
-    if started.elapsed() >= SYNC_TIMEOUT {
+    if started.elapsed() >= budget {
         return Err(timeout());
     }
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|_| io_error())?;
+    let mut process = isolation::spawn_foreground(command).map_err(|_| io_error())?;
+    let child = &mut process.child;
     let result = (|| {
         let stdout = drain(child.stdout.take().expect("piped stdout")).map_err(|_| io_error())?;
         let stderr = drain(child.stderr.take().expect("piped stderr")).map_err(|_| io_error())?;
@@ -842,17 +839,13 @@ fn run_write(
                     },
                 ));
             }
-            let remaining = SYNC_TIMEOUT
-                .checked_sub(started.elapsed())
-                .ok_or_else(timeout)?;
+            let remaining = budget.checked_sub(started.elapsed()).ok_or_else(timeout)?;
             thread::sleep(remaining.min(Duration::from_millis(10)));
         }
     })();
-    // Reap the direct Git child. A credential helper or hook can outlive it.
-    // Leave on-disk locks to Git's normal ownership and recovery rules.
-    if result.is_err() && child.kill().is_ok() {
-        let _ = child.wait();
-    }
+    // The caller still holds the repo write guard. Finish the tree even if Git
+    // already exited and a helper is holding a pipe or running independently.
+    process.finish().map_err(|_| io_error())?;
     result
 }
 
@@ -936,5 +929,92 @@ fn write_error(stage: &'static str, output: Output) -> SyncError {
     SyncError::GitFailed {
         stage,
         code: output.status.code(),
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::process::{self, Stdio};
+    use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+    };
+
+    const FIXTURE_ROLE: &str = "IGC_SYNC_TREE_FIXTURE_ROLE";
+    const FIXTURE_PIDS: &str = "IGC_SYNC_TREE_FIXTURE_PIDS";
+
+    fn fixture_child(role: &str, pids: &Path) -> Command {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args(["--exact", "git::sync::tests::process_tree_fixture"])
+            .env(FIXTURE_ROLE, role)
+            .env(FIXTURE_PIDS, pids);
+        command
+    }
+
+    #[test]
+    fn sync_timeout_stops_descendants_after_git_exits() {
+        let temp = tempfile::tempdir().unwrap();
+        let pids = temp.path().join("descendant-pids");
+        let mut command = fixture_child("root", &pids);
+        let result = run_write(
+            &mut command,
+            "fetch",
+            Instant::now(),
+            Duration::from_secs(5),
+        );
+        assert_eq!(result, Err(SyncError::Timeout { stage: "fetch" }));
+
+        let pids = fs::read_to_string(pids).expect("both descendants started before the timeout");
+        assert_eq!(pids.lines().count(), 2);
+        for (index, pid) in pids.lines().map(|line| line.parse().unwrap()).enumerate() {
+            // SAFETY: A successful OpenProcess gives this test its own handle.
+            let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+            if handle.is_null() {
+                assert_eq!(
+                    io::Error::last_os_error().raw_os_error(),
+                    Some(ERROR_INVALID_PARAMETER as i32)
+                );
+            } else {
+                // SAFETY: The handle is valid and remains live for the wait.
+                let process = unsafe { OwnedHandle::from_raw_handle(handle) };
+                assert_eq!(
+                    unsafe { WaitForSingleObject(process.as_raw_handle(), 0) },
+                    WAIT_OBJECT_0,
+                    "descendant {index} (PID {pid}) still running"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[expect(
+        clippy::zombie_processes,
+        reason = "the fixture root must exit before its Windows child"
+    )]
+    fn process_tree_fixture() {
+        let Ok(role) = std::env::var(FIXTURE_ROLE) else {
+            return;
+        };
+        let pids = PathBuf::from(std::env::var_os(FIXTURE_PIDS).unwrap());
+        match role.as_str() {
+            "root" => {
+                // This direct child exits, leaving a descendant with both pipes.
+                let _ = fixture_child("pipe-holder", &pids).spawn().unwrap();
+            }
+            "pipe-holder" => {
+                let mut leaf = fixture_child("leaf", &pids)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap();
+                fs::write(&pids, format!("{}\n{}\n", process::id(), leaf.id())).unwrap();
+                assert!(leaf.wait().unwrap().success());
+            }
+            "leaf" => thread::sleep(Duration::from_secs(20)),
+            _ => panic!("unknown fixture role"),
+        }
     }
 }
