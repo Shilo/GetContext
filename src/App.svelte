@@ -2,14 +2,17 @@
   import { onMount } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import {
-    ArrowLeft, ChevronDown, Clipboard, FolderGit2, FolderPlus, GitBranch, Inbox, PanelLeft,
-    Search, Settings2, X,
+    ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
+    GitBranch, Inbox, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
+  import LocalReview from './components/LocalReview.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
   import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, toolNames } from './checkouts';
   import { createClient, hasDesktopTransport } from './client';
   import type { CheckoutStatus, Preference, Repository, RootFolder } from './client';
+  import { createReviewClient } from './review-client';
+  import type { HandoffTool, SyncAction } from './review-client';
 
   type Page = 'review' | 'news' | 'settings';
   type Theme = 'system' | 'dark' | 'light';
@@ -26,6 +29,7 @@
 
   const desktop = hasDesktopTransport();
   const client = createClient();
+  const reviewClient = createReviewClient();
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
   const lastReviewed = new SvelteMap<string, string>();
@@ -57,6 +61,9 @@
   let commands: HTMLDialogElement;
   let handoff: HTMLDialogElement;
   let copyPath = $state('');
+  let handoffId = $state<string>();
+  let handoffTool = $state('');
+  let syncing = $state<string>();
   let commandQuery = $state('');
 
   const choices = $derived(choicesFor(repositories));
@@ -67,6 +74,11 @@
   const targetId = $derived(target?.checkout.id);
   const railProject = $derived(shownRepositories.find((repo) => repo.id === railRepoId) ?? target?.repository);
   const review = $derived(targetId ? reviews.get(targetId) : undefined);
+  const syncAction = $derived.by<SyncAction | undefined>(() => {
+    const status = review?.status;
+    if (!status?.head || !status.branch || !status.upstream) return undefined;
+    return status.behind > 0 ? 'pull_fast_forward' : status.ahead > 0 ? 'push' : 'fetch';
+  });
   const scanning = $derived([...scans.values()].some((scan) => scan.running));
   const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
   const recentChanges = $derived(choices.filter(({ checkout, repository }) =>
@@ -326,6 +338,8 @@
 
   function showHandoff() {
     if (!target) return;
+    handoffId = target.checkout.id;
+    handoffTool = target.checkout.tool ? toolNames[target.checkout.tool] : '';
     copyPath = target.checkout.path;
     handoff.showModal();
   }
@@ -343,11 +357,40 @@
     }
   }
 
+  async function openCheckout(tool: HandoffTool) {
+    const id = handoffId;
+    if (!id) return;
+    handoff.close();
+    try {
+      await reviewClient.open(id, tool);
+    } catch (error) {
+      notice = message(error);
+    }
+  }
+
+  async function syncCheckout(action = syncAction) {
+    const id = targetId;
+    const snapshot = review?.status;
+    if (!action || !id || !snapshot?.upstream || snapshot.operation || syncing) return;
+    syncing = id;
+    try {
+      await reviewClient.sync(id, action, snapshot);
+      notice = action === 'push' ? 'Commits pushed.' : action === 'fetch' ? 'Upstream fetched.' : 'Checkout updated.';
+      await loadStatus(id);
+    } catch (error) {
+      notice = message(error);
+    } finally {
+      syncing = undefined;
+    }
+  }
+
   const actions = $derived([
     { label: 'Switch checkout', run: () => picker.show(target?.repository.id), enabled: Boolean(choices.length) },
     { label: 'What’s new', run: () => { page = 'news'; }, enabled: desktop },
     { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
     { label: 'Refresh changes', run: applyStatus, enabled: Boolean(target?.checkout.available) },
+    { label: 'Fetch', run: () => syncCheckout('fetch'), enabled: Boolean(syncAction && !review?.status?.operation) },
+    { label: 'Open in', run: showHandoff, enabled: Boolean(target) },
     { label: railExpanded ? 'Collapse sidebar' : 'Expand sidebar', run: toggleRail, enabled: desktop },
     { label: 'Settings', run: showSettings, enabled: desktop },
   ].filter((action) => action.enabled && action.label.toLowerCase().includes(commandQuery.trim().toLowerCase())));
@@ -374,7 +417,7 @@
 
 <svelte:window onkeydown={handleKeys} />
 
-<div class="shell" class:rail-expanded={railExpanded} data-theme={theme} data-colorblind={colorblind}>
+<div class={['shell', { 'rail-expanded': railExpanded }]} data-theme={theme} data-colorblind={colorblind}>
   <header class="toolbar">
     {#if target}
       <button
@@ -399,6 +442,14 @@
 
     <div class="toolbar-actions">
       {#if target}
+        {#if syncAction}
+          <button class="button" onclick={() => syncCheckout()} disabled={Boolean(syncing || review?.status?.operation)}
+            title={review?.status?.operation ?? review?.status?.upstream ?? ''}>
+            {#if syncAction === 'push'}<ArrowUp /> Push {review?.status?.ahead ?? ''}
+            {:else if syncAction === 'pull_fast_forward'}<ArrowDown /> Pull {review?.status?.behind ?? ''}
+            {:else}<RefreshCw /> Fetch{/if}
+          </button>
+        {/if}
         <button class="button" aria-haspopup="dialog" aria-controls="handoff-dialog" onclick={showHandoff}>
           Open in <ChevronDown class="disclosure-icon" />
         </button>
@@ -529,7 +580,14 @@
         {tab}
         onTab={(value) => { tab = value; }}
         onRefresh={applyStatus}
-      />
+      >
+        {#snippet detail(checkout, file, status)}
+          {#key `${checkout.id}\0${file.path}`}
+            <LocalReview checkoutId={checkout.id} context={`${target.repository.name} · ${checkoutLabel(checkout)}\n${checkout.path}`}
+              {file} {status} client={reviewClient} {theme} {colorblind} notify={(value) => { notice = value; }} />
+          {/key}
+        {/snippet}
+      </ReviewPane>
     {:else}
       <section class="empty-workspace">
         <div class="empty-content">
@@ -591,7 +649,11 @@
 
   <dialog class="popover handoff-popover" id="handoff-dialog" aria-label="Open in" bind:this={handoff} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
     <div class="popover-content handoff-content">
-      <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> Copy checkout path</button>
+      <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> Copy checkout path{handoffTool ? ` for ${handoffTool}` : ''}</button>
+      <button class="picker-row" onclick={() => openCheckout('vs_code')}><FolderOpen /> Visual Studio Code</button>
+      <button class="picker-row" onclick={() => openCheckout('cursor')}><FolderOpen /> Cursor</button>
+      <button class="picker-row" onclick={() => openCheckout('explorer')}><FolderOpen /> File Explorer</button>
+      <button class="picker-row" onclick={() => openCheckout('terminal')}><SquareTerminal /> Terminal</button>
       <input class="handoff-path path" aria-label="Checkout path" readonly value={copyPath} />
     </div>
   </dialog>
