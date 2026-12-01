@@ -26,3 +26,46 @@ The IPC smoke adds the two generated Git fixture roots and checks the exact stre
 The test reports counts and watcher latency. The desktop process, generated fixture and WebView2 profile are cleaned up after the run. The fixture scripts also work independently. [Fixture commands](../fixtures/README.md)
 
 The `--read-only-root` mode switches off the fixture write scenarios and uses isolated app state. It prints aggregate counts without repository names. Its cleanup scan includes registered worktrees and the generated tool home.
+
+## Full-app performance budgets on Windows
+
+Use the same interactive Windows session and `npm ci` prerequisites as the native acceptance smoke. Build the NSIS distribution normally. Build the benchmark executable separately with the `fixture-profile` Cargo feature, which enables the same temp-only state guard as the debug app. Keep the two build outputs separate.
+
+```powershell
+npm run tauri build -- --bundles nsis
+$installer = (Get-ChildItem .\src-tauri\target\release\bundle\nsis\*-setup.exe | Select-Object -First 1).FullName
+$previousTarget = $env:CARGO_TARGET_DIR
+$env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'igc-benchmark-target'
+try {
+    npm run tauri build -- --no-bundle --features fixture-profile
+    node tests/e2e/performance.mjs --exe (Join-Path $env:CARGO_TARGET_DIR 'release/intuitive-git-client.exe') --installer $installer
+} finally {
+    $env:CARGO_TARGET_DIR = $previousTarget
+}
+```
+
+The benchmark writes JSON to stdout with artifact SHA-256s, host information, individual samples and budget verdicts. It exits nonzero on a failed measured budget. Use `--diagnostic` for a debug executable or an exploratory run, and `--runs 1` for a quick smoke. Missing installer input leaves its verdict null. The benchmark reads the installer as a file only.
+
+| Measurement | Workload and threshold |
+| --- | --- |
+| Installer | File bytes, at most 10,000,000. |
+| Initial frontend | Sum of individually gzipped HTML and same-origin resources observed by the WebView on the empty first-run screen, at most 150,000 bytes. The report also gives the initial JS subtotal. |
+| Warm launch | Median of five process launches to the first observable cached sidebar project. Each relaunch uses the populated fixture database and the same WebView2 profile after the prior browser processes exit. The wall clock includes loopback CDP attachment and observation. At most 1,000 ms. |
+| Hot status refresh | Eleven production `checkout_status` IPC round trips on the dirty fixture diff corpus after one priming call, at most 100 ms p50. Watcher debounce and diff rendering are outside this timing. |
+| Idle memory | Median of three samples targeted at 10, 15 and 20 seconds after the final cached startup. Counts the app and its WebView2 children using Windows private working set, at most blank-shell median plus 60 MiB and at most 25% of the VS Code reference. Total working set is reported for context and can count shared pages in multiple processes. |
+
+The harness also records time to the first-run screen with a new profile and discovery time for each fixture root. The fixture includes a deliberately broken gitfile, so discovery can report an incomplete root even with all expected repos cached. For an observed post-reboot startup, make the artifacts before reboot and run the harness after sign-in. Its first launch still includes filesystem work from boot and fixture generation. Use `--scroll` to capture frame cadence while scrolling the fixture's 50,000-line-per-side diff in the real WebView. Scroll cadence depends on the display and is reported without a separate pass threshold.
+
+The default memory reference is the Windows baseline checked into the repo. For a different machine or VS Code workload, pass `--baseline <results.json>` from a new blank-shell measurement in that environment with VS Code running under a comparable workload. [Blank-shell measurement](../../docs/spikes/tauri/README.md)
+
+## Install and launch the distribution package
+
+```powershell
+./tests/e2e/install.ps1 -Installer $installer
+# To exercise install and uninstall while preserving an existing app profile
+./tests/e2e/install.ps1 -Installer $installer -InstallOnly
+```
+
+Use the actual distribution installer and preinstalled WebView2 Runtime. The test checks both registry views for this product in HKCU and HKLM and refuses to install over an existing registration or installer location. The installer uses `/S /NS /D=<fresh temp destination>`. Its flags suppress installer UI and shortcut creation while NSIS still creates a per-user uninstall entry and stores its install location under the publisher key. The script verifies the registered location, installed executable and uninstall cleanup. [Tauri NSIS installer template](https://github.com/tauri-apps/tauri/blob/dev/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi)
+
+Full smoke requires a clean Windows profile for this product. It launches the installed executable, waits for a native window, fresh SQLite state and the temporary WebView2 profile, then uninstalls with app-data removal. Install-only mode leaves app data alone and separately clears the installer location created by that run. The report identifies both installer and installed binary by SHA-256.
