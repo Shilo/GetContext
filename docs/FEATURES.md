@@ -2,6 +2,8 @@
 
 *Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Last updated 2026-11-30 (proposal v0.2).*
 
+For the current Windows build, see [STATUS.md](STATUS.md). The release gates cover automatic commit messages, direct agent-app handoff, and cleanup removal. The current app provides manual commits with an exact patch review, copy-path and copy-prompt handoff, and disk inventory.
+
 ## The guiding idea
 
 > **This app is part of the AI development experience, not its own workflow.**

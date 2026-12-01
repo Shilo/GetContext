@@ -1,0 +1,38 @@
+# Intuitive Git Client
+
+A Windows desktop client for reviewing Git changes across repositories and agent worktrees. Add a parent folder to discover repositories and linked checkouts. Use the checkout picker to switch by repository, branch, or path.
+
+## Review changes
+
+- **Changes** shows live local edits in a unified diff. Apply the refresh cue when you’re ready to see incoming changes.
+- **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews.
+- **What’s new** surfaces dirty checkouts and recent unread commits across your saved folders.
+- **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
+- **Free up space** inventories known worktrees and build folders. It reports measured file lengths and reasons a folder needs review.
+
+Use **Ctrl+K** to find commands. Settings has light, dark, and system themes, a colorblind diff palette, and control over automatic viewed marks. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
+
+## Run on Windows
+
+Use Windows 11 with WebView2 and Git for Windows 2.37 or later. To build from source, install Node.js 24 or later, Rust with the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
+
+```powershell
+npm ci
+npm run tauri dev
+```
+
+Build a local NSIS installer with `npm run tauri build -- --bundles nsis`. Cargo puts the bundle under `src-tauri/target/release/bundle/nsis`.
+
+This build uses manual commit messages and copy-path handoff for agent apps. Cleanup is an inventory. The project status lists the remaining Windows verification and release gates. [Project status](docs/STATUS.md)
+
+## Verify changes
+
+```powershell
+npm run check
+npm test
+npm run test:e2e
+cargo test --locked --manifest-path crates/igc-core/Cargo.toml
+node tests/e2e/native.mjs --ui
+```
+
+The native acceptance test creates its own Git repositories, remotes, worktrees, and WebView2 profile. [Fixture guide](tests/fixtures/README.md) · [Windows acceptance guide](tests/e2e/README.md)
