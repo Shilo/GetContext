@@ -4,3 +4,4 @@
 # Spike dependencies and build output
 node_modules/
 dist/
+target/
