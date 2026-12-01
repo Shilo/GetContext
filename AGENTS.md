@@ -4,16 +4,9 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-11-30)
 
-- **Implementation is underway in the challenge, simplicity review, and Phase 0.** Read **[HANDOFF.md](HANDOFF.md) first** for the user's mandate, then [STATUS.md](docs/STATUS.md) for current progress. The handoff prototype is frozen in the design archive. App UI follows the simplicity review.
-- **Before any UI is built**, the design must go through a dedicated **simplicity review targeting visual clutter and cognitive load**. The user is concerned the screen shows too many buttons and too much text at once. This is not about information density: dense *content* is fine, competing *chrome* is not ([docs/CONCERNS.md §1](docs/CONCERNS.md)).
-- The next engineering step is **Phase 0 spikes** ([docs/PROPOSAL.md §7](docs/PROPOSAL.md), [docs/CONCERNS.md §6](docs/CONCERNS.md)):
-  - Rust/Tauri RAM measurement;
-  - watcher storm test;
-  - diff viewer bake-off (**@pierre/diffs vs CodeMirror 6**, buy by default);
-  - streaming discovery;
-  - autocrlf blob hashing;
-  - AI commit CLI timing;
-  - cleanup safety (junction hazard, partial removal, squash detection, sizing, and tool reactions), on throwaway repos only.
+- **Implementation is underway.** Read **[HANDOFF.md](HANDOFF.md) first** for the mandate, then [STATUS.md](docs/STATUS.md) for current progress.
+- The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. First-time participant testing remains open.
+- The [Phase 0 spikes](docs/spikes/README.md) selected Tauri 2.13 and Pierre as the diff integration candidate. Windows watch, AI commit, T3 hand-off and cleanup still have production verification gates in [STATUS.md](docs/STATUS.md).
 - The autonomous defaults from [HANDOFF.md §9](HANDOFF.md) are recorded in [CONCERNS §5](docs/CONCERNS.md) and the [PROPOSAL decision log](docs/PROPOSAL.md).
 
 ## Read in this order
@@ -22,7 +15,7 @@ Read this file first. It says what the project is, where it stands, and which de
 1. [docs/FEATURES.md](docs/FEATURES.md): every feature with v1/v1.1/v1.2 status, the AI-native philosophy, and the test for new ideas.
 2. [docs/CONCERNS.md](docs/CONCERNS.md): open concerns (visual clutter / cognitive load, AI commit, T3 Code), risks, unanswered questions, and the to-do backlog.
 3. [docs/PROPOSAL.md](docs/PROPOSAL.md) **v0.2**: authoritative decisions on stack, architecture, concurrency rules, error states and roadmap, with a decision log.
-4. [docs/design/](docs/design/README.md): the working [mockup.html](docs/design/mockup.html) (a baseline, **not final**; it predates AI-first commit and the simplicity review) and the **archive of past attempts** with screenshots and user feedback.
+4. [docs/design/](docs/design/README.md): the simplicity review, working mockup and **archive of past attempts** with screenshots and user feedback.
 5. [docs/research/](docs/research/) 01–08: the evidence (07–08 cover stale worktree and branch cleanup). **Where research conflicts with PROPOSAL v0.2 or FEATURES.md, those win.** Docs 02 and 05 have banners listing their superseded parts.
 6. [docs/spikes/](docs/spikes/README.md): the read-only benchmark and bundle-size scripts.
 

@@ -73,21 +73,21 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 
 | Layer | Decision | Why | Rejected |
 |---|---|---|---|
-| Shell | **Tauri 2.13**, final after the Phase 0 measurement | ~4–10 MB installer, Rust core, binary IPC, updater and signing. GitButler and GG are precedents. | **Electron**: the strongest alternative (one language, identical Chromium), but the ~100 MB installer contradicts "extremely lightweight". **Avalonia**: plan B, *only* if chosen at Phase 0. **Pure web/PWA**: can't discover folders, no worktrees or SSH, Chromium-only. **TUI**: fails "pretty" and file viewing. ([03](research/03-app-shell-and-frontend.md), [06 §6](research/06-challenge-review.md)) |
+| Shell | **Tauri 2.13**, selected after the [Windows baseline](spikes/tauri/README.md) | Rust core, binary IPC and a 1.09 MiB baseline installer. | Electron, Avalonia, browser, terminal ([03](research/03-app-shell-and-frontend.md), [06 §6](research/06-challenge-review.md)) |
 | Rust/TS split | **Thin Rust core**: spawn git, discovery, watchers, SQLite, IPC channels (~2–4k lines). Parsing, the seen model and grouping may live in TypeScript. | Solo developer, new to Rust, AI-assisted | A fat Rust core |
 | Frontend | **Svelte 5 (runes) + plain Vite + TypeScript**, no SvelteKit | 13 KB runtime and fine-grained updates; a single window needs no router | React, Solid |
 | UI kit | **bits-ui** primitives plus our CSS tokens; **Lucide** icons | Accessible and headless | Full component suites |
 | Lists | **@tanstack/svelte-virtual** | Virtualizes history, file lists and the sidebar | — |
-| Diff viewer | **Buy**: @pierre/diffs vs CodeMirror 6 MergeView bake-off. Build custom only if both fail the test (50k-line diff at 60 fps, copy 200 lines, find works) | A custom renderer (selection, find, screen readers across virtual rows) is the biggest schedule risk | Monaco (0.8–3.2 MB gz), diff2html (no virtualization) |
+| Diff viewer | **@pierre/diffs 1.7.2** as the integration candidate, lazy-loaded through an app adapter | Preserved Git hunks, found deleted and added text, and reached 60 FPS in the [headless Edge bake-off](spikes/diff-viewer/README.md). Measure plain-text-first launch, mixed-side copy and reduced syntax assets on WebView2. | CodeMirror with Git ranges remains the fallback, with deleted-line find to be addressed. |
 | Highlighting | Shiki core + JS regex engine in a worker, lazy languages (~53 KB gz), via whichever viewer wins | VS Code-quality grammars, light on weight | Shiki WASM, highlight.js |
 | Git engine | **git CLI only in v1**, behind a `GitRead`/`GitWrite` trait. One persistent `git cat-file --batch` per open repo for blobs. HEAD, branch and in-progress state come from plain file reads. **gix becomes a later optimization**, used only if measured latency misses budget. | Log is 28 ms p50 and status 31 ms p50. The real cost is the **23–30 ms Windows process spawn**, which the persistent process and file reads avoid. gix ships breaking releases monthly and risks diff and CRLF parity. ([04](research/04-git-engine-and-architecture.md)) | libgit2/git2 |
 | Git install | **System Git for Windows ≥ 2.37**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
-| Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, seen-marks and scan state. **Settings in one JSON file.** Hashes only, never file contents. | Indexed seen-state queries; privacy | Snapshot cache (cut, see §10) |
+| Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
 | Fonts | **Segoe UI Variable / system-ui** for the UI (0 bytes); bundled **JetBrains Mono** for code. Inter is optional. | Lightness and native rendering on Windows | Bundling two variable UI fonts |
 | Packaging | NSIS per-user installer, Azure Artifact Signing, tauri-plugin-updater on GitHub Releases, winget via CI | Windows-first | — |
 
-**Budgets:** set after Phase 0 measures the baseline. Starting targets: installer ≤ 10 MB; idle memory **measured baseline + 60 MB** and **≤ 25% of VS Code**; warm launch ≤ 1 s to the cached sidebar; hot-repo refresh ≤ 100 ms p50. Cold start after reboot is measured separately.
+**Budgets:** installer ≤ 10 MB; initial frontend ≤ 150 KB gzip; warm launch ≤ 1 s to cached projects; hot-repo refresh ≤ 100 ms p50. The idle target remains baseline + 60 MiB and ≤ 25% of like-for-like VS Code private working set. The [first shell run](spikes/tauri/README.md) measured 69.88 MiB and a 380.13 MiB VS Code snapshot, making roughly 95 MiB the stricter comparison on that session. Record the workload with the final app measurements. Measure post-reboot launch separately.
 
 ---
 
@@ -168,17 +168,10 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 
 ---
 
-## 6. UX and visual design (see [05](research/05-ux-and-visual-design.md); revised per [06 §2–3](research/06-challenge-review.md))
+## 6. UX and visual design
 
-- **Layout:**
-  - **title bar:** repo › branch breadcrumb, **Fetch / Pull / Push** buttons, Ctrl+K hint;
-  - **dim sidebar** (240 px; collapses to an icon rail);
-  - **list pane** (340 px; with the commit box on Changes);
-  - **diff / viewer** (flex);
-  - **status bar.**
-  
-  The diff is always unified by default; split is opt-in. On narrow windows, the sidebar auto-collapses when a diff has focus.
-- **Default screen:** the most recently active repo, on its Changes tab. "What's new" is one click away at the top of the sidebar.
+- **Layout:** one header with a `repo · branch` picker, one state-specific remote action, Open in, and Commands. The collapsed rail offers What's new, a stable project shortcut, Expand, and Settings. The review area shows Changes · History · Files, a list, and the unified diff or file viewer. Eligible Changes have one `Commit N files` action. [Control inventory and design debate](design/SIMPLICITY.md)
+- **Default screen:** the last reviewed checkout on Changes, or the first available checkout after discovery. What's new opens from the rail. Split diff stays opt-in.
 - **Visual language:** *a calm, near-monochrome reading surface: Linear's restraint, GitHub's diff vocabulary, Raycast's palette.*
   - Neutral OKLCH hue 265, chroma ≤ 0.012. The sidebar is dimmer than the content in both themes.
   - One blue accent (hue 258).
@@ -290,3 +283,17 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Checkout terminology | Workspace or worktree → **worktree** in technical copy and Settings; `repo · branch` in the review UI | Show the identity readers use to navigate and use Git terminology when needed |
 | Size refresh | Open → **measure on opening Free up space**, with a separate cheap free-space check | Bound background IO during review |
 | Name and publication | Open → **keep the working name and develop locally** | The handoff reserves publication decisions for the user |
+
+### Challenge, simplicity review and Phase 0
+
+| Changed | From → To | Reason |
+|---|---|---|
+| Differentiation | Worktree awareness and discovery alone → **cross-tool review with stable review state and exact hand-off** | Worktree switching, discovery and cleanup are available in parts of the competitive set. [Challenge round](research/09-challenge-round.md) |
+| Default navigation | Competing layout candidates → **single `repo · branch` picker with current-repo rows, explicit repository browse, global search and a stable collapsed rail** | Reviewers converged after debating the discovery benefit of separate selectors. The combined layout gives a labeled Open in within 12 controls. [Simplicity review](design/SIMPLICITY.md) |
+| Sidebar grouping | Pinned, root groups and Active/Dormant → **named repository list and stable shortcuts** | One browse path. Root can qualify duplicate names or filter search results. |
+| Shell | Candidate → **Tauri 2.13** | Baseline measured 69.88 MiB private working set, 524 ms warm median, 1.09 MiB NSIS. [Shell spike](spikes/tauri/README.md) |
+| Diff viewer | Open bake-off → **lazy Pierre candidate with mixed-side copy and WebView2 gates** | Preserved Git's hunks and found deletions. The full grammar set and syntax startup are costly. [Diff spike](spikes/diff-viewer/README.md) |
+| Settings storage | JSON → **SQLite with roots and seen marks** | One versioned app state store, with tested persistence and safe refusal of future schemas. |
+| AI provider verification | Installed CLI implies availability → **verify tool isolation for the supported deployment** | Both generated synthetic messages. The Codex probe found version-specific tool exposure and Claude managed settings still need verification. Offer manual entry where isolation cannot be verified. [CLI spike](spikes/ai-commit/README.md) |
+| Worktree cleanup | Git exit status assumed authoritative → **verify checkout path and registration independently, require safe identity and recoverable content** | Git dropped registrations on apparent success and on partial failure. It also deleted unique ignored data. [Windows safety spike](spikes/cleanup/WINDOWS-SAFETY.md) |
+| T3 hand-off | Protocol or exe with path unverified → **compatible `t3 app <path>` activates a folder and opens a draft when available**, with labeled copy-path fallback | Installed Nightly contains the activation service. The CLI is absent on PATH and exact live routing remains unverified. [Challenge round](research/09-challenge-round.md#t3-folder-open-verification) |

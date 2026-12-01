@@ -8,5 +8,10 @@ These are the throwaway scripts behind the measured numbers in the research docs
 | `ai-workflow/` | `scan.sh`: AI-trailer share, worktree inventory, branch naming, dirty counts | [research/02 §2](../research/02-ai-workflow.md) |
 | `bundle-size/` | Production bundle sizes for Svelte 5 plus diff and highlighting candidates (CodeMirror 6, Shiki, Monaco, @pierre/diffs…). Run `npm install`, then `node build.mjs`. `results.json` holds the measured output. | [research/03 §5](../research/03-app-shell-and-frontend.md) |
 | `cleanup/` | Disk held by agent worktrees, safety tiers, stale branches and scan timing (`scan.mjs`, `summarize.mjs`, `homes.mjs`). Has its own [README](cleanup/README.md). | [research/08](../research/08-cleanup-disk-spike-results.md) |
+| `tauri/` | Windows private working set, WebView2 startup and NSIS size | [Shell baseline](tauri/README.md) |
+| `live-git/` | Streaming, 230-checkout watcher load, concurrent status and commits, and Git-normalized blob identity | [Live Git spikes](live-git/README.md) |
+| `diff-viewer/` | Unified diff fidelity, search, selection, scroll and asset sizes | [Viewer bake-off](diff-viewer/README.md) |
+| `ai-commit/` | Synthetic commit-message generation, tool isolation and timing | [CLI spike](ai-commit/README.md) |
+| `cleanup/fixture.ps1` | Junction, held file, ignored data, partial removal, squash and sizing on NTFS | [Windows safety spike](cleanup/WINDOWS-SAFETY.md) |
 
-**Safety:** the git scripts are strictly read-only. They use `--no-optional-locks`, `GIT_OPTIONAL_LOCKS=0`, `-c core.fsmonitor=false`, and only the commands `status`, `log`, `ls-files` and `check-ignore`. The default root is `C:\Programming_Files`; pass a different path as the first argument.
+**Safety:** the original research scripts perform read-only Git queries. New Phase 0 scripts that exercise writes or deletion create fresh temporary fixture repositories and keep their experiments inside those fixtures. The individual docs describe paths and behavior.

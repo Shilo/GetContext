@@ -1,5 +1,7 @@
 # 05 - UX, Information Architecture and Visual Design System
 
+> **Implementation update:** the [simplicity review](../design/SIMPLICITY.md) and [proposal §6](../PROPOSAL.md#6-ux-and-visual-design) supersede this document's navigation, commit, sync and diff-default layout. Keep the visual-token research as a starting point.
+
 > **⚠ Partly superseded by [PROPOSAL.md v0.2](../PROPOSAL.md) (§6, §10) and [06-challenge-review.md](06-challenge-review.md). The [mockup](../design/mockup.html) reflects the current design.** The reference study, visual tokens (§5, with the CB and hover tokens already updated), typography scale, motion and accessibility rules all still hold. These parts changed:
 > - **The default screen is a GitHub-Desktop-shaped repo view** (Changes · History · Files), not the Inbox. "What's new" is the first sidebar entry, not the home screen. §1, §3.2, §3.4, §4.1 and §6.1 describe the older Inbox-first model.
 > - **"Seen" is implicit, like unread email:** a file or commit is marked when opened for about 1 s, with an optional quiet "Viewed" checkbox. It is keyed by git blob ID. The `V`-driven triage loop is optional, not the core flow.

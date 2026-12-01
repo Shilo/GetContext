@@ -138,8 +138,8 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Live discovery | v1 | Watches root folders for new or removed repos |
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
-| Sidebar | v1 | **Leaning: collapsed icon rail by default** (project tiles, What's new icon, changing/unread dots); expanding it is the progressive-disclosure step. *The category model (Pinned / folder groups / Active-Dormant) is confusing and under review, as is the switcher-first direction ([CONCERNS §1](CONCERNS.md))* |
-| Fast repo and worktree switching | v1 | Type-to-filter switchers sorted by agent activity; jump between the last two worktrees; "next changing worktree" (layout per the simplicity review) |
+| Sidebar | v1 | **Collapsed icon rail by default**, with What's new, a stable project shortcut, Expand and Settings. The expanded view is a single named repository list. [Simplicity review](design/SIMPLICITY.md) |
+| Fast repo and worktree switching | v1 | One `repo · branch` picker with immediate same-repo selection, explicit repository browsing, and search across all checkouts. Preserve result order during navigation. Jump between the last two worktrees or to the next changing worktree. |
 | Two-badge rule | v1 | Priority: Changing › conflict › unread › dirty › ahead/behind |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
@@ -180,7 +180,7 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Keyboard accelerators | v1 | J/K, N/P, V, C, E, Ctrl+P; listed in a `?` sheet; everything also clickable |
 | Themes | v1 | Dark / light / system; colorblind diff mode (teal/orange) |
 | Responsive | v1 | The sidebar collapses to an icon rail on narrow windows. The diff stays unified at every width unless the user chose split |
-| Settings access | v1 | A settings button in the sidebar footer, **visible in both the expanded sidebar and the collapsed rail** (the user leans toward keeping it; to be confirmed in the simplicity review). Also reachable from the palette |
+| Settings access | v1 | A settings button in both sidebar states, plus the command palette |
 | Settings and onboarding | v1 | Settings view; "Git not installed" onboarding; clear error states |
 | Mica / vibrancy window materials | later | — |
 | macOS and Linux | later | — |

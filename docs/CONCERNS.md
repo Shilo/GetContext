@@ -6,6 +6,8 @@
 
 ## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(open, needs a dedicated review)**
 
+**Implementation update:** the [simplicity review](design/SIMPLICITY.md) compared three layouts, researched current Git and non-Git products, and reached agreement on a combined checkout picker with labeled Open in. The original concerns below are preserved for comparison. First-time participant and installed UI checks are still pending.
+
 ### The concern (user's words, paraphrased closely)
 > The workflow and functionality make a lot of sense, but I'm not sure about having so much on the screen at once. When an application has a ton of buttons and a ton of text, it becomes an overload of too much data at once. I want it to be simplicity first **without hindering the functionality**. I don't know if that's even possible, or how to improve it, but it needs to be challenged and reviewed.
 
