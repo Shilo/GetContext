@@ -2,5 +2,6 @@
 
 pub mod discovery;
 pub mod git;
+pub mod repositories;
 pub mod store;
 pub mod watch;
