@@ -2,9 +2,11 @@
 
 Measures how much disk agent worktrees (T3 Code, Claude, Codex, others) hold, how many of them and how many local branches are stale, and how long such a scan takes. Results are in [research/08](../../research/08-cleanup-disk-spike-results.md).
 
+The separate [Phase 0 Windows safety fixture](WINDOWS-SAFETY.md) runs removal experiments inside a fresh temporary repo. Its setup, teardown and results are documented alongside the fixture.
+
 ## Safety
 
-**All three scripts are strictly read-only. They never delete, move, prune, rename or modify anything.**
+**The three measurement scripts below only read repository and tool data.**
 
 - Every git call goes through one wrapper in `scan.mjs` that refuses any subcommand outside a read-only allow-list: `worktree list`, `status`, `for-each-ref`, `merge-base`, `cherry`, `rev-list`, `log`, `diff`, `patch-id`, `rev-parse`, `symbolic-ref` (read form only), `ls-files` and `check-ignore`.
 - Every git call uses `--no-optional-locks`, `-c core.fsmonitor=false`, `-c gc.auto=0`, `-c maintenance.auto=false`, `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`. Diffs use `--no-ext-diff --no-textconv`. Nothing is fetched.
