@@ -107,6 +107,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "tempfile",
+ "windows-sys",
 ]
 
 [[package]]
