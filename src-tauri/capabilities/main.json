@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "Read saved root folders and show the native folder picker in the main window.",
+  "windows": ["main"],
+  "permissions": ["allow-get-roots", "allow-choose-folder"]
+}
