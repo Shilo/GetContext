@@ -1,0 +1,245 @@
+{
+  "timestamp": "2026-11-30T16:19:41.8990585-08:00",
+  "windows": "Microsoft Windows 11 Home 10.0.26200",
+  "lastBoot": "2026-11-29T21:51:00.4998610-08:00",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13700K",
+  "installedMemoryBytes": 34088136704,
+  "executableBytes": 3234816,
+  "executableSha256": "5DAADFE751424C82C3EB09A39817910B037BA8F39AE28555251BEF092599B2A5",
+  "installer": {
+    "bytes": 1140685,
+    "sha256": "8348B0F57F4687691A85C4661839CDE80A79052A85C813DCD9CA103F6148B28B"
+  },
+  "vscodeSnapshot": {
+    "processes": 14,
+    "privateWorkingSetBytes": 398589952
+  },
+  "runs": [
+    {
+      "run": "cold-profile-1",
+      "startupMs": 549.4,
+      "idleMemory": [],
+      "profileDrainMs": 32637
+    },
+    {
+      "run": "warm-profile-1",
+      "startupMs": 468.0,
+      "idleMemory": [],
+      "profileDrainMs": 29375
+    },
+    {
+      "run": "cold-profile-2",
+      "startupMs": 442.7,
+      "idleMemory": [],
+      "profileDrainMs": 24822
+    },
+    {
+      "run": "warm-profile-2",
+      "startupMs": 396.7,
+      "idleMemory": [],
+      "profileDrainMs": 11486
+    },
+    {
+      "run": "cold-profile-3",
+      "startupMs": 843.5,
+      "idleMemory": [],
+      "profileDrainMs": 1381
+    },
+    {
+      "run": "warm-profile-3",
+      "startupMs": 543.8,
+      "idleMemory": [],
+      "profileDrainMs": 761
+    },
+    {
+      "run": "cold-profile-4",
+      "startupMs": 1513.7,
+      "idleMemory": [],
+      "profileDrainMs": 1329
+    },
+    {
+      "run": "warm-profile-4",
+      "startupMs": 523.8,
+      "idleMemory": [],
+      "profileDrainMs": 4888
+    },
+    {
+      "run": "cold-profile-5",
+      "startupMs": 737.6,
+      "idleMemory": [],
+      "profileDrainMs": 1916
+    },
+    {
+      "run": "warm-profile-5",
+      "startupMs": 571.8,
+      "idleMemory": [
+        {
+          "millisecondsSinceReady": 10017,
+          "totalBytes": 73265152,
+          "processes": [
+            {
+              "pid": 19748,
+              "parentPid": 31804,
+              "role": "app",
+              "version": "0.1.0",
+              "privateWorkingSetBytes": 4087808
+            },
+            {
+              "pid": 35088,
+              "parentPid": 19748,
+              "role": "browser",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 25878528
+            },
+            {
+              "pid": 28024,
+              "parentPid": 35088,
+              "role": "crashpad-handler",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 1761280
+            },
+            {
+              "pid": 20112,
+              "parentPid": 35088,
+              "role": "gpu-process",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 20103168
+            },
+            {
+              "pid": 30468,
+              "parentPid": 35088,
+              "role": "utility/network.mojom.NetworkService",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 7213056
+            },
+            {
+              "pid": 51316,
+              "parentPid": 35088,
+              "role": "utility/storage.mojom.StorageService",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 2924544
+            },
+            {
+              "pid": 46728,
+              "parentPid": 35088,
+              "role": "renderer",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 11296768
+            }
+          ]
+        },
+        {
+          "millisecondsSinceReady": 15006,
+          "totalBytes": 73273344,
+          "processes": [
+            {
+              "pid": 19748,
+              "parentPid": 31804,
+              "role": "app",
+              "version": "0.1.0",
+              "privateWorkingSetBytes": 4087808
+            },
+            {
+              "pid": 35088,
+              "parentPid": 19748,
+              "role": "browser",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 25886720
+            },
+            {
+              "pid": 28024,
+              "parentPid": 35088,
+              "role": "crashpad-handler",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 1761280
+            },
+            {
+              "pid": 20112,
+              "parentPid": 35088,
+              "role": "gpu-process",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 20103168
+            },
+            {
+              "pid": 30468,
+              "parentPid": 35088,
+              "role": "utility/network.mojom.NetworkService",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 7213056
+            },
+            {
+              "pid": 51316,
+              "parentPid": 35088,
+              "role": "utility/storage.mojom.StorageService",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 2924544
+            },
+            {
+              "pid": 46728,
+              "parentPid": 35088,
+              "role": "renderer",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 11296768
+            }
+          ]
+        },
+        {
+          "millisecondsSinceReady": 20001,
+          "totalBytes": 73314304,
+          "processes": [
+            {
+              "pid": 19748,
+              "parentPid": 31804,
+              "role": "app",
+              "version": "0.1.0",
+              "privateWorkingSetBytes": 4087808
+            },
+            {
+              "pid": 35088,
+              "parentPid": 19748,
+              "role": "browser",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 25919488
+            },
+            {
+              "pid": 28024,
+              "parentPid": 35088,
+              "role": "crashpad-handler",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 1761280
+            },
+            {
+              "pid": 20112,
+              "parentPid": 35088,
+              "role": "gpu-process",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 20107264
+            },
+            {
+              "pid": 30468,
+              "parentPid": 35088,
+              "role": "utility/network.mojom.NetworkService",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 7213056
+            },
+            {
+              "pid": 51316,
+              "parentPid": 35088,
+              "role": "utility/storage.mojom.StorageService",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 2924544
+            },
+            {
+              "pid": 46728,
+              "parentPid": 35088,
+              "role": "renderer",
+              "version": "158.0.4370.45",
+              "privateWorkingSetBytes": 11300864
+            }
+          ]
+        }
+      ],
+      "profileDrainMs": 202
+    }
+  ]
+}
