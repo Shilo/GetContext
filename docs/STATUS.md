@@ -25,10 +25,12 @@ The [user README](../README.md) has setup, launch, build and verification comman
 
 The optimized benchmark build uses the temp-only `fixture-profile` feature. NSIS installed and uninstalled successfully in a temporary location with the feature disabled. A separate read-only scan of `C:\Programming_Files` saved 202 repositories and found 131 available linked worktrees in 6.2 seconds. It reported one discovery warning. The cleanup scan completed with 344 checkout entries after the time budget was raised. [Windows test and benchmark commands](../tests/e2e/README.md)
 
+The 31-minute WebView2 soak passed on integration build `7e5be89`. It processed 465 fixture commits and 918 concurrent status reads across 155 bursts, and checked 20,803 frames for movement before refresh. Private working set rose by 58.0 MiB between the early and late sample windows, just below the 60 MiB growth limit. The final toolbar build passed the 20-second regression smoke and the expanded native acceptance test. The Windows core suite passed 125 tests with one manual benchmark skipped. Seven Tauri tests, 17 frontend unit tests, and three Playwright scenarios passed.
+
 ## Release gates
 
 - The five-second comprehension test and pointer-only test still need participants. Automated keyboard and pointer walkthroughs check interactions in Edge and WebView2.
-- The installed launch needs an isolated Windows profile to avoid migrating an existing app database. The 31-minute soak is in progress. Post-reboot cold startup needs its own run.
+- The installed launch needs an isolated Windows profile to avoid migrating an existing app database. Post-reboot cold startup needs its own run.
 - The app provides copy-path handoff for agent tools. Direct T3, Claude and Codex handoff needs proof that the installed Windows builds reach the target checkout without silently starting a different workflow.
 - Claude and Codex generated synthetic commit messages. A deployment still needs real provider tool-isolation verification before enabling automatic commit messages. The normal build offers manual commit.
 - Free up space measures candidate folders. Deletion needs proof of rebuildability, safe handling of Windows alternate data streams and extended attributes, and agent lifecycle verification for whole worktrees. Shell path-based recycling also hit replacement and symlink races. [Windows cleanup findings](spikes/cleanup/WINDOWS-SAFETY.md) · [Recycle Bin findings](spikes/cleanup/WINDOWS-RECYCLE-BOUNDARY.md)
