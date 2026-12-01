@@ -1,5 +1,6 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
+pub mod commit;
 mod isolation;
 mod review;
 mod status;
@@ -20,7 +21,7 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -602,7 +603,7 @@ fn run_with_timeout(
         timeout,
         DEFAULT_READ_LIMIT,
         None,
-        false,
+        Capture::Complete,
     )
 }
 
@@ -613,7 +614,15 @@ fn run_bounded(
     limit: usize,
     stdin: Option<Vec<u8>>,
 ) -> Result<Output, GitError> {
-    run_process(command, label, started, TIMEOUT, limit, stdin, false)
+    run_process(
+        command,
+        label,
+        started,
+        TIMEOUT,
+        limit,
+        stdin,
+        Capture::Complete,
+    )
 }
 
 // A patch carries a NUL-terminated raw file header before its potentially
@@ -625,7 +634,57 @@ fn run_patch_output(
     limit: usize,
     stdin: Option<Vec<u8>>,
 ) -> Result<Output, GitError> {
-    run_process(command, label, started, TIMEOUT, limit, stdin, true)
+    run_process(
+        command,
+        label,
+        started,
+        TIMEOUT,
+        limit,
+        stdin,
+        Capture::Partial,
+    )
+}
+
+fn run_with_stdin(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+    timeout: Duration,
+    stdin: Stdio,
+) -> Result<Output, GitError> {
+    run_process(
+        command,
+        label,
+        started,
+        timeout,
+        DEFAULT_READ_LIMIT,
+        None,
+        Capture::Redirected(stdin),
+    )
+}
+
+fn run_foreground(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+) -> Result<Output, GitError> {
+    run_process(
+        command,
+        label,
+        started,
+        TIMEOUT,
+        DEFAULT_READ_LIMIT,
+        None,
+        Capture::Foreground,
+    )
+}
+
+enum Capture {
+    Complete,
+    Partial,
+    Redirected(Stdio),
+    /// A user-triggered write can run configured hooks and signing helpers.
+    Foreground,
 }
 
 fn run_process(
@@ -635,7 +694,7 @@ fn run_process(
     timeout: Duration,
     limit: usize,
     stdin: Option<Vec<u8>>,
-    allow_partial_stdout: bool,
+    capture: Capture,
 ) -> Result<Output, GitError> {
     let io_error = |stage, error: io::Error| GitError::Io {
         command: label.to_owned(),
@@ -649,7 +708,14 @@ fn run_process(
     if started.elapsed() >= timeout {
         return Err(timed_out());
     }
-    let mut process = isolation::spawn(command, stdin.is_some())
+    let allow_partial_stdout = matches!(capture, Capture::Partial);
+    let allow_children = matches!(capture, Capture::Foreground);
+    let input = match capture {
+        Capture::Redirected(input) => input,
+        _ if stdin.is_some() => Stdio::piped(),
+        _ => Stdio::null(),
+    };
+    let mut process = isolation::spawn(command, input, allow_children)
         .map_err(|(stage, error)| io_error(stage, error))?;
     let child = &mut process.child;
 

@@ -14,23 +14,21 @@ pub(super) struct Process {
 /// The returned process owns the restriction for the lifetime of the query.
 pub(super) fn spawn(
     command: &mut Command,
-    pipe_stdin: bool,
+    stdin: Stdio,
+    allow_children: bool,
 ) -> Result<Process, (&'static str, io::Error)> {
     command
-        .stdin(if pipe_stdin {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
     {
-        windows::spawn(command)
+        windows::spawn(command, allow_children)
     }
     #[cfg(not(windows))]
     {
         // Development fallback. The runner can terminate only the direct child.
+        let _ = allow_children;
         let child = command.spawn().map_err(|error| ("spawn", error))?;
         Ok(Process { child })
     }
@@ -49,8 +47,11 @@ mod windows {
     };
     use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED, ResumeThread};
 
-    pub(super) fn spawn(command: &mut Command) -> Result<Process, (&'static str, io::Error)> {
-        let job = new_job(Some(1))?;
+    pub(super) fn spawn(
+        command: &mut Command,
+        allow_children: bool,
+    ) -> Result<Process, (&'static str, io::Error)> {
+        let job = new_job((!allow_children).then_some(1))?;
         let child = spawn_in_job(command, &job)?;
         Ok(Process { child, _job: job })
     }
@@ -123,7 +124,17 @@ mod windows {
 
     #[cfg(test)]
     mod tests {
-        use super::super::spawn as spawn_restricted;
+        fn spawn_restricted(
+            command: &mut Command,
+            pipe_stdin: bool,
+        ) -> Result<Process, (&'static str, io::Error)> {
+            let stdin = if pipe_stdin {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            };
+            super::super::spawn(command, stdin, false)
+        }
         use super::*;
         use crate::git::{Git, background_command};
         use std::env;
