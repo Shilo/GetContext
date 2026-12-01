@@ -74,6 +74,7 @@ export interface GitClient {
   getPreferences(): Promise<Partial<Record<Preference, string>>>;
   setPreference(preference: Preference, value: string): Promise<void>;
   listRepositories(): Promise<Repository[]>;
+  setRepositoryHidden(repositoryId: string, hidden: boolean): Promise<void>;
   scanRoot(rootId: number, onUpdate: (message: ScanUpdate) => void): Promise<ScanResult>;
   checkoutStatus(checkoutId: string): Promise<CheckoutStatus>;
   watch(callback: (event: Invalidation) => void): Promise<() => void>;
@@ -97,6 +98,7 @@ export function createClient(): GitClient {
     getPreferences: () => invoke('get_preferences'),
     setPreference: (preference, value) => invoke('set_preference', { preference, value }),
     listRepositories: () => invoke('list_repositories'),
+    setRepositoryHidden: (repositoryId, hidden) => invoke('set_repository_hidden', { repositoryId, hidden }),
     scanRoot(rootId, onUpdate) {
       const updates = new Channel<ScanUpdate>(onUpdate);
       return invoke('scan_root', { rootId, updates });

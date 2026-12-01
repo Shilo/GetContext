@@ -25,7 +25,6 @@
   type Theme = 'system' | 'dark' | 'light';
   type ReviewTab = 'Changes' | 'History' | 'Files';
   interface ReviewState {
-    status?: CheckoutStatus;
     pending?: CheckoutStatus;
     error?: string;
   }
@@ -40,6 +39,7 @@
   const reviewClient = createReviewClient();
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
+  const displayedStatuses = new SvelteMap<string, CheckoutStatus>();
   const lastReviewed = new SvelteMap<string, string>();
   const selectedFiles = new SvelteMap<string, string>();
   const queuedScans = new Set<number>();
@@ -75,6 +75,7 @@
   let handoffId = $state<string>();
   let handoffTool = $state('');
   let syncing = $state<string>();
+  let syncTarget = $state.raw<{ id: string; status: CheckoutStatus; token?: string; error?: string }>();
   let news = $state.raw<ActivityItem[]>([]);
   let newsBusy = $state(false);
   let newsPartial = $state(false);
@@ -83,23 +84,39 @@
 
   const choices = $derived(choicesFor(repositories));
   const shownRepositories = $derived(repositories.filter((repo) => !repo.hidden));
+  const hiddenRepositories = $derived(repositories.filter((repo) => repo.hidden));
   const target = $derived(choices.find(({ checkout }) => checkout.id === savedCheckoutId)
     ?? choices.find(({ checkout, repository }) => checkout.available && repository.available)
     ?? choices[0]);
   const targetId = $derived(target?.checkout.id);
   const railProject = $derived(shownRepositories.find((repo) => repo.id === railRepoId) ?? target?.repository);
   const review = $derived(targetId ? reviews.get(targetId) : undefined);
+  const displayedStatus = $derived(targetId ? displayedStatuses.get(targetId) : undefined);
   const syncAction = $derived.by<SyncAction | undefined>(() => {
-    const status = review?.status;
+    const status = displayedStatus;
     if (!status?.head || !status.branch || !status.upstream) return undefined;
     return status.behind > 0 ? 'pull_fast_forward' : status.ahead > 0 ? 'push' : 'fetch';
+  });
+  const reviewedSync = $derived(syncTarget?.id === targetId && syncTarget?.status === displayedStatus ? syncTarget : undefined);
+
+  $effect(() => {
+    const id = targetId;
+    const status = displayedStatus;
+    if (!desktop || !id || !syncAction || !status || status.operation || !reviewClient.reviewSyncTarget) return;
+    let stale = false;
+    void reviewClient.reviewSyncTarget(id, status).then((token) => {
+      if (!stale) syncTarget = { id, status, token };
+    }, (error: unknown) => {
+      if (!stale) syncTarget = { id, status, error: message(error) };
+    });
+    return () => { stale = true; };
   });
   const scanning = $derived([...scans.values()].some((scan) => scan.running));
   const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
   const recentChanges = $derived(choices.filter(({ checkout, repository }) =>
     checkout.available && repository.available && Boolean(
       news.some((item) => item.kind === 'changes' && item.checkoutId === checkout.id) ||
-      (reviews.get(checkout.id)?.pending ?? reviews.get(checkout.id)?.status)?.files.length,
+      (reviews.get(checkout.id)?.pending ?? displayedStatuses.get(checkout.id))?.files.length,
     ),
   ));
   const previousCheckout = $derived(choices.find(({ checkout, repository }) =>
@@ -166,7 +183,7 @@
       if (disposed) return;
       rootIds.filter((id) => roots.some((root) => root.id === id)).forEach((id) => void scan(id));
       for (const id of checkoutIds) {
-        if (id === targetId || reviews.has(id)) void loadStatus(id);
+        if (id === targetId || displayedStatuses.has(id) || reviews.has(id)) void loadStatus(id);
       }
     }).then((stop) => {
       if (disposed) stop();
@@ -276,7 +293,7 @@
     if (!railRepoId || !shownRepositories.some((repo) => repo.id === railRepoId)) railRepoId = target.repository.id;
     lastReviewed.set(target.repository.id, target.checkout.id);
     const id = target.checkout.id;
-    if (!reviews.has(id) && !readingStatus.has(id)) void loadStatus(id);
+    if (!displayedStatuses.has(id) && !reviews.has(id) && !readingStatus.has(id)) void loadStatus(id);
   }
 
   async function loadStatus(id: string) {
@@ -291,12 +308,13 @@
         try {
           const next = await client.checkoutStatus(id);
           if (disposed || queuedStatus.has(id)) continue;
-          const previous = reviews.get(id)?.status;
+          const previous = displayedStatuses.get(id);
           // Status cannot detect a second edit to an already-modified path.
           if (!applyingStatus.has(id) && previous && (previous.files.length || next.files.length || previous.head !== next.head)) {
-            reviews.set(id, { status: previous, pending: next });
+            reviews.set(id, { pending: next });
           } else {
-            reviews.set(id, { status: next });
+            displayedStatuses.set(id, next);
+            reviews.delete(id);
           }
         } catch (error) {
           if (!disposed && !queuedStatus.has(id)) reviews.set(id, { ...reviews.get(id), error: message(error) });
@@ -311,8 +329,10 @@
 
   function applyStatus() {
     if (!targetId) return;
-    if (review?.pending && !review.error) reviews.set(targetId, { status: review.pending });
-    else refreshStatus(targetId);
+    if (review?.pending && !review.error) {
+      displayedStatuses.set(targetId, review.pending);
+      reviews.delete(targetId);
+    } else refreshStatus(targetId);
   }
 
   function refreshStatus(checkoutId: string) {
@@ -354,6 +374,17 @@
   function showCleanup() {
     if (page !== 'cleanup') cleanupReturnPage = page;
     page = 'cleanup';
+  }
+
+  async function setHidden(repository: Repository, hidden: boolean) {
+    try {
+      await client.setRepositoryHidden(repository.id, hidden);
+      repositories = repositories.map((item) => item.id === repository.id ? { ...item, hidden } : item);
+      if (hidden && !choices.some(({ checkout }) => checkout.id === savedCheckoutId)) savedCheckoutId = undefined;
+      loadTarget();
+    } catch (error) {
+      notice = `Couldn’t update repository visibility. ${message(error)}`;
+    }
   }
 
   async function showNews() {
@@ -428,13 +459,13 @@
 
   async function syncCheckout(action = syncAction) {
     const id = targetId;
-    const snapshot = review?.status;
-    if (!action || !id || !snapshot?.upstream || snapshot.operation || syncing) return;
+    const token = reviewedSync?.token;
+    if (!action || !id || !token || syncing) return;
     syncing = id;
     try {
-      await reviewClient.sync(id, action, snapshot);
+      await reviewClient.sync(id, action, token);
       notice = action === 'push' ? 'Commits pushed.' : action === 'fetch' ? 'Upstream fetched.' : 'Checkout updated.';
-      await loadStatus(id);
+      refreshStatus(id);
     } catch (error) {
       notice = message(error);
     } finally {
@@ -448,9 +479,10 @@
     { label: 'Next changing checkout', run: () => { if (nextChangingCheckout) selectCheckout(nextChangingCheckout); }, enabled: Boolean(nextChangingCheckout) },
     { label: 'What’s new', run: showNews, enabled: desktop },
     { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
+    { label: 'Hide current repository', run: () => { if (target) return setHidden(target.repository, true); }, enabled: Boolean(target) },
     { label: 'Refresh changes', run: applyStatus, enabled: Boolean(target?.checkout.available) },
-    { label: 'Compare with branch', run: () => { page = 'compare'; }, enabled: Boolean(review?.status?.head) },
-    { label: 'Fetch', run: () => syncCheckout('fetch'), enabled: Boolean(syncAction && !review?.status?.operation) },
+    { label: 'Compare with branch', run: () => { page = 'compare'; }, enabled: Boolean(displayedStatus?.head) },
+    { label: 'Fetch', run: () => syncCheckout('fetch'), enabled: Boolean(reviewedSync?.token && !syncing) },
     { label: 'Open in', run: showHandoff, enabled: Boolean(target) },
     { label: railExpanded ? 'Collapse sidebar' : 'Expand sidebar', run: toggleRail, enabled: desktop },
     { label: 'Settings', run: showSettings, enabled: desktop },
@@ -498,7 +530,7 @@
         <span class="checkout-identity">
           <strong class="repo-name">{target.repository.name}</strong>
           <span class="separator">·</span>
-          <span class="branch-name">{review?.status?.branch ?? checkoutLabel(target.checkout)}</span>
+          <span class="branch-name">{displayedStatus?.branch ?? checkoutLabel(target.checkout)}</span>
           {#if qualifier}<span class="target-qualifier" title={qualifier}>({qualifier})</span>{/if}
         </span>
         <ChevronDown class="disclosure-icon" />
@@ -510,10 +542,10 @@
     <div class="toolbar-actions">
       {#if target}
         {#if syncAction}
-          <button class="button" onclick={() => syncCheckout()} disabled={Boolean(syncing || review?.status?.operation)}
-            title={review?.status?.operation ?? review?.status?.upstream ?? ''}>
-            {#if syncAction === 'push'}<ArrowUp /> Push {review?.status?.ahead ?? ''}
-            {:else if syncAction === 'pull_fast_forward'}<ArrowDown /> Pull {review?.status?.behind ?? ''}
+          <button class="button" onclick={() => syncCheckout()} disabled={Boolean(syncing || !reviewedSync?.token)}
+            title={displayedStatus?.operation ?? reviewedSync?.error ?? displayedStatus?.upstream ?? ''}>
+            {#if syncAction === 'push'}<ArrowUp /> Push {displayedStatus?.ahead ?? ''}
+            {:else if syncAction === 'pull_fast_forward'}<ArrowDown /> Pull {displayedStatus?.behind ?? ''}
             {:else}<RefreshCw /> Fetch{/if}
           </button>
         {/if}
@@ -571,6 +603,18 @@
 
         {#if desktop}
           <button class="button bordered" onclick={showCleanup}>Free up space</button>
+        {/if}
+
+        {#if hiddenRepositories.length}
+          <section class="settings-section" aria-labelledby="hidden-heading">
+            <h2 id="hidden-heading">Hidden repositories</h2>
+            {#each hiddenRepositories as repository (repository.id)}
+              <div class="setting-row">
+                <span title={repository.path}>{repository.name}</span>
+                <button class="button bordered" onclick={() => setHidden(repository, false)}>Show repository</button>
+              </div>
+            {/each}
+          </section>
         {/if}
 
         <section class="settings-section" aria-labelledby="appearance-heading">
@@ -668,16 +712,16 @@
       </div>
     {:else if page === 'cleanup'}
       <CleanupPane onBack={() => { page = cleanupReturnPage; }} />
-    {:else if page === 'compare' && target && review?.status?.head}
+    {:else if page === 'compare' && target && displayedStatus?.head}
       {#key target.checkout.id}
-        <BranchCompare checkoutId={target.checkout.id} head={review.status.head} client={reviewClient} {theme} {colorblind}
+        <BranchCompare checkoutId={target.checkout.id} head={displayedStatus.head} client={reviewClient} {theme} {colorblind}
           onBack={() => { page = 'review'; tab = 'Changes'; }} />
       {/key}
     {:else if target}
       <ReviewPane
         checkout={target.checkout}
         available={target.checkout.available && target.repository.available}
-        status={review?.status}
+        status={displayedStatus}
         pending={review?.pending}
         error={review?.error}
         selectedPath={selectedFiles.get(target.checkout.id)}

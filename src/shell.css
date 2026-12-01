@@ -356,6 +356,7 @@ kbd {
   background: var(--surface);
   border-inline-end: 1px solid var(--line);
 }
+.commit-slot { margin-top: auto; flex: none; }
 .review-tabs, .file-heading { min-height: 40px; border-block-end: 1px solid var(--line); }
 .review-tabs { display: flex; align-items: stretch; padding: 0 7px; gap: 3px; }
 .review-tabs button {

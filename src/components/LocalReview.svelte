@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Check, Columns2, Copy, Search } from '@lucide/svelte';
+  import { untrack } from 'svelte';
   import DiffViewer from './DiffViewer.svelte';
   import type { CheckoutStatus, FileChange } from '../client';
   import { bytesOf, localScopes, textOf } from '../review-client';
@@ -34,19 +35,22 @@
     : result?.metadata.binary || result?.metadata.after?.lfs || result?.metadata.before?.lfs ? 'binary'
     : result?.metadata.line_endings_only || !patch ? 'empty' : 'text');
 
+  const activeRequest = $derived.by(() => ({ checkoutId, path: file.path, previousPath: file.previousPath, source, client, status, retry }));
+
   $effect(() => {
-    const target = { checkoutId, path: file.path, previousPath: file.previousPath, source, client };
-    // Hold the displayed patch until the parent applies the newer status snapshot.
-    void status;
-    void retry;
+    const target = activeRequest;
     let stale = false;
     let preview: string | undefined;
-    result = undefined;
-    image = undefined;
+    // Keep the current text mounted while a new request is in flight. An
+    // identical patch keeps the same renderer and its scroll position.
     error = '';
-    loading = Boolean(target.source);
-    viewed = undefined;
+    loading = Boolean(target.source) && !untrack(() => result);
     suppressAuto = false;
+    if (!target.source) {
+      result = undefined;
+      image = undefined;
+      viewed = undefined;
+    }
     if (target.source) {
       const oldPath = target.source === 'staged' && target.previousPath ? bytesOf(target.previousPath) : undefined;
       const path = bytesOf(target.path);
@@ -54,6 +58,7 @@
         .then(async (response) => {
           if (stale) return;
           result = response;
+          image = undefined;
           viewed = response.metadata.review_state ?? undefined;
           loading = false;
           if (target.source === 'staged' || !response.metadata.binary || !/\.(?:png|gif|jpe?g|webp)$/i.test(target.path)) return;
@@ -71,6 +76,9 @@
         })
         .catch((failure: unknown) => {
           if (stale) return;
+          result = undefined;
+          image = undefined;
+          viewed = undefined;
           error = failure instanceof Error ? failure.message : String(failure);
           loading = false;
         });

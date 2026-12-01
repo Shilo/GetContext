@@ -85,7 +85,11 @@ pub async fn scan_cleanup(
         let repos = {
             let store = app.state::<Mutex<Store>>();
             let store = store.lock().map_err(|_| "App state is unavailable")?;
-            catalog::watch_sources(&store)?.1
+            catalog::watch_sources(&store)?
+                .1
+                .into_iter()
+                .map(|source| source.inventory)
+                .collect::<Vec<_>>()
         };
         let git = if repos.is_empty() {
             None
@@ -115,7 +119,7 @@ pub async fn scan_cleanup(
 }
 
 fn tool_home(app: &AppHandle) -> Result<Option<PathBuf>, String> {
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "fixture-profile"))]
     if std::env::var_os("IGC_TEST_APP_DATA").is_some() {
         let Some(path) = std::env::var_os("IGC_TEST_CLEANUP_HOME") else {
             return Ok(None);

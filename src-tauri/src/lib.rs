@@ -15,7 +15,7 @@ mod live;
 mod review;
 
 fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "fixture-profile"))]
     if let Some(path) = std::env::var_os("IGC_TEST_APP_DATA") {
         let path = std::path::PathBuf::from(path).canonicalize()?;
         let temp = std::env::temp_dir().canonicalize()?;
@@ -184,6 +184,7 @@ pub fn run() {
             get_preferences,
             set_preference,
             catalog::list_repositories,
+            catalog::set_repository_hidden,
             catalog::scan_root,
             catalog::checkout_status,
             review::history,
@@ -195,6 +196,7 @@ pub fn run() {
             review::set_viewed,
             review::review_activity,
             actions::sync_checkout,
+            actions::review_sync_target,
             actions::open_checkout,
             commit::prepare_commit,
             commit::confirm_commit,

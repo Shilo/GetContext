@@ -67,6 +67,10 @@ async function mockTransport(page: Page, cached: boolean) {
       getPreferences: async () => preferences,
       setPreference: async (key, value) => { preferences[key] = value; },
       listRepositories: async () => [...repositories],
+      setRepositoryHidden: async (id, hidden) => {
+        const repository = repositories.find((repo) => repo.id === id);
+        if (repository) repository.hidden = hidden;
+      },
       scanRoot: async (_id, listener) => {
         emit = listener;
         await scan;
@@ -180,5 +184,14 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await expect(page.getByRole('tabpanel').getByRole('heading', { name: 'Build navigation' })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tabpanel').getByRole('button', { name: /src/ })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox', { name: 'Search commands' }).fill('hide current repository');
+  await page.keyboard.press('Enter');
+  await expect(trigger).toHaveAttribute('title', duplicateRepo.checkouts[0].path);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const hidden = page.getByRole('region', { name: 'Hidden repositories' });
+  await expect(hidden).toContainText('web-app');
+  await hidden.getByRole('button', { name: 'Show repository' }).click();
+  await expect(hidden).toBeHidden();
   await page.evaluate(() => window.mock.finish());
 });

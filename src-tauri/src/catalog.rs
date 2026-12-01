@@ -305,6 +305,21 @@ pub fn list_repositories(store: State<'_, Mutex<Store>>) -> Result<Vec<Repositor
     Ok(repos)
 }
 
+#[tauri::command]
+pub fn set_repository_hidden(
+    store: State<'_, Mutex<Store>>,
+    repository_id: String,
+    hidden: bool,
+) -> Result<(), String> {
+    let store = store.lock().map_err(|_| "App state is unavailable")?;
+    if !cached_sources(&store)?.contains_key(&repository_id) {
+        return Err("The repository is no longer in your saved folders.".into());
+    }
+    store
+        .set_repository_hidden(&repository_id, hidden)
+        .map_err(|error| error.to_string())
+}
+
 struct CancelScan(Arc<AtomicBool>);
 
 impl Drop for CancelScan {

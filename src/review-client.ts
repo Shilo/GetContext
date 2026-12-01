@@ -100,7 +100,8 @@ export interface ReviewClient {
   tree(checkoutId: string, revision: number[], directory: number[]): Promise<ReviewTree>;
   file(checkoutId: string, path: number[], revision?: number[]): Promise<BinaryResponse<FileMetadata>>;
   patch(checkoutId: string, scope: PatchScope, path: number[], oldPath?: number[]): Promise<BinaryResponse<PatchMetadata>>;
-  sync(checkoutId: string, action: SyncAction, status: CheckoutStatus): Promise<void>;
+  reviewSyncTarget?(checkoutId: string, status: CheckoutStatus): Promise<string>;
+  sync(checkoutId: string, action: SyncAction, reviewedTarget: string): Promise<void>;
   open(checkoutId: string, tool: HandoffTool): Promise<void>;
   setViewed?(checkoutId: string, identity: ReviewIdentity, viewed: boolean): Promise<ViewedState>;
   activity?(checkoutIds: string[], update: (item: ActivityItem) => void): Promise<boolean>;
@@ -119,9 +120,10 @@ export function createReviewClient(): ReviewClient {
     tree: (checkoutId, revision, directory) => invoke('review_tree', { checkoutId, revision, directory }),
     file: (checkoutId, path, revision) => payload('review_file', { checkoutId, path, revision }),
     patch: (checkoutId, scope, path, oldPath) => payload('review_patch', { checkoutId, scope, path, oldPath }),
-    sync: (checkoutId, action, status) => invoke('sync_checkout', {
-      checkoutId, action, expectedBranch: status.branch, expectedHead: status.head, expectedUpstream: status.upstream,
+    reviewSyncTarget: (checkoutId, status) => invoke('review_sync_target', {
+      checkoutId, expectedBranch: status.branch, expectedHead: status.head, expectedUpstream: status.upstream,
     }),
+    sync: (checkoutId, action, reviewedTarget) => invoke('sync_checkout', { checkoutId, action, reviewedTarget }),
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
     setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
     activity: (checkoutIds, update) => invoke('review_activity', { checkoutIds, updates: new Channel(update) }),
