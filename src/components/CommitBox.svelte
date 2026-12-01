@@ -240,7 +240,16 @@
   .commit-receipt { border-top: 1px solid var(--line); padding: 8px 2px; display: grid; gap: 3px; }
   .commit-receipt strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .receipt-actions, footer, header { display: flex; gap: 8px; align-items: center; }
-  .commit-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 18px; }
+  .commit-dialog {
+    inset: 0;
+    margin: auto;
+    width: min(680px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    padding: 18px;
+    overflow: auto;
+    background: var(--floating);
+    box-shadow: var(--shadow);
+  }
   .commit-content { display: grid; gap: 12px; }
   header { justify-content: space-between; }
   footer { justify-content: flex-end; }
