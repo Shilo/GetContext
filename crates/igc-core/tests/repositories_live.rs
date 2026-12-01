@@ -270,6 +270,73 @@ fn status_resolution_rejects_unknown_paths_and_replaced_checkouts() {
 }
 
 #[test]
+fn locked_worktree_without_its_marker_keeps_its_registration_but_is_unavailable() {
+    let fixture = Fixture::new();
+    let main = fixture.root.join("main");
+    let linked = fixture.root.join("linked");
+    fixture.init(&main);
+    fixture.worktree(&main, &linked, Some("agent"));
+    fixture.git(&main, &["worktree", "lock", git_path(&linked)]);
+    let read = |path: &Path, args: &[&OsStr]| fixture.read(path, args);
+    let original = inspect(&main, read).unwrap();
+    let tree = &original.worktrees[1];
+    assert!(tree.available());
+
+    fs::remove_file(linked.join(".git")).unwrap();
+    let next = inspect(&main, read).unwrap();
+    let missing = &next.worktrees[1];
+    assert_eq!(missing.path, tree.path);
+    assert_eq!(missing.git_dir, tree.git_dir);
+    assert!(missing.locked && !missing.prunable && !missing.available());
+    assert!(matches!(
+        next.resolve_checkout(&missing.path, read),
+        Err(RepositoryError::UnavailableCheckout)
+    ));
+}
+
+#[test]
+fn separate_git_dir_and_swapped_worktree_marker_require_exact_admin_identity() {
+    let fixture = Fixture::new();
+    let main = fixture.root.join("main");
+    let admin = fixture.root.join("administrative-dir");
+    let first = fixture.root.join("first");
+    let second = fixture.root.join("second");
+    fs::create_dir(&main).unwrap();
+    fixture.git(
+        &main,
+        &[
+            "init",
+            "-q",
+            "--template=",
+            "-b",
+            "main",
+            "--separate-git-dir",
+            git_path(&admin),
+        ],
+    );
+    fixture.git(&main, &["commit", "-qm", "seed", "--allow-empty"]);
+    fixture.worktree(&main, &first, None);
+    fixture.worktree(&main, &second, None);
+    let read = |path: &Path, args: &[&OsStr]| fixture.read(path, args);
+
+    let from_main = inspect(&main, read).unwrap();
+    assert_eq!(from_main.worktrees[0].path, main);
+    assert!(from_main.worktrees[0].available());
+    let linked = inspect(&first, read).unwrap();
+    let main_record = &linked.worktrees[0];
+    if main_record.path != main {
+        assert_eq!(main_record.path, admin);
+        assert!(!main_record.available());
+    }
+    assert!(linked.resolve_checkout(&first, read).is_ok());
+    fs::copy(second.join(".git"), first.join(".git")).unwrap();
+    assert!(matches!(
+        linked.resolve_checkout(&first, read),
+        Err(RepositoryError::RepositoryChanged)
+    ));
+}
+
+#[test]
 fn reads_live_gitmodules_without_following_includes_or_opening_declared_paths() {
     let fixture = Fixture::new();
     let repo = fixture.root.join("repo");

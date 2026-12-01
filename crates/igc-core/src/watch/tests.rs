@@ -70,6 +70,7 @@ fn native_git_changes_across_roots_and_external_worktree() {
     let projects = make_dir(fixture.path().join("projects"));
     let second = make_dir(fixture.path().join("second"));
     let repo = make_dir(projects.join("repo"));
+    let submodule = make_dir(repo.join("deps/module"));
     let linked = fixture.path().join("external-山");
     git(&repo, &["init", "-q", "-b", "main"]);
     git(&repo, &["commit", "-qm", "initial", "--allow-empty"]);
@@ -93,6 +94,8 @@ fn native_git_changes_across_roots_and_external_worktree() {
     let second_root = plan.add_root(&second).unwrap();
     plan.add_checkout(main.clone());
     plan.add_checkout(external.clone());
+    let submodule = submodule.canonicalize().unwrap();
+    plan.add_submodule(&main.checkout, submodule.clone());
     let (service, changes) = WatchService::start(plan.clone()).unwrap();
     await_change(&changes, &PLAN_CHANGED);
     service.replace_plan(plan).unwrap();
@@ -141,15 +144,31 @@ fn native_git_changes_across_roots_and_external_worktree() {
     fs::write(rebase.join("msgnum"), b"2").unwrap();
     await_change(&changes, &operation);
 
+    let lock_path = linked_git_dir.join("index.lock");
+    fs::write(&lock_path, b"fixture lock").unwrap();
+    let lock = await_change(&changes, &operation);
+    assert!(!lock.changes.contains(&Invalidation::Checkout(
+        main.checkout.clone(),
+        CheckoutChange::Operation
+    )));
+    fs::remove_file(lock_path).unwrap();
+    await_change(&changes, &operation);
+
+    fs::write(submodule.join(".git"), b"gitdir: disposable-fixture").unwrap();
+    let layout = Invalidation::Checkout(main.checkout.clone(), CheckoutChange::Layout);
+    let initialized = await_change(&changes, &layout);
+    assert!(
+        !initialized
+            .changes
+            .contains(&Invalidation::Discovery(second_root.clone()))
+    );
+
     let new_repo = make_dir(second.join("new-repo"));
     git(&new_repo, &["init", "-q"]);
     await_change(&changes, &Invalidation::Discovery(second_root));
 
     service.replace_plan(WatchPlan::default()).unwrap();
-    assert_eq!(
-        await_change(&changes, &PLAN_CHANGED).changes,
-        BTreeSet::from([PLAN_CHANGED])
-    );
+    await_change(&changes, &PLAN_CHANGED);
     fs::write(linked.join("after-removal.txt"), b"fixture edit").unwrap();
     assert!(matches!(
         changes.recv_timeout(Duration::from_millis(650)),
@@ -157,6 +176,61 @@ fn native_git_changes_across_roots_and_external_worktree() {
     ));
     service.shutdown();
     assert!(changes.recv().is_err());
+}
+
+#[test]
+fn replacement_preserves_both_debounced_and_published_topology() {
+    let (tx, messages) = mpsc::sync_channel(1);
+    let (wake, ready) = mpsc::sync_channel(1);
+    let pending = Arc::new(Mutex::new(BTreeSet::new()));
+    let stream = InvalidationStream {
+        ready,
+        pending: pending.clone(),
+    };
+    let mut worker = Worker {
+        ingress: Ingress {
+            tx,
+            overflowed: Arc::default(),
+        },
+        messages,
+        pending: Mailbox { wake, pending },
+        stopping: Arc::default(),
+        plan: WatchPlan::default(),
+        debounce: Debouncer::default(),
+        backend: None,
+        watches: BTreeMap::new(),
+        interval: DEFAULT_RECONCILE,
+    };
+    let published = Invalidation::Discovery(PathBuf::from("published"));
+    let debounced = Invalidation::Discovery(PathBuf::from("debounced"));
+    worker.pending.publish(BTreeSet::from([published.clone()]));
+    worker
+        .debounce
+        .add(Instant::now(), BTreeSet::from([debounced.clone()]));
+    worker.replace(WatchPlan::default());
+    assert_eq!(
+        stream.recv_timeout(TEST_TIMEOUT).unwrap().changes,
+        BTreeSet::from([published, debounced, PLAN_CHANGED])
+    );
+}
+
+#[test]
+fn undeclared_nested_markers_do_not_change_checkout_layout() {
+    let fixture = TempDir::new().unwrap();
+    let repo = make_dir(fixture.path().join("repo"));
+    let git_dir = make_dir(repo.join(".git"));
+    let checkout = CheckoutPaths::new(&repo, &git_dir, &git_dir).unwrap();
+    let mut plan = WatchPlan::default();
+    plan.add_root(fixture.path()).unwrap();
+    plan.add_checkout(checkout.clone());
+    plan.add_submodule(&checkout.checkout, checkout.checkout.join("deps/declared"));
+    plan.index();
+    let create = |path: &str| {
+        Event::new(EventKind::Create(CreateKind::File)).add_path(checkout.checkout.join(path))
+    };
+    let layout = Invalidation::Checkout(checkout.checkout.clone(), CheckoutChange::Layout);
+    assert!(!route(&plan, &create("deps/other/.git")).contains(&layout));
+    assert!(route(&plan, &create("deps/declared/.git/HEAD")).contains(&layout));
 }
 
 #[test]

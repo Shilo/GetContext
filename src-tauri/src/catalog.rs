@@ -1,21 +1,26 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, btree_map::Entry};
 use std::ffi::OsStr;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
-use std::sync::{Condvar, Mutex, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::time::Duration;
 
-use igc_core::discovery::{self, DiscoveryEvent, ScanOutcome};
+use igc_core::discovery::{
+    self, CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome,
+};
 use igc_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, StatusEntry};
 use igc_core::repositories::{self, AgentTool, Repository as Inventory, ToolSignatures};
 use igc_core::store::{CachedRepository, Store};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 const SCAN_WORKERS: usize = 6;
+const CANCEL_CHECK: Duration = Duration::from_millis(20);
 
 pub struct Catalog {
     git: Mutex<Option<Git>>,
-    scanning: Mutex<HashSet<i64>>,
+    scanning: Mutex<HashMap<i64, Arc<AtomicBool>>>,
     background_slots: Slots,
     foreground_slots: Slots,
 }
@@ -87,7 +92,7 @@ impl Default for Catalog {
     fn default() -> Self {
         Self {
             git: Mutex::new(None),
-            scanning: Mutex::new(HashSet::new()),
+            scanning: Mutex::new(HashMap::new()),
             background_slots: Slots::new(SCAN_WORKERS),
             foreground_slots: Slots::new(2),
         }
@@ -105,23 +110,41 @@ impl Catalog {
         Ok(git)
     }
 
-    fn scan(&self, root_id: i64) -> Result<ScanGuard<'_>, String> {
+    fn scan(&self, root_id: i64, cancel: Arc<AtomicBool>) -> Result<ScanGuard<'_>, String> {
         let mut active = self
             .scanning
             .lock()
             .map_err(|_| "Discovery is unavailable")?;
-        if !active.insert(root_id) {
+        if active.contains_key(&root_id) {
             return Err("A scan is already running for this folder".into());
         }
+        active.insert(root_id, cancel);
         Ok(ScanGuard {
             active: &self.scanning,
             root_id,
         })
     }
+
+    pub fn cancel_removed_roots(&self, roots: &[igc_core::store::Root]) {
+        if let Ok(active) = self.scanning.lock() {
+            for (id, cancel) in active.iter() {
+                if !roots.iter().any(|root| root.id == *id) {
+                    cancel.store(true, Relaxed);
+                }
+            }
+        }
+    }
+
+    pub fn idle_roots(&self, roots: impl Iterator<Item = i64>) -> BTreeSet<i64> {
+        self.scanning.lock().map_or_else(
+            |_| BTreeSet::new(),
+            |active| roots.filter(|id| !active.contains_key(id)).collect(),
+        )
+    }
 }
 
 struct ScanGuard<'a> {
-    active: &'a Mutex<HashSet<i64>>,
+    active: &'a Mutex<HashMap<i64, Arc<AtomicBool>>>,
     root_id: i64,
 }
 
@@ -155,6 +178,21 @@ impl Slots {
         *count -= 1;
         Slot(self)
     }
+
+    fn take_for_scan(&self, cancel: &AtomicBool) -> Option<Slot<'_>> {
+        let mut count = self.available.lock().expect("Git scheduler mutex");
+        while *count == 0 && !cancel.load(Relaxed) {
+            (count, _) = self
+                .released
+                .wait_timeout(count, CANCEL_CHECK)
+                .expect("Git scheduler mutex");
+        }
+        if cancel.load(Relaxed) {
+            return None;
+        }
+        *count -= 1;
+        Some(Slot(self))
+    }
 }
 
 struct Slot<'a>(&'a Slots);
@@ -162,38 +200,81 @@ struct Slot<'a>(&'a Slots);
 impl Drop for Slot<'_> {
     fn drop(&mut self) {
         *self.0.available.lock().expect("Git scheduler mutex") += 1;
-        self.0.released.notify_one();
+        self.0.released.notify_all();
     }
 }
 
-struct RepoSource {
-    inventory: Inventory,
-    root_ids: Vec<i64>,
-    available: bool,
+#[derive(Default, Deserialize, Serialize)]
+struct RootObservation {
+    #[serde(default, skip_serializing)]
+    selected: Option<LegacyDiscoveryLocation>,
+    #[serde(default)]
+    locations: BTreeSet<PathBuf>,
+    #[serde(default)]
+    declarations: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
 }
 
-fn cached_sources(store: &Store) -> Result<BTreeMap<String, RepoSource>, String> {
+#[derive(Deserialize)]
+struct LegacyDiscoveryLocation {
+    root: PathBuf,
+}
+
+impl RootObservation {
+    fn load(metadata: &str) -> Result<Self, String> {
+        let mut cached: Self = serde_json::from_str(metadata).map_err(|e| e.to_string())?;
+        if cached.locations.is_empty()
+            && let Some(selected) = cached.selected.take()
+        {
+            cached.locations.insert(selected.root);
+        }
+        Ok(cached)
+    }
+
+    fn serialize(&self) -> Result<String, String> {
+        serde_json::to_string(self).map_err(|e| e.to_string())
+    }
+}
+
+pub struct RepoSource {
+    pub inventory: Inventory,
+    pub root_ids: BTreeSet<i64>,
+    pub available: bool,
+    pub declarations: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+}
+
+fn merge_sources(rows: Vec<CachedRepository>) -> Result<BTreeMap<String, RepoSource>, String> {
     let mut sources = BTreeMap::<String, RepoSource>::new();
     for CachedRepository {
         root_id,
         common_dir,
         metadata,
         available,
-    } in store.cached_repositories().map_err(|e| e.to_string())?
+        latest_inventory,
+    } in rows
     {
-        let inventory: Inventory = serde_json::from_str(&metadata).map_err(|e| e.to_string())?;
-        let source = sources.entry(common_dir).or_insert_with(|| RepoSource {
-            inventory: inventory.clone(),
-            root_ids: Vec::new(),
-            available,
-        });
-        if !source.available && available {
-            source.inventory = inventory;
-            source.available = true;
+        // Available memberships arrive newest first. The inventory is shared
+        // across roots and survives removal of the newest observation's root.
+        let source = match sources.entry(common_dir) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(RepoSource {
+                inventory: serde_json::from_str(&latest_inventory).map_err(|e| e.to_string())?,
+                root_ids: BTreeSet::new(),
+                declarations: BTreeMap::new(),
+                available,
+            }),
+        };
+        if available {
+            for (owner, modules) in RootObservation::load(&metadata)?.declarations {
+                source.declarations.entry(owner).or_insert(modules);
+            }
         }
-        source.root_ids.push(root_id);
+        source.root_ids.insert(root_id);
     }
     Ok(sources)
+}
+
+fn cached_sources(store: &Store) -> Result<BTreeMap<String, RepoSource>, String> {
+    merge_sources(store.cached_repositories().map_err(|e| e.to_string())?)
 }
 
 #[tauri::command]
@@ -209,7 +290,7 @@ pub fn list_repositories(store: State<'_, Mutex<Store>>) -> Result<Vec<Repositor
         .map(|(key, source)| {
             card(
                 &source.inventory,
-                source.root_ids,
+                source.root_ids.into_iter().collect(),
                 source.available,
                 hidden.contains(&key),
             )
@@ -224,13 +305,23 @@ pub fn list_repositories(store: State<'_, Mutex<Store>>) -> Result<Vec<Repositor
     Ok(repos)
 }
 
+struct CancelScan(Arc<AtomicBool>);
+
+impl Drop for CancelScan {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
+}
+
 #[tauri::command]
 pub async fn scan_root(
     app: AppHandle,
     root_id: i64,
     updates: Channel<ScanUpdate>,
 ) -> Result<ScanResult, String> {
-    tauri::async_runtime::spawn_blocking(move || run_scan(&app, root_id, &updates))
+    let cancel = CancelScan(Arc::default());
+    let worker_cancel = cancel.0.clone();
+    tauri::async_runtime::spawn_blocking(move || run_scan(&app, root_id, &updates, worker_cancel))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -239,166 +330,361 @@ fn run_scan(
     app: &AppHandle,
     root_id: i64,
     updates: &Channel<ScanUpdate>,
+    cancel: Arc<AtomicBool>,
 ) -> Result<ScanResult, String> {
     let catalog = app.state::<Catalog>();
-    let _scan = catalog.scan(root_id)?;
+    let _guard = catalog.scan(root_id, cancel.clone())?;
     let store = app.state::<Mutex<Store>>();
-    let (root, hidden) = {
-        let store = store.lock().map_err(|_| "App state is unavailable")?;
-        let root = store
-            .roots()
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .find(|root| root.id == root_id)
-            .ok_or("The folder was removed from the client")?;
-        let hidden: HashSet<_> = store
-            .hidden_repositories()
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .collect();
-        (root, hidden)
-    };
+    let root = store
+        .lock()
+        .map_err(|_| "App state is unavailable")?
+        .roots()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|root| root.id == root_id)
+        .ok_or("The folder was removed from the client")?;
     let git = catalog.git().map_err(|e| e.to_string())?;
-    let entries = Mutex::new(BTreeMap::new());
-    let had_errors = std::sync::atomic::AtomicBool::new(false);
-    use std::sync::atomic::Ordering::Relaxed;
-
+    let scan = Scan {
+        root_id,
+        store: &store,
+        updates,
+        cancel: &cancel,
+        unresolved: Mutex::default(),
+        seen: Mutex::default(),
+        error: Mutex::default(),
+    };
     let (tx, rx) = mpsc::sync_channel::<String>(SCAN_WORKERS * 2);
     let rx = Mutex::new(rx);
     let outcome = std::thread::scope(|scope| {
         for _ in 0..SCAN_WORKERS {
-            scope.spawn(|| {
-                loop {
+            let scan = &scan;
+            let rx = &rx;
+            let catalog = &catalog;
+            let git = &git;
+            scope.spawn(move || {
+                while !scan.cancelled() {
                     let message = rx.lock().expect("Discovery queue mutex").recv();
                     let Ok(path) = message else { break };
-                    let _slot = catalog.background_slots.take();
-                    let repo =
-                        repositories::inspect(Path::new(&path), |cwd, args| git.read(cwd, args));
-                    let inventory = match repo {
-                        Ok(repo) => repo,
-                        Err(error) => {
-                            had_errors.store(true, Relaxed);
-                            let _ = updates.send(ScanUpdate::Warning {
-                                path,
-                                message: error.to_string(),
-                            });
-                            continue;
-                        }
+                    let Some(_slot) = catalog.background_slots.take_for_scan(scan.cancel) else {
+                        break;
                     };
-                    let modules =
-                        repositories::read_submodules(&inventory.selected, |cwd, args| {
-                            git.read(cwd, args)
-                        });
-                    let submodules = match modules {
-                        Ok(modules) => modules,
-                        Err(error) => {
-                            let _ = updates.send(ScanUpdate::Warning {
-                                path: path.clone(),
-                                message: error.to_string(),
-                            });
-                            Vec::new()
-                        }
-                    };
-                    save_candidate(
-                        &store,
-                        &entries,
-                        &hidden,
-                        root_id,
-                        inventory.clone(),
-                        updates,
-                    );
-                    for submodule in submodules {
-                        let path = inventory.selected.root.join(submodule.path);
-                        if !path.join(".git").exists()
-                            || discovery::canonical_folder(&path).is_err()
-                        {
-                            continue;
-                        }
-                        if let Ok(module) =
-                            repositories::inspect(&path, |cwd, args| git.read(cwd, args))
-                        {
-                            save_candidate(&store, &entries, &hidden, root_id, module, updates);
-                        }
+                    if let Err(error) = scan.inspect(Path::new(&path), git) {
+                        scan.error.lock().unwrap().get_or_insert(error);
+                        scan.cancel.store(true, Relaxed);
                     }
                 }
             });
         }
-        let outcome = discovery::scan(Path::new(&root.path), |event| match event {
-            DiscoveryEvent::Candidate { path, .. } => {
-                if updates
-                    .send(ScanUpdate::Candidate { path: path.clone() })
-                    .is_err()
-                    || tx.send(path).is_err()
-                {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
+        let outcome = discovery::scan_with_limits(
+            &[Path::new(&root.path)],
+            ScanLimits::default(),
+            || scan.cancelled(),
+            |event| match event {
+                DiscoveryEvent::Candidate { path, .. } => {
+                    scan.send(ScanUpdate::Candidate { path: path.clone() })?;
+                    queue_candidate(&tx, path, scan.cancel)
                 }
-            }
-            DiscoveryEvent::Issue { path, issue } => {
-                had_errors.store(true, Relaxed);
-                let update = ScanUpdate::Warning {
-                    path: shown_path(&path),
-                    message: format!("{issue:?}"),
-                };
-                if updates.send(update).is_err() {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            }
-        });
+                DiscoveryEvent::Issue { path, issue } => scan.discovery_issue(&path, issue),
+            },
+        );
         drop(tx);
         outcome
     });
 
-    let entries: Vec<_> = entries
-        .into_inner()
-        .map_err(|_| "Discovery results are unavailable")?
-        .into_iter()
-        .collect();
-    let complete = outcome == ScanOutcome::Complete && !had_errors.load(Relaxed);
-    store
-        .lock()
-        .map_err(|_| "App state is unavailable")?
-        .apply_scan(root_id, &entries, complete)
-        .map_err(|e| e.to_string())?;
+    let result = scan.finish(outcome);
     super::live::refresh_plan(app);
-    Ok(ScanResult {
-        complete,
-        count: entries.len(),
-    })
+    result
 }
 
-fn save_candidate(
-    store: &Mutex<Store>,
-    entries: &Mutex<BTreeMap<String, String>>,
-    hidden: &HashSet<String>,
-    root_id: i64,
-    inventory: Inventory,
-    updates: &Channel<ScanUpdate>,
-) {
-    if !inventory.worktrees.iter().any(|tree| !tree.bare) {
-        return;
+fn queue_candidate(
+    tx: &mpsc::SyncSender<String>,
+    mut path: String,
+    cancel: &AtomicBool,
+) -> ControlFlow<()> {
+    while !cancel.load(Relaxed) {
+        match tx.try_send(path) {
+            Ok(()) => return ControlFlow::Continue(()),
+            Err(mpsc::TrySendError::Full(pending)) => {
+                path = pending;
+                std::thread::sleep(CANCEL_CHECK);
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => break,
+        }
     }
-    let key = raw_path(&inventory.selected.common_dir);
-    let mut entries = entries.lock().expect("Discovery results mutex");
-    if entries.contains_key(&key) {
-        return;
-    }
-    let metadata = serde_json::to_string(&inventory).expect("Canonical paths are Unicode");
-    entries.insert(key.clone(), metadata.clone());
-    drop(entries);
+    ControlFlow::Break(())
+}
 
-    let saved = store.lock().ok().is_some_and(|mut store| {
-        store
-            .apply_scan(root_id, &[(key.clone(), metadata)], false)
-            .is_ok()
-    });
-    if saved {
-        let repository = card(&inventory, vec![root_id], true, hidden.contains(&key));
-        let _ = updates.send(ScanUpdate::Repository { repository });
+struct Scan<'a> {
+    root_id: i64,
+    store: &'a Mutex<Store>,
+    updates: &'a Channel<ScanUpdate>,
+    cancel: &'a AtomicBool,
+    unresolved: Mutex<BTreeSet<PathBuf>>,
+    seen: Mutex<BTreeMap<String, BTreeSet<PathBuf>>>,
+    error: Mutex<Option<String>>,
+}
+
+impl Scan<'_> {
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Relaxed)
     }
+
+    fn send(&self, update: ScanUpdate) -> ControlFlow<()> {
+        if !self.cancelled() && self.updates.send(update).is_ok() {
+            ControlFlow::Continue(())
+        } else {
+            self.cancel.store(true, Relaxed);
+            ControlFlow::Break(())
+        }
+    }
+
+    fn warn(&self, path: &Path, unresolved: bool, message: String) -> ControlFlow<()> {
+        if unresolved {
+            self.unresolved.lock().unwrap().insert(scope_path(path));
+        }
+        self.send(ScanUpdate::Warning {
+            path: shown_path(path),
+            message,
+        })
+    }
+
+    fn discovery_issue(&self, path: &Path, issue: DiscoveryIssue) -> ControlFlow<()> {
+        self.warn(path, !confirmed_absence(path, issue), format!("{issue:?}"))
+    }
+
+    fn inspect(&self, path: &Path, git: &Git) -> Result<(), String> {
+        let read = |cwd: &Path, args: &[&OsStr]| {
+            if self.cancelled() {
+                return Err("Discovery was cancelled".to_owned());
+            }
+            git.read(cwd, args).map_err(|e| e.to_string())
+        };
+        let inventory = match repositories::inspect(path, read) {
+            Ok(repo) => repo,
+            Err(error) => {
+                let unresolved = !discovery::canonical_folder(path)
+                    .is_err_and(|issue| confirmed_absence(path, issue));
+                let _ = self.warn(path, unresolved, error.to_string());
+                return Ok(());
+            }
+        };
+        let owner = inventory.selected.root.clone();
+        let declarations = match repositories::read_submodules(&inventory.selected, read) {
+            Ok(modules) => Some(
+                modules
+                    .into_iter()
+                    .map(|module| owner.join(module.path))
+                    .collect(),
+            ),
+            Err(error) => {
+                let _ = self.warn(
+                    &owner,
+                    true,
+                    format!("Cannot read submodule declarations: {error}"),
+                );
+                None
+            }
+        };
+        self.observe(inventory, declarations.as_ref())?;
+        for path in declarations.into_iter().flatten() {
+            if self.cancelled() {
+                break;
+            }
+            let Some(candidate) = self.submodule_candidate(&path) else {
+                continue;
+            };
+            match repositories::inspect(Path::new(&candidate), read) {
+                Ok(module) => self.observe(module, None)?,
+                Err(error) => {
+                    let _ = self.warn(&path, true, format!("Cannot inspect submodule: {error}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn submodule_candidate(&self, path: &Path) -> Option<String> {
+        let mut candidate = None;
+        // Check just the declared directory using the same marker and
+        // reparse-point rules as the ordinary discovery pass.
+        discovery::scan_with_limits(
+            &[path],
+            ScanLimits {
+                max_depth: 0,
+                max_entries: 1,
+            },
+            || self.cancelled(),
+            |event| match event {
+                DiscoveryEvent::Candidate {
+                    path,
+                    kind: CandidateKind::GitFile | CandidateKind::GitDirectory,
+                } => {
+                    candidate = Some(path);
+                    ControlFlow::Continue(())
+                }
+                DiscoveryEvent::Issue { issue, .. } if !confirmed_absence(path, issue) => {
+                    self.warn(path, true, format!("Cannot check submodule: {issue:?}"))
+                }
+                _ => ControlFlow::Continue(()),
+            },
+        );
+        candidate
+    }
+
+    fn observe(
+        &self,
+        inventory: Inventory,
+        declarations: Option<&BTreeSet<PathBuf>>,
+    ) -> Result<(), String> {
+        if self.cancelled() || !inventory.worktrees.iter().any(|tree| !tree.bare) {
+            return Ok(());
+        }
+        let mut store = self.store.lock().map_err(|_| "App state is unavailable")?;
+        if self.cancelled() {
+            return Ok(());
+        }
+        let key = raw_path(&inventory.selected.common_dir);
+        let location = inventory.selected.root.clone();
+        let is_new = self
+            .seen
+            .lock()
+            .unwrap()
+            .entry(key.clone())
+            .or_default()
+            .insert(scope_path(&location));
+        if !is_new {
+            return Ok(());
+        }
+
+        // Serialize cache updates and their stream sends across overlapping scans.
+        let repository = cache_observation(&mut store, self.root_id, inventory, declarations)?;
+        let _ = self.send(ScanUpdate::Repository { repository });
+        Ok(())
+    }
+
+    fn finish(self, outcome: ScanOutcome) -> Result<ScanResult, String> {
+        let seen = self.seen.into_inner().unwrap();
+        let unresolved = self.unresolved.into_inner().unwrap();
+        let complete = outcome == ScanOutcome::Complete && !self.cancel.load(Relaxed);
+        if let Some(error) = self.error.into_inner().unwrap() {
+            return Err(error);
+        }
+        if complete {
+            let mut store = self.store.lock().map_err(|_| "App state is unavailable")?;
+            if !self.cancel.load(Relaxed) {
+                reconcile_root(&mut store, self.root_id, &seen, &unresolved)?;
+            }
+        }
+        Ok(ScanResult {
+            complete: complete && unresolved.is_empty() && !self.cancel.load(Relaxed),
+            count: seen.len(),
+        })
+    }
+}
+
+fn cache_observation(
+    store: &mut Store,
+    root_id: i64,
+    mut inventory: Inventory,
+    declarations: Option<&BTreeSet<PathBuf>>,
+) -> Result<Repository, String> {
+    let key = raw_path(&inventory.selected.common_dir);
+    let previous = store.cached_repository(&key).map_err(|e| e.to_string())?;
+    // When Git lists a separate administrative directory as the main checkout,
+    // retain a previously confirmed location with freshly checked availability.
+    let common_dir = &inventory.selected.common_dir;
+    let unresolved_main = inventory.worktrees.first().is_some_and(|tree| {
+        !tree.available() && !tree.bare && scope_path(&tree.path) == scope_path(common_dir)
+    });
+    if unresolved_main && let Some(row) = previous.first() {
+        let last: Inventory =
+            serde_json::from_str(&row.latest_inventory).map_err(|e| e.to_string())?;
+        if let Some(main) = last.worktrees.first().filter(|tree| {
+            tree.is_main && !tree.bare && scope_path(&tree.path) != scope_path(common_dir)
+        }) {
+            inventory.worktrees[0].present =
+                repositories::checkout_marker_matches(&main.path, common_dir, common_dir);
+            inventory.worktrees[0].path = main.path.clone();
+        }
+    }
+    let location = inventory.selected.root.clone();
+    let mut cached = previous
+        .iter()
+        .find(|row| row.root_id == root_id)
+        .map(|row| RootObservation::load(&row.metadata))
+        .transpose()?
+        .unwrap_or_default();
+    cached.locations.insert(location.clone());
+    if let Some(declarations) = declarations {
+        cached.declarations.insert(location, declarations.clone());
+    }
+    let metadata = serde_json::to_string(&inventory).map_err(|e| e.to_string())?;
+    store
+        .cache_repository(root_id, &key, &metadata, &cached.serialize()?)
+        .map_err(|e| e.to_string())?;
+
+    let mut sources = merge_sources(store.cached_repository(&key).map_err(|e| e.to_string())?)?;
+    let source = sources
+        .remove(&key)
+        .ok_or("The repository disappeared from the cache")?;
+    let hidden = store
+        .is_repository_hidden(&key)
+        .map_err(|e| e.to_string())?;
+    Ok(card(
+        &source.inventory,
+        source.root_ids.into_iter().collect(),
+        source.available,
+        hidden,
+    ))
+}
+
+fn reconcile_root(
+    store: &mut Store,
+    root_id: i64,
+    seen: &BTreeMap<String, BTreeSet<PathBuf>>,
+    unresolved: &BTreeSet<PathBuf>,
+) -> Result<(), String> {
+    let mut entries = Vec::new();
+    for row in store.cached_root(root_id).map_err(|e| e.to_string())? {
+        if !row.available {
+            continue;
+        }
+        let mut cached = RootObservation::load(&row.metadata)?;
+        let was_present = cached.locations.len();
+        cached.locations.retain(|path| {
+            let path = scope_path(path);
+            seen.get(&row.common_dir)
+                .is_some_and(|locations| locations.contains(&path))
+                || path
+                    .ancestors()
+                    .any(|ancestor| unresolved.contains(ancestor))
+        });
+        if cached.locations.is_empty() {
+            entries.push((row.common_dir, None));
+        } else if cached.locations.len() != was_present {
+            cached
+                .declarations
+                .retain(|path, _| cached.locations.contains(path));
+            entries.push((row.common_dir, Some(cached.serialize()?)));
+        }
+    }
+    store
+        .reconcile_repositories(root_id, &entries)
+        .map_err(|e| e.to_string())
+}
+
+fn scope_path(path: &Path) -> PathBuf {
+    PathBuf::from(shown_path(path))
+}
+
+fn confirmed_absence(path: &Path, issue: DiscoveryIssue) -> bool {
+    issue == DiscoveryIssue::NotDirectory
+        || (issue == DiscoveryIssue::Missing
+            && path
+                .ancestors()
+                .filter(|ancestor| ancestor.has_root())
+                .last()
+                .is_some_and(|anchor| anchor.is_dir()))
 }
 
 #[tauri::command]
@@ -416,34 +702,34 @@ pub fn for_checkout<T>(
     checkout_id: &str,
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
+    let (common, _, _): (String, String, Option<String>) = serde_json::from_str(checkout_id)
+        .map_err(|_| "Refresh the repository list and choose this checkout again.")?;
+    let catalog = app.state::<Catalog>();
+    let _slot = catalog.foreground_slots.take();
     let store = app.state::<Mutex<Store>>();
     let (source, tree) = {
         let store = store.lock().map_err(|_| "App state is unavailable")?;
-        let source = cached_sources(&store)?
-            .into_values()
-            .find(|source| {
-                source.available
-                    && source
-                        .inventory
-                        .worktrees
-                        .iter()
-                        .any(|tree| raw_path(&tree.path) == checkout_id)
-            })
-            .ok_or(
-                "This checkout is unavailable. Refresh the repository list and choose it again.",
-            )?;
+        let unavailable =
+            "This checkout is unavailable. Refresh the repository list and choose it again.";
+        let mut sources = merge_sources(
+            store
+                .cached_repository(&common)
+                .map_err(|e| e.to_string())?,
+        )?;
+        let source = sources
+            .remove(&common)
+            .filter(|source| source.available)
+            .ok_or(unavailable)?;
         let tree = source
             .inventory
             .worktrees
             .iter()
-            .find(|tree| raw_path(&tree.path) == checkout_id)
-            .expect("checkout found")
+            .find(|tree| tree.available() && checkout_key(&source.inventory, tree) == checkout_id)
+            .ok_or(unavailable)?
             .path
             .clone();
         (source, tree)
     };
-    let catalog = app.state::<Catalog>();
-    let _slot = catalog.foreground_slots.take();
     let git = catalog.git().map_err(|e| e.to_string())?;
     let checkout = source
         .inventory
@@ -457,7 +743,6 @@ fn read_status(app: &AppHandle, checkout_id: &str) -> Result<CheckoutStatus, Str
         let status = git
             .status(&checkout.root)
             .map_err(|error| error.to_string())?;
-        let git_dir = absolute_git_dir(git, &checkout.root)?;
         let upstream = status.branch.upstream.map(|bytes| shown_git_path(&bytes));
         let [ahead, behind] = status.branch.ahead_behind.unwrap_or_default();
         let has_remote = upstream.is_some()
@@ -478,24 +763,10 @@ fn read_status(app: &AppHandle, checkout_id: &str) -> Result<CheckoutStatus, Str
             ahead,
             behind,
             has_remote,
-            operation: operation(&git_dir),
+            operation: operation(&checkout.git_dir),
             files: status.entries.into_iter().filter_map(file_change).collect(),
         })
     })
-}
-
-pub fn absolute_git_dir(git: &Git, checkout: &Path) -> Result<PathBuf, String> {
-    let output = git
-        .read(
-            checkout,
-            &[OsStr::new("rev-parse"), OsStr::new("--absolute-git-dir")],
-        )
-        .map_err(|e| e.to_string())?;
-    let path = std::str::from_utf8(&output)
-        .map_err(|e| e.to_string())?
-        .strip_suffix('\n')
-        .ok_or("Missing Git directory")?;
-    Ok(PathBuf::from(path))
 }
 
 fn operation(git_dir: &Path) -> Option<&'static str> {
@@ -565,7 +836,11 @@ fn card(inventory: &Inventory, root_ids: Vec<i64>, available: bool, hidden: bool
     let path = inventory
         .worktrees
         .iter()
-        .find(|tree| tree.is_main)
+        .find(|tree| {
+            tree.is_main
+                && (tree.bare
+                    || scope_path(&tree.path) != scope_path(&inventory.selected.common_dir))
+        })
         .map_or(&inventory.selected.root, |tree| &tree.path);
     let pattern = ToolSignatures::default();
     let checkouts = inventory
@@ -581,13 +856,13 @@ fn card(inventory: &Inventory, root_ids: Vec<i64>, available: bool, hidden: bool
                 AgentTool::Copilot => "copilot",
             });
             Checkout {
-                id: raw_path(&tree.path),
+                id: checkout_key(inventory, tree),
                 path: shown_path(&tree.path),
                 branch: tree.branch.clone(),
                 head: tree.head.clone(),
                 main: tree.is_main,
                 locked: tree.locked,
-                available: available && !tree.prunable,
+                available: available && tree.available(),
                 tool,
             }
         })
@@ -608,14 +883,22 @@ fn card(inventory: &Inventory, root_ids: Vec<i64>, available: bool, hidden: bool
     }
 }
 
+pub fn checkout_key(inventory: &Inventory, tree: &repositories::Worktree) -> String {
+    serde_json::to_string(&(
+        raw_path(&inventory.selected.common_dir),
+        shown_path(&tree.path),
+        tree.git_dir.as_deref().map(raw_path),
+    ))
+    .expect("Checkout identity strings serialize")
+}
+
 pub fn watch_sources(
     store: &Store,
-) -> Result<(Vec<igc_core::store::Root>, Vec<Inventory>), String> {
+) -> Result<(Vec<igc_core::store::Root>, Vec<RepoSource>), String> {
     let roots = store.roots().map_err(|e| e.to_string())?;
     let repos = cached_sources(store)?
         .into_values()
         .filter(|repo| repo.available)
-        .map(|repo| repo.inventory)
         .collect();
     Ok((roots, repos))
 }
@@ -639,4 +922,148 @@ pub fn shown_path(path: &Path) -> String {
 
 fn shown_git_path(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TestStore(PathBuf);
+
+    impl TestStore {
+        fn new() -> Self {
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            Self(
+                std::env::temp_dir().join(format!("igc-catalog-{}-{stamp}.db", std::process::id())),
+            )
+        }
+
+        fn open(&self) -> Store {
+            Store::open(&self.0).unwrap()
+        }
+    }
+
+    impl Drop for TestStore {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    fn inventory(path: &str, branch: &str) -> Inventory {
+        let root = PathBuf::from(path);
+        let git_dir = root.join(".git");
+        Inventory {
+            selected: repositories::CheckoutIdentity {
+                root: root.clone(),
+                common_dir: git_dir.clone(),
+                git_dir: git_dir.clone(),
+                bare: false,
+            },
+            worktrees: vec![repositories::Worktree {
+                path: root,
+                branch: Some(branch.to_owned()),
+                is_main: true,
+                git_dir: Some(git_dir),
+                present: true,
+                ..repositories::Worktree::default()
+            }],
+        }
+    }
+
+    #[test]
+    fn overlapping_stream_and_list_use_newest_inventory_and_both_roots() {
+        let db = TestStore::new();
+        let mut store = db.open();
+        let outer = store.add_root("projects").unwrap().id;
+        let inner = store.add_root("projects/selected").unwrap().id;
+        let old = inventory("projects/selected/repo", "old");
+        let new = inventory("projects/selected/repo", "new");
+        let key = raw_path(&old.selected.common_dir);
+        let initial = cache_observation(&mut store, outer, old, None).unwrap();
+        assert_eq!(initial.root_ids, [outer]);
+
+        let streamed = cache_observation(&mut store, inner, new, None).unwrap();
+        assert_eq!(streamed.root_ids, [outer, inner]);
+        assert_eq!(streamed.checkouts[0].branch.as_deref(), Some("new"));
+
+        let seen = BTreeMap::from([(
+            key.clone(),
+            BTreeSet::from([PathBuf::from("projects/selected/repo")]),
+        )]);
+        reconcile_root(&mut store, outer, &seen, &BTreeSet::new()).unwrap();
+        drop(store);
+
+        let source = cached_sources(&db.open()).unwrap().remove(&key).unwrap();
+        let listed = card(
+            &source.inventory,
+            source.root_ids.into_iter().collect(),
+            source.available,
+            false,
+        );
+        assert_eq!(
+            serde_json::to_value(listed).unwrap(),
+            serde_json::to_value(streamed).unwrap()
+        );
+    }
+
+    #[test]
+    fn unresolved_submodule_scope_does_not_hide_it_or_protect_a_missing_sibling() {
+        let db = TestStore::new();
+        let mut store = db.open();
+        let root_id = store.add_root("projects").unwrap().id;
+        let module = inventory("projects/repo/deps/module", "main");
+        let missing = inventory("projects/deleted", "main");
+        let module_key = raw_path(&module.selected.common_dir);
+        let missing_key = raw_path(&missing.selected.common_dir);
+        cache_observation(&mut store, root_id, module, None).unwrap();
+        cache_observation(&mut store, root_id, missing, None).unwrap();
+
+        reconcile_root(
+            &mut store,
+            root_id,
+            &BTreeMap::new(),
+            &BTreeSet::from([PathBuf::from("projects/repo")]),
+        )
+        .unwrap();
+        let sources = cached_sources(&store).unwrap();
+        assert!(sources[&module_key].available);
+        assert!(!sources[&missing_key].available);
+
+        reconcile_root(&mut store, root_id, &BTreeMap::new(), &BTreeSet::new()).unwrap();
+        assert!(!cached_sources(&store).unwrap()[&module_key].available);
+    }
+
+    #[test]
+    fn failed_worker_send_cancels_a_full_candidate_queue() {
+        let db = TestStore::new();
+        let store = Mutex::new(db.open());
+        let updates = Channel::new(|_| Err(std::io::Error::other("channel closed").into()));
+        let cancel = AtomicBool::default();
+        let scan = Scan {
+            root_id: 1,
+            store: &store,
+            updates: &updates,
+            cancel: &cancel,
+            unresolved: Mutex::default(),
+            seen: Mutex::default(),
+            error: Mutex::default(),
+        };
+        let (tx, rx) = mpsc::sync_channel(1);
+        tx.send("queued".to_owned()).unwrap();
+
+        std::thread::scope(|scope| {
+            let queued = scope.spawn(|| queue_candidate(&tx, "blocked".into(), &cancel));
+            assert!(
+                scan.warn(Path::new("repo"), true, "failed read".into())
+                    .is_break()
+            );
+            assert!(queued.join().unwrap().is_break());
+        });
+        assert_eq!(rx.try_recv().unwrap(), "queued");
+        assert!(!scan.finish(ScanOutcome::Complete).unwrap().complete);
+    }
 }

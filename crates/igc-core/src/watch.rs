@@ -62,6 +62,7 @@ pub struct WatchPlan {
     checkouts: BTreeMap<PathBuf, CheckoutPaths>,
     git_dirs: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
     common_dirs: BTreeSet<PathBuf>,
+    submodules: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
     ignore: Option<Arc<IgnorePolicy>>,
 }
 
@@ -75,6 +76,14 @@ impl WatchPlan {
     /// Registers a checkout, replacing any previous registration for its canonical path.
     pub fn add_checkout(&mut self, paths: CheckoutPaths) {
         self.checkouts.insert(paths.checkout.clone(), paths);
+    }
+
+    /// Register a declared module even when its working tree is not initialized.
+    pub fn add_submodule(&mut self, checkout: &Path, module: PathBuf) {
+        self.submodules
+            .entry(module)
+            .or_default()
+            .insert(checkout.to_owned());
     }
 
     /// Removes the canonical path returned by `add_root`.
@@ -119,6 +128,7 @@ impl WatchPlan {
     fn same_registration(&self, other: &Self) -> bool {
         self.roots == other.roots
             && self.checkouts == other.checkouts
+            && self.submodules == other.submodules
             && match (&self.ignore, &other.ignore) {
                 (None, None) => true,
                 (Some(left), Some(right)) => Arc::ptr_eq(left, right),
@@ -355,14 +365,6 @@ impl Mailbox {
         }
         pending.extend(changes);
     }
-
-    fn plan_changed(&self) {
-        let mut pending = self.pending.lock().unwrap();
-        if pending.is_empty() {
-            let _ = self.wake.try_send(());
-        }
-        *pending = BTreeSet::from([Invalidation::Reconcile(ReconcileReason::PlanChanged)]);
-    }
 }
 
 #[derive(Default)]
@@ -468,9 +470,13 @@ impl Worker {
     fn replace(&mut self, mut plan: WatchPlan) {
         plan.index();
         self.plan = plan;
-        self.debounce = Debouncer::default();
         self.sync_watches();
-        self.pending.plan_changed();
+        // Publish both previously routed changes and the registration gap.
+        // The replacement may have been triggered by a concurrent scan that
+        // has already passed the path associated with a pending invalidation.
+        let mut changes = self.debounce.take();
+        changes.insert(Invalidation::Reconcile(ReconcileReason::PlanChanged));
+        self.pending.publish(changes);
     }
 
     fn sync_watches(&mut self) {
