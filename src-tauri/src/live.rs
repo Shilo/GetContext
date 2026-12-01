@@ -13,8 +13,13 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::catalog::{Catalog, RepoSource, checkout_key, shown_path, watch_sources};
 
-pub type Live = Mutex<Option<WatchService>>;
+type Live = Mutex<LiveState>;
 const TOPOLOGY_FALLBACK: Duration = Duration::from_secs(90);
+
+struct LiveState {
+    service: Option<WatchService>,
+    configured_roots: BTreeSet<i64>,
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,7 +30,10 @@ struct ChangeEvent {
 
 pub fn start(app: &AppHandle) -> std::io::Result<()> {
     let (watch, updates) = WatchService::start(WatchPlan::default())?;
-    app.manage(Live::new(Some(watch)));
+    app.manage(Live::new(LiveState {
+        service: Some(watch),
+        configured_roots: BTreeSet::new(),
+    }));
     let consumer = app.clone();
     std::thread::Builder::new()
         .name("igc-notify".into())
@@ -53,16 +61,29 @@ pub fn stop(app: &AppHandle) {
     if let Some(state) = app.try_state::<Live>()
         && let Ok(mut watch) = state.lock()
     {
-        watch.take();
+        watch.service.take();
     }
 }
 
 pub fn refresh_plan(app: &AppHandle) {
+    install_plan(app, None);
+}
+
+pub fn ensure_root_watched(app: &AppHandle, root_id: i64) {
+    install_plan(app, Some(root_id));
+}
+
+fn install_plan(app: &AppHandle, new_root: Option<i64>) {
     let Some(state) = app.try_state::<Live>() else {
         return;
     };
-    let Ok(service) = state.lock() else { return };
-    let Some(service) = &*service else { return };
+    let Ok(mut state) = state.lock() else { return };
+    if new_root.is_some_and(|id| state.configured_roots.contains(&id)) {
+        return;
+    }
+    let Some(service) = &state.service else {
+        return;
+    };
     let Some((roots, repos)) = app
         .state::<Mutex<Store>>()
         .lock()
@@ -73,7 +94,7 @@ pub fn refresh_plan(app: &AppHandle) {
     };
     app.state::<Catalog>().cancel_removed_roots(&roots);
     let mut plan = WatchPlan::default();
-    for root in roots {
+    for root in &roots {
         let path = Path::new(&root.path);
         if igc_core::discovery::canonical_folder(path).is_ok() {
             let _ = plan.add_root(path);
@@ -100,7 +121,9 @@ pub fn refresh_plan(app: &AppHandle) {
             }
         }
     }
-    let _ = service.replace_plan(plan);
+    if service.replace_plan(plan).is_ok() {
+        state.configured_roots = roots.into_iter().map(|root| root.id).collect();
+    }
 }
 
 fn module_watch_path(path: PathBuf) -> PathBuf {
