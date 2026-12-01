@@ -24,7 +24,7 @@ const REGISTRATION_BUDGET: Duration = Duration::from_secs(30);
 const SCAN_LIMITS: ScanLimits = ScanLimits {
     max_entries: 2_500_000,
     max_depth: 64,
-    max_duration: Duration::from_secs(45),
+    max_duration: Duration::from_secs(180),
     quiet_period: Duration::from_secs(24 * 60 * 60),
 };
 

@@ -20,6 +20,7 @@
   let query = $state('');
   let highlightedId = $state<string>();
   let open = $state(false);
+  let pressedBackdrop = false;
 
   const catalog = $derived(snapshot.map((saved) => {
     const current = repositories.find((repo) => repo.id === saved.id && !repo.hidden);
@@ -38,6 +39,7 @@
   const highlightedIndex = $derived(matches.findIndex(({ checkout }) => checkout.id === highlightedId));
 
   export function show(initialRepositoryId?: string) {
+    pressedBackdrop = false;
     snapshot = repositories.filter((repo) => !repo.hidden)
       .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
     repositoryId = initialRepositoryId ?? snapshot[0]?.id;
@@ -105,11 +107,16 @@
     buttons[(next + buttons.length) % buttons.length].focus();
   }
 
-  function clickBackdrop(event: MouseEvent) {
-    if (event.target !== dialog) return;
+  function isBackdrop(event: MouseEvent) {
+    if (event.target !== dialog) return false;
     const bounds = dialog.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right ||
-        event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+    return event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom;
+  }
+
+  function clickBackdrop(event: MouseEvent) {
+    if (pressedBackdrop && isBackdrop(event)) dialog.close();
+    pressedBackdrop = false;
   }
 </script>
 
@@ -120,6 +127,7 @@
   aria-label="Switch checkout"
   onclose={close}
   onkeydown={repositoryKeys}
+  onpointerdown={(event) => { pressedBackdrop = isBackdrop(event); }}
   onclick={clickBackdrop}
 >
   {#if open}

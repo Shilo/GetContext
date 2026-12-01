@@ -15,7 +15,7 @@
         "title": "Intuitive Git Client",
         "width": 1200,
         "height": 800,
-        "minWidth": 700,
+        "minWidth": 500,
         "minHeight": 460,
         "decorations": false
       }

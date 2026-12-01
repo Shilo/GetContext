@@ -464,6 +464,7 @@ kbd {
   .shell.rail-expanded { --rail-width: 124px; }
   .commands-trigger span { display: none; }
   .toolbar { padding-inline: 6px; gap: 3px; }
+  .integrated-toolbar { padding-inline-end: 0; }
   .toolbar-actions { gap: 0; }
   .checkout-trigger { gap: 4px; padding-inline: 5px; }
   .checkout-identity { flex-wrap: wrap; column-gap: 4px; row-gap: 0; }

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { build } from 'vite';
 import { loadManifest, put, temp } from '../fixtures/common.mjs';
@@ -13,6 +14,7 @@ import { loadManifest, put, temp } from '../fixtures/common.mjs';
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
 const fixtureScripts = path.join(project, 'tests', 'fixtures');
+const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
 const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui [--screenshots <folder>] | --read-only-root <path>]';
@@ -305,6 +307,10 @@ async function checkShell(page, screenshotDir) {
   await expect(viewed).toHaveAttribute('aria-pressed', 'false', wait);
   await viewed.click(wait);
   await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
+  if (screenshotDir) {
+    await page.mouse.move(1, 1);
+    await page.locator('.checkout-trigger').focus();
+  }
   await capture('changes-dark');
 
   await changes.getByRole('button', { name: 'Commit 2 files' }).click(wait);
@@ -342,7 +348,11 @@ async function checkShell(page, screenshotDir) {
     await capture('cleanup-light');
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-    await expect(panel.getByRole('region', { name: /^Diff for / })).toBeVisible(wait);
+    await changes.getByRole('button', { name: new RegExp(watchFile) }).click(wait);
+    await expect(panel.getByText('Reading diff…', { exact: true })).toBeHidden(wait);
+    await expect(panel.getByRole('region', { name: `Diff for ${watchFile}` }).locator('.viewport:not(.waiting)')).toBeVisible(wait);
+    await page.mouse.move(1, 1);
+    await page.locator('.checkout-trigger').focus();
     await capture('changes-light-colorblind');
   }
 }
@@ -366,8 +376,15 @@ async function checkSync(page, fixture) {
   }
 }
 
-async function checkWindowControls(page) {
+async function checkWindowControls(page, processId, executable) {
   const wait = { timeout: timeout.launch };
+  const windowState = async (action = 'Read') => {
+    const { stdout } = await exec('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'window-state.ps1'),
+      '-AppProcessId', String(processId), '-Executable', executable, '-Action', action,
+    ], { windowsHide: true, timeout: 15_000 });
+    return JSON.parse(stdout);
+  };
   const toolbar = page.locator('.toolbar');
   const caption = toolbar.getByRole('group', { name: 'Window controls' });
   await expect(caption.getByRole('button')).toHaveCount(3, wait);
@@ -381,6 +398,12 @@ async function checkWindowControls(page) {
   await maximize.press('Enter', wait);
   const restore = caption.getByRole('button', { name: 'Restore down' });
   await expect(restore).toBeVisible(wait);
+  assert.equal((await windowState()).maximized, true);
+  await restore.click(wait);
+  await expect(maximize).toBeVisible(wait);
+  const integratedInset = (await windowState()).topInset;
+  await toolbar.locator('.toolbar-drag').dispatchEvent('mousedown', { button: 0, detail: 2, bubbles: true, composed: true }, wait);
+  await expect(restore).toBeVisible(wait);
   await restore.click(wait);
   await expect(maximize).toBeVisible(wait);
 
@@ -389,13 +412,27 @@ async function checkWindowControls(page) {
   const nativeTitleBar = page.getByLabel('Use Windows title bar');
   await nativeTitleBar.check(wait);
   await expect(caption).toHaveCount(0, wait);
+  assert((await windowState()).topInset > integratedInset + 10, 'Windows title bar did not add a native caption inset');
   await page.reload(wait);
   await settings.click(wait);
   await expect(nativeTitleBar).toBeChecked(wait);
   await expect(caption).toHaveCount(0, wait);
   await nativeTitleBar.uncheck(wait);
   await expect(caption.getByRole('button')).toHaveCount(3, wait);
+  assert(Math.abs((await windowState()).topInset - integratedInset) <= 2, 'The native caption inset remained after restoring the integrated bar');
   await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+
+  await windowState('Narrow');
+  await expect.poll(() => page.evaluate(() => innerWidth), wait).toBeLessThan(570);
+  await expect(caption.getByRole('button', { name: 'Close' })).toBeVisible(wait);
+  const narrowEnd = await caption.evaluate((element) => element.getBoundingClientRect().right);
+  assert(Math.abs(narrowEnd - await page.evaluate(() => innerWidth)) <= 1, 'The window buttons overflow the narrow toolbar');
+  await caption.getByRole('button', { name: 'Minimize' }).press('Enter', wait);
+  await expect.poll(async () => (await windowState()).minimized, { ...wait, message: 'The native window should minimize' }).toBe(true);
+  await windowState('Restore');
+  await expect.poll(async () => (await windowState()).minimized, { ...wait, message: 'The native window should restore' }).toBe(false);
+  await expect(maximize).toBeVisible(wait);
+  await windowState('ResetSize');
 }
 
 async function run(args) {
@@ -479,13 +516,16 @@ async function run(args) {
       summary.watcherMs = await watchCheckout(ipc, fixture, linked.dirty);
 
       if (ui) {
-        stage = 'exercise the integrated window controls';
-        await checkWindowControls(page);
         stage = 'open the production shell review tabs';
         await checkShell(page, screenshots);
         stage = 'push and fast-forward against the local fixture remote';
         await checkSync(page, fixture);
+        stage = 'exercise the integrated window controls';
+        await checkWindowControls(page, app.pid, exe);
         assert.equal(summary.pageErrors, 0, 'WebView2 reported an uncaught JavaScript error');
+        await page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close' }).click()
+          .catch((error) => { if (!page.isClosed()) throw error; });
+        assert.equal(await deadline(appExit, timeout.cleanup, 'Close the app with its caption button'), 0);
         summary.ui = true;
       }
     }
