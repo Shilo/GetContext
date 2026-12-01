@@ -1,3 +1,4 @@
+use std::fmt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -6,6 +7,48 @@ use serde::{Deserialize, Serialize};
 
 pub struct Store {
     db: Connection,
+}
+
+#[derive(Debug)]
+pub enum OpenError {
+    Database(rusqlite::Error),
+    UnsupportedSchema(i64),
+    UnexpectedJournalMode(String),
+}
+
+impl fmt::Display for OpenError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Database(error) => write!(formatter, "Cannot open app state: {error}"),
+            Self::UnsupportedSchema(version) => {
+                write!(
+                    formatter,
+                    "App state uses unsupported schema version {version}"
+                )
+            }
+            Self::UnexpectedJournalMode(mode) => {
+                write!(
+                    formatter,
+                    "App state could not enable WAL (journal mode: {mode})"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for OpenError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Database(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<rusqlite::Error> for OpenError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(error)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -31,11 +74,10 @@ pub struct BlobReview<'a> {
 
 impl Store {
     /// Open a database in app-owned storage. The caller creates the parent directory.
-    pub fn open(path: &Path) -> Result<Self> {
+    pub fn open(path: &Path) -> std::result::Result<Self, OpenError> {
         let mut db = Connection::open(path)?;
         db.busy_timeout(Duration::from_secs(3))?;
         db.pragma_update(None, "foreign_keys", true)?;
-        db.pragma_update(None, "journal_mode", "WAL")?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         match version {
@@ -57,9 +99,13 @@ impl Store {
                  PRAGMA user_version = 1;",
             )?,
             1 => (),
-            _ => return Err(rusqlite::Error::InvalidQuery),
+            _ => return Err(OpenError::UnsupportedSchema(version)),
         }
         migration.commit()?;
+        let mode: String = db.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            return Err(OpenError::UnexpectedJournalMode(mode));
+        }
         Ok(Self { db })
     }
 
@@ -153,7 +199,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn roots_and_settings_survive_reopen() -> Result<()> {
+    fn roots_and_settings_survive_reopen() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("state.db");
         let store = Store::open(&path)?;
@@ -173,7 +219,8 @@ mod tests {
     }
 
     #[test]
-    fn review_distinguishes_paths_repos_and_content() -> Result<()> {
+    fn review_distinguishes_paths_repos_and_content()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("state.db");
         let mut store = Store::open(&path)?;
@@ -206,6 +253,21 @@ mod tests {
         );
         store.mark_unseen("repo", &reviewed)?;
         assert_eq!(store.review_state("repo", &reviewed)?, ReviewState::Unseen);
+        Ok(())
+    }
+
+    #[test]
+    fn future_schema_keeps_original_journal_mode() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.db");
+        let db = Connection::open(&path)?;
+        db.pragma_update(None, "user_version", 2)?;
+        assert!(matches!(
+            Store::open(&path),
+            Err(OpenError::UnsupportedSchema(2))
+        ));
+        let mode: String = db.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
+        assert_eq!(mode, "delete");
         Ok(())
     }
 }
