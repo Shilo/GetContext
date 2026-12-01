@@ -1,4 +1,5 @@
 //! Local Git and filesystem operations shared by the desktop client and its tests.
 
 pub mod discovery;
+pub mod repositories;
 pub mod store;
