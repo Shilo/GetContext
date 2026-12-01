@@ -1,7 +1,8 @@
 <script lang="ts">
   import { GitCommitHorizontal, X } from '@lucide/svelte';
   import type { CheckoutStatus, FileChange } from '../client';
-  import type { CommitClient, CommitReceipt } from '../commit-client';
+  import type { CommitClient, CommitPreview, CommitReceipt, CommitSelection } from '../commit-client';
+  import { textOf } from '../review-client';
 
   let { checkoutId, status, client, onComplete }: {
     checkoutId: string;
@@ -14,12 +15,13 @@
   let editing = $state(false);
   let draftSubject = $state('');
   let draftBody = $state('');
+  let draftMessage = $state('');
   let included = $state.raw<string[]>([]);
   let workingFiles = $state.raw<string[]>([]);
   let busy = $state(false);
   let preparing = $state(false);
   let error = $state('');
-  let prepared = $state<number>();
+  let prepared = $state.raw<CommitPreview>();
   let receipt = $state.raw<CommitReceipt>();
   let canUndo = $state(false);
   let frozen = $state.raw<CheckoutStatus>();
@@ -50,8 +52,7 @@
     editing = edit;
     error = '';
     if (edit) {
-      draftSubject = receipt?.subject ?? '';
-      draftBody = '';
+      draftMessage = receipt?.message ?? '';
     } else {
       frozen = status;
       included = files.map((file) => file.path);
@@ -69,15 +70,15 @@
       return;
     }
     const keep = new Set(included);
-    const selection = frozenFiles.filter(({ path }) => keep.has(path)).flatMap(({ path, staged, working }) => {
-      if (staged && !workingFiles.includes(path)) return [{ file: staged, staged: true }];
-      return working ? [{ file: working, staged: false }] : [];
+    const selection = frozenFiles.filter(({ path }) => keep.has(path)).flatMap<CommitSelection>(({ path, staged, working }) => {
+      if (staged && !workingFiles.includes(path)) return [{ file: staged, staged: true, stagedVersion: staged }];
+      return working ? [{ file: working, staged: false, stagedVersion: staged }] : [];
     });
     preparing = true;
     error = '';
     try {
-      const confirmation = await client.prepare(checkoutId, selection, frozen);
-      if (id === request) prepared = confirmation.id;
+      const review = await client.prepare(checkoutId, selection, frozen);
+      if (id === request) prepared = review;
     } catch (failure) {
       if (id === request) error = message(failure);
     } finally {
@@ -95,23 +96,23 @@
     void prepare();
   }
 
-  async function submit(event: SubmitEvent) {
-    event.preventDefault();
-    if (busy || !draftSubject.trim() || (!editing && prepared === undefined)) return;
+  async function submit() {
+    if (busy || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)) return;
     const target = prepared;
     const previous = receipt;
-    const text = [draftSubject.trim(), draftBody.trim()].filter(Boolean).join('\n\n');
     busy = true;
     error = '';
     try {
       if (editing && previous) {
-        receipt = await client.rewrite(checkoutId, previous.oid, text) ?? undefined;
-      } else if (target !== undefined) {
-        receipt = await client.confirm(checkoutId, target, text);
+        receipt = await client.rewrite(checkoutId, previous.oid, draftMessage) ?? undefined;
+      } else if (target) {
+        const text = draftBody ? `${draftSubject.trim()}\n\n${draftBody}` : draftSubject.trim();
+        receipt = await client.confirm(checkoutId, target.id, text);
         canUndo = Boolean(frozen?.head);
       }
       draftSubject = '';
       draftBody = '';
+      draftMessage = '';
       dialog?.close();
       onComplete();
     } catch (failure) {
@@ -121,6 +122,12 @@
     } finally {
       busy = false;
     }
+  }
+
+  function closeReview() {
+    ++request;
+    prepared = undefined;
+    preparing = false;
   }
 
   async function undo() {
@@ -162,16 +169,18 @@
 </div>
 
 <dialog class="popover commit-dialog" bind:this={dialog} aria-labelledby="commit-heading"
-  oncancel={(event) => { if (busy) event.preventDefault(); }}>
-  <form onsubmit={submit}>
+  onclose={closeReview} oncancel={(event) => { if (busy) event.preventDefault(); }}>
+  <div class="commit-content">
     <header>
       <div><h2 id="commit-heading">{editing ? 'Edit commit message' : 'Commit changes'}</h2><span class="muted">{frozen?.branch ?? status.branch}</span></div>
       <button class="button" type="button" aria-label="Close commit" onclick={() => dialog?.close()} disabled={busy}><X /></button>
     </header>
-    <label>Summary <input bind:value={draftSubject} required maxlength="200" /></label>
-    <label>Description <textarea bind:value={draftBody} rows="4"></textarea></label>
-    {#if !editing}
-      <details>
+    {#if editing}
+      <label>Commit message <textarea bind:value={draftMessage} rows="8"></textarea></label>
+    {:else}
+      <label>Summary <input bind:value={draftSubject} maxlength="200" /></label>
+      <label>Description <textarea bind:value={draftBody} rows="3"></textarea></label>
+      <details class="file-options">
         <summary>Choose files · {included.length} selected</summary>
         {#each frozenFiles as file (file.path)}
           <div class="file-option">
@@ -186,6 +195,28 @@
           </div>
         {/each}
       </details>
+      {#if prepared}
+        {#key prepared.id}
+          <section class="commit-review" aria-label="Prepared changes">
+            <h3>Prepared changes</h3>
+            <p class="muted">Review the versions that will go into this commit.</p>
+            <div class="review-files">
+              {#each prepared.files as file, index (textOf(file.path))}
+                <details open={index === 0}>
+                  <summary class="path">{textOf(file.path)} <span class="muted">· {file.staged ? 'Staged' : 'Working file'}</span></summary>
+                  {#each file.patches as patch (patch.source)}
+                    <h4>{patch.source === 'staged' ? 'HEAD → staged'
+                      : patch.source === 'untracked' ? 'New file contents'
+                      : file.patches.length > 1 ? 'Staged → working file' : 'HEAD → working file'}</h4>
+                    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll long lines.) -->
+                    <pre tabindex="0" role="region" aria-label={`Patch for ${textOf(file.path)}`}>{patch.text}</pre>
+                  {/each}
+                </details>
+              {/each}
+            </div>
+          </section>
+        {/key}
+      {/if}
     {/if}
     {#if error}
       <p class="warning-text" role="alert">{error}</p>
@@ -194,11 +225,11 @@
     <footer>
       {#if preparing}<span class="muted" role="status">Reading selected changes…</span>{/if}
       <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
-      <button class="button primary" type="submit" disabled={busy || !draftSubject.trim() || (!editing && prepared === undefined)}>
+      <button class="button primary" type="button" onclick={submit} disabled={busy || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
         {busy ? 'Saving…' : editing ? 'Save message' : 'Commit'}
       </button>
     </footer>
-  </form>
+  </div>
 </dialog>
 
 <style>
@@ -209,13 +240,21 @@
   .commit-receipt { border-top: 1px solid var(--line); padding: 8px 2px; display: grid; gap: 3px; }
   .commit-receipt strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .receipt-actions, footer, header { display: flex; gap: 8px; align-items: center; }
-  .commit-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 18px; }
-  form { display: grid; gap: 12px; }
+  .commit-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 18px; }
+  .commit-content { display: grid; gap: 12px; }
   header { justify-content: space-between; }
   footer { justify-content: flex-end; }
   label { display: grid; gap: 5px; }
   input:not([type="checkbox"]), textarea { width: 100%; border: 1px solid var(--line); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
-  details { max-height: 28vh; overflow: auto; padding-block: 4px; }
+  .file-options, .review-files { max-height: 32vh; overflow: auto; }
+  details { padding-block: 4px; }
+  .commit-review { display: grid; gap: 4px; min-width: 0; }
+  .commit-review h3, .commit-review h4, .commit-review p { margin: 0; }
+  .commit-review h3, .commit-review h4 { font-size: inherit; }
+  .commit-review h4 { padding-block: 4px; }
+  .review-files { border: 1px solid var(--line); border-radius: 4px; padding-inline: 8px; }
+  .review-files details + details { border-top: 1px solid var(--line); }
+  pre { margin: 0; padding: 8px; overflow: auto; background: var(--editor); font: var(--fs-code, 12px)/var(--lh-code, 1.6) var(--font-mono, monospace); }
   summary { cursor: pointer; }
   .file-choice { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
 </style>

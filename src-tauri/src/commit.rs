@@ -1,14 +1,24 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use igc_core::git::commit::{CommitSelection, CommitSnapshot, CommitSource, OwnedCommit};
+use igc_core::git::commit::{
+    CommitBlob, CommitChange, CommitResult, CommitSelection, CommitSnapshot, CommitSource,
+    OwnedCommit,
+};
 use igc_core::git::sync::try_lock_repo_write;
+use igc_core::git::{Git, LocalDiff, ReviewChangeKind, ReviewIdentity, ReviewIdentitySide};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, ipc::Response};
 
 use super::catalog::for_checkout;
-use super::review::{blocking, string_error};
+use super::review::{binary_response, blocking, string_error};
+
+const COMMIT_REVIEW_DRIFT: &str =
+    "The selected versions changed. Refresh Changes and review the commit again.";
+const MAX_REVIEW_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct Commits {
@@ -30,15 +40,32 @@ struct Receipt {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SelectedFile {
     path: Vec<u8>,
+    old_path: Option<Vec<u8>>,
     staged: bool,
+    has_staged: bool,
+    untracked: bool,
 }
 
 #[derive(Serialize)]
-pub struct CommitPreview {
+struct CommitPreview {
     id: u64,
-    files: usize,
+    files: Vec<ReviewedFile>,
+}
+
+#[derive(Serialize)]
+struct ReviewedFile {
+    path: Vec<u8>,
+    staged: bool,
+    patches: Vec<ReviewedPatch>,
+}
+
+#[derive(Serialize)]
+struct ReviewedPatch {
+    source: LocalDiff,
+    size: usize,
 }
 
 #[tauri::command]
@@ -48,7 +75,7 @@ pub async fn prepare_commit(
     files: Vec<SelectedFile>,
     expected_head: Option<String>,
     expected_branch: String,
-) -> Result<CommitPreview, String> {
+) -> Result<Response, String> {
     let id = app
         .state::<Commits>()
         .sequence
@@ -60,9 +87,9 @@ pub async fn prepare_commit(
                 return Err("Select files to commit.".into());
             }
             let selected: Vec<_> = files
-                .into_iter()
+                .iter()
                 .map(|file| CommitSelection {
-                    path: file.path,
+                    path: file.path.clone(),
                     source: if file.staged {
                         CommitSource::Staged
                     } else {
@@ -79,7 +106,10 @@ pub async fn prepare_commit(
                 return Err("The checkout changed. Refresh the review before committing.".into());
             }
             let state = app.state::<Commits>();
-            let files = selected.len();
+            let (files, bytes) = review_snapshot(git, &checkout.root, &snapshot, files, || {
+                id == state.sequence.load(Ordering::Relaxed)
+            })?;
+            let response = binary_response(&CommitPreview { id, files }, bytes)?;
             let mut current = state
                 .current
                 .lock()
@@ -93,10 +123,154 @@ pub async fn prepare_commit(
                 created: Instant::now(),
                 snapshot,
             });
-            Ok(CommitPreview { id, files })
+            Ok(response)
         })
     })
     .await
+}
+
+fn review_snapshot(
+    git: &Git,
+    root: &Path,
+    snapshot: &CommitSnapshot,
+    files: Vec<SelectedFile>,
+    current: impl Fn() -> bool,
+) -> Result<(Vec<ReviewedFile>, Vec<u8>), String> {
+    let mut bytes = Vec::new();
+    let mut covered = BTreeSet::new();
+    let mut proven = BTreeMap::new();
+    let mut reviewed = Vec::with_capacity(files.len());
+    let started = Instant::now();
+    for file in files {
+        if !current() {
+            return Err("The file selection has changed. Prepare the commit again.".into());
+        }
+        if started.elapsed() >= Duration::from_secs(20) {
+            return Err("Commit review took too long. Select fewer files and try again.".into());
+        }
+        let mut steps = Vec::with_capacity(2);
+        if file.staged || file.has_staged {
+            steps.push((LocalDiff::Staged, file.old_path.as_deref()));
+        }
+        if !file.staged {
+            let source = if file.untracked {
+                LocalDiff::Untracked
+            } else {
+                LocalDiff::Unstaged
+            };
+            steps.push((source, None));
+        }
+
+        let mut transitions = BTreeMap::new();
+        let mut patches = Vec::with_capacity(steps.len());
+        for (source, old_path) in steps {
+            let patch = git
+                .local_patch(root, source, &file.path, old_path)
+                .map_err(string_error)?;
+            if patch.metadata.too_large || patch.bytes.len() > MAX_REVIEW_BYTES - bytes.len() {
+                return Err("The selected changes exceed the commit review limit. Select fewer or smaller files.".into());
+            }
+            if patch.metadata.binary || patch.bytes.is_empty() {
+                return Err(format!(
+                    "The app cannot review the contents of {} for this commit.",
+                    String::from_utf8_lossy(&file.path)
+                ));
+            }
+            let identity = patch.metadata.review_identity.ok_or(COMMIT_REVIEW_DRIFT)?;
+            if identity.path != file.path || identity.old_path.as_deref() != old_path {
+                return Err(COMMIT_REVIEW_DRIFT.into());
+            }
+            join_patch(&mut transitions, identity)?;
+            std::str::from_utf8(&patch.bytes).map_err(|_| {
+                format!(
+                    "The patch for {} is not UTF-8 and cannot be reviewed here.",
+                    String::from_utf8_lossy(&file.path)
+                )
+            })?;
+            patches.push(ReviewedPatch {
+                source,
+                size: patch.bytes.len(),
+            });
+            bytes.extend(patch.bytes);
+        }
+        if !transitions
+            .values()
+            .any(|change| change.before != change.after)
+        {
+            return Err(
+                "A selected version has no change from HEAD. Remove it from the selection.".into(),
+            );
+        }
+        for (path, change) in transitions {
+            if !covered.insert(path.clone()) {
+                return Err(COMMIT_REVIEW_DRIFT.into());
+            }
+            if change.before != change.after {
+                proven.insert(path, change);
+            }
+        }
+        reviewed.push(ReviewedFile {
+            path: file.path,
+            staged: file.staged,
+            patches,
+        });
+    }
+    if !proven.values().eq(snapshot.changes())
+        || git
+            .preview_commit(root, snapshot.selection())
+            .map_err(string_error)?
+            != *snapshot
+    {
+        return Err(COMMIT_REVIEW_DRIFT.into());
+    }
+    Ok((reviewed, bytes))
+}
+
+// Git's unstaged patch starts at the index. Its exact starting blob and mode
+// must join the staged patch before we can present the two as a single review.
+fn join_patch(
+    transitions: &mut BTreeMap<Vec<u8>, CommitChange>,
+    identity: ReviewIdentity,
+) -> Result<(), String> {
+    let blob = |side: ReviewIdentitySide| CommitBlob {
+        oid: side.oid,
+        mode: side.mode,
+    };
+    let before = identity.before.map(blob);
+    let after = identity.after.map(blob);
+    if identity.kind == ReviewChangeKind::Renamed {
+        let old_path = identity.old_path.ok_or(COMMIT_REVIEW_DRIFT)?;
+        join_change(transitions, old_path, before, None)?;
+        join_change(transitions, identity.path, None, after)
+    } else if identity.old_path.is_some() {
+        Err(COMMIT_REVIEW_DRIFT.into())
+    } else {
+        join_change(transitions, identity.path, before, after)
+    }
+}
+
+fn join_change(
+    transitions: &mut BTreeMap<Vec<u8>, CommitChange>,
+    path: Vec<u8>,
+    before: Option<CommitBlob>,
+    after: Option<CommitBlob>,
+) -> Result<(), String> {
+    if let Some(change) = transitions.get_mut(&path) {
+        if change.after != before {
+            return Err(COMMIT_REVIEW_DRIFT.into());
+        }
+        change.after = after;
+    } else {
+        transitions.insert(
+            path.clone(),
+            CommitChange {
+                path,
+                before,
+                after,
+            },
+        );
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -104,7 +278,28 @@ pub async fn prepare_commit(
 pub struct CommitReceipt {
     oid: String,
     subject: String,
+    message: String,
     hook_warnings: Vec<String>,
+}
+
+fn receipt_from(result: CommitResult) -> (CommitReceipt, OwnedCommit) {
+    let display = CommitReceipt {
+        oid: result.commit.oid().into(),
+        subject: result
+            .message
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or_default()
+            .trim()
+            .into(),
+        message: result.message,
+        hook_warnings: result
+            .post_hook_errors
+            .into_iter()
+            .map(string_error)
+            .collect(),
+    };
+    (display, result.commit)
 }
 
 #[tauri::command]
@@ -124,6 +319,7 @@ pub async fn confirm_commit(
                     .map_err(|_| "Commit state is unavailable")?;
                 if !current.as_ref().is_some_and(|pending| {
                     pending.id == confirmation
+                        && confirmation == state.sequence.load(Ordering::Relaxed)
                         && pending.checkout_id == checkout_id
                         && pending.created.elapsed() < Duration::from_secs(600)
                 }) {
@@ -135,26 +331,13 @@ pub async fn confirm_commit(
             let result = git
                 .apply_commit(&pending.snapshot, &message)
                 .map_err(string_error)?;
-            let receipt = CommitReceipt {
-                oid: result.commit.oid().into(),
-                subject: message
-                    .lines()
-                    .find(|line| !line.trim().is_empty())
-                    .unwrap_or_default()
-                    .trim()
-                    .into(),
-                hook_warnings: result
-                    .post_hook_errors
-                    .into_iter()
-                    .map(string_error)
-                    .collect(),
-            };
+            let (receipt, owned) = receipt_from(result);
             *state
                 .receipt
                 .lock()
                 .map_err(|_| "Commit state is unavailable")? = Some(Receipt {
                 checkout_id: checkout_id.clone(),
-                owned: result.commit,
+                owned,
             });
             Ok(receipt)
         })
@@ -187,21 +370,8 @@ pub async fn rewrite_app_commit(
                 let amended = git
                     .amend_commit_message(&current.owned, &message)
                     .map_err(string_error)?;
-                let result = CommitReceipt {
-                    oid: amended.commit.oid().into(),
-                    subject: message
-                        .lines()
-                        .find(|line| !line.trim().is_empty())
-                        .unwrap_or_default()
-                        .trim()
-                        .into(),
-                    hook_warnings: amended
-                        .post_hook_errors
-                        .into_iter()
-                        .map(string_error)
-                        .collect(),
-                };
-                current.owned = amended.commit;
+                let (result, owned) = receipt_from(amended);
+                current.owned = owned;
                 Ok(Some(result))
             } else {
                 git.undo_commit(&current.owned).map_err(string_error)?;
@@ -211,4 +381,125 @@ pub async fn rewrite_app_commit(
         })
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use igc_core::git::commit::CommitError;
+    use std::fs;
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Fixture(std::path::PathBuf);
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn mixed_review_proves_each_selected_version_and_rejects_drift() {
+        let git = Git::detect().unwrap();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("igc-commit-review-{}-{nonce}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let fixture = Fixture(root);
+        let root = &fixture.0;
+        let run = |args: &[&str]| {
+            let mut command = Command::new(git.executable());
+            for (key, _) in std::env::vars_os() {
+                if key
+                    .to_string_lossy()
+                    .to_ascii_uppercase()
+                    .starts_with("GIT_")
+                {
+                    command.env_remove(key);
+                }
+            }
+            let output = command.current_dir(root).args(args).output().unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            output.stdout
+        };
+        run(&["init", "-b", "main"]);
+        for (key, value) in [
+            ("user.name", "Fixture"),
+            ("user.email", "fixture@example.invalid"),
+            ("core.autocrlf", "true"),
+            ("core.hooksPath", "missing-hooks"),
+            ("commit.gpgsign", "false"),
+        ] {
+            run(&["config", key, value]);
+        }
+        let path = b"mixed.txt".to_vec();
+        let disk = root.join("mixed.txt");
+        fs::write(&disk, b"baseline\r\n").unwrap();
+        run(&["add", "mixed.txt"]);
+        run(&["commit", "-m", "Base"]);
+        fs::write(&disk, b"staged version\r\n").unwrap();
+        run(&["add", "mixed.txt"]);
+        fs::write(&disk, b"current working version\r\n").unwrap();
+        let index = fs::read(root.join(".git/index")).unwrap();
+        let objects = run(&["count-objects"]);
+        let head = run(&["rev-parse", "HEAD"]);
+
+        let prepare = |source| {
+            git.preview_commit(
+                root,
+                &[CommitSelection {
+                    path: path.clone(),
+                    source,
+                }],
+            )
+            .unwrap()
+        };
+        let review = |snapshot, staged| {
+            let file = SelectedFile {
+                path: path.clone(),
+                old_path: None,
+                staged,
+                has_staged: true,
+                untracked: false,
+            };
+            let (files, bytes) =
+                review_snapshot(&git, root, snapshot, vec![file], || true).unwrap();
+            (
+                files.into_iter().next().unwrap().patches,
+                String::from_utf8(bytes).unwrap(),
+            )
+        };
+
+        let staged_snapshot = prepare(CommitSource::Staged);
+        let (patches, text) = review(&staged_snapshot, true);
+        assert_eq!(patches.len(), 1);
+        assert!(text.contains("+staged version"));
+        assert!(!text.contains("current working version"));
+
+        let worktree_snapshot = prepare(CommitSource::Worktree);
+        let (patches, text) = review(&worktree_snapshot, false);
+        assert_eq!(
+            patches.iter().map(|patch| patch.source).collect::<Vec<_>>(),
+            [LocalDiff::Staged, LocalDiff::Unstaged]
+        );
+        assert!(text.contains("+current working version"));
+        assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+        assert_eq!(run(&["count-objects"]), objects);
+        assert_eq!(run(&["rev-parse", "HEAD"]), head);
+
+        fs::write(&disk, b"another version from the agent\r\n").unwrap();
+        assert!(matches!(
+            git.apply_commit(&worktree_snapshot, "Commit reviewed patch"),
+            Err(CommitError::Drift)
+        ));
+        assert_eq!(run(&["rev-parse", "HEAD"]), head);
+    }
 }
