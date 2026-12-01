@@ -1,0 +1,678 @@
+//! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
+
+mod status;
+
+pub use status::{
+    Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
+    RenameKind, Status, StatusEntry, StatusParseError, Submodule, parse_status,
+};
+
+use serde::Serialize;
+use std::collections::{BTreeSet, HashSet};
+use std::env;
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const TIMEOUT: Duration = Duration::from_secs(15);
+const MINIMUM: GitVersion = GitVersion {
+    major: 2,
+    minor: 37,
+};
+const NO_LAZY_FETCH: GitVersion = GitVersion {
+    major: 2,
+    minor: 45,
+};
+const STATUS_ARGUMENTS: &[&str] = &[
+    "status",
+    "--porcelain=v2",
+    "-z",
+    "--branch",
+    "--untracked-files=all",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct GitVersion {
+    pub major: u16,
+    pub minor: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GitError {
+    NotFound,
+    InvalidVersion {
+        executable: PathBuf,
+        output: String,
+    },
+    UnsupportedVersion {
+        executable: PathBuf,
+        version: GitVersion,
+    },
+    UnsupportedRead {
+        command: String,
+    },
+    PartialCloneRequiresNewerGit {
+        version: GitVersion,
+    },
+    InvalidConfigKey,
+    Io {
+        command: String,
+        stage: &'static str,
+        message: String,
+    },
+    Timeout {
+        command: String,
+        millis: u64,
+    },
+    NotRepository {
+        cwd: PathBuf,
+    },
+    DubiousOwnership {
+        cwd: PathBuf,
+        stderr: String,
+    },
+    Failed {
+        command: String,
+        code: Option<i32>,
+        stderr: String,
+    },
+    InvalidStatus {
+        error: StatusParseError,
+    },
+}
+
+impl fmt::Display for GitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound => write!(f, "Git executable not found"),
+            Self::InvalidVersion { executable, output } => {
+                write!(
+                    f,
+                    "Unrecognized Git version from {}: {output}",
+                    executable.display()
+                )
+            }
+            Self::UnsupportedVersion {
+                executable,
+                version,
+            } => write!(
+                f,
+                "Git {}.{} at {} is older than the required Git 2.37",
+                version.major,
+                version.minor,
+                executable.display()
+            ),
+            Self::UnsupportedRead { command } => write!(f, "Unsupported Git read: {command}"),
+            Self::PartialCloneRequiresNewerGit { .. } => {
+                write!(
+                    f,
+                    "Reading partial clones without fetching requires Git 2.45 or later"
+                )
+            }
+            Self::InvalidConfigKey => write!(f, "Could not safely read Git filter configuration"),
+            Self::Io {
+                command,
+                stage,
+                message,
+            } => write!(f, "Git {command}: {stage}: {message}"),
+            Self::Timeout { command, millis } => {
+                write!(f, "Git {command} timed out after {millis} ms")
+            }
+            Self::NotRepository { cwd } => {
+                write!(f, "{} is not in a Git repository", cwd.display())
+            }
+            Self::DubiousOwnership { cwd, stderr } => {
+                write!(
+                    f,
+                    "Git reported dubious ownership at {}: {stderr}",
+                    cwd.display()
+                )
+            }
+            Self::Failed {
+                command,
+                code,
+                stderr,
+            } => {
+                write!(f, "Git {command} failed (exit {code:?}): {stderr}")
+            }
+            Self::InvalidStatus { error } => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for GitError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidStatus { error } => Some(error),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Git {
+    executable: PathBuf,
+    version: GitVersion,
+}
+
+impl Git {
+    /// Finds an absolute Git executable and probes it from its own directory.
+    /// Absolute PATH entries are assumed to be under the user's control.
+    pub fn detect() -> Result<Self, GitError> {
+        let mut visited = HashSet::new();
+        let mut first_error = None;
+        for path in executable_candidates() {
+            let Ok(executable) = fs::canonicalize(path) else {
+                continue;
+            };
+            if !executable.is_file() || !visited.insert(executable.clone()) {
+                continue;
+            }
+            if cfg!(windows)
+                && !executable
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+            {
+                continue;
+            }
+            match Self::probe(executable) {
+                Ok(git) => return Ok(git),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        Err(first_error.unwrap_or(GitError::NotFound))
+    }
+
+    pub fn executable(&self) -> &Path {
+        &self.executable
+    }
+
+    pub fn version(&self) -> GitVersion {
+        self.version
+    }
+
+    fn probe(executable: PathBuf) -> Result<Self, GitError> {
+        let cwd = executable
+            .parent()
+            .expect("absolute executable has a parent");
+        let mut command = background_command(&executable, cwd);
+        command.arg("--version");
+        let output = run(&mut command, "--version", Instant::now())?.checked("--version", cwd)?;
+        let version = parse_version(&output).ok_or_else(|| GitError::InvalidVersion {
+            executable: executable.clone(),
+            output: String::from_utf8_lossy(&output).trim().to_owned(),
+        })?;
+        if version < MINIMUM {
+            return Err(GitError::UnsupportedVersion {
+                executable,
+                version,
+            });
+        }
+        Ok(Self {
+            executable,
+            version,
+        })
+    }
+
+    /// Runs an allowlisted local query and returns its stdout verbatim.
+    /// Supported forms are status (allowlisted flags and optional `--` pathspecs),
+    /// rev-parse (repository metadata flags or `--verify HEAD`), and
+    /// `worktree list --porcelain` with an optional trailing `-z`.
+    /// The 15-second deadline covers any config preflight and the final query.
+    /// Timeout cleanup reaps the direct child. Unexpected descendants are outside
+    /// the scope of that cleanup.
+    pub fn read(&self, cwd: &Path, args: &[&OsStr]) -> Result<Vec<u8>, GitError> {
+        let name = args
+            .first()
+            .and_then(|arg| arg.to_str())
+            .unwrap_or_default();
+        if !allowed_read(name, args.get(1..).unwrap_or_default()) {
+            return Err(GitError::UnsupportedRead {
+                command: name.to_owned(),
+            });
+        }
+        let started = Instant::now();
+        let mut command = background_command(&self.executable, cwd);
+        command.arg(args[0]);
+        if name == "status" {
+            command.arg("--ignore-submodules=dirty");
+            self.disable_status_filters(cwd, started, &mut command)?;
+        } else if name == "rev-parse" && same_args(&args[1..], &["--verify", "HEAD"]) {
+            // An older Git may fetch a missing object while resolving a revision.
+            self.check_old_partial_clone(cwd, started)?;
+        }
+        command.args(&args[1..]);
+        run(&mut command, name, started)?.checked(name, cwd)
+    }
+
+    /// Reads porcelain v2 status. The guarded query includes submodule commit
+    /// changes and skips recursive submodule worktree scans.
+    /// External filters are disabled using a snapshot of configured driver names.
+    /// Working-tree comparisons that require external conversion can differ from
+    /// a foreground Git status. A new driver added during the query can escape the
+    /// snapshot, so this runner is intended for local repositories under user control.
+    pub fn status(&self, cwd: &Path) -> Result<Status, GitError> {
+        let args: Vec<_> = STATUS_ARGUMENTS.iter().map(OsStr::new).collect();
+        parse_status(&self.read(cwd, &args)?).map_err(|error| GitError::InvalidStatus { error })
+    }
+
+    fn check_old_partial_clone(&self, cwd: &Path, started: Instant) -> Result<(), GitError> {
+        if self.version < NO_LAZY_FETCH {
+            let output = self.config_names(
+                cwd,
+                started,
+                r"^extensions\.partialclone$|^remote\..*\.promisor$",
+            )?;
+            if !output.is_empty() {
+                return Err(GitError::PartialCloneRequiresNewerGit {
+                    version: self.version,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn disable_status_filters(
+        &self,
+        cwd: &Path,
+        started: Instant,
+        command: &mut Command,
+    ) -> Result<(), GitError> {
+        let names = self.config_names(
+            cwd,
+            started,
+            r"^filter\..*\.(clean|process|required)$|^extensions\.partialclone$|^remote\..*\.promisor$",
+        )?;
+        let mut overrides = BTreeSet::new();
+        if !names.is_empty() {
+            let records = names.strip_suffix(&[0]).ok_or(GitError::InvalidConfigKey)?;
+            for name in records.split(|byte| *byte == 0) {
+                let Some(separator) = name.iter().rposition(|byte| *byte == b'.') else {
+                    return Err(GitError::InvalidConfigKey);
+                };
+                if name.starts_with(b"filter.") {
+                    overrides
+                        .insert(os_string(&name[..separator]).ok_or(GitError::InvalidConfigKey)?);
+                } else if self.version < NO_LAZY_FETCH {
+                    return Err(GitError::PartialCloneRequiresNewerGit {
+                        version: self.version,
+                    });
+                }
+            }
+        }
+        // Config names come from Git (including includes and worktree config). A new
+        // driver installed between this query and status is outside this snapshot.
+        let filter_settings = [(".clean", ""), (".process", ""), (".required", "false")];
+        command.env(
+            "GIT_CONFIG_COUNT",
+            (overrides.len() * filter_settings.len()).to_string(),
+        );
+        for (driver, prefix) in overrides.into_iter().enumerate() {
+            for (setting, (suffix, value)) in filter_settings.iter().enumerate() {
+                let index = driver * filter_settings.len() + setting;
+                let mut key = prefix.clone();
+                key.push(suffix);
+                command.env(format!("GIT_CONFIG_KEY_{index}"), key);
+                command.env(format!("GIT_CONFIG_VALUE_{index}"), value);
+            }
+        }
+        Ok(())
+    }
+
+    fn config_names(
+        &self,
+        cwd: &Path,
+        started: Instant,
+        pattern: &str,
+    ) -> Result<Vec<u8>, GitError> {
+        let label = "config (read safety)";
+        let mut command = background_command(&self.executable, cwd);
+        command.args([
+            "config",
+            "--includes",
+            "--null",
+            "--name-only",
+            "--get-regexp",
+            pattern,
+        ]);
+        let output = run(&mut command, label, started)?;
+        if output.status.code() == Some(1) && output.stderr.is_empty() && output.stdout.is_empty() {
+            return Ok(Vec::new());
+        }
+        output.checked(label, cwd)
+    }
+}
+
+fn allowed_read(name: &str, options: &[&OsStr]) -> bool {
+    match name {
+        "status" => options.iter().take_while(|arg| **arg != "--").all(|arg| {
+            matches!(
+                arg.to_str(),
+                Some(
+                    "--porcelain"
+                        | "--porcelain=v1"
+                        | "--porcelain=1"
+                        | "--porcelain=v2"
+                        | "--porcelain=2"
+                        | "-z"
+                        | "--null"
+                        | "-b"
+                        | "--branch"
+                        | "--show-stash"
+                        | "--ahead-behind"
+                        | "--no-ahead-behind"
+                        | "--untracked-files=no"
+                        | "--untracked-files=normal"
+                        | "--untracked-files=all"
+                        | "--ignored"
+                        | "--ignored=traditional"
+                        | "--ignored=matching"
+                        | "--ignored=no"
+                        | "--no-renames"
+                        | "--find-renames"
+                        | "--ignore-submodules=dirty"
+                        | "--ignore-submodules=all"
+                )
+            )
+        }),
+        "rev-parse" => {
+            same_args(options, &["--verify", "HEAD"])
+                || (!options.is_empty()
+                    && options.iter().all(|arg| {
+                        matches!(
+                            arg.to_str(),
+                            Some(
+                                "--show-toplevel"
+                                    | "--absolute-git-dir"
+                                    | "--git-common-dir"
+                                    | "--git-dir"
+                                    | "--path-format=absolute"
+                                    | "--is-inside-work-tree"
+                                    | "--is-bare-repository"
+                                    | "--show-object-format"
+                            )
+                        )
+                    }))
+        }
+        "worktree" => {
+            same_args(options, &["list", "--porcelain"])
+                || same_args(options, &["list", "--porcelain", "-z"])
+        }
+        _ => false,
+    }
+}
+
+fn same_args(args: &[&OsStr], expected: &[&str]) -> bool {
+    args.len() == expected.len()
+        && args
+            .iter()
+            .zip(expected)
+            .all(|(actual, expected)| *actual == OsStr::new(expected))
+}
+
+fn parse_version(output: &[u8]) -> Option<GitVersion> {
+    let version = std::str::from_utf8(output)
+        .ok()?
+        .trim()
+        .strip_prefix("git version ")?;
+    let mut pieces = version.split('.');
+    let major = pieces.next()?.parse().ok()?;
+    let minor = pieces.next()?.parse().ok()?;
+    let patch = pieces.next()?;
+    if !patch.starts_with(|ch: char| ch.is_ascii_digit()) || version.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(GitVersion { major, minor })
+}
+
+fn executable_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    #[cfg(windows)]
+    for (root, relative) in [
+        ("ProgramW6432", "Git/cmd"),
+        ("ProgramFiles", "Git/cmd"),
+        ("LOCALAPPDATA", "Programs/Git/cmd"),
+    ] {
+        if let Some(root) = env::var_os(root)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+        {
+            add_candidates(&mut candidates, &root.join(relative));
+        }
+    }
+    if let Some(path) = env::var_os("PATH") {
+        for directory in env::split_paths(&path).filter(|directory| directory.is_absolute()) {
+            add_candidates(&mut candidates, &directory);
+        }
+    }
+    candidates
+}
+
+#[cfg(windows)]
+fn add_candidates(candidates: &mut Vec<PathBuf>, directory: &Path) {
+    // Prefer the actual Git for Windows binary over its cmd/bin redirector.
+    if directory
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("cmd") || name.eq_ignore_ascii_case("bin"))
+        && let Some(root) = directory.parent()
+    {
+        for platform in ["ucrt64", "mingw64", "clangarm64", "mingw32"] {
+            candidates.push(root.join(platform).join("bin/git.exe"));
+        }
+    }
+    candidates.push(directory.join("git.exe"));
+}
+
+#[cfg(not(windows))]
+fn add_candidates(candidates: &mut Vec<PathBuf>, directory: &Path) {
+    candidates.push(directory.join("git"));
+}
+
+fn os_string(bytes: &[u8]) -> Option<OsString> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(OsStr::from_bytes(bytes).to_owned())
+    }
+    #[cfg(not(unix))]
+    std::str::from_utf8(bytes).ok().map(OsString::from)
+}
+
+fn background_command(executable: &Path, cwd: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command.current_dir(cwd);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    for (name, _) in env::vars_os() {
+        if name
+            .to_string_lossy()
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("GIT_"))
+        {
+            command.env_remove(name);
+        }
+    }
+    command.envs([
+        ("GIT_OPTIONAL_LOCKS", "0"),
+        ("GIT_TERMINAL_PROMPT", "0"),
+        ("GIT_NO_LAZY_FETCH", "1"),
+        ("GIT_ALLOW_PROTOCOL", ""),
+        ("GIT_TRACE2", "0"),
+        ("GIT_TRACE2_EVENT", "0"),
+        ("GIT_TRACE2_PERF", "0"),
+        ("LC_ALL", "C"),
+        ("LANGUAGE", "C"),
+    ]);
+    command.args([
+        "--no-pager",
+        "--no-optional-locks",
+        "-c",
+        "gc.auto=0",
+        "-c",
+        "maintenance.auto=false",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.quotepath=off",
+        "-c",
+        "diff.external=",
+        "-c",
+        "status.submoduleSummary=false",
+    ]);
+    command
+}
+
+struct Output {
+    status: ExitStatus,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+impl Output {
+    fn checked(self, command: &str, cwd: &Path) -> Result<Vec<u8>, GitError> {
+        if self.status.success() {
+            return Ok(self.stdout);
+        }
+        let stderr = String::from_utf8_lossy(&self.stderr).trim().to_owned();
+        if stderr.starts_with("fatal: not a git repository") {
+            return Err(GitError::NotRepository {
+                cwd: cwd.to_owned(),
+            });
+        }
+        if stderr.starts_with("fatal: detected dubious ownership") {
+            return Err(GitError::DubiousOwnership {
+                cwd: cwd.to_owned(),
+                stderr,
+            });
+        }
+        Err(GitError::Failed {
+            command: command.to_owned(),
+            code: self.status.code(),
+            stderr,
+        })
+    }
+}
+
+fn run(command: &mut Command, label: &str, started: Instant) -> Result<Output, GitError> {
+    run_with_timeout(command, label, started, TIMEOUT)
+}
+
+fn run_with_timeout(
+    command: &mut Command,
+    label: &str,
+    started: Instant,
+    timeout: Duration,
+) -> Result<Output, GitError> {
+    let io_error = |stage, error: io::Error| GitError::Io {
+        command: label.to_owned(),
+        stage,
+        message: error.to_string(),
+    };
+    let timed_out = || GitError::Timeout {
+        command: label.to_owned(),
+        millis: timeout.as_millis().try_into().unwrap_or(u64::MAX),
+    };
+    if started.elapsed() >= timeout {
+        return Err(timed_out());
+    }
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| io_error("spawn", error))?;
+
+    let result = (|| {
+        let stdout = pipe_reader(child.stdout.take().expect("stdout was piped"))
+            .map_err(|error| io_error("start stdout reader", error))?;
+        let stderr = pipe_reader(child.stderr.take().expect("stderr was piped"))
+            .map_err(|error| io_error("start stderr reader", error))?;
+        loop {
+            if let Some(status) = child.try_wait().map_err(|error| io_error("wait", error))?
+                && stdout.is_finished()
+                && stderr.is_finished()
+            {
+                let stdout = stdout
+                    .join()
+                    .expect("stdout reader panicked")
+                    .map_err(|error| io_error("read stdout", error))?;
+                let stderr = stderr
+                    .join()
+                    .expect("stderr reader panicked")
+                    .map_err(|error| io_error("read stderr", error))?;
+                return Ok(Output {
+                    status,
+                    stdout,
+                    stderr,
+                });
+            }
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return Err(timed_out());
+            }
+            thread::sleep(remaining.min(Duration::from_millis(5)));
+        }
+    })();
+    // Reap Git on failure. If an unexpected descendant inherited a pipe, reader
+    // threads can remain blocked until it closes the pipe. They never delay return.
+    if result.is_err() && child.kill().is_ok() {
+        let _ = child.wait();
+    }
+    result
+}
+
+fn pipe_reader(
+    mut pipe: impl Read + Send + 'static,
+) -> io::Result<thread::JoinHandle<io::Result<Vec<u8>>>> {
+    thread::Builder::new().spawn(move || {
+        let mut bytes = Vec::new();
+        pipe.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_git_versions_and_minimum() {
+        assert_eq!(parse_version(b"git version 2.37.0\r\n"), Some(MINIMUM));
+        assert!(parse_version(b"git version 2.56.0.windows.4\n").unwrap() > MINIMUM);
+        assert!(parse_version(b"git version 2.36.9\n").unwrap() < MINIMUM);
+        assert_eq!(parse_version(b"git version 2.37.fake\n"), None);
+        assert_eq!(parse_version(b"some program version 2.37.0\n"), None);
+    }
+
+    #[test]
+    fn times_out_and_reaps_direct_child() {
+        let mut command = Command::new(env::current_exe().unwrap());
+        command.args(["--exact", "git::tests::timeout_sleeper"]);
+        command.env("IGC_TIMEOUT_FIXTURE", "yes");
+        let timeout = Duration::from_millis(250);
+        let started = Instant::now();
+        assert!(matches!(
+            run_with_timeout(&mut command, "fixture", started, timeout),
+            Err(GitError::Timeout { millis: 250, .. })
+        ));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn timeout_sleeper() {
+        if env::var_os("IGC_TIMEOUT_FIXTURE").is_some() {
+            thread::sleep(Duration::from_secs(10));
+        }
+    }
+}
