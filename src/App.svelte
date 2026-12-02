@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { SvelteMap } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
-    GitBranch, GitCommitHorizontal, Inbox, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
+    GitBranch, GitCommitHorizontal, GitFork, Inbox, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CleanupPane from './components/CleanupPane.svelte';
+  import CloneRepository from './components/CloneRepository.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
   import CommitBox from './components/CommitBox.svelte';
   import FilesPane from './components/FilesPane.svelte';
@@ -19,7 +20,7 @@
   import WindowControls from './components/WindowControls.svelte';
   import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, toolNames } from './checkouts';
   import { createClient, fileChangeKey, hasDesktopTransport } from './client';
-  import type { CheckoutStatus, Preference, Repository, RootFolder } from './client';
+  import type { CheckoutStatus, CloneResult, Preference, Repository, RootFolder } from './client';
   import { createCommitClient } from './commit-client';
   import { createReviewClient } from './review-client';
   import type { ActivityItem, HandoffTool, SyncAction } from './review-client';
@@ -61,6 +62,11 @@
   let removing = $state<number>();
   let startupError = $state('');
   let notice = $state('');
+  let clone: ReturnType<typeof CloneRepository>;
+  let checkoutTrigger: HTMLButtonElement | undefined = $state();
+  let cloneParent = $state('');
+  let selectionRevision = 0;
+  let cloneStarted = { revision: 0, id: undefined as string | undefined, page: 'review' as Page };
   let savedCheckoutId = $state<string>();
   let previousCheckoutId = $state<string>();
   let page = $state<Page>('review');
@@ -170,6 +176,7 @@
     if (preferenceResult.status === 'fulfilled') {
       const preferences = preferenceResult.value;
       savedCheckoutId = preferences.selectedCheckout;
+      cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
       autoViewed = preferences.autoViewed !== 'false';
@@ -357,10 +364,41 @@
       previousCheckoutId = targetId;
       tab = 'Changes';
     }
+    selectionRevision += 1;
     savedCheckoutId = id;
     page = 'review';
     savePreference('selectedCheckout', id);
     loadTarget();
+  }
+
+  function completeClone({ root, repository }: Extract<CloneResult, { kind: 'complete' }>, parent: string) {
+    // Read selection before merging, since finding the first checkout can
+    // change the fallback selection by itself.
+    const main = repository.checkouts.find((checkout) => checkout.main && checkout.available);
+    const current = targetId;
+    const keepReview = cloneStarted.revision !== selectionRevision || cloneStarted.page !== 'review'
+      || page !== 'review' || (current && current !== cloneStarted.id && current !== main?.id);
+    catalogRevision += 1;
+    if (!roots.some(({ id }) => id === root.id)) roots = [...roots, root];
+    mergeRepository(repository);
+    void scan(root.id);
+    cloneParent = parent;
+    savePreference('cloneParent', parent);
+    if (!main || keepReview) return main?.id;
+    if (main.id === targetId && !cloneStarted.id) tab = 'Changes';
+    const focus = document.activeElement;
+    selectCheckout(main.id);
+    if (!cloneStarted.id) {
+      void tick().then(() => {
+        if (!focus?.isConnected && document.activeElement === document.body) checkoutTrigger?.focus();
+      });
+    }
+  }
+
+  async function openClonedCheckout(id: string) {
+    selectCheckout(id);
+    await tick();
+    checkoutTrigger?.focus();
   }
 
   function toggleRail() {
@@ -501,6 +539,7 @@
     { label: 'Next changing checkout', run: () => { if (nextChangingCheckout) selectCheckout(nextChangingCheckout); }, enabled: Boolean(nextChangingCheckout) },
     { label: 'What’s new', run: showNews, enabled: desktop },
     { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
+    { label: 'Clone repository', run: () => clone.show(), enabled: desktop && !initializing },
     { label: 'Hide current repository', run: () => { if (target) return setHidden(target.repository, true); }, enabled: Boolean(target) },
     { label: 'Refresh changes', run: applyStatus, enabled: Boolean(target?.checkout.available) },
     { label: 'Compare with branch', run: () => { page = 'compare'; }, enabled: Boolean(displayedStatus?.head) },
@@ -543,6 +582,7 @@
     {#if target}
       <button
         class="checkout-trigger"
+        bind:this={checkoutTrigger}
         aria-haspopup="dialog"
         aria-controls="checkout-picker"
         title={target.checkout.path}
@@ -688,6 +728,7 @@
               <div class="root-row">
                 <div>
                   <div class="path" title={root.path}>{root.path}</div>
+                  {#if root.checkoutOnly}<p class="muted">Cloned repository</p>{/if}
                   {#if state?.running}<p class="muted">Scanning…</p>{/if}
                   {#if state?.warning}<p class="warning-text">{state.warning}</p>{/if}
                 </div>
@@ -808,9 +849,14 @@
           {:else}
             <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
             <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Choose a project folder or a parent folder to discover its repositories and linked worktrees.'}</p>
-            <button class="button primary" onclick={chooseFolder} disabled={choosing}>
-              <FolderPlus /> {choosing ? 'Opening picker…' : 'Choose folder'}
-            </button>
+            <div class="empty-actions">
+              <button class="button primary" onclick={chooseFolder} disabled={choosing}>
+                <FolderPlus /> {choosing ? 'Opening picker…' : 'Add folder'}
+              </button>
+              <button class="button bordered" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()}>
+                <GitFork /> Clone repository
+              </button>
+            </div>
           {/if}
         </div>
       </section>
@@ -825,12 +871,17 @@
     </div>
   {/if}
 
-  {#if notice}
-    <div class="notice">
-      <span role="status">{notice}</span>
-      <button class="icon-button" aria-label="Dismiss message" onclick={() => { notice = ''; }}><X /></button>
-    </div>
-  {/if}
+  <div class="notice-stack">
+    {#if notice}
+      <div class="notice">
+        <span role="status">{notice}</span>
+        <button class="icon-button" aria-label="Dismiss message" onclick={() => { notice = ''; }}><X /></button>
+      </div>
+    {/if}
+    <CloneRepository bind:this={clone} {client} lastParent={cloneParent}
+      onStart={() => { cloneStarted = { revision: selectionRevision, id: targetId, page }; }}
+      onComplete={completeClone} onOpen={openClonedCheckout} />
+  </div>
 
   <CheckoutPicker bind:this={picker} {repositories} selectedId={targetId} onSelect={selectCheckout} />
 

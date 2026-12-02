@@ -6,6 +6,7 @@
     "allow-get-roots",
     "allow-choose-folder",
     "allow-add-root",
+    "allow-clone-repository",
     "allow-remove-root",
     "allow-get-preferences",
     "allow-set-preference",

@@ -399,6 +399,14 @@ fn normal_path(path: &str) -> String {
 }
 
 fn is_skipped_name(name: &std::ffi::OsStr) -> bool {
+    #[cfg(windows)]
+    if name
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .starts_with(crate::git::clone::STAGING_PREFIX)
+    {
+        return true;
+    }
     let matches = |skipped: &str| {
         if cfg!(windows) {
             name.eq_ignore_ascii_case(skipped)

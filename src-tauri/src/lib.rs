@@ -10,6 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 mod actions;
 mod catalog;
 mod cleanup_view;
+mod clone;
 mod commit;
 mod live;
 mod review;
@@ -41,12 +42,19 @@ async fn get_roots(store: State<'_, Mutex<Store>>) -> Result<Vec<Root>, String> 
 }
 
 #[tauri::command]
-async fn choose_folder(window: WebviewWindow) -> Result<Option<String>, String> {
+async fn choose_folder(
+    window: WebviewWindow,
+    for_clone: Option<bool>,
+) -> Result<Option<String>, String> {
     let dialog = window
         .dialog()
         .file()
         .set_parent(&window)
-        .set_title("Choose a folder to scan");
+        .set_title(if for_clone == Some(true) {
+            "Choose where to save the clone"
+        } else {
+            "Choose a folder to scan"
+        });
     let selection = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_folder())
         .await
         .map_err(|error| format!("Cannot open the folder picker: {error}"))?;
@@ -101,6 +109,7 @@ enum Preference {
     NativeTitleBar,
     RailExpanded,
     SelectedCheckout,
+    CloneParent,
 }
 
 impl Preference {
@@ -112,6 +121,7 @@ impl Preference {
             Self::NativeTitleBar => "nativeTitleBar",
             Self::RailExpanded => "railExpanded",
             Self::SelectedCheckout => "selectedCheckout",
+            Self::CloneParent => "cloneParent",
         }
     }
 
@@ -121,7 +131,9 @@ impl Preference {
             Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar | Self::RailExpanded => {
                 matches!(value, "true" | "false")
             }
-            Self::SelectedCheckout => value.len() <= 32_768 && !value.contains('\0'),
+            Self::SelectedCheckout | Self::CloneParent => {
+                value.len() <= 32_768 && !value.contains('\0')
+            }
         }
     }
 }
@@ -139,6 +151,7 @@ async fn get_preferences(
         Preference::NativeTitleBar,
         Preference::RailExpanded,
         Preference::SelectedCheckout,
+        Preference::CloneParent,
     ] {
         if let Some(value) = store
             .setting(key.key())
@@ -183,6 +196,7 @@ pub fn run() {
             get_roots,
             choose_folder,
             add_root,
+            clone::clone_repository,
             remove_root,
             get_preferences,
             set_preference,

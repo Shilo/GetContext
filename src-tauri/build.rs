@@ -4,6 +4,7 @@ fn main() {
             "get_roots",
             "choose_folder",
             "add_root",
+            "clone_repository",
             "remove_root",
             "get_preferences",
             "set_preference",

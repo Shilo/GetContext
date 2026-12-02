@@ -6,6 +6,7 @@
 - Rust 1.100.1 MSVC, rustfmt and Clippy are installed for the current user. Visual Studio Community 2026 already has the C++ x64 toolchain and Windows SDK 10.0.26100.0. The Cargo bin directory is available at `%USERPROFILE%\.cargo\bin`.
 - Tauri 2.13 is selected. Its blank Windows shell used 69.88 MiB idle private working set, reached readiness in 524 ms median on warm launches, and produced a 1.09 MiB unsigned installer. Pierre is the diff integration candidate. [Spike results](spikes/README.md)
 - The native app connects streaming discovery, worktree switching, live Changes, History, Files, branch comparison, persisted review state, What’s new, manual commit, sync, checkout handoff, and cleanup inventory. WebView2 found 21 repositories and 12 linked worktrees in the test fixture and delivered a targeted external T3 worktree event in 337 ms. The same run verified the exact target in the app and opened the review tabs. [Windows acceptance](../tests/e2e/README.md)
+- The Windows clone flow is available from the empty workspace and command palette. WebView2 cloned from a disposable remote inside and outside watched folders and selected both same-named checkouts after a reload. Edge exercised keyboard focus, retry, and switching during a clone at 640 × 480 in light and dark themes. [Clone design](design/CLONE.md) · [Windows acceptance](../tests/e2e/README.md)
 - Delivery uses the defaults in [HANDOFF §9](../HANDOFF.md) and the [decision log](PROPOSAL.md#10-decision-log-v01--v02-from-the-challenge-review).
 
 ## Run and verify
@@ -29,10 +30,11 @@ The 31-minute WebView2 soak passed on integration build `7e5be89`. It processed 
 
 ## Release gates
 
-- The five-second comprehension test and pointer-only test still need participants. Automated keyboard and pointer walkthroughs check interactions in Edge and WebView2.
+- The five-second comprehension test and pointer-only test still need participants, including the choice between Add folder and Clone repository. Automated keyboard and pointer walkthroughs check interactions in Edge and WebView2.
 - The installed launch needs an isolated Windows profile to avoid migrating an existing app database. Post-reboot cold startup needs its own run.
 - The app provides copy-path handoff for agent tools. Direct T3, Claude and Codex handoff needs proof that the installed Windows builds reach the target checkout without silently starting a different workflow.
 - Claude and Codex generated synthetic commit messages. A deployment still needs real provider tool-isolation verification before enabling automatic commit messages. The normal build offers manual commit.
 - Free up space measures candidate folders. Deletion needs proof of rebuildability, safe handling of Windows alternate data streams and extended attributes, and agent lifecycle verification for whole worktrees. Shell path-based recycling also hit replacement and symlink races. [Windows cleanup findings](spikes/cleanup/WINDOWS-SAFETY.md) · [Recycle Bin findings](spikes/cleanup/WINDOWS-RECYCLE-BOUNDARY.md)
 - Git sync uses configured credentials. The default build leaves automatic SSH askpass disabled after the bundled helper corrupted a Unicode passphrase in a disposable fixture. WebView2 verified the integrated window controls, the narrow layout, and the system-frame option. Native Snap Layout hover remains a system-frame feature. [Window toolbar research](design/WINDOW-TOOLBAR.md)
+- Clone uses configured Git credentials. Live HTTPS and SSH sign-in still need verification with a test account.
 - v1.1 and v1.2 work is deferred while Windows release gates remain. This includes agent review comments, branch actions, expanded cleanup and restore, cross-repo file search, CLI/deep links, and session awareness.

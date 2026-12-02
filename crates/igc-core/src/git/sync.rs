@@ -103,6 +103,7 @@ pub enum SyncError {
     Authentication,
     HostKeyVerification,
     Transport,
+    PathTooLong,
     InvalidAskpass,
     Timeout {
         stage: &'static str,
@@ -559,21 +560,7 @@ impl Git {
     ) -> Result<(Command, String), SyncError> {
         let mut command = self.checkout_command(target)?;
         command.env("GIT_ALLOW_PROTOCOL", "file:git:http:https:ssh");
-        for key in [
-            "GIT_ASKPASS",
-            "GIT_SSH",
-            "GIT_SSH_COMMAND",
-            "GIT_SSH_VARIANT",
-            "GIT_SSL_CAINFO",
-            "GIT_SSL_CAPATH",
-            "GIT_SSL_CERT",
-            "GIT_SSL_KEY",
-            "GIT_SSL_CERT_PASSWORD_PROTECTED",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
+        inherit_transport_environment(&mut command);
         if let Some(helper) = &credentials.git_askpass {
             command.env("GIT_ASKPASS", helper);
         }
@@ -605,6 +592,24 @@ impl Git {
         }
         config_overrides(&mut command, config);
         Ok((command, remote))
+    }
+}
+
+pub(super) fn inherit_transport_environment(command: &mut Command) {
+    for key in [
+        "GIT_ASKPASS",
+        "GIT_SSH",
+        "GIT_SSH_COMMAND",
+        "GIT_SSH_VARIANT",
+        "GIT_SSL_CAINFO",
+        "GIT_SSL_CAPATH",
+        "GIT_SSL_CERT",
+        "GIT_SSL_KEY",
+        "GIT_SSL_CERT_PASSWORD_PROTECTED",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            command.env(key, value);
+        }
     }
 }
 
@@ -796,7 +801,7 @@ fn read_error(error: GitError, stage: &'static str) -> SyncError {
 
 /// Drain both pipes while retaining a bounded amount for classification. Never
 /// attach raw transport or hook output to an error: both can echo credentials.
-fn run_write(
+pub(super) fn run_write(
     command: &mut Command,
     stage: &'static str,
     started: Instant,
@@ -910,6 +915,9 @@ fn write_error(stage: &'static str, output: Output) -> SyncError {
     }
     if stderr.contains("host key verification failed") {
         return SyncError::HostKeyVerification;
+    }
+    if stderr.contains("'$git_dir' too big") || stderr.contains("filename too long") {
+        return SyncError::PathTooLong;
     }
     if [
         "could not resolve host",

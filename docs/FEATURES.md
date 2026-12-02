@@ -137,6 +137,7 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Feature | Status | Notes |
 |---|---|---|
 | Add 1..n root folders; repos **stream in** as found | v1 | 177 repos in 0.2 s here; no import step |
+| Clone repository from a Git URL | v1, Windows | Empty workspace and command palette. Choose the exact destination and review the checkout when ready. [Clone design](design/CLONE.md) |
 | Live discovery | v1 | Watches root folders for new or removed repos |
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |

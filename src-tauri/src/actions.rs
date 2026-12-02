@@ -116,6 +116,7 @@ fn sync_error(error: SyncError) -> String {
             "Local changes would be overwritten. Review or commit them before pulling.".into()
         }
         SyncError::PushRejected => "The remote has changed. Pull before pushing.".into(),
+        SyncError::PathTooLong => "Git hit a Windows path length limit in this checkout.".into(),
         SyncError::Authentication | SyncError::HostKeyVerification => {
             "Git could not authenticate with the remote. Check your credentials and try again."
                 .into()

@@ -230,7 +230,8 @@ kbd {
 }
 .empty-icon svg { width: 21px; height: 21px; stroke-width: 1.65; }
 .empty-content p { margin-block-start: 8px; max-width: 44ch; color: var(--muted); }
-.empty-content .primary { margin-block-start: 18px; }
+.empty-content > .primary { margin-block-start: 18px; }
+.empty-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: 18px; }
 .settings-page, .news-page { width: min(100%, 780px); padding: clamp(18px, 4vw, 48px); }
 .back-button { margin-inline-start: -9px; margin-block-end: 12px; }
 .settings-section, .news-page > section { margin-block-start: 26px; }
@@ -268,7 +269,17 @@ kbd {
   border-radius: 7px;
 }
 .background-status { bottom: 12px; right: 12px; color: var(--muted); }
-.notice { bottom: 48px; right: 12px; box-shadow: var(--shadow); }
+.notice-stack {
+  position: fixed;
+  bottom: 48px;
+  right: 12px;
+  width: max-content;
+  max-width: min(480px, calc(100% - 80px));
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+.notice { position: static; max-width: 100%; box-shadow: var(--shadow); }
 .notice span { overflow-wrap: anywhere; }
 .icon-button { display: grid; place-items: center; padding: 4px; margin-inline-start: auto; }
 .text-button { padding: 2px; color: var(--accent); }

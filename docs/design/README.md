@@ -4,6 +4,7 @@
 |---|---|
 | [mockup.html](mockup.html) | The **working** mockup with the combined checkout picker, collapsed rail, visible Open in and AI-first commit. |
 | [SIMPLICITY.md](SIMPLICITY.md) | Online comparison, control inventory, reviewer debate, decision and participant test plan. |
+| [CLONE.md](CLONE.md) | URL-first clone interaction, destination handling and recovery. |
 | [simplicity/](simplicity/) | Three interactive layout comparisons with matching fixtures and screenshots. |
 | [archive/](archive/) | **Frozen** past attempts, each with its HTML, screenshots, and the user's feedback on it. Never edit an archived attempt. |
 
