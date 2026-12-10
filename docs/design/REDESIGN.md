@@ -1,8 +1,9 @@
 # Redesign proposal: work first
 
-*2026-12-10. Answers [REDESIGN-HANDOFF.md](REDESIGN-HANDOFF.md). **Status: awaiting the owner's approval. Nothing in the app, FEATURES or PROPOSAL has changed.***
+*2026-12-10. Answers [REDESIGN-HANDOFF.md](REDESIGN-HANDOFF.md). **Status: the owner approved the direction and every recommended answer in [§9](#9-decisions-for-the-owner) on 2026-12-10, and asked for a ground-up visual redesign before implementation. They chose layout A, which is now a working prototype ([§11](#11-the-ui-round)). [FEATURES](../FEATURES.md), [PROPOSAL](../PROPOSAL.md) and [CONCERNS](../CONCERNS.md) were brought in line on 2026-12-10. The app is unchanged.***
 
-- Try it: [redesign/index.html](redesign/index.html) ([how to open each layout](redesign/README.md))
+- Try the chosen UI: [redesign/ui/index.html](redesign/ui/index.html)
+- The four layouts that were compared: [redesign/index.html](redesign/index.html) ([how to open each](redesign/README.md))
 - Evidence: [research 10](../research/10-redesign-research.md) and the seven reports behind it
 
 ![Launch screen of the recommended layout](redesign/screenshots/01-launch-dark.png)
@@ -206,6 +207,8 @@ A further research pass ([report H](../research/redesign-2026-12/H-ai-native-git
 
 ## 9. Decisions for the owner
 
+**Decided 2026-12-10.** The owner's answer, verbatim: "i approve of everything you recommend." Every row below stands as recommended. That includes row 5: nothing commits without a click.
+
 | # | Decision | Recommendation |
 | --- | --- | --- |
 | 1 | Approve the direction: Recent work, one continuous Review, one AI-first next step | **Yes** |
@@ -218,9 +221,103 @@ A further research pass ([report H](../research/redesign-2026-12/H-ai-native-git
 
 ## 10. If approved
 
-Nothing below has been started.
+Approved, and the UI is chosen and prototyped ([§11](#11-the-ui-round)). Steps 1 and 2 were done on 2026-12-10. Step 3 is next and has not started. It builds the UI in [redesign/ui/](redesign/ui/index.html), not prototype D's.
 
-1. Archive the current `mockup.html` under `archive/`, as the design rules require, and promote this prototype.
-2. Update FEATURES (§1.3 review, §1.4 hand-off, §1.5 commit, §1.9 PR, §1.10 exclusions), PROPOSAL's decision log, CONCERNS §1 and AGENTS.md together.
+1. **Done.** The earlier `mockup.html` is frozen in [archive/2026-12-10-checkout-picker](archive/2026-12-10-checkout-picker/README.md), and [redesign/ui/](redesign/ui/index.html) is the working prototype. The old file stays where it was, marked superseded, because older documents link to it.
+2. **Done.** FEATURES (§1.1 to §1.5, §1.9, §1.10 and the tables), PROPOSAL (scope, §6, roadmap, risks and a [decision-log table](../PROPOSAL.md#work-first-redesign-2026-12-10)), CONCERNS (§1 and a new §2b) and AGENTS.md describe the redesign.
 3. Build in this order, each step usable on its own: Recent work list and header → continuous Review → next-step button → notes hand-off → AI review.
 4. Run the first-use tasks in [redesign/tests/](redesign/tests/) with people before release.
+
+## 11. The UI round
+
+With the approval the owner asked for one more round, verbatim: "do a round of redesigning the UI from the ground up also with the new workflow design in mind. only need a dark and light mode, but the UI needs to remain modern, intuitive and compliment our workflow".
+
+The first attempt showed three sketches in three different palettes, one theme each. The owner could not tell colour differences from layout differences and asked for a side-by-side with a recommendation. The second attempt holds the palette constant and varies only the layout, in dark and light: [redesign/ui-options/compare.html](redesign/ui-options/compare.html).
+
+![Two layouts in the same colours, dark and light](redesign/ui-options/compare.png)
+
+| | A · One page (recommended) | B · List and page |
+| --- | --- | --- |
+| Columns | Recent work, then one page | Recent work, a file list, then the page |
+| Files | A menu in the page header. Every changed file is read by scrolling | A list that is always open, drawn as a line of commits, newest first |
+| Notes and AI findings | A margin beside their lines, with the hand-off button under them | Between the code lines |
+| Next step (Commit, Open pull request) | Top right | Under the file list, where the tested prototype had it |
+| Cost | The file list is one click away. The next-step button moves, so the first-use tasks must be run again | A third column: more on screen, less room for code |
+
+Shared by both: Bahnschrift for the interface and Cascadia Code for code (both ship with Windows 11, so nothing is bundled), one coloured letter per agent tool, amber for "changed since you read it" and "an agent is still writing", and a single high-contrast button for the next step.
+
+**Decided 2026-12-10.** The owner's answer, verbatim: "build layout A with your work-first AI-first design".
+
+### Layout A, built
+
+Try it: [redesign/ui/index.html](redesign/ui/index.html). Nothing in it runs Git or calls a model. [How to open each state](redesign/README.md#the-chosen-ui).
+
+![Layout A in dark: notes and a finding from Claude beside the code](redesign/ui/screenshots/05-notes-and-findings-dark.png)
+
+![The same state in light](redesign/ui/screenshots/06-notes-and-findings-light.png)
+
+It is the approved work-first design ([§6](#6-how-it-works)) in the chosen layout. What moved, compared with prototype D that the earlier rounds tested:
+
+| | Prototype D | Layout A, built |
+| --- | --- | --- |
+| Files | A list column, one file open at a time | One page with every file, under "Uncommitted" and under each commit. A menu in the page bar jumps to a file; <kbd>J</kbd> and <kbd>K</kbd> step through them |
+| Reviewed work | Moves to a "Reviewed" group | Folds where it stands: a file to its header row, a fully reviewed commit to one line |
+| Notes and AI findings | Between the code lines | In a margin beside their lines, with the hand-off button under them |
+| Next step | Under the file list | Top right, the only inverse-ink button on screen |
+| After a commit | A message | A message with **Edit message** and **Undo** |
+
+Four ideas from [§8](#8-ideas-from-the-later-research-sweep) are prototyped here for the first time:
+
+- **Show only what is new.** A file that changed after it was marked reviewed shows an amber bar on the new lines, and one button hides the rest.
+- **Generated files fold.** Lockfiles and generated files sit under one line per group and are not counted as files to review.
+- **Walk me through it.** The user's agent CLI puts the files in a reading order with a sentence on each. It sits in the menu beside "Ask Claude to review".
+- **See the prompt.** The notes can be previewed in the `path:line` format before they go to the agent.
+
+What each colour means, in both themes: a lettered disc is the agent tool that made the work (T for T3 Code, C for Claude, X for Codex, an empty ring for none); amber is "changed since you read it" or "an agent is still writing"; green and red are the diff; the inverse-ink button is the next step.
+
+### First-use test of the built UI
+
+Two AI participants ran 14 tasks: the eleven from round 3, plus "show only what is new", "where to start reading" and "explain two different file counts". The brief is [redesign/tests/participant-brief-ui.md](redesign/tests/participant-brief-ui.md). One used dark with the sidebar open, the other light with the sidebar hidden.
+
+**Both completed all 14 tasks. No task took more than six steps, and neither reported a wrong turn.** The two controls that moved (the next-step button and the file list) cost nothing measurable: commit took one step, a pull request two or three, and both listed the five unread files and their commits correctly from the page alone.
+
+| What they stumbled on | Who | What was done |
+| --- | --- | --- |
+| "Review 4" beside "Commit 6 files": neither could explain the difference. The generated-files line was off screen | Both | The Uncommitted heading now reads "6 files: 4 to read, 2 generated and folded below" |
+| In "only what is new", one counted the context lines as new and the other was unsure what the amber bar meant | Both | New lines keep their colour and bar; the line either side is plain grey; the label counts the new lines |
+| "writing" against "40 min": is the one being written the most recent? | Both | The row says "writing now" |
+| With the sidebar hidden, the icon that opens it was not recognised | One | The collapsed rail has labelled buttons: Work, with the count, and Settings |
+| A pull request opened in one click with no look at its title first | Both | The message now offers "Edit title and description". One click stays the default, as approved in [§9](#9-decisions-for-the-owner) |
+| "Copy 1 note, open T3 Code": both understood only from the result that they must paste | Both | Unchanged. It is what the app can do until the T3 Code hand-off is verified ([STATUS](../STATUS.md)) |
+
+Limits: the participants were AI agents, not people. The fixes in the table were made after the run and have not been tested.
+
+### Design review of the built UI
+
+An independent reviewer (an AI agent with no part in the build) compared all the screenshots with the chosen layout A and returned 15 fixes. It judged the match by eye; nothing was measured. The ones that mattered:
+
+| Found | Fixed |
+| --- | --- |
+| The arrow on the next-step button was dim and vanished on hover. A sidebar style had leaked onto it. "Commit myself" sits behind that arrow | The arrow has its own style |
+| The next-step button was not the only inverse-ink thing: messages, "Add note" and the count on the collapsed sidebar were too | Those three are quiet now. Only the next step is inverse ink |
+| Marking the last file reviewed sent the user away: the work left the sidebar and the page offered "Next: ..." while two files were still uncommitted | The work stays in the list. The page says what is left ("2 files are not committed yet. The button at the top right commits them.") and offers other work only when nothing is left |
+| Amber and green were used outside their meanings ("3 files not reviewed" in amber, green ticks in menus) | Both are plain ink |
+| In light, a line with a note looked like selected text, and its line number was hard to read. A finding kept from Claude was labelled "Your note" | Lighter tint in light, full-ink line numbers, and the label says "From Claude" |
+| No keyboard path: Enter did nothing in Search, the arrow keys did nothing in menus, and a note needed a mouse | Enter runs the first result, the arrow keys move through any menu, and the code lines take Tab, the arrow keys and Enter |
+| At a narrow window the file name lost its ending, and "changed" was a colour alone | The name shortens with an ellipsis, and the labels shorten to "Changed" and "Only new" |
+| History and Files stopped short of the window edge | Full width. The file tree has no rules between rows |
+| The first screen showed filler code | The checkout the app opens on has real code, as most of the storefront redesign already had. Every other checkout in the fixture still shows filler |
+| Settings: the chosen theme was not marked in light, and there was no way back to "match Windows" | Three choices, with Match Windows first. "Back to the work" is at the top |
+
+Also done: four type sizes in place of seven, a visible scrollbar, a lighter backdrop behind dialogs in light, and the cloud pull request uses the full width, since notes cannot go anywhere from it.
+
+Two suggestions were not taken. Both would remove a label: "Main folder" beside the branch in the top bar, and the branch name on each repository heading in the sidebar. Both participants used the top bar's words to say where they were, and the repository heading is the way to that repository's main folder. This is the builder's judgement and is open to the owner.
+
+The fixes were checked by script and in new screenshots. They have not been tested with participants, and the reviewer has not seen them.
+
+### Costs
+
+- **More is on screen than in prototype D.** Counting every clickable thing outside the code at launch: 38 with the sidebar open and 21 with it hidden, against 32 and 15 for D and 14 for the current app. The six extra are the page's own controls: each file has a fold and a "Mark reviewed" button, and the menus beside "Ask Claude to review" and the file name are new. The [CONCERNS §1](../CONCERNS.md) target of about 12 is still not met.
+- **Keyboard use is partial.** Code lines, menus and Search work from the keyboard after the design review. Nothing else was checked, and no screen reader was used.
+- **Not designed below about 1040 pixels wide.** At 1100 the file path shortens and the "changed" label becomes its amber bar alone.
+- **No syntax colouring.** The app's diff viewer supplies it.

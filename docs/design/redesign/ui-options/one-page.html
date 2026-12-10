@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Option A · One page</title>
+<script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') || 'dark';</script>
+<link rel="stylesheet" href="options.css">
+<style>
+body { grid-template: 44px 1fr / 304px 1fr; }
+main { display: grid; grid-template: 48px 1fr / 1fr 328px; overflow: hidden; }
+.bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--rule); }
+.bar h1 { font-size: 18px; }
+.page { overflow: hidden; border-right: 1px solid var(--rule); }
+.line.marked code { box-shadow: inset 0 -2px 0 var(--t); }
+.line.flagged code { box-shadow: inset 0 -2px 0 var(--ink2); }
+.margin { background: var(--panel); position: relative; }
+.margin h2 { font-size: 13px; font-weight: 500; color: var(--ink2); padding: 16px 16px 0; display: flex; justify-content: space-between; }
+.margin .note { position: absolute; left: 16px; right: 16px; }
+.margin .note::before { content: ""; position: absolute; right: 100%; top: 18px; width: 17px; border-top: 1px solid var(--note-rule); }
+.margin .note.ai::before { border-color: var(--ink2); }
+.send { position: absolute; left: 16px; right: 16px; bottom: 16px; }
+.send .button { justify-content: center; min-height: 34px; font-weight: 600; background: var(--ground); }
+.send p { color: var(--ink2); font-size: 13px; line-height: 18px; margin-top: 8px; }
+</style></head><body>
+<header>
+ <div class="chip"><b>storefront</b><span class="caret">▼</span></div>
+ <div class="chip"><span class="tool t">T</span>checkout-flow-redesign<span class="caret">▼</span></div>
+ <span class="grow"></span>
+ <div class="button plain">Search <kbd>Ctrl K</kbd></div>
+ <div class="button plain">↑ Push 2</div>
+ <div class="button"><span class="tool t">T</span>Open in T3 Code<span class="caret">▼</span></div>
+ <div class="go"><span>✦ Commit 1 file</span><i>▾</i></div>
+</header>
+<aside>
+ <h1>Recent work <span>10 to review</span></h1>
+ <h2>storefront <span>main</span></h2>
+ <div class="work selected"><span class="tool t">T</span><b>checkout-flow-redesign</b><time>4 min</time><small>5 to review · 1 uncommitted</small></div>
+ <div class="work"><span class="tool c">C</span><b>checkout-error-states-a3f2</b><time>40 min</time><small>4 to review · 4 uncommitted</small></div>
+ <div class="work"><span class="tool t">T</span><b>checkout-flow-tests</b><time>2 h</time><small>3 to review</small></div>
+ <div class="work"><span class="tool x">X</span><b>coupon.ts and 1 more</b><time>3 h</time><small>2 to review · no branch</small></div>
+ <div class="work"><span class="tool t">T</span><b>cart-badge-fix</b><time>yesterday</time><small>1 to review · 1 uncommitted</small></div>
+ <h2>web-app <span>main</span></h2>
+ <div class="work"><span class="tool t">T</span><b>nav-polish</b><time class="now">● now</time><small>3 to review · T3 Code is writing</small></div>
+ <h2>api-server <span>main</span></h2>
+ <div class="work"><span class="tool n">·</span><b>main</b><time>25 min</time><small>2 to review · 2 uncommitted</small></div>
+ <div class="work"><span class="tool x">X</span><b>PR #231 Add rate limiting to login</b><time>2 h</time><small>3 to review · no local folder</small></div>
+ <div class="work"><span class="tool c">C</span><b>fix-auth-a3f2</b><time>yesterday</time><small>2 to review</small></div>
+ <h2>design-tokens <span>main</span></h2>
+ <div class="work"><span class="tool x">X</span><b>add-contrast-tokens</b><time>5 h</time><small>2 to review · PR #18</small></div>
+ <div class="folded"><div><span>Older uncommitted work</span><span>7</span></div><div><span>Other repositories</span><span>24</span></div></div>
+</aside>
+<main>
+ <div class="bar"><h1>Review</h1><div class="chip" style="font-size:14px">File 4 of 5 · CheckoutForm.svelte<span class="caret">▼</span></div><span class="grow"></span><div class="button plain">✦ Ask Claude to review</div></div>
+ <div class="page">
+  <div class="commit"><h2>Validate postcode before continuing</h2><time>committed 50 min ago</time></div>
+  <div class="file"><span class="path">src/lib/checkout/<b>CheckoutForm.svelte</b></span><span class="plus">+61</span><em>Changed since you read it</em><span class="grow"></span><div class="button">Mark reviewed</div></div>
+  <div class="hunk">@@ -34,9 +34,14 @@ &lt;script lang="ts"&gt;</div>
+  <div class="line"><u></u><i>34</i><i>34</i><s></s><code>  let postcode = $state('');</code></div>
+  <div class="line"><u></u><i>35</i><i>35</i><s></s><code>  let error = $state&lt;string | null&gt;(null);</code></div>
+  <div class="line"><u></u><i>36</i><i>36</i><s></s><code></code></div>
+  <div class="line del"><u></u><i>37</i><i></i><s>−</s><code>  function next() {</code></div>
+  <div class="line del"><u></u><i>38</i><i></i><s>−</s><code>    step = nextStep(step);</code></div>
+  <div class="line del"><u></u><i>39</i><i></i><s>−</s><code>  }</code></div>
+  <div class="line add new"><u></u><i></i><i>37</i><s>+</s><code>  // Runs on every keystroke.</code></div>
+  <div class="line add new marked"><u></u><i></i><i>38</i><s>+</s><code>  $effect(() =&gt; {</code></div>
+  <div class="line add new"><u></u><i></i><i>39</i><s>+</s><code>    error = isValidPostcode(postcode) ? null : 'Enter a valid postcode';</code></div>
+  <div class="line add new"><u></u><i></i><i>40</i><s>+</s><code>  });</code></div>
+  <div class="line add"><u></u><i></i><i>41</i><s>+</s><code></code></div>
+  <div class="line add"><u></u><i></i><i>42</i><s>+</s><code>  function next() {</code></div>
+  <div class="line add new flagged"><u></u><i></i><i>43</i><s>+</s><code>    if (error) return;</code></div>
+  <div class="line add"><u></u><i></i><i>44</i><s>+</s><code>    step = nextStep(step);</code></div>
+  <div class="line add"><u></u><i></i><i>45</i><s>+</s><code>  }</code></div>
+  <div class="line"><u></u><i>40</i><i>46</i><s></s><code>&lt;/script&gt;</code></div>
+  <div class="hunk">@@ -58,6 +64,12 @@ &lt;form onsubmit={next}&gt;</div>
+  <div class="line"><u></u><i>58</i><i>64</i><s></s><code>  &lt;label for="postcode"&gt;Postcode&lt;/label&gt;</code></div>
+  <div class="line add"><u></u><i></i><i>65</i><s>+</s><code>  &lt;input id="postcode" bind:value={postcode} aria-invalid={!!error} /&gt;</code></div>
+  <div class="line add"><u></u><i></i><i>66</i><s>+</s><code>  {#if error}&lt;p class="field-error" role="alert"&gt;{error}&lt;/p&gt;{/if}</code></div>
+  <div class="line"><u></u><i>59</i><i>67</i><s></s><code>  &lt;button type="submit"&gt;Continue&lt;/button&gt;</code></div>
+  <div class="file" style="margin-top:20px"><span class="path">src/lib/checkout/<b>postcode.ts</b></span><span class="plus">+17</span><span class="grow"></span><div class="button">Mark reviewed</div></div>
+  <div class="hunk">@@ -0,0 +1,17 @@</div>
+  <div class="line add"><u></u><i></i><i>1</i><s>+</s><code>const UK = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;</code></div>
+  <div class="line add"><u></u><i></i><i>2</i><s>+</s><code></code></div>
+  <div class="line add"><u></u><i></i><i>3</i><s>+</s><code>export function isValidPostcode(value: string): boolean {</code></div>
+  <div class="line add"><u></u><i></i><i>4</i><s>+</s><code>  return UK.test(value.trim());</code></div>
+ </div>
+ <div class="margin">
+  <h2>Notes for T3 Code <span>1 yours · 1 from Claude</span></h2>
+  <div class="note" style="top:262px"><h3>Your note <span>line 38</span></h3><p>This validates on every keystroke, so the error shows while the user is still typing. Validate on blur or on Continue.</p></div>
+  <div class="note ai" style="top:396px"><h3>✦ Claude <span>line 43</span></h3><p>next() returns silently when the postcode is invalid. Nothing tells the user why Continue did nothing.</p><div class="row"><div class="button">Add to notes</div><div class="button plain">Dismiss</div></div></div>
+  <div class="send"><div class="button"><span class="tool t">T</span>Copy 1 note, open T3 Code</div><p>The note is copied with its file and line. Paste it into the T3 Code chat.</p></div>
+ </div>
+</main>
+</body></html>

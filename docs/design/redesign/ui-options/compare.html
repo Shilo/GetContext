@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Two layouts, same colours</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { width: 1680px; background: #17191e; color: #eef1f6; font: 20px/28px Bahnschrift, "Segoe UI Variable", system-ui, sans-serif; padding: 36px 40px 40px; }
+h1 { font-size: 38px; line-height: 44px; font-weight: 600; }
+.lede { color: #a9b2c3; margin: 6px 0 26px; }
+section { border: 1px solid #2c313c; border-radius: 14px; padding: 22px 24px 20px; margin-bottom: 22px; background: #1d2027; }
+section.pick { border: 2px solid #f5b83d; }
+h2 { font-size: 28px; line-height: 34px; font-weight: 600; display: flex; align-items: center; gap: 14px; }
+h2 span { font-size: 17px; line-height: 26px; font-weight: 600; padding: 2px 12px; border-radius: 14px; background: #f5b83d; color: #17191e; }
+h2 small { font-size: 20px; font-weight: 400; color: #a9b2c3; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 16px 0 14px; }
+figure { position: relative; }
+figure img { display: block; width: 100%; border-radius: 8px; border: 1px solid #3a404d; }
+figcaption { font-size: 17px; line-height: 24px; color: #a9b2c3; margin-bottom: 6px; }
+figure { display: flex; flex-direction: column; }
+figure > div { position: relative; }
+.pin, .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #ff3d8b; color: #fff; font-weight: 600; font-size: 17px; line-height: 1; font-style: normal; }
+.pin { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 3px #17191e; }
+ul { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; }
+li b { font-weight: 600; }
+.why { margin-top: 14px; color: #a9b2c3; }
+.why b { color: #eef1f6; font-weight: 600; }
+.key { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
+.key div { display: flex; align-items: center; gap: 10px; }
+.sw { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 600; color: #0b0e14; }
+.sw.bar { border-radius: 4px; width: 34px; }
+</style></head><body>
+<h1>Two layouts, same colours</h1>
+<p class="lede">Same work, same palette, dark and light. Only the layout differs. The pink numbers mark the three differences.</p>
+
+<section class="pick">
+ <h2>A · One page <span>Recommended</span> <small>2 columns</small></h2>
+ <div class="pair">
+  <figure><figcaption>Dark</figcaption><div><img src="shots/a-dark.png" alt="Layout A, dark"><i class="pin" style="left:45.5%;top:7.4%">1</i><i class="pin" style="left:77.2%;top:36.6%">2</i><i class="pin" style="left:99%;top:5.2%">3</i></div></figure>
+  <figure><figcaption>Light</figcaption><div><img src="shots/a-light.png" alt="Layout A, light"></div></figure>
+ </div>
+ <ul>
+  <li><i class="n">1</i><p><b>Files are a menu.</b> You read every changed file by scrolling one page.</p></li>
+  <li><i class="n">2</i><p><b>Notes sit in a margin</b> beside their lines, with the hand-off button under them.</p></li>
+  <li><i class="n">3</i><p><b>Commit is top right</b> and always in view.</p></li>
+ </ul>
+ <p class="why"><b>Why I recommend it:</b> it puts the fewest things on screen, and your notes and Claude's findings never push the code apart. <b>Cost:</b> the full file list is one click away.</p>
+</section>
+
+<section>
+ <h2>B · List and page <small>3 columns</small></h2>
+ <div class="pair">
+  <figure><figcaption>Dark</figcaption><div><img src="shots/b-dark.png" alt="Layout B, dark"><i class="pin" style="left:21.1%;top:26%">1</i><i class="pin" style="left:50.3%;top:31.6%">2</i><i class="pin" style="left:22.1%;top:89.4%">3</i></div></figure>
+  <figure><figcaption>Light</figcaption><div><img src="shots/b-light.png" alt="Layout B, light"></div></figure>
+ </div>
+ <ul>
+  <li><i class="n">1</i><p><b>Files are a list that is always open</b>, drawn as a line of commits, newest first.</p></li>
+  <li><i class="n">2</i><p><b>Notes sit between the code lines</b>, the way pull-request comments do.</p></li>
+  <li><i class="n">3</i><p><b>Commit is under the list</b>, where the tested prototype had it.</p></li>
+ </ul>
+ <p class="why"><b>Choose it if</b> you want every file visible at all times. <b>Cost:</b> a third column, so more on screen and less room for code.</p>
+</section>
+
+<section>
+ <h2 style="font-size:22px;margin-bottom:12px">What the colours mean in both</h2>
+ <div class="key">
+  <div><i class="sw" style="background:#5b8cff">T</i>T3 Code</div>
+  <div><i class="sw" style="background:#f0803c">C</i>Claude</div>
+  <div><i class="sw" style="background:#b18cff">X</i>Codex</div>
+  <div><i class="sw bar" style="background:#f5b83d"></i>Changed since you read it, or an agent is still writing</div>
+  <div><i class="sw bar" style="background:#2c7a4b"></i>Added</div>
+  <div><i class="sw bar" style="background:#a8423c"></i>Removed</div>
+  <div><i class="sw bar" style="background:#eef1f6"></i>The one next step</div>
+ </div>
+</section>
+</body></html>

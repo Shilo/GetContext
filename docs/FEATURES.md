@@ -1,8 +1,10 @@
 # Feature overview
 
-*Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Last updated 2026-11-30 (proposal v0.2).*
+*Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Last updated 2026-12-10 for the [work-first redesign](design/REDESIGN.md).*
 
 For the current Windows build, see [STATUS.md](STATUS.md). The release gates cover automatic commit messages, direct agent-app handoff, and cleanup removal. The current app provides manual commits with an exact patch review, copy-path and copy-prompt handoff, and disk inventory.
+
+Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. They are prototyped in [design/redesign/ui/](design/redesign/ui/index.html) and are not in the app yet.
 
 ## The guiding idea
 
@@ -16,7 +18,7 @@ What that means in practice:
 |---|---|
 | Understand how agents use git (worktrees, branches, trailers) | Launch, run, schedule or orchestrate agents |
 | Show agent output clearly, live, across all repos | Host a terminal, chat panel or task queue |
-| Hand context back to the agent in one click (prompts, "Open in…") | Make its own model calls or store API keys. AI help (e.g. commit messages) runs through the user's installed agent CLI |
+| Hand context back to the agent in one click (notes, prompts, "Open in…") | Make its own model calls or store API keys. AI help (commit messages, pull request text, review findings, a reading order) runs through the user's installed agent CLI, and only on a click |
 | Stay out of the agents' way (lock-free reads, no repo writes) | Change agent config, hooks or repo settings on its own |
 | Work with *any* agent tool | Tie itself to one vendor |
 
@@ -26,59 +28,80 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 
 ## 1. AI-native features
 
-### 1.1 Agent worktrees as first-class citizens: **v1**
+### 1.1 Agent worktrees as first-class citizens: **v1** (listing changed by the redesign)
 - **Why:** each agent session works in its own git worktree. This machine has **91 linked worktrees across 10 repos**: 74% T3 Code, then Claude and Codex. Classic Git clients show one checkout per repo and hide the rest.
 - **What:**
-  - Worktrees are listed under their repo as **"repo · branch"** rows, each with a tool icon (Claude / Codex / T3 / Cursor / Copilot).
-  - They are never shown as hex folder names, and the word "worktree" stays out of the main UI.
+  - Each worktree with something to read is a row in **Recent work**, under its repository ([§2](#2-multi-repo-features)). A row shows a letter for the tool that made it (T for T3 Code, C for Claude, X for Codex), the branch, when it last changed, and how many files are waiting.
+  - They are never shown as hex folder names, and the word "worktree" stays out of the main UI. A checkout with no branch is named by its work: "coupon.ts and 1 more".
   - Worktrees are found by reading each repo's `.git/worktrees/`, so **Codex worktrees in `~/.codex/worktrees` (outside your folders) still show up**, as do worktrees in any custom location.
-  - A repo with more than 3 worktrees collapses them to "+N".
-  - Detached HEAD (normal for Codex) is labelled, not treated as an error.
+  - A repository shows at most 5 rows, then "+N more with changes".
+  - Detached HEAD (normal for Codex) is labelled "no branch", not treated as an error.
 
 ### 1.2 Live view of agent changes: **v1**
 - **Why:** agents leave a lot uncommitted (43% of worktrees here are dirty), and review increasingly happens *before* commit.
 - **What:**
-  - Each worktree's **Changes** tab updates live while the agent writes.
-  - A **"Changing" dot** in the sidebar marks worktrees whose files changed recently. It is driven by real file events, is static, and pulses once on change.
+  - Each worktree's **Review** updates live while the agent writes.
+  - While files are changing in a folder, its row in Recent work says **"writing now"** and the header says which tool is still writing. This is inferred from real file events. Git cannot say that an agent is done.
   - **No reflow:** the diff never jumps under your eyes. A "3 files updated · R" pill appears instead.
+  - While an agent is still writing, the next step waits ([§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request)).
   - Write storms (`npm install`, formatters) are debounced. Paths that sit inside a parent repo, such as `.claude/worktrees/**` and `.t3-worktrees/**`, are excluded from the parent's view.
 
-### 1.3 The "unread" layer: **v1**
-- **Why:** with many agents across many repos, the question is "what's new since I looked?"
+### 1.3 Review: one continuous read, with marks that survive a commit: **v1 · redesign**
+- **Why:** with many agents across many repos, the question is "what have I not read yet?" Agent work arrives partly committed and partly not, so the read cannot be split between a Changes tab and History.
 - **What:**
-  - Unread commits and files are bold, like email. Opening one for about 1 s marks it read. An optional "Viewed" checkbox gives GitHub-PR-style progress.
-  - Read-state is keyed by **git blob ID** (file content), so:
+  - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. A menu in the page bar jumps to a file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
+  - **Mark reviewed** folds a file where it stands and moves to the next unread file. A commit whose files are all reviewed folds to one line. Marking is explicit: nothing is marked by opening or scrolling.
+  - A review mark is keyed by **git blob ID** (file content), so:
     - **reviewing uncommitted work carries over when the agent commits it**, and you never re-read it;
     - it survives the agent amending or rebasing;
-    - a file the agent edits again becomes unread, with a "changed since you looked" tag.
-  - **What's new** is the first sidebar entry: unread commits and current changes across all repos.
-  - First run: commits from the last 24 h are unread; uncommitted work shows as "Current changes".
+    - a file the agent edits again comes back, marked **"Changed since you read it"**, with an amber bar on the new lines. **Show only what is new** hides the rest.
+  - **Generated files fold.** Lockfiles and generated code sit under one line per group ("2 generated files") and are not counted as files to read. They are never hidden.
+  - **Recent work** replaces "What's new": every piece of work with unread files that changed in the last 3 days, across all repos ([§2](#2-multi-repo-features)).
+  - First run: commits older than 24 h start as reviewed. Uncommitted work is always shown.
+- **AI help with reading, on a click:**
+  - **Ask Claude to review** runs the user's agent CLI over the unread changes and puts its findings beside the lines. Each finding has **Add to notes** and **Dismiss**. The button names the CLI that will run.
+  - **Walk me through it** has the same CLI put the files in a reading order, with a sentence on each. Every file stays on the page, so the guide cannot hide code.
+  - Nothing runs until the click. The rules are those of AI commit ([§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request)): no model call by the app, no stored key.
+- Concerns and open questions, including how "Show only what is new" finds the earlier version: [CONCERNS §2b](CONCERNS.md).
 
-### 1.4 Hand-off to agents: **v1**, expanded in **v1.1**
+### 1.4 Hand-off to agents: **v1**, notes on lines **v1 · redesign**
 - **Why:** the app returns the human to the agent with context, instead of keeping them inside the app.
 - **What:**
+  - **Notes on lines (v1 · redesign, was v1.1):** click a line of code, type a note, press Enter. Notes collect in a margin beside the code, each with its file and line. Findings kept from an AI review join them.
+  - **One button under the notes sends them** to the tool that did the work, in that folder. Its label says what will really happen: "Open Claude with 2 notes" where the tool accepts a prefilled message, "Copy 2 notes, open T3 Code" where it does not. Nothing is sent until the user presses Enter in that tool.
+  - **See the prompt** previews the message. The notes go out as one prompt in the `path:line` form that other review tools use.
   - **Copy as prompt (v1):** `@path:line` plus the selected code, formatted the way Claude Code and Codex accept `@path` mentions. Paste it straight into the agent chat.
-  - **Open in… (v1):** one click launches your tool *at that worktree's path*. Built-in presets: **Claude Code, Claude Desktop, Codex, T3 Code**, VS Code/Cursor, Windows Terminal, Explorer. These are user-editable command templates with `{path}`, `{branch}`, `{file}` and `{line}`. The tool that created a worktree is offered first. T3 Code's launch mechanism (the `t3code://` protocol or the exe with a path) is still to be verified; see [CONCERNS §3](CONCERNS.md).
-  - **Review comments → prompt (v1.1):** select lines, press `A`, and type a note. Notes from several files collect in a tray labelled "3 comments for agent". **Send to…** offers:
-    - Copy as prompt (works with every tool);
-    - Open in Claude Code with the prompt;
-    - Open in Codex with the prompt.
-    
-    This closes the loop: *agent writes → you review → feedback goes back to the agent*.
-  - "Open in T3 Code with the prompt" joins the list once T3's launch mechanism is verified.
+  - **Open in… (v1):** one click launches your tool *at that worktree's path*. Built-in presets: **Claude Code, Claude Desktop, Codex, T3 Code**, VS Code/Cursor, Windows Terminal, Explorer. These are user-editable command templates with `{path}`, `{branch}`, `{file}` and `{line}`. The tool that created a worktree is offered first. Whether T3 Code can be opened with a message is still unverified, so it gets the clipboard; see [CONCERNS §3](CONCERNS.md).
 
-### 1.5 AI-first commit: **v1** (user request, 2026-11-30)
-- **Why:** the user rarely wants to write commit summaries by hand. Most Git clients put empty text fields first and treat automation as an extra. This app **inverts that**: automatic is the default, and manual writing is the progressive-disclosure path.
-- **Default flow:**
-  1. The Changes list ends with one primary button: **"✦ Commit 5 files"**, with no text fields shown.
-  2. Clicking it sends the included files' diff (plus the last ~10 commit subjects and any `AGENTS.md`/`CLAUDE.md` commit conventions) to the user's **installed agent CLI** (Claude Code `claude -p`, Codex `codex exec`; T3 if it offers a CLI). The CLI writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled.
-  3. The app commits immediately. Hooks run normally.
-  4. A result toast or row shows the message with **Edit** and **Undo commit**. **Edit** opens the message inline; saving it amends the message only, which is allowed while the commit is HEAD and unpushed.
-  5. Optional: **"✦ Commit & push"** as a split-button choice.
-- **Progressive disclosure for manual commits:** "Write message myself" (a small link, or `C`) expands the classic summary and description fields. A setting, "Review message before committing", shows the generated message for approval first (off by default).
-- **Fallback:** if no agent CLI is detected, the manual fields are the default and the ✦ button explains how to enable it.
+  This closes the loop: *agent writes → you review → feedback goes back to the agent*.
+
+### 1.5 The next step: AI-first commit and pull request: **v1** (commit), **v1 · redesign** (one button, pull request)
+- **Why:** the user rarely wants to write commit summaries by hand, and with agents the message, the pull request title and its description are all delegated. What stays human is the decision. Most Git clients put empty text fields first and treat automation as an extra. This app **inverts that**: automatic is the default, and manual writing is the progressive-disclosure path.
+- **One button at the top right of the Review is always the next step.** It is the only high-contrast button on screen.
+
+  | State of the work | Button | In the menu beside it |
+  |---|---|---|
+  | An agent is still writing | None. "T3 Code is still writing", with **Commit anyway** | |
+  | Uncommitted files | **✦ Commit N files** | Commit and push · Write the message myself · Choose which files |
+  | Committed, not pushed, on its own branch | **✦ Open pull request**. It says "N files not reviewed" when some are | Push only · Write the title and description myself |
+  | Pull request open | Its number and checks, and **Open on GitHub** | |
+  | Main folder with commits to push | **Push N commits** | |
+
+- **Commit:**
+  1. Clicking sends the included files' diff (plus the last ~10 commit subjects and any `AGENTS.md`/`CLAUDE.md` commit conventions) to the user's **installed agent CLI** (Claude Code `claude -p`, Codex `codex exec`; T3 if it offers a CLI). The CLI writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled.
+  2. The app commits immediately. Hooks run normally.
+  3. A message shows what was committed, with **Edit message** and **Undo**. Editing amends the message only, which is allowed while the commit is HEAD and unpushed.
+- **Pull request:**
+  1. The same CLI writes the title and description from the branch's commits.
+  2. The app pushes the branch and runs `gh pr create`.
+  3. A message shows the number and title, with **Edit title and description** and **Open on GitHub**. There is no preview first, by the owner's decision, and a pull request has no Undo ([CONCERNS §2b](CONCERNS.md)).
+  4. From then on the header shows the pull request's number and checks. Its state is read through `gh` when the checkout is opened or fetched. Nothing polls in the background.
+  - The app does not merge. "Open on GitHub" is the way there.
+- **Nothing commits, pushes or opens a pull request without a click.** "Commit and push" is one click.
+- **Progressive disclosure for manual work:** "Write the message myself" expands the classic summary and description fields, and "Choose which files" shows the file checkboxes. A setting, "Review message before committing", shows the generated message for approval first (off by default).
+- **Fallback:** if no agent CLI is detected, the manual fields are the default and the ✦ button explains how to enable it. If `gh` is missing or signed out, the step after a commit is Push, and the menu says how to enable pull requests (proposed; [CONCERNS §2b](CONCERNS.md)).
 - **Rules:** the app makes no model calls of its own and stores no API keys. The CLI runs non-interactively with no tool use (flags to be verified). There is a one-time disclosure naming which tool receives the diff. Large diffs are capped and summarized. No AI attribution trailer by default (a setting).
-- Concerns and open questions: [CONCERNS §2](CONCERNS.md).
+- Concerns and open questions: [CONCERNS §2](CONCERNS.md) and [§2b](CONCERNS.md).
 
 ### 1.6 Agent recognition: **v1** (labels only)
 - **Signals:**
@@ -124,11 +147,13 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 
 ### 1.9 Deeper agent integration: **v1.2**
 - **`igc` CLI and `igc://` deep links:** `igc open <path>` focuses a worktree. `igc notify --cwd … --event done` lets a **Claude Code `Stop` hook** or **Codex `notify`** mark a worktree "ready for review". The app provides copy-paste hook snippets but never edits agent config itself.
-- **Session awareness (opt-in, read-only):** reads `~/.claude/sessions`, Codex's thread list and T3 Code's local state (to be researched) to show "Agent working" and a readable session title. It reads only cwd, status and title; never transcripts or credentials.
-- **PR status** via `gh`, if installed (read-only).
+- **Session awareness (opt-in, read-only):** reads `~/.claude/sessions`, Codex's thread list and T3 Code's local state (to be researched) to show "Agent working" and a readable session title. It reads only cwd, status and title; never transcripts or credentials. The redesign works on what Git knows. Session titles on Recent work rows are a later, optional overlay.
+- **Pull requests from cloud agents** that have no folder on this computer, listed in Recent work: later and opt-in, because they need network calls in the background. Creating a pull request and showing its status for the open checkout moved to [§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request).
 
 ### 1.10 Deliberately **out**
-Launching or orchestrating agents · built-in chat or terminal · in-app model calls or stored API keys · AI review, diff summaries, risk scores (AI commit messages are the one sanctioned AI feature, and they go through the user's CLI) · transcript or checkpoint viewers · injecting messages into running agent sessions · auto-deleting worktrees · MCP server in v1. An MCP endpoint that lets an agent *pull the human's review notes* is the one idea worth revisiting later, and it fits the hand-off philosophy.
+Launching or orchestrating agents · built-in chat or terminal · in-app model calls or stored API keys · any AI run the user did not click for (background review, automatic diff summaries, risk scores) · committing, pushing or opening a pull request without a click · issues and team features · transcript or checkpoint viewers · injecting messages into running agent sessions · auto-deleting worktrees · MCP server in v1. An MCP endpoint that lets an agent *pull the human's review notes* is the one idea worth revisiting later, and it fits the hand-off philosophy.
+
+The sanctioned AI features are commit messages, pull request titles and descriptions, review findings and a reading order. Each runs through the user's CLI on a click. AI review was on this list until 2026-12-10, when the owner approved it on those terms ([REDESIGN §9](design/REDESIGN.md)).
 
 ---
 
@@ -141,9 +166,9 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Live discovery | v1 | Watches root folders for new or removed repos |
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
-| Sidebar | v1 | **Collapsed icon rail by default**, with What's new, a stable project shortcut, Expand and Settings. The expanded view is a single named repository list. [Simplicity review](design/SIMPLICITY.md) |
-| Fast repo and worktree switching | v1 | One `repo · branch` picker with immediate same-repo selection, explicit repository browsing, and search across all checkouts. Preserve result order during navigation. Jump between the last two worktrees or to the next changing worktree. |
-| Two-badge rule | v1 | Priority: Changing › conflict › unread › dirty › ahead/behind |
+| Sidebar: **Recent work** | v1 · redesign | Every piece of work with unread files that changed in the last 3 days, grouped by repository. The repository heading opens the main folder. "Older uncommitted work" and "Other repositories" are folded lines below. **Open on first run, then as the user left it.** Collapsed, it is a rail with Work (and its count) and Settings. [Redesign](design/REDESIGN.md) |
+| Fast repo and worktree switching | v1 · redesign | Header `repo ▾ · branch ▾`. The repository name opens the Recent work list. The branch name switches this folder's branch, and says which folder it will change. Search (Ctrl+K) finds any checkout. Rows keep their order while the pointer is over the list. |
+| What a row says | v1 · redesign | The tool's letter, the branch or the work's name, when it last changed, files to review, and uncommitted files. No separate badges. Two rows that would read the same get the folder name |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
 | Cross-repo search (commit subjects, file names) | v1.1 | — |
@@ -152,27 +177,29 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 
 | Feature | Status | Notes |
 |---|---|---|
-| Repo tabs: **Changes · History · Files** | v1 | GitHub-Desktop-shaped default |
+| Tabs: **Review · History · Files** | v1 · redesign | Review replaces Changes ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)) |
 | Diff viewer | v1 | **Unified is always the default** (user decision); split is opt-in via the diff menu or `S` and remembered once chosen. Word-level changes; syntax highlighting; find; copy |
-| Multi-file diff | v1 | One scroll with sticky headers |
+| Multi-file diff | v1 | One page for the whole piece of work, with sticky file headers |
 | Large or awkward files | v1 | Binary placeholder; image preview; big-file guardrail; "line endings only" notice; generated/lock files collapsed |
-| Diff scopes | v1 | `Uncommitted · Branch vs base` |
-| History | v1 | Virtualized, unread commits bold, ✦ agent badges |
+| Diff scope | v1 · redesign | One scope: everything against the base branch, grouped as Uncommitted and then each commit. The `Uncommitted · Branch vs base` switch goes |
+| History | v1 | Virtualized, unreviewed commits bold, ✦ agent badges |
 | Files | v1 | Lazy tree plus read-only viewer at any ref; changed files marked; Ctrl+P go-to-file |
 | Blame | later | — |
 | Single-lane graph gutter | later | — |
-| "Since you looked" interdiff | v1.2 | Opt-in cache only, tracked files only |
+| Show only what is new | v1 · redesign | On a file that changed after it was reviewed ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)). Replaces the v1.2 "since you looked" interdiff. How the earlier version is found without copying file contents is open ([CONCERNS §2b](CONCERNS.md)) |
 
 ## 4. Git actions (optional, but always visible)
 
 | Feature | Status | Notes |
 |---|---|---|
-| **✦ AI-first commit** | v1 | One button generates the message via the user's agent CLI and commits. Edit or undo afterwards. Manual fields are progressive disclosure (see §1.5) |
-| Commit list | v1 | Bottom of Changes; all files included; per-file checkboxes |
+| **✦ AI-first commit** | v1 | The next-step button generates the message via the user's agent CLI and commits. Edit or undo afterwards. Manual fields are progressive disclosure (see §1.5) |
+| **✦ Pull request** | v1 · redesign | One click pushes the branch and runs `gh pr create` with an AI-written title and description. Status for the open checkout (see §1.5) |
+| Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes |
 | Push / Pull / Fetch | v1 | Header buttons, shown when relevant. Pull is ff-only, with guided rebase. Credentials via Git Credential Manager plus SSH askpass |
 | Discard | v1 | Goes to the Recycle Bin |
-| Undo last commit | v1 | Only while unpushed |
-| Branch switch and create | v1.1 | — |
+| Undo last commit | v1 | Only while unpushed. Offered in the message that follows a commit |
+| Branch switch | v1 · redesign | From the branch name in the header. Refused while an agent is writing in that folder |
+| Branch create | v1.1 | — |
 | Hunk staging, stash, cherry-pick, interactive rebase, conflict editor, LFS/submodule/remote management UI | out / later | — |
 
 ## 5. Shell and experience
@@ -180,9 +207,9 @@ Launching or orchestrating agents · built-in chat or terminal · in-app model c
 | Feature | Status | Notes |
 |---|---|---|
 | Command palette | v1 | Ctrl+K, with Ctrl+Shift+P as an alias; every action with its shortcut shown |
-| Keyboard accelerators | v1 | J/K, N/P, V, C, E, Ctrl+P; listed in a `?` sheet; everything also clickable |
-| Themes | v1 | Dark / light / system; colorblind diff mode (teal/orange) |
-| Responsive | v1 | The sidebar collapses to an icon rail on narrow windows. The diff stays unified at every width unless the user chose split |
+| Keyboard accelerators | v1 | J/K between files, Enter on a code line starts a note, arrow keys in menus, Ctrl+K, Ctrl+P; listed in a `?` sheet; everything also clickable. The redesign's full key list is not settled |
+| Themes | v1 | Dark / light / match Windows. The colorblind diff mode (teal/orange) stays in scope but is not drawn in the redesign's palette yet |
+| Responsive | v1 | The sidebar collapses to a rail on narrow windows. The diff stays unified at every width unless the user chose split. The redesign is not designed below about 1040 px wide yet |
 | Settings access | v1 | A settings button in both sidebar states, plus the command palette |
 | Settings and onboarding | v1 | Settings view; "Git not installed" onboarding; clear error states |
 | Mica / vibrancy window materials | later | — |
@@ -196,6 +223,6 @@ Ask, in order:
 1. **Does it help the human see, understand or accept what an agent did?** → candidate.
 2. **Does it hand control back to the agent with better context?** → strong candidate.
 3. **Does it make the app a place where work happens** (running agents, chatting, editing code, terminals)? → **out**.
-4. **Does it need an in-app model call or API key?** → out. Delegate to the user's installed agent CLI instead, as AI commit does.
+4. **Does it need an in-app model call or API key, or run AI without a click?** → out. Delegate to the user's installed agent CLI on a click instead, as AI commit does.
 5. **Would a GitHub Desktop user understand it without a tutorial?** If not, hide it behind the palette.
 6. **Does it add another always-visible control?** → justify it against the visual-clutter and cognitive-load criteria ([CONCERNS §1](CONCERNS.md)), or put it in tier 2 (hover/selection) or tier 3 (menus/palette).

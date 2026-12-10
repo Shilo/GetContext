@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Option B · List and page</title>
+<script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') || 'dark';</script>
+<link rel="stylesheet" href="options.css">
+<style>
+body { grid-template: 44px 1fr / 304px 312px 1fr; }
+nav { background: var(--panel); border-right: 1px solid var(--rule); display: flex; flex-direction: column; padding-top: 14px; }
+nav .head { display: flex; align-items: baseline; gap: 8px; padding: 0 14px 12px 16px; }
+nav .head h1 { font-size: 18px; }
+/* The line: newest at the top, like a commit log. Each row draws its own piece of track. */
+.stop, .station { position: relative; padding: 5px 14px 5px 48px; display: grid; grid-template-columns: 1fr auto; column-gap: 8px; align-items: center; }
+.stop::after, .station::after { content: ""; position: absolute; left: 25px; top: 0; bottom: 0; border-left: 4px solid var(--t); }
+.open::after { border-left-style: dashed; }
+.station.first::after { top: 18px; } .station.last::after { bottom: calc(100% - 18px); }
+.station { padding-top: 12px; }
+.station time { color: var(--ink2); font-size: 13px; }
+.station::before { content: ""; position: absolute; z-index: 1; left: 19px; top: 14px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); border: 4px solid var(--ink); }
+.station.open::before { border: 3px dashed var(--amber); }
+.station.last::before { left: 21px; top: 16px; width: 12px; height: 12px; border: 3px solid var(--ink2); }
+.stop { margin: 0 6px 0 8px; padding-left: 40px; border-radius: 6px; }
+.stop::after { left: 17px; }
+.stop::before { content: ""; position: absolute; z-index: 1; left: 14px; top: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--panel); }
+.stop.changed::before { background: var(--amber); }
+.stop.read::before { background: var(--panel); box-shadow: 0 0 0 2px var(--ink2), 0 0 0 5px var(--panel); }
+.stop.here { background: var(--hover); }
+.stop small { grid-column: 1 / -1; font-size: 13px; line-height: 18px; }
+.stop small.amber { color: var(--amber-text); }
+.size { display: flex; align-items: center; gap: 6px; }
+.size u { display: block; height: 4px; border-radius: 2px; background: var(--add); text-decoration: none; }
+.size u.r { background: var(--del); }
+.foot { margin-top: auto; padding: 14px; border-top: 1px solid var(--rule); }
+.foot .go { min-height: 38px; }
+.foot p { font-size: 13px; line-height: 18px; color: var(--ink2); margin-top: 8px; text-align: center; }
+main { overflow: hidden; }
+main .note { display: flex; gap: 12px; align-items: center; margin: 6px 16px 6px 118px; }
+main .note p { flex: 1; }
+</style></head><body>
+<header>
+ <div class="chip"><b>storefront</b><span class="caret">▼</span></div>
+ <div class="chip"><span class="tool t">T</span>checkout-flow-redesign<span class="caret">▼</span></div>
+ <span class="grow"></span>
+ <div class="button plain">Search <kbd>Ctrl K</kbd></div>
+ <div class="button plain">↑ Push 2</div>
+ <div class="button"><span class="tool t">T</span>Open in T3 Code<span class="caret">▼</span></div>
+</header>
+<aside>
+ <h1>Recent work <span>10 to review</span></h1>
+ <h2>storefront <span>main</span></h2>
+ <div class="work selected"><span class="tool t">T</span><b>checkout-flow-redesign</b><time>4 min</time><small>5 to review · 1 uncommitted</small></div>
+ <div class="work"><span class="tool c">C</span><b>checkout-error-states-a3f2</b><time>40 min</time><small>4 to review · 4 uncommitted</small></div>
+ <div class="work"><span class="tool t">T</span><b>checkout-flow-tests</b><time>2 h</time><small>3 to review</small></div>
+ <div class="work"><span class="tool x">X</span><b>coupon.ts and 1 more</b><time>3 h</time><small>2 to review · no branch</small></div>
+ <div class="work"><span class="tool t">T</span><b>cart-badge-fix</b><time>yesterday</time><small>1 to review · 1 uncommitted</small></div>
+ <h2>web-app <span>main</span></h2>
+ <div class="work"><span class="tool t">T</span><b>nav-polish</b><time class="now">● now</time><small>3 to review · T3 Code is writing</small></div>
+ <h2>api-server <span>main</span></h2>
+ <div class="work"><span class="tool n">·</span><b>main</b><time>25 min</time><small>2 to review · 2 uncommitted</small></div>
+ <div class="work"><span class="tool x">X</span><b>PR #231 Add rate limiting to login</b><time>2 h</time><small>3 to review · no local folder</small></div>
+ <div class="work"><span class="tool c">C</span><b>fix-auth-a3f2</b><time>yesterday</time><small>2 to review</small></div>
+ <h2>design-tokens <span>main</span></h2>
+ <div class="work"><span class="tool x">X</span><b>add-contrast-tokens</b><time>5 h</time><small>2 to review · PR #18</small></div>
+ <div class="folded"><div><span>Older uncommitted work</span><span>7</span></div><div><span>Other repositories</span><span>24</span></div></div>
+</aside>
+<nav>
+ <div class="head"><h1>Review</h1><span class="quiet">5 files left</span><span class="grow"></span><span>✦ Ask Claude</span></div>
+ <div class="station open first"><b>Uncommitted</b><time>4 min</time></div>
+ <div class="stop open"><b>PaymentStep.svelte</b><span class="size"><u style="width:28px"></u><span class="plus">+38</span></span></div>
+ <div class="station"><b>Move totals into OrderSummary</b><time>25 min</time></div>
+ <div class="stop"><b>OrderSummary.svelte</b><span class="size"><u style="width:32px"></u><span class="plus">+44</span></span></div>
+ <div class="stop"><b>totals.ts</b><span class="size"><u style="width:7px"></u><u class="r" style="width:10px"></u><span class="plus">+9</span><span class="minus">−14</span></span><small>✦ 1 note from Claude</small></div>
+ <div class="station"><b>Validate postcode before continuing</b><time>50 min</time></div>
+ <div class="stop changed here"><b>CheckoutForm.svelte</b><span class="size"><u style="width:44px"></u><span class="plus">+61</span></span><small class="amber">Changed since you read it</small></div>
+ <div class="stop"><b>postcode.ts</b><span class="size"><u style="width:12px"></u><span class="plus">+17</span></span></div>
+ <div class="stop read"><span class="quiet">3 files reviewed</span></div>
+ <div class="station last"><span class="quiet">Branched from main</span><time>2 days</time></div>
+ <div class="foot"><div class="go"><span>✦ Commit 1 file</span><i>▾</i></div><p>Claude writes the message. You can edit or undo it afterwards.</p></div>
+</nav>
+<main>
+ <div class="file" style="border-top:0"><span class="path">src/lib/checkout/<b>CheckoutForm.svelte</b></span><span class="plus">+61</span><em>Changed since you read it</em><span class="grow"></span><div class="button">Mark reviewed</div></div>
+ <div class="hunk">@@ -34,9 +34,14 @@ &lt;script lang="ts"&gt;</div>
+ <div class="line"><u></u><i>34</i><i>34</i><s></s><code>  let postcode = $state('');</code></div>
+ <div class="line"><u></u><i>35</i><i>35</i><s></s><code>  let error = $state&lt;string | null&gt;(null);</code></div>
+ <div class="line"><u></u><i>36</i><i>36</i><s></s><code></code></div>
+ <div class="line del"><u></u><i>37</i><i></i><s>−</s><code>  function next() {</code></div>
+ <div class="line del"><u></u><i>38</i><i></i><s>−</s><code>    step = nextStep(step);</code></div>
+ <div class="line del"><u></u><i>39</i><i></i><s>−</s><code>  }</code></div>
+ <div class="line add new"><u></u><i></i><i>37</i><s>+</s><code>  // Runs on every keystroke.</code></div>
+ <div class="line add new"><u></u><i></i><i>38</i><s>+</s><code>  $effect(() =&gt; {</code></div>
+ <div class="note"><p><b>Your note, line 38.</b> This validates on every keystroke, so the error shows while the user is still typing. Validate on blur or on Continue.</p><div class="button"><span class="tool t">T</span>Copy 1 note, open T3 Code</div></div>
+ <div class="line add new"><u></u><i></i><i>39</i><s>+</s><code>    error = isValidPostcode(postcode) ? null : 'Enter a valid postcode';</code></div>
+ <div class="line add new"><u></u><i></i><i>40</i><s>+</s><code>  });</code></div>
+ <div class="line add"><u></u><i></i><i>41</i><s>+</s><code></code></div>
+ <div class="line add"><u></u><i></i><i>42</i><s>+</s><code>  function next() {</code></div>
+ <div class="line add new"><u></u><i></i><i>43</i><s>+</s><code>    if (error) return;</code></div>
+ <div class="note ai"><p><b>✦ Claude, line 43.</b> next() returns silently when the postcode is invalid. Nothing tells the user why Continue did nothing.</p><div class="button">Add to notes</div><div class="button plain">Dismiss</div></div>
+ <div class="line add"><u></u><i></i><i>44</i><s>+</s><code>    step = nextStep(step);</code></div>
+ <div class="line add"><u></u><i></i><i>45</i><s>+</s><code>  }</code></div>
+ <div class="line"><u></u><i>40</i><i>46</i><s></s><code>&lt;/script&gt;</code></div>
+ <div class="hunk">@@ -58,6 +64,12 @@ &lt;form onsubmit={next}&gt;</div>
+ <div class="line"><u></u><i>58</i><i>64</i><s></s><code>  &lt;label for="postcode"&gt;Postcode&lt;/label&gt;</code></div>
+ <div class="line add"><u></u><i></i><i>65</i><s>+</s><code>  &lt;input id="postcode" bind:value={postcode} aria-invalid={!!error} /&gt;</code></div>
+ <div class="line add"><u></u><i></i><i>66</i><s>+</s><code>  {#if error}&lt;p class="field-error" role="alert"&gt;{error}&lt;/p&gt;{/if}</code></div>
+ <div class="line"><u></u><i>59</i><i>67</i><s></s><code>  &lt;button type="submit"&gt;Continue&lt;/button&gt;</code></div>
+ <div class="file" style="margin-top:20px"><span class="path">src/lib/checkout/<b>postcode.ts</b></span><span class="plus">+17</span><span class="grow"></span><div class="button">Mark reviewed</div></div>
+ <div class="hunk">@@ -0,0 +1,17 @@</div>
+ <div class="line add"><u></u><i></i><i>1</i><s>+</s><code>const UK = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;</code></div>
+ <div class="line add"><u></u><i></i><i>2</i><s>+</s><code></code></div>
+</main>
+</body></html>

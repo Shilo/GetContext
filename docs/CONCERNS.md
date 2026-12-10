@@ -1,10 +1,12 @@
 # Concerns, open questions, and to-dos
 
-*The single place for what is unresolved. Last updated 2026-11-30. When an item is resolved, move the decision into [PROPOSAL.md](PROPOSAL.md) or [FEATURES.md](FEATURES.md) and mark it done here.*
+*The single place for what is unresolved. Last updated 2026-12-10 for the [work-first redesign](design/REDESIGN.md). When an item is resolved, move the decision into [PROPOSAL.md](PROPOSAL.md) or [FEATURES.md](FEATURES.md) and mark it done here.*
 
 ---
 
 ## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(open, needs a dedicated review)**
+
+**Redesign update (2026-12-10):** the owner approved the work-first redesign and chose its layout. It tests better on finding parallel work and it puts more on screen than the target below allows. See [the redesign's standing against this concern](#work-first-redesign-approved-2026-12-10).
 
 **Implementation update:** the [simplicity review](design/SIMPLICITY.md) compared three layouts, researched current Git and non-Git products, and reached agreement on a combined checkout picker with labeled Open in. WebView2 verified exact target switching and the review tabs. First-time participant and installed UI checks are still pending. [Current status](STATUS.md)
 
@@ -41,7 +43,7 @@ This was first written down as "screen density", which is **not** the right term
 - Nothing animates or updates in the chrome unless it means something changed right now.
 
 ### Why the concern is justified
-The [mockup](design/mockup.html) at 1440×860 shows all of these at once, before the user does anything:
+The [v0.2 mockup](design/archive/2026-11-30-v0.2-three-pane/mockup.html) at 1440×860 shows all of these at once, before the user does anything:
 
 | Region | What's visible |
 |---|---|
@@ -146,9 +148,26 @@ The full v0.2 mockup is archived with screenshots in [design/archive/2026-11-30-
 - **Rail tile recognizability:** two-letter tiles (AP, WE, GA…) may not scale to 10+ repos. Consider hover labels, distinct colors or avatars, and which repos the rail shows at all (active only?).
 - **Nothing is concrete yet.** The user stressed that all of this, including these preferences, still needs heavy review and challenge.
 
-### Redesign proposal (2026-12-10, awaiting approval)
+### Work-first redesign (approved 2026-12-10)
 
-[REDESIGN.md](design/REDESIGN.md) proposes a visible "Recent work" list in place of the repository-only sidebar. It tested better than the current layout on finding and choosing parallel work, and it puts more on screen: 32 clickable things at launch with the sidebar open and 15 with it collapsed, against 14 today and a target of about 12. Whether the sidebar starts open is a decision for the owner ([REDESIGN §9](design/REDESIGN.md#9-decisions-for-the-owner)).
+The owner approved [REDESIGN.md](design/REDESIGN.md) and chose layout A, "One page". It replaces the repository-only sidebar with a visible "Recent work" list, and it tested better than the earlier layout on finding and choosing parallel work.
+
+Where it stands against the success criteria above:
+
+| Criterion | Standing |
+|---|---|
+| One obvious focal point | Met by design: the next step is the only high-contrast button, and the code is the page |
+| About 12 always-visible controls | **Not met.** 38 clickable things at launch with the sidebar open and 21 with it collapsed, against 14 in the app today. Ten of them are the work rows themselves |
+| Say what changed and what to do next in 5 seconds | Not tested with people |
+| No function unreachable | Met in the prototype |
+| Nothing animates unless something changed | Met, with one exception by design: a status the user is waiting on ("still writing", "Claude is reading") pulses while it lasts |
+
+Decisions that changed what this section recorded earlier:
+
+- **The sidebar opens on first run, then stays as the user left it.** This reverses "collapsed by default". The first-use tests favored open, and the header menu and the rail count work either way.
+- **The four sidebar categories are gone.** There is one list, Recent work, grouped by repository, with two folded lines under it.
+
+The count is the open part. It is the owner's stated top concern and the approved design does not meet the number. Either the design comes down, or the target is restated for a screen whose content is a list of work.
 
 ### How to run the review (to-do)
 1. **Element inventory:** list every visible control or label in the mockup, assign each a tier (1/2/3), and target **≤ 12 tier-1 elements** outside the code itself.
@@ -178,6 +197,27 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | **Partial commits** | The user may untick some files | Generate the message only from included files. |
 | **Trust** | Auto-committing a wrong summary | Optional setting "Review message before committing" (off by default, per the user's preference). The result toast always shows the message with **Edit** and **Undo commit**. |
 | **Attribution** | Should the commit get an AI trailer? | Default none (the user turned off Claude's attribution trailer globally). Make it a setting. |
+
+---
+
+## 2b. The redesign's new features: concerns
+
+*Features: [FEATURES §1.3 to §1.5](FEATURES.md). Design and evidence: [REDESIGN.md](design/REDESIGN.md). All of it is prototyped and none of it is built.*
+
+| Concern | Detail | Current thinking |
+|---|---|---|
+| **Pull request has no Undo** | A commit can be undone; a published pull request cannot. In two test rounds participants wanted to see the AI-written title first | One click stays the default, as the owner approved. The message that follows offers "Edit title and description". **Open:** a one-line preview, or opening as a draft (`gh pr create --draft`) |
+| **Pull requests need `gh`** | Installed, signed in, and online, in an app that is otherwise local. GitHub only | Without it the step after a commit is Push, and the menu says how to enable pull requests. Not yet prototyped |
+| **When pull request state is read** | Showing checks needs a network call | When a checkout is opened or fetched. No background polling. Cloud-agent pull requests, which need polling, are later and opt-in |
+| **AI review must read around the diff** | A useful review reads other files, so it cannot run with tools off as the commit message does | Read-only tools, in that folder, never writes. **The flags are unverified** for `claude -p`, `codex exec` and `codex review`. Until isolation is verified for a tool, do not offer AI review with it |
+| **AI review cost and latency** | It uses the user's subscription and takes tens of seconds | On a click only, with progress and Stop. Never in the background |
+| **Wrong or noisy findings** | A model can flag things that are fine, or miss things | Findings are suggestions beside the code. The user adds them to the notes or dismisses them. They never block a commit |
+| **A reading order could hide code** | "Walk me through it" reorders the files | Every file stays on the page; the guide only orders and annotates. A file the guide does not mention goes at the end |
+| **"Show only what is new" needs the old version** | A review mark is a blob ID. If the reviewed version was committed, Git has it. If it was reviewed uncommitted and then edited again, Git never stored it, and the rules forbid writing it into the repo or keeping a copy | **Open; needs a spike.** Default until then: offer the button only when Git has the reviewed version, and otherwise show the amber mark with the whole change |
+| **"Still writing" is a guess** | Git cannot say an agent is done. A build or a formatter can look like an agent | Inferred from recent file events, with "Commit anyway" always offered. Session state from the tools' own CLIs would make it exact; that is optional and later |
+| **The hand-off still needs a paste for T3 Code** | No tool lets another app send a message. T3 Code, the most-used tool here, gets the clipboard | The button says so: "Copy 2 notes, open T3 Code". An agent pulling the notes itself through a small CLI is worth a spike ([REDESIGN §8](design/REDESIGN.md)) |
+| **The 3-day window** | Work older than that leaves Recent work | It fits the measured load (about 25 checkouts of 269). One constant to tune. Unread uncommitted work stays reachable under "Older uncommitted work" |
+| **Only AI participants** | Every first-use run used AI agents, and the fixes after the last run are untested | Run the tasks with people before release ([§6](#6-to-do-backlog)) |
 
 ---
 
@@ -237,7 +277,10 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | "Changing" dot false positives (builds, installs) | Open | Ignore globs; storm detection |
 | GitButler or the GitHub Copilot app adds multi-repo review | Watch | Stay agent-agnostic; move fast |
 | Solo effort (~9–13 weeks for v1 after Phase 0; estimate) | Open | Cut line defined in PROPOSAL §7 |
-| Visual clutter / cognitive load (§1) | **Open, high priority** | Dedicated simplicity review before UI build |
+| Visual clutter / cognitive load (§1) | **Open, high priority** | The simplicity review is done. The approved redesign is over the target (38 controls open, 21 collapsed, target about 12); test with people |
+| Pull requests need `gh`, a sign-in and the network (§2b) | Open | On a click only; state read on open or fetch |
+| AI review cost, latency and wrong findings (§2b) | Open | On a click only; findings are suggestions the user keeps or dismisses |
+| "Still writing" is inferred from file events (§2b) | Open | "Commit anyway" is always offered |
 
 ---
 
@@ -245,8 +288,8 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked answered, each item is **decided by default (autonomous), revisit with the user**.
 
-1. Browse with unread dots and a separate What's new view.
-2. Mark seen after about one second on open, with an optional Viewed control.
+1. ~~Browse with unread dots and a separate What's new view.~~ **Superseded 2026-12-10:** the app opens on Recent work.
+2. ~~Mark seen after about one second on open, with an optional Viewed control.~~ **Superseded 2026-12-10:** explicit "Mark reviewed".
 3. ~~Which agent tools must be recognized on day one?~~ **Answered:** Claude, Codex **and T3 Code**.
 4. Windows first, with portable code where practical.
 5. Target a small download with Tauri.
@@ -266,16 +309,23 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 ## 6. To-do backlog
 
 ### Design
-- [ ] Simplify the sidebar's organizing model (What's new / Pinned / folder groups / Active-Dormant feels like four competing categories). Default the sidebar to the collapsed icon rail.
-- [ ] **Simplicity review: visual clutter and cognitive load** (§1). Element inventory, tiers, 2–3 alternative layouts, five-second test, checked against the success criteria in §1.
-- [ ] Update the [mockup](design/mockup.html) for the **AI-first commit** flow: a single "✦ Commit" button, generated-message toast with Edit / Undo, manual fields behind "Write message myself".
-- [ ] Add **T3 Code** to the mockup's "Open in" menu and its tool icons. The mockup shows T3 rows but the menu lists only Claude and Codex.
+- [x] Simplify the sidebar's organizing model. Done twice: a single repository list in the [simplicity review](design/SIMPLICITY.md), then **Recent work grouped by repository** in the [redesign](design/REDESIGN.md). The sidebar now opens on first run and remembers its state (owner decision, 2026-12-10).
+- [x] **Simplicity review: visual clutter and cognitive load** (§1). Done in [SIMPLICITY.md](design/SIMPLICITY.md). Its five-second test with people is still open.
+- [x] AI-first commit flow and T3 Code in "Open in": both are in the [working prototype](design/redesign/ui/index.html).
+- [ ] **Build the redesign** in the order in [PROPOSAL §7](PROPOSAL.md): Recent work list and header → continuous Review → next-step button → notes hand-off → AI review.
+- [ ] **Run the redesign's first-use tasks with people** ([design/redesign/tests/](design/redesign/tests/)). Every run so far used AI participants, and the fixes made after the last run and the design review are untested.
+- [ ] Bring the redesign's default screen toward the clutter target, or decide the target does not fit a work list (§1).
+- [ ] Draw the colorblind diff mode in the redesign's palette.
+- [ ] Design the redesign below about 1040 px wide, and finish its keyboard paths.
+- [ ] Decide whether a pull request gets a one-line preview before it is published (§2b).
 - [ ] Decide light-mode word-diff contrast (1.25:1 separation is the weakest token; 05 §5.3).
 
 ### Verify (facts not yet confirmed)
 - [ ] Include finding **Clone repository** from the empty workspace in first-time participant testing. Verify that people with a Git URL distinguish it from **Add folder**. [Clone design](design/CLONE.md)
 - [ ] T3 Code: whether `t3code://` or the exe can open a folder; the meaning of `T3-Head-Moved-At`; T3's local session state.
 - [ ] Exact non-interactive, no-tools flags for `claude -p` and `codex exec` when used as a commit-message generator.
+- [ ] The same for AI review and the reading order, which need to read files around the diff but must never write (§2b).
+- [ ] How "Show only what is new" finds the version the user reviewed, when that version was never committed (§2b).
 - [ ] Claude Desktop's default branch prefix; Cursor's local worktree folder; whether Codex `/undo` still exists (02 open questions).
 - [ ] Azure Artifact Signing 2026 price and individual eligibility (03).
 - [ ] WebKitGTK `oklch()` support, if Linux ever matters (05).

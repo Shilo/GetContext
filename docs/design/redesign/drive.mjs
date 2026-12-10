@@ -1,5 +1,5 @@
 // Step through a concept from the command line, for scripted walkthroughs and simulated first-use tests.
-//   node drive.mjs <A|B|C|D> <run-name> [step ...]
+//   node drive.mjs <A|B|C|D|E> <run-name> [step ...]      E is the chosen UI in ui/ (REDESIGN §11)
 // Steps replay from the launch screen every time, so a run is its list of steps:
 //   e12            click element e12 as numbered in the previous output
 //   "type:text"    type into the focused field
@@ -14,19 +14,20 @@ import { join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE ?? 'playwright-core');
-const concepts = { A: 'current', B: 'tree', C: 'queue', D: 'worklist' };
+const concepts = { A: 'current', B: 'tree', C: 'queue', D: 'worklist', E: 'ui' };
 const [letter, run, ...steps] = process.argv.slice(2);
-if (!concepts[letter] || !run) { console.error('usage: node drive.mjs <A|B|C|D> <run-name> [step ...]'); process.exit(2); }
+if (!concepts[letter] || !run) { console.error('usage: node drive.mjs <A|B|C|D|E> <run-name> [step ...]'); process.exit(2); }
 const out = process.env.DRIVE_OUT ?? join(process.env.TEMP ?? '.', 'redesign-runs');
 mkdirSync(out, { recursive: true });
-const url = new URL('./index.html', import.meta.url);
-url.search = `concept=${concepts[letter]}${process.env.DRIVE_QUERY ? `&${process.env.DRIVE_QUERY}` : ''}`;
+// The chosen UI answers its simulated AI at once (fast=1) and starts with the sidebar as on first run.
+const url = new URL(letter === 'E' ? './ui/index.html' : './index.html', import.meta.url);
+url.search = `${process.env.DRIVE_QUERY ? `${process.env.DRIVE_QUERY}&` : ''}${letter === 'E' ? 'fast=1&side=open&theme=dark' : `concept=${concepts[letter]}`}`;
 
 const number = () => {
   const seen = [];
   // Rows scrolled out of a list are still listed, marked as needing a scroll; clicking one scrolls to it.
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-  const below = (el) => { const box = el.closest('.side-scroll, .list-scroll, .scroll, .page, .diff-pane, .rail'); if (!box) return false; const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.top >= b.bottom - 4 || r.bottom <= b.top + 4; };
+  const below = (el) => { const box = el.closest('.side-scroll, .list-scroll, .scroll, .scroller, .page, .diff-pane, .rail'); if (!box) return false; const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.top >= b.bottom - 4 || r.bottom <= b.top + 4; };
   // A layer covers the page: only its controls can be reached.
   const layer = document.querySelector('.pop');
   const root = layer ?? document;

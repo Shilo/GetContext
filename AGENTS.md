@@ -2,26 +2,26 @@
 
 Read this file first. It says what the project is, where it stands, and which decisions are fixed. (`CLAUDE.md` imports this file, so Claude, Codex, T3 Code and other agents all read the same guide.)
 
-## Status (2026-11-30)
+## Status (2026-12-10)
 
 - **The native Windows app is in integration and hardening.** Read **[HANDOFF.md](HANDOFF.md) first** for the mandate, then [STATUS.md](docs/STATUS.md) for implementation and release gates.
-- The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. First-time participant testing remains open.
+- The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. First-time participant testing remains open. The redesign below replaces that layout; the app still has it.
 - [Clone repository](docs/design/CLONE.md) is available from the empty workspace and command palette on Windows.
 - The [Phase 0 spikes](docs/spikes/README.md) selected Tauri 2.13 and Pierre as the diff integration candidate. Windows watch, AI commit, T3 hand-off and cleanup still have production verification gates in [STATUS.md](docs/STATUS.md).
-- A [redesign proposal](docs/design/REDESIGN.md) (2026-12-10) answers [REDESIGN-HANDOFF.md](docs/design/REDESIGN-HANDOFF.md): a work-first layout, one continuous Review, and AI-first commit, pull request and review. **It awaits the owner's approval. Do not implement it, and do not change FEATURES or PROPOSAL for it, before that.**
+- A [redesign proposal](docs/design/REDESIGN.md) (2026-12-10) answers [REDESIGN-HANDOFF.md](docs/design/REDESIGN-HANDOFF.md): a work-first layout, one continuous Review, and AI-first commit, pull request and review. **The owner approved it on 2026-12-10 with every recommended answer, then chose the UI: layout A, "One page", in dark and light. It is a working prototype in [docs/design/redesign/ui/](docs/design/redesign/ui/index.html), described in [REDESIGN §11](docs/design/REDESIGN.md). FEATURES, PROPOSAL and CONCERNS describe the redesigned scope as of 2026-12-10. Nothing of it is in the app yet: build it from the prototype, in the order in [PROPOSAL §7](docs/PROPOSAL.md).**
 - The autonomous defaults from [HANDOFF.md §9](HANDOFF.md) are recorded in [CONCERNS §5](docs/CONCERNS.md) and the [PROPOSAL decision log](docs/PROPOSAL.md).
 
 ## Read in this order
 
 0. [HANDOFF.md](HANDOFF.md): the implementation mandate, product summary, plan, testing mandate and definition of done.
 1. [docs/FEATURES.md](docs/FEATURES.md): every feature with v1/v1.1/v1.2 status, the AI-native philosophy, and the test for new ideas.
-2. [docs/CONCERNS.md](docs/CONCERNS.md): open concerns (visual clutter / cognitive load, AI commit, T3 Code), risks, unanswered questions, and the to-do backlog.
+2. [docs/CONCERNS.md](docs/CONCERNS.md): open concerns (visual clutter / cognitive load, AI commit, the redesign's pull requests and AI review, T3 Code), risks, unanswered questions, and the to-do backlog.
 3. [docs/PROPOSAL.md](docs/PROPOSAL.md) **v0.2**: authoritative decisions on stack, architecture, concurrency rules, error states and roadmap, with a decision log.
-4. [docs/design/](docs/design/README.md): the simplicity review, working mockup and **archive of past attempts** with screenshots and user feedback.
-5. [docs/research/](docs/research/) 01–08: the evidence (07–08 cover stale worktree and branch cleanup). **Where research conflicts with PROPOSAL v0.2 or FEATURES.md, those win.** Docs 02 and 05 have banners listing their superseded parts.
+4. [docs/design/](docs/design/README.md): the [approved redesign](docs/design/REDESIGN.md) and its working prototype, the simplicity review, and the **archive of past attempts** with screenshots and user feedback.
+5. [docs/research/](docs/research/) 01–10: the evidence (07–08 cover stale worktree and branch cleanup, 10 the redesign). **Where research conflicts with PROPOSAL v0.2 or FEATURES.md, those win.** Docs 02 and 05 have banners listing their superseded parts.
 6. [docs/spikes/](docs/spikes/README.md): the read-only benchmark and bundle-size scripts.
 
-**Precedence:** PROPOSAL v0.2 > FEATURES.md > research docs. **Keep FEATURES, PROPOSAL, CONCERNS and this file in sync when scope changes.**
+**Precedence:** PROPOSAL v0.2 (as amended 2026-12-10) > FEATURES.md > research docs. HANDOFF.md predates the redesign: where it describes the older layout or lists AI review as out, PROPOSAL and FEATURES win. **Keep FEATURES, PROPOSAL, CONCERNS and this file in sync when scope changes.**
 
 ## The user's original brief (verbatim)
 
@@ -47,14 +47,24 @@ Read this file first. It says what the project is, where it stands, and which de
 - They **love the AI-native direction**: agent worktrees as first-class citizens, and **handing off to the agent** instead of the app doing its own thing.
 - **The app must stay part of the AI development experience, not become its own workflow.** Use the test in [FEATURES.md §6](docs/FEATURES.md) for every new idea.
 - **Too much on screen at once (visual clutter / cognitive load) is a real concern.** Simplicity first, but without losing functionality. It must be challenged and reviewed; this has not been solved yet ([CONCERNS.md §1](docs/CONCERNS.md)).
-- **GitHub Desktop is the model for progressive disclosure.** Its main screen is just repo ▾ · branch ▾ · fetch/push plus the changes and diff. The user wants that calm one-repo-at-a-time focus, but with **very easy, AI-native swapping between all repos and agent worktrees**. The leading candidate is a "switcher-first" layout: repo and worktree switchers sorted by agent activity, with the sidebar optional rather than always on ([CONCERNS.md §1](docs/CONCERNS.md)). It is not yet decided; it is evaluated in the simplicity review.
-- **The collapsed icon-rail sidebar should be the default** (project tiles plus a What's new icon); expanding it is the progressive-disclosure step. The current sidebar categories (What's new / Pinned / folder groups / Active-Dormant) are **confusing** and need rethinking. The user stresses that **nothing is concrete yet**: everything needs heavy review and challenge.
+- **GitHub Desktop is the model for progressive disclosure.** Its main screen is just repo ▾ · branch ▾ · fetch/push plus the changes and diff. The user wants that calm one-repo-at-a-time focus, but with **very easy, AI-native swapping between all repos and agent worktrees**. The leading candidate is a "switcher-first" layout: repo and worktree switchers sorted by agent activity, with the sidebar optional rather than always on ([CONCERNS.md §1](docs/CONCERNS.md)). It was evaluated in the simplicity review, and the approved redesign keeps the `repo ▾ · branch ▾` header beside a Recent work list.
+- **The collapsed icon-rail sidebar should be the default** (project tiles plus a What's new icon); expanding it is the progressive-disclosure step. The current sidebar categories (What's new / Pinned / folder groups / Active-Dormant) are **confusing** and need rethinking. The user stresses that **nothing is concrete yet**: everything needs heavy review and challenge. **Changed 2026-12-10:** the owner approved the sidebar open on first run and then as they left it, with one list, Recent work, in place of the four categories.
 - **Unified diff is the default, always**, at every window width. This is the user's own preference, even if many users prefer split: one view is less overload. Split is opt-in only.
 - **The settings button stays visible when the sidebar collapses** to the rail (the user's leaning; confirm in the simplicity review).
 - **Keep past design attempts.** Archive each mockup (HTML, screenshots, feedback) under [docs/design/archive/](docs/design/README.md) before a new direction replaces it. Never edit an archived attempt.
 - **AI-first commit:** one button generates the message (through the user's agent CLI) and commits. Editing comes afterwards; manual message writing is progressive disclosure ([FEATURES.md §1.5](docs/FEATURES.md)).
 - **Free up space is a priority feature.** AI development leaves stale worktrees and branches that filled the user's SSD and froze their screen. There is a "Free up space" page for safe cleanup (Finished / Review / Kept tiers, never `--force`, show exactly what is lost), and Step 1 is proposed for v1 ([FEATURES.md §1.8](docs/FEATURES.md), [CONCERNS.md §4b](docs/CONCERNS.md), research 07 and 08). **No delete code before the Phase 0 cleanup safety spikes**, and never on the user's real repos.
 - **T3 Code is a first-class tool** alongside Claude and Codex: detection, labels and "Open in T3 Code". It is the most-used agent tool on the user's machine.
+
+## Decisions the owner made on 2026-12-10
+
+In their words: "i approve of everything you recommend", then "build layout A with your work-first AI-first design". The steer behind it: "everything AI first while allowing the user to review AI commits and unstaged changes".
+
+- **Work first.** The app opens on Recent work across all repos, grouped by repository. One continuous Review per piece of work, with the tabs Review · History · Files.
+- **AI-first Git actions, always on a click.** One next-step button: commit, then pull request (through `gh`), then its status. Review findings and a reading order on request. All of it through the user's agent CLI. **Nothing commits, pushes or opens a pull request without a click.**
+- **The next step waits while an agent is still writing**, with "Commit anyway".
+- **Only dark and light.** The UI is layout A in [docs/design/redesign/ui/](docs/design/redesign/ui/index.html).
+- **When showing design options:** one side-by-side sheet, one thing varied at a time, both themes, and one recommendation.
 
 ## Non-negotiable rules
 
@@ -63,13 +73,13 @@ Read this file first. It says what the project is, where it stands, and which de
   - no embedded terminal or chat;
   - **no in-app model calls and no stored API keys**.
   
-  AI features (today: commit messages only) run through the user's installed agent CLI (`claude -p`, `codex exec`).
+  AI features (commit messages, pull request text, review findings, a reading order) run through the user's installed agent CLI (`claude -p`, `codex exec`), and only on a user click. Pull requests go through `gh`.
 - **Never fight the agents:**
   - every background git read uses `GIT_OPTIONAL_LOCKS=0` / `--no-optional-locks`, `-c gc.auto=0`, `-c maintenance.auto=false`, `-c core.fsmonitor=false`, `-c core.quotepath=off`, and `GIT_TERMINAL_PROMPT=0`;
   - writes happen only on a user click;
   - lock files are never auto-deleted.
 - **Never write into user repos or global git config** (`safe.directory`, `fsmonitor`, commit-graph) without an explained opt-in. Store hashes, never copies of file contents.
-- **Simplicity first:** a GitHub-Desktop-shaped default (Changes · History · Files), with power features behind the palette. **Every new always-visible control must be justified** against the visual-clutter concern. Follow Nielsen's "aesthetic and minimalist design" and progressive disclosure, and meet the success criteria in CONCERNS §1.
+- **Simplicity first:** a familiar default (`repo ▾ · branch ▾` over Review · History · Files), with power features behind the palette. **Every new always-visible control must be justified** against the visual-clutter concern. Follow Nielsen's "aesthetic and minimalist design" and progressive disclosure, and meet the success criteria in CONCERNS §1.
 - **Stack** (PROPOSAL §4):
   - Tauri 2 with a thin Rust core;
   - Svelte 5 (runes) + plain Vite + TypeScript, **no SvelteKit**;

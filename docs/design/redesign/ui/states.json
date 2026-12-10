@@ -1,0 +1,323 @@
+[
+ {
+  "name": "01-launch-dark",
+  "query": "theme=dark"
+ },
+ {
+  "name": "02-launch-light",
+  "query": "theme=light"
+ },
+ {
+  "name": "03-review-dark",
+  "query": "theme=dark&checkout=sf-redesign"
+ },
+ {
+  "name": "04-review-light",
+  "query": "theme=light&checkout=sf-redesign"
+ },
+ {
+  "name": "05-notes-and-findings-dark",
+  "query": "theme=dark&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-review']"
+   ],
+   [
+    "click",
+    "[data-line$='CheckoutForm.svelte|37']"
+   ],
+   [
+    "type",
+    "Do this on blur instead."
+   ],
+   [
+    "key",
+    "Enter"
+   ],
+   [
+    "click",
+    "[data-act='keep-finding']"
+   ]
+  ]
+ },
+ {
+  "name": "06-notes-and-findings-light",
+  "query": "theme=light&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-review']"
+   ],
+   [
+    "click",
+    "[data-line$='CheckoutForm.svelte|37']"
+   ],
+   [
+    "type",
+    "Do this on blur instead."
+   ],
+   [
+    "key",
+    "Enter"
+   ],
+   [
+    "click",
+    "[data-act='keep-finding']"
+   ]
+  ]
+ },
+ {
+  "name": "07-file-menu-dark",
+  "query": "theme=dark&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-review']"
+   ],
+   [
+    "click",
+    "[data-act='file-menu']"
+   ]
+  ]
+ },
+ {
+  "name": "08-only-what-is-new-light",
+  "query": "theme=light&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='file-menu']"
+   ],
+   [
+    "click",
+    "[data-act='jump'][data-arg$='CheckoutForm.svelte']"
+   ],
+   [
+    "click",
+    "[data-act='only-new']"
+   ]
+  ]
+ },
+ {
+  "name": "09-reading-order-dark",
+  "query": "theme=dark&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-menu']"
+   ],
+   [
+    "click",
+    "[data-act='walk']"
+   ]
+  ]
+ },
+ {
+  "name": "10-generated-files-light",
+  "query": "theme=light&checkout=sf-errors",
+  "steps": [
+   [
+    "scroll",
+    "[data-scroll='review']",
+    900
+   ]
+  ]
+ },
+ {
+  "name": "11-committed-dark",
+  "query": "theme=dark",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-commit']"
+   ]
+  ]
+ },
+ {
+  "name": "12-commit-myself-light",
+  "query": "theme=light",
+  "steps": [
+   [
+    "click",
+    "[data-act='commit-menu']"
+   ],
+   [
+    "click",
+    "[data-act='commit-sheet']"
+   ],
+   [
+    "type",
+    "Tighten session cookie settings"
+   ]
+  ]
+ },
+ {
+  "name": "13-open-pull-request-dark",
+  "query": "theme=dark&checkout=sf-tests",
+  "steps": [
+   [
+    "click",
+    "[data-act='pr-menu']"
+   ]
+  ]
+ },
+ {
+  "name": "14-cloud-pull-request-light",
+  "query": "theme=light&checkout=api-pr-231"
+ },
+ {
+  "name": "15-all-reviewed-dark",
+  "query": "theme=dark",
+  "steps": [
+   [
+    "click",
+    "[data-act='toggle-read']"
+   ],
+   [
+    "click",
+    "[data-act='toggle-read'][aria-pressed='false']"
+   ]
+  ]
+ },
+ {
+  "name": "16-history-light",
+  "query": "theme=light&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='tab'][data-arg='history']"
+   ],
+   [
+    "click",
+    "[data-act='hist']"
+   ]
+  ]
+ },
+ {
+  "name": "17-files-dark",
+  "query": "theme=dark&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='tab'][data-arg='files']"
+   ],
+   [
+    "click",
+    "[data-act='tree'][data-arg='src/lib']"
+   ],
+   [
+    "click",
+    "[data-act='tree'][data-arg='src/lib/checkout']"
+   ]
+  ]
+ },
+ {
+  "name": "18-settings-light",
+  "query": "theme=light",
+  "steps": [
+   [
+    "click",
+    "[data-act='settings']"
+   ]
+  ]
+ },
+ {
+  "name": "19-search-dark",
+  "query": "theme=dark",
+  "steps": [
+   [
+    "key",
+    "Control+k"
+   ],
+   [
+    "type",
+    "checkout"
+   ]
+  ]
+ },
+ {
+  "name": "20-sidebar-hidden-light",
+  "query": "theme=light&side=hidden",
+  "steps": [
+   [
+    "click",
+    "[data-act='work-menu']"
+   ]
+  ]
+ },
+ {
+  "name": "21-narrow-window-dark",
+  "query": "theme=dark&checkout=sf-redesign",
+  "size": [
+   1100,
+   760
+  ],
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-review']"
+   ]
+  ]
+ },
+ {
+  "name": "22-the-prompt-light",
+  "query": "theme=light&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-review']"
+   ],
+   [
+    "click",
+    "[data-act='keep-finding']"
+   ],
+   [
+    "click",
+    "[data-act='preview-prompt']"
+   ]
+  ]
+ },
+ {
+  "name": "23-branch-menu-dark",
+  "query": "theme=dark",
+  "steps": [
+   [
+    "click",
+    "[data-act='branch-menu']"
+   ]
+  ]
+ },
+ {
+  "name": "24-writing-a-note-light",
+  "query": "theme=light&checkout=sf-redesign",
+  "steps": [
+   [
+    "click",
+    "[data-line$='PaymentStep.svelte|3']"
+   ],
+   [
+    "type",
+    "Why invoice?"
+   ]
+  ]
+ },
+ {
+  "name": "25-sidebar-hidden-dark",
+  "query": "theme=dark&side=hidden&checkout=sf-redesign"
+ },
+ {
+  "name": "26-sidebar-hidden-light",
+  "query": "theme=light&side=hidden&checkout=sf-redesign"
+ },
+ {
+  "name": "27-committed-light",
+  "query": "theme=light",
+  "steps": [
+   [
+    "click",
+    "[data-act='ai-commit']"
+   ]
+  ]
+ }
+]

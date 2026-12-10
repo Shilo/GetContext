@@ -1,10 +1,12 @@
 # Proposal: a lightweight, multi-repo Git client for the AI-agent era
 
-*Status: design spike **v0.2**, 2026-11-30. Synthesized from the five research docs in [`research/`](research/) and revised after the adversarial review in [`research/06-challenge-review.md`](research/06-challenge-review.md) (see §10, decision log).*
+*Status: design spike **v0.2**, 2026-11-30. Synthesized from the five research docs in [`research/`](research/) and revised after the adversarial review in [`research/06-challenge-review.md`](research/06-challenge-review.md) (see §10, decision log). **Amended 2026-12-10** by the [work-first redesign](design/REDESIGN.md) the owner approved: see the [last table of §10](#work-first-redesign-2026-12-10). The redesign is prototyped and not built; [STATUS.md](STATUS.md) says what the app does today.*
 
 > **Pitch:** *Every repo under your folders, and every worktree your agents spin up, in one calm, fast window. See what changed, read it, commit it, push it. No VS Code required.*
 
 > **Confirmed direction (user feedback, 2026-11-30):** the agent-worktree focus and the hand-off model are exactly what's wanted. The app must stay **part of the AI development experience, not become its own workflow**: it shows what agents did and hands control back to them, and never orchestrates them. The full feature list, the AI-native features and the "is this feature in scope?" test are in [FEATURES.md](FEATURES.md).
+
+> **Work first (owner decision, 2026-12-10):** with agents writing the code, the app is where you read what they did and decide what happens to it. It opens on recent work across all repos, shows one continuous Review per piece of work, and makes commit, pull request and a second-opinion review one AI-written click each, through the user's own CLI. [REDESIGN.md](design/REDESIGN.md) has the evidence and the chosen UI.
 
 ---
 
@@ -25,9 +27,9 @@
 
 ## 2. Product principles
 
-1. **Familiar first.** The default is a GitHub-Desktop-shaped repo view: Changes · History · Files. Power features (palette, J/K keys, a cross-repo "What's new" list) are there but never required.
-2. **Read first, write close by.** Reading diffs is the main activity. Commit, push and pull stay visible and one click away.
-3. **"Unread" works like email.** Opening a commit or file marks it seen. An optional "Viewed" checkbox serves people who want GitHub-PR-style progress.
+1. **Work first, in a familiar frame.** The app opens on a "Recent work" list across all repos. Each piece of work has the tabs Review · History · Files under a `repo ▾ · branch ▾` header. Power features (palette, J/K keys) are there but never required.
+2. **Read first, and the next step is one click.** Reading diffs is the main activity. One button is always the next step (commit, then pull request), written by the user's agent CLI. Push, pull and fetch stay visible.
+3. **A review mark follows the content.** "Mark reviewed" folds a file away. The mark survives the agent committing the file, and the file comes back if the agent edits it again.
 4. **Zero config.** Add a folder and repos stream in. No import, account or tour.
 5. **Agent-agnostic, hands-off.** Detect and label agents, hand context off, never control them. Without agent tools, it's simply a nice multi-repo Git client.
 6. **Never fight the agents.** Background reads take no git locks. Writes happen only on a click and check for locks first. Nothing is written into user repos or global config.
@@ -43,30 +45,32 @@
 | # | Feature | Notes |
 |---|---|---|
 | 1 | **Root folders + live discovery** | Add 1..n folders. Pass 1 stops at each repo root and streams results. Worktrees are read from `.git/worktrees`, submodules from `.gitmodules`. Root folders are watched for new or removed repos. Ignored nested repos are hidden; "Scan inside repos" is a manual action. |
-| 2 | **Sidebar that scales to 177 repos** | **What's new (n)** sits first, then **Pinned**, then per root folder an **Active** section (activity in the last 14 days, or dirty) and a collapsed **Dormant (n)** section. Worktrees appear as "repo · branch" rows with a tool icon, never hex folder names; more than 3 collapse to "+N". Each row shows at most **two badges**. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
-| 3 | **Repo view** (default) | Tabs **Changes · History · Files**, each a list plus a diff or viewer. A Branches/worktrees table is reachable from the branch picker and the palette. |
-| 4 | **Changes** | Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. Scopes: `Uncommitted · Branch vs base`. Files changed again after viewing get a "changed since you looked" tag. |
-| 5 | **✦ AI-first commit** (updated after the v0.2 review, at the user's request) | One button, "✦ Commit N files": the user's agent CLI writes the message and the app commits. **Edit** (amend, while unpushed) and **Undo commit** follow. Manual summary and description fields are progressive disclosure ("Write message myself", `C`), and the default only if no agent CLI is installed. All files included by default, with per-file checkboxes. Lock-aware; hook output shown. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
+| 2 | **Sidebar: Recent work** (redesign) | Every piece of work with unread files that changed in the last 3 days, grouped by repository, at most 5 rows each. A row shows a tool letter, the branch or the work's name, its age and what is left to read; never hex folder names. The repository heading opens the main folder. "Older uncommitted work" and "Other repositories" are folded lines. Open on first run, then as the user left it; collapsed, a rail with Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
+| 3 | **Work view** (default, redesign) | Header `repo ▾ · branch ▾`: the repository name opens Recent work, the branch name switches this folder's branch. Tabs **Review · History · Files**. |
+| 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
+| 5 | **✦ The next step: AI-first commit, then pull request** (commit at the user's request after v0.2; one button and pull request from the redesign) | One button at the top right: "✦ Commit N files", then "✦ Open pull request", then the pull request's status. The user's agent CLI writes the message, title and description; `gh` opens the pull request. **Edit message** (amend, while unpushed) and **Undo** follow a commit. Writing by hand, choosing files and "push only" are in the menu beside the button, and manual fields are the default only if no agent CLI is installed. The button waits while an agent is still writing, with "Commit anyway". Lock-aware; hook output shown. See [FEATURES §1.5](FEATURES.md), [CONCERNS §2](CONCERNS.md) and [§2b](CONCERNS.md). |
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
 | 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. **Unified by default at every width** (user decision, simplicity: one view to learn); split is opt-in and remembered. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
-| 11 | **Unread layer + What's new** | Per-file seen-state keyed by **git blob ID** (see §5). Commit seen-state is derived from its files, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as seen; uncommitted work shows as "Current changes". |
-| 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates (the T3 launch mechanism is still to be verified). Copy `@path:line` or the current selection as a ready-to-paste prompt. |
-| 13 | **"Changing" indicator** | A static dot on worktrees whose files changed recently, driven by real file events (recursive watcher per worktree, pending the Phase 0 spike). It pulses once on change. It is labelled "Agent" only when a strong signal confirms it (v1.2). |
+| 11 | **Review marks + Recent work** | Per-file review marks keyed by **git blob ID** (see §5), set by "Mark reviewed". A commit is reviewed when its files are, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as reviewed. Recent work replaces "What's new". |
+| 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates. Copy `@path:line` or the current selection as a ready-to-paste prompt. **Notes on lines** (redesign, was v1.1) collect beside the code and go to the agent's tool with one button, as one prompt in `path:line` form. |
+| 13 | **"Writing now" indicator** | A static dot and the words "writing now" on work whose files changed recently, driven by real file events (recursive watcher per worktree). The header names the tool that is still writing. Inferred: Git cannot say an agent is done. |
 | 14 | **Shell basics** | Command palette (Ctrl+K, with Ctrl+Shift+P as an alias), dark/light/system themes, colorblind diffs, a Settings view, a "Git not installed" onboarding screen, and an error-state table (§5). |
 | 15 | **Free up space, Step 1** (proposed for v1; user to confirm) | A "Free up space" page that finds agent worktrees and leftover folders and sizes them. Its primary action is **removing rebuildable dependencies and build output** (64% of worktree bytes here). Its second action removes the **Finished** tier (provably lossless, not in use) in one click. It includes a cleanup log, palette entry and Settings entry. Never `--force`; junction-safe. Step 2 (Idle tier, squash detection, branch tidying, Restore) is v1.1. See [FEATURES §1.8](FEATURES.md) and research [07](research/07-stale-worktrees-and-branches-cleanup.md) and [08](research/08-cleanup-disk-spike-results.md). |
 | 16 | **Clone repository** | Clone from a URL into an explicit Windows destination. Save the checkout directly into the catalog. [Clone design](design/CLONE.md) |
+| 17 | **AI help with reading, on a click** (redesign) | "Ask Claude to review" runs the user's agent CLI over the unread changes and puts findings beside the lines, to add to the notes or dismiss. "Walk me through it" has the CLI order the files, with a sentence on each. Nothing runs without the click. See [FEATURES §1.3](FEATURES.md). |
+| 18 | **Branch switch** (redesign, was v1.1) | From the branch name in the header, which says which folder will change. Refused while an agent is writing there. |
 
 ### v1.1
-Line comments that turn into a prompt (`A`, then "Copy as prompt" or "Open in Claude/Codex"). Branch switch and create. Free up space Step 2 (dependencies-only removal, Idle tier, squash-merge detection, branch tidying, Restore). Overlap warning when two active worktrees touch the same file. Cross-repo search (commit subjects, file names). Opt-in OS toast: "repo-x: 12 files changed, settled". "Draft commit message" via a user-configured command (`claude -p …`).
+Branch create. Free up space Step 2 (dependencies-only removal, Idle tier, squash-merge detection, branch tidying, Restore). Overlap warning when two active worktrees touch the same file. Cross-repo search (commit subjects, file names). Opt-in OS toast: "repo-x: 12 files changed, settled". "Draft commit message" via a user-configured command (`claude -p …`).
 
 ### v1.2
-`igc` CLI and `igc://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Read-only PR status via `gh`. A "since you looked" interdiff, only through an opt-in, size-capped, tracked-files-only cache.
+`igc` CLI and `igc://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
 
 ### Explicitly out (or much later)
-Launching or orchestrating agents · embedded terminal · built-in LLM / API keys · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · PR creation, issues, team features · plugins · general operation log (until more write verbs exist).
+Launching or orchestrating agents · embedded terminal · built-in LLM / API keys · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
 
 ---
 
@@ -85,7 +89,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 | Git install | **System Git for Windows ≥ 2.37**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
 | Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
-| Fonts | **Segoe UI Variable / system-ui** for the UI (0 bytes); bundled **JetBrains Mono** for code. Inter is optional. | Lightness and native rendering on Windows | Bundling two variable UI fonts |
+| Fonts | **Bahnschrift** for the UI and **Cascadia Code** for code, falling back to Segoe UI Variable and Consolas. Both ship with Windows 11, so nothing is bundled (redesign, 2026-12-10). | Lightness, native rendering, and a UI face that reads at small sizes | Bundled JetBrains Mono; bundling variable UI fonts |
 | Packaging | NSIS per-user installer, Azure Artifact Signing, tauri-plugin-updater on GitHub Releases, winget via CI | Windows-first | — |
 
 **Budgets:** installer ≤ 10 MB; initial frontend ≤ 150 KB gzip; warm launch ≤ 1 s to cached projects; hot-repo refresh ≤ 100 ms p50. The idle target remains baseline + 60 MiB and ≤ 25% of like-for-like VS Code private working set. The [first shell run](spikes/tauri/README.md) measured 69.88 MiB and a 380.13 MiB VS Code snapshot, making roughly 95 MiB the stricter comparison on that session. Record the workload with the final app measurements. Measure post-reboot launch separately.
@@ -129,13 +133,21 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 - First run: commits older than 24 h are bulk-marked through a cheap commit-level baseline record, not per file. Uncommitted work is shown as "Current changes".
 - All views pin to **OIDs**, never branch names.
 
+**Review and next step (redesign, 2026-12-10):**
+
+- The Review is `git diff <merge-base>` against the base branch, plus untracked files from `git status`. The spike confirmed it is one continuous view across a commit ([research 10 §6.3](research/10-redesign-research.md)).
+- A piece of work is in Recent work when it has unread files and changed in the last 3 days. The window is one constant to tune.
+- "Still writing" comes from the watcher: recent file events in that folder. While it holds, the next-step button waits and the branch menu will not switch that folder.
+- AI actions (commit message, pull request text, review findings, reading order) spawn the user's agent CLI on a click. Pull requests go through `gh pr create`.
+- Pull request state is read through `gh` when a checkout is opened or fetched. Nothing polls in the background.
+
 **Concurrency rules (non-negotiable):**
 
 - **Background reads:**
   - run with `GIT_OPTIONAL_LOCKS=0`, `--no-optional-locks`, `-c gc.auto=0`, `-c maintenance.auto=false`, `-c core.fsmonitor=false` (unless the user enabled it), `-c core.quotepath=off`, `GIT_TERMINAL_PROMPT=0`;
   - spawn the **real** `git.exe` resolved via `--exec-path`, which saves ~6.6 ms per spawn.
 - **Writes:**
-  - happen only on a click;
+  - happen only on a click. Commit, push and opening a pull request each need one;
   - pre-check `*.lock`, then retry with jittered backoff;
   - **never auto-delete lock files**.
 - **Repo state:**
@@ -171,19 +183,27 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 
 ## 6. UX and visual design
 
-- **Layout:** one header with a `repo · branch` picker, one state-specific remote action, Open in, and Commands. The collapsed rail offers What's new, a stable project shortcut, Expand, and Settings. The review area shows Changes · History · Files, a list, and the unified diff or file viewer. Eligible Changes have one `Commit N files` action. [Control inventory and design debate](design/SIMPLICITY.md)
-- **Default screen:** the last reviewed checkout on Changes, or the first available checkout after discovery. What's new opens from the rail. Split diff stays opt-in.
-- **Visual language:** *a calm, near-monochrome reading surface: Linear's restraint, GitHub's diff vocabulary, Raycast's palette.*
-  - Neutral OKLCH hue 265, chroma ≤ 0.012. The sidebar is dimmer than the content in both themes.
-  - One blue accent (hue 258).
-  - Diff colors derived from Primer, as opaque OKLCH, with text ≥ 8.7:1. The colorblind mode uses **teal additions (~hue 200)** and orange deletions, so it doesn't collide with the blue accent.
-  - "Changing" is a **static** dot that pulses once on change.
-  - Status always pairs color with a glyph.
+*Rewritten 2026-12-10 for the redesign. The earlier layout is in the [simplicity review](design/SIMPLICITY.md) and the [archive](design/archive/2026-12-10-checkout-picker/README.md).*
+
+- **Layout:** the owner chose "One page" ([REDESIGN §11](design/REDESIGN.md)).
+  - A top bar with `repo ▾ · branch ▾`, Search, the remote action, Open in, and the next-step button at the right.
+  - A Recent work sidebar, 304 px wide, or a 64 px rail when collapsed.
+  - One page for the open work, with the tabs Review · History · Files and a file menu in its bar.
+  - A 328 px margin beside the code for notes and AI findings, with the hand-off button under them.
+- **Default screen:** the last work the user had open, on Review, with Recent work beside it. On first run the sidebar is open.
+- **Visual language:** *a calm reading surface with one loud thing on it.*
+  - Navy-tinted neutrals in dark and light. No third theme.
+  - **The next step is the only high-contrast (inverse) button on screen.**
+  - **One lettered disc per agent tool:** T for T3 Code (blue), C for Claude (orange), X for Codex (violet), an empty ring for none.
+  - **Amber means one of two things:** "changed since you read it" or "an agent is still writing".
+  - **Green and red are the diff only.** Blue is for notes and focus.
+  - The dot in the sidebar is static. Only a status the user is waiting on moves.
+  - The colorblind diff mode (teal additions, orange deletions) is not drawn in this palette yet.
 - **Keyboard:**
   - Everything is reachable by mouse; shortcuts are accelerators, listed in the `?` sheet and in the palette.
-  - `J/K` items, `N/P` files, `V` viewed, `C` commit, `E` editor, `Ctrl+P` file, `Ctrl+K` / `Ctrl+Shift+P` palette.
+  - `J/K` between files, `Enter` on a code line to start a note, arrow keys in menus, `Ctrl+P` file, `Ctrl+K` / `Ctrl+Shift+P` palette. The rest of the list is not settled for the redesign.
   - **Push has no default chord.** **Ctrl+Z is never git-undo.**
-- **Mockup:** [`design/mockup.html`](design/mockup.html) (interactive, dark/light, colorblind toggle).
+- **Prototype:** [`design/redesign/ui/`](design/redesign/ui/index.html) (interactive, dark and light, simulated data). [Control counts and test results](design/REDESIGN.md#11-the-ui-round).
 
 ---
 
@@ -193,11 +213,12 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 |---|---|---|
 | **0. Spikes** (~2 wk) | De-risk and freeze the stack | (a) Rust toolchain, Tauri hello-world, then a Shiki-worker + virtual-list build. **Measure RAM** (app + WebView2 children), warm and cold start. **Freeze the shell.** (b) Recursive-watcher storm test on ~230 worktree roots (`npm install`, buffer overflow). (c) **Diff viewer bake-off** (buy by default). (d) Streaming discovery over a Tauri channel. (e) Blob-OID hashing parity under `core.autocrlf=true`. (f) AI commit CLI timing. (g) Cleanup safety on throwaway repos: junction hazard, partial removal, squash detection, sizing time, and agent tools' reactions. |
 | **1. v1** (~9–13 wk solo, AI-assisted; a rough estimate from [06 §S9](research/06-challenge-review.md)) | Features 1–14 | The user reads agent changes across several repos **and commits and pushes** without opening VS Code. |
-| **2. v1.1** | Comments to prompt, cleanup, search, branch ops | — |
-| **3. v1.2** | `igc` CLI, deep link, session files, PR status | — |
+| **1b. Work-first redesign** (approved 2026-12-10, not started) | Build in this order, each step usable on its own: Recent work list and header → continuous Review → next-step button → notes hand-off → AI review | The first-use tasks in [design/redesign/tests/](design/redesign/tests/) pass with people before release |
+| **2. v1.1** | Cleanup Step 2, search, branch create | — |
+| **3. v1.2** | `igc` CLI, deep link, session files, cloud-agent pull requests | — |
 | **4. Platforms & polish** | macOS, Linux, Mica, graph gutter, blame, gix if budgets are missed | — |
 
-**Cut line, if time runs out around week 8:** ship 1–8, 10 and 14. "What's new" (11) degrades to bold-unread in History only. Hand-off (12) degrades to "Open in editor" plus "Copy path". "Changing" (13) is limited to the open repo.
+**Cut line, if time runs out around week 8:** ship 1–8, 10 and 14. Recent work (11) degrades to bold-unread in History only. Hand-off (12) degrades to "Open in editor" plus "Copy path". "Changing" (13) is limited to the open repo.
 
 ---
 
@@ -212,13 +233,17 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 | Convention churn (paths, prefixes, trailers) | Bundled signature table plus user overrides |
 | Discovery noise (two-thirds of repos found are nested; 271 inside ignored paths) | Pass 1 only, ignored nested repos hidden, Active/Dormant grouping, Hide repo |
 | GitButler or the Copilot app adds multi-repo review | Move fast on multi-repo + worktree-aware + unread; stay agent-agnostic |
+| The redesign puts more on screen than the clutter target allows (38 controls with the sidebar open, 21 collapsed, target about 12) | Sidebar state is remembered; test with people; see [CONCERNS §1](CONCERNS.md) |
+| Pull requests need `gh`, a sign-in and the network, in an app that is otherwise local | On a click only; state read on open or fetch; Push remains without `gh` |
+| AI review costs the user's subscription and takes tens of seconds | On a click only, with progress and Stop |
+| "Still writing" is inferred from file events | "Commit anyway" is always offered; session state is an optional later overlay |
 
 ---
 
 ## 9. Open questions for the user
 
-1. **Browse or triage?** GitHub Desktop-style repo browsing with unread dots (the current default), or an inbox you work through to zero?
-2. **Is "seen" automatic on open** (the current default), or only when you tick "Viewed"?
+1. ~~Browse or triage?~~ **Answered 2026-12-10:** work first. The app opens on Recent work, grouped by repository.
+2. ~~Is "seen" automatic on open, or only when you tick "Viewed"?~~ **Answered 2026-12-10:** explicit, with "Mark reviewed".
 3. ~~Which agent tools must be recognized on day one?~~ **Answered:** Claude, Codex and **T3 Code**, all first-class.
 4. **Is Windows-only acceptable for v1?**
 5. **Does "lightweight" mean a tiny download?** If a ~100 MB installer bought a TypeScript-only codebase (Electron), would that be acceptable?
@@ -302,3 +327,25 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Windows discard | Path-based Shell recycling → **Explorer handoff until a file-identity-safe route is proven** | Scratch fixtures showed that the Shell can recycle a replacement file or follow a changed directory link. [Recycle Bin spike](spikes/cleanup/WINDOWS-RECYCLE-BOUNDARY.md) |
 | Window title bar | Separate system title bar → **one compact toolbar with window controls and an optional system frame** | The user requested a single row to give more space to the diff. The integrated design keeps a drag area and a system title bar option. [Window toolbar research](design/WINDOW-TOOLBAR.md) |
 | Clone discovery | Folder discovery → **folder discovery plus a distinct URL-first clone action** | The empty workspace makes the operation discoverable, and the palette keeps it reachable in a populated workspace. The app registers the finished checkout without adding its parent as a scan root. [Clone design](design/CLONE.md) |
+
+### Work-first redesign (2026-12-10)
+
+The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answer ("i approve of everything you recommend"), then chose the UI ("build layout A with your work-first AI-first design").
+
+| Changed | From → To | Reason |
+|---|---|---|
+| What the app opens on | One checkout, with repositories in the sidebar → **Recent work across all repos, grouped by repository** | Parallel agent work was hard to find. Both test participants miscounted fresh work in the old layout. [REDESIGN §4](design/REDESIGN.md) |
+| Sidebar default | Collapsed rail → **open on first run, then as the user left it** | First-use tests favored open; the header menu and the rail count work either way |
+| Reading | Changes tab plus History, with a scope switch → **one continuous Review against the base branch**, grouped as Uncommitted and commits | Agent work arrives partly committed. A review mark already survives a commit |
+| Viewed state | Marked about one second after opening, optional Viewed → **explicit "Mark reviewed"**, which folds the file and moves on | One page shows every file at once, so "opening" no longer means anything |
+| Since-you-looked | v1.2, opt-in cache → **"Show only what is new" on a file that came back** | The amber "changed since you read it" needs it to be useful. The mechanism is open ([CONCERNS §2b](CONCERNS.md)) |
+| Commit button | Under the file list → **one next-step button, top right**: commit, then pull request, then status | One place for the decision the human still makes |
+| Pull requests | Creation out; read-only status in v1.2 → **create through `gh` on a click, with AI-written title and description; status for the open checkout** | Opening pull requests is delegated wherever agents are used ([research 10 §2](research/10-redesign-research.md)). Cloud-agent pull requests stay later and opt-in |
+| AI review | Out → **findings and a reading order, on a click, through the user's CLI** | The owner's AI-first steer. Review is the bottleneck in every dataset found |
+| AI rule | AI commit is the one sanctioned AI feature → **four: commit message, pull request text, review findings, reading order.** Still no in-app model call, no stored key, nothing without a click | Same mechanism as AI commit |
+| Committing while an agent writes | Allowed → **the next step waits, with "Commit anyway"; the branch menu will not switch that folder** | "Never fight the agents" in practice |
+| Notes to the agent | v1.1 tray → **v1: notes in a margin beside the code, one hand-off button whose label says what will happen** | It closes the loop the product exists for |
+| Branch switch | v1.1 → **v1, from the branch name in the header** | Neither test participant could switch a folder's branch in the old layout |
+| Layout | Checkout picker and collapsed rail, 12 controls → **layout A, "One page"**: sidebar, one page, notes margin | Owner's choice between two layouts shown side by side ([REDESIGN §11](design/REDESIGN.md)). It costs more on screen: 38 controls open, 21 collapsed |
+| Fonts | Segoe UI Variable and bundled JetBrains Mono → **Bahnschrift and Cascadia Code**, both part of Windows 11 | Part of the chosen UI; nothing to bundle |
+| Session titles on rows | Open → **later, optional** | The design works on what Git knows |
