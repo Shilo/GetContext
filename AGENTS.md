@@ -8,6 +8,7 @@ Read this file first. It says what the project is, where it stands, and which de
 - The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. First-time participant testing remains open.
 - [Clone repository](docs/design/CLONE.md) is available from the empty workspace and command palette on Windows.
 - The [Phase 0 spikes](docs/spikes/README.md) selected Tauri 2.13 and Pierre as the diff integration candidate. Windows watch, AI commit, T3 hand-off and cleanup still have production verification gates in [STATUS.md](docs/STATUS.md).
+- A [redesign proposal](docs/design/REDESIGN.md) (2026-12-10) answers [REDESIGN-HANDOFF.md](docs/design/REDESIGN-HANDOFF.md): a work-first layout, one continuous Review, and AI-first commit, pull request and review. **It awaits the owner's approval. Do not implement it, and do not change FEATURES or PROPOSAL for it, before that.**
 - The autonomous defaults from [HANDOFF.md §9](HANDOFF.md) are recorded in [CONCERNS §5](docs/CONCERNS.md) and the [PROPOSAL decision log](docs/PROPOSAL.md).
 
 ## Read in this order

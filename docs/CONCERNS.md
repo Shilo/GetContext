@@ -146,6 +146,10 @@ The full v0.2 mockup is archived with screenshots in [design/archive/2026-11-30-
 - **Rail tile recognizability:** two-letter tiles (AP, WE, GA…) may not scale to 10+ repos. Consider hover labels, distinct colors or avatars, and which repos the rail shows at all (active only?).
 - **Nothing is concrete yet.** The user stressed that all of this, including these preferences, still needs heavy review and challenge.
 
+### Redesign proposal (2026-12-10, awaiting approval)
+
+[REDESIGN.md](design/REDESIGN.md) proposes a visible "Recent work" list in place of the repository-only sidebar. It tested better than the current layout on finding and choosing parallel work, and it puts more on screen: 32 clickable things at launch with the sidebar open and 15 with it collapsed, against 14 today and a target of about 12. Whether the sidebar starts open is a decision for the owner ([REDESIGN §9](design/REDESIGN.md#9-decisions-for-the-owner)).
+
 ### How to run the review (to-do)
 1. **Element inventory:** list every visible control or label in the mockup, assign each a tier (1/2/3), and target **≤ 12 tier-1 elements** outside the code itself.
 2. **Benchmark against calm references:** GitHub Desktop, Linear, Things, Apple Notes and Arc. Count their visible controls per screen.
