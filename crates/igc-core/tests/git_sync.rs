@@ -511,3 +511,64 @@ fn pull_revalidates_checkout_after_the_remote_transfer() {
     );
     assert!(!fixture.local.join("peer.txt").exists());
 }
+
+#[test]
+fn publishes_a_new_branch_and_records_its_upstream() {
+    let fixture = Fixture::new();
+    fixture.run(&fixture.local, &["switch", "-c", "t3/feature"]);
+    fixture.commit(&fixture.local, "feature.txt", "feature");
+    let head = fixture.run(&fixture.local, &["rev-parse", "HEAD"]);
+    let target = fixture.git.sync_target(&fixture.local).unwrap();
+    assert!(target.upstream.is_none());
+    // An agent's lock holds the write back, and nothing is pushed.
+    let lock = fixture.local.join(".git/index.lock");
+    fs::write(&lock, "").unwrap();
+    assert_eq!(
+        fixture.git.publish(&target, &SyncCredentials::default()),
+        Err(SyncError::Locked)
+    );
+    fs::remove_file(&lock).unwrap();
+    assert_eq!(
+        fixture.git.publish(&target, &SyncCredentials::default()),
+        Ok(b"origin".to_vec())
+    );
+    assert_eq!(
+        fixture.run(&fixture.remote, &["rev-parse", "refs/heads/t3/feature"]),
+        head
+    );
+    assert_eq!(
+        fixture.run(
+            &fixture.local,
+            &["rev-parse", "refs/remotes/origin/t3/feature"]
+        ),
+        head
+    );
+    assert_eq!(
+        fixture.run(
+            &fixture.local,
+            &["rev-parse", "--abbrev-ref", "@{upstream}"]
+        ),
+        "origin/t3/feature"
+    );
+    // With an upstream, the next push goes through sync and publish refuses.
+    let again = fixture.git.sync_target(&fixture.local).unwrap();
+    assert!(again.upstream.is_some());
+    assert_eq!(
+        fixture.git.publish(&again, &SyncCredentials::default()),
+        Err(SyncError::CheckoutChanged)
+    );
+    fixture.commit(&fixture.local, "feature.txt", "more");
+    assert_eq!(fixture.sync(SyncAction::Push), Ok(()));
+}
+
+#[test]
+fn publish_needs_a_remote() {
+    let fixture = Fixture::new();
+    fixture.run(&fixture.local, &["switch", "-c", "solo"]);
+    fixture.run(&fixture.local, &["remote", "remove", "origin"]);
+    let target = fixture.git.sync_target(&fixture.local).unwrap();
+    assert_eq!(
+        fixture.git.publish(&target, &SyncCredentials::default()),
+        Err(SyncError::NoUpstream)
+    );
+}

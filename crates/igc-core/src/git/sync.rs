@@ -320,6 +320,121 @@ impl Git {
         Ok(())
     }
 
+    /// Pushes a branch that has no upstream yet to the repository's push
+    /// remote, then records that branch as its upstream, as
+    /// `git push --set-upstream` would. Returns the remote's name. Later
+    /// pushes and pulls go through [`Git::sync`].
+    pub fn publish(
+        &self,
+        target: &SyncTarget,
+        credentials: &SyncCredentials,
+    ) -> Result<Vec<u8>, SyncError> {
+        validate_credentials(credentials)?;
+        let started = Instant::now();
+        let _guard = try_lock_repo_write(&target.common_dir)?;
+        self.check_target(target)?;
+        if target.upstream.is_some() {
+            return Err(SyncError::CheckoutChanged);
+        }
+        let name = target
+            .branch
+            .strip_prefix(b"refs/heads/")
+            .ok_or(SyncError::NotCheckout)?;
+        let remote = self.push_remote(&target.root, name, started)?;
+        if remote.is_empty()
+            || remote == b"."
+            || starts_refspec_metacharacter(&remote)
+            || starts_refspec_metacharacter(name)
+            || remote
+                .iter()
+                .any(|byte| byte.is_ascii_control() || *byte == b'/')
+        {
+            return Err(SyncError::UnsupportedUpstream);
+        }
+        let destination = self.sync_destination(&target.root, &remote, started)?;
+        let tracking = [b"refs/remotes/".as_slice(), &remote, b"/", name].concat();
+        let tracking_arg = os_string(&tracking).ok_or(SyncError::UnsupportedUpstream)?;
+        self.check_tracking_ref(target, &tracking_arg)?;
+        let mut spec = os_string(&target.branch).ok_or(SyncError::UnsupportedUpstream)?;
+        spec.push(":");
+        spec.push(&tracking_arg);
+        let (mut command, pinned) =
+            self.sync_command(target, credentials, &destination, SyncAction::Push, &spec)?;
+        let mut push = OsString::from(&target.head);
+        push.push(":");
+        push.push(os_string(&target.branch).ok_or(SyncError::UnsupportedUpstream)?);
+        command
+            .args([
+                "push",
+                "--porcelain",
+                "--no-mirror",
+                "--no-follow-tags",
+                "--no-recurse-submodules",
+                "--",
+            ])
+            .arg(pinned)
+            .arg(push);
+        self.check_write_identity(target, started)?;
+        run_write(&mut command, "push", started, SYNC_TIMEOUT)?;
+        let key = |field: &str| {
+            let mut key = OsString::from("branch.");
+            key.push(os_string(name).unwrap_or_default());
+            key.push(format!(".{field}"));
+            key
+        };
+        for (field, value) in [
+            ("remote", remote.as_slice()),
+            ("merge", target.branch.as_slice()),
+        ] {
+            let mut command = self.checkout_command(target)?;
+            command
+                .args(["config", "--local", "--replace-all"])
+                .arg(key(field))
+                .arg(os_string(value).ok_or(SyncError::UnsupportedUpstream)?);
+            run_write(&mut command, "set upstream", started, SYNC_TIMEOUT)?;
+        }
+        Ok(remote)
+    }
+
+    /// The remote a new branch is pushed to: its pushRemote, the repository's
+    /// pushDefault, its only remote, or `origin`.
+    fn push_remote(
+        &self,
+        root: &Path,
+        name: &[u8],
+        started: Instant,
+    ) -> Result<Vec<u8>, SyncError> {
+        let mut branch_key = OsString::from("branch.");
+        branch_key.push(os_string(name).ok_or(SyncError::NotCheckout)?);
+        branch_key.push(".pushRemote");
+        for key in [branch_key, OsString::from("remote.pushDefault")] {
+            if let Some(value) = self.sync_query(
+                root,
+                [OsStr::new("config"), OsStr::new("--get"), &key],
+                started,
+            )? && !git_line(&value).is_empty()
+            {
+                return Ok(git_line(&value).to_vec());
+            }
+        }
+        let remotes = self
+            .sync_query(root, ["remote"], started)?
+            .unwrap_or_default();
+        let remotes: Vec<_> = remotes
+            .split_terminator_lines()
+            .filter(|line| !line.is_empty())
+            .collect();
+        match remotes.as_slice() {
+            [] => Err(SyncError::NoUpstream),
+            [only] => Ok(only.to_vec()),
+            many => many
+                .iter()
+                .find(|remote| **remote == b"origin")
+                .map(|remote| remote.to_vec())
+                .ok_or(SyncError::UnsupportedUpstream),
+        }
+    }
+
     fn sync_upstream(
         &self,
         root: &Path,

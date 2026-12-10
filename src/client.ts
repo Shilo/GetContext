@@ -40,7 +40,7 @@ export interface ScanResult {
   count: number;
 }
 
-export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent';
+export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent' | 'aiNotice';
 
 export type CloneProblem = 'remote' | 'parent' | 'name' | 'destination_exists' | 'destination_unavailable'
   | 'authentication' | 'host_key' | 'connection' | 'timed_out' | 'git_failed' | 'move_failed' | 'path_too_long';
@@ -73,7 +73,8 @@ export interface CheckoutStatus {
   files: FileChange[];
 }
 
-export type Invalidation = { checkoutIds: string[]; rootIds: number[] };
+/** writingIds: checkouts whose own files changed, not only their Git metadata. */
+export type Invalidation = { checkoutIds: string[]; rootIds: number[]; writingIds?: string[] };
 
 export interface GitClient {
   getRoots(): Promise<RootFolder[]>;

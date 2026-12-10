@@ -72,7 +72,12 @@ fn mock_cli_receives_diff_only_on_generation_stdin() {
         }
     };
     assert_eq!(
-        generate_using_cli(&mut mock, DIFF, &budget(&AtomicBool::new(false), 500)),
+        generate_using_cli(
+            &mut mock,
+            GENERATE_ARGS,
+            DIFF,
+            &budget(&AtomicBool::new(false), 500)
+        ),
         Ok("Set the default theme to lavender\n\nUse a softer color in preferences.".into())
     );
     assert_eq!(calls, 3);
@@ -104,7 +109,12 @@ fn mock_cli_never_submits_after_uncertain_preflight() {
             }))
         };
         assert_eq!(
-            generate_using_cli(&mut mock, DIFF, &budget(&AtomicBool::new(false), 500)),
+            generate_using_cli(
+                &mut mock,
+                GENERATE_ARGS,
+                DIFF,
+                &budget(&AtomicBool::new(false), 500)
+            ),
             Err(expected)
         );
     }
@@ -129,7 +139,7 @@ fn mock_cli_discards_cancelled_and_unsuccessful_drafts() {
         };
         let fallback = if cancel { Cancelled } else { CliFailed };
         assert_eq!(
-            generate_using_cli(&mut mock, DIFF, &budget(&cancelled, 500)),
+            generate_using_cli(&mut mock, GENERATE_ARGS, DIFF, &budget(&cancelled, 500)),
             Err(fallback)
         );
     }

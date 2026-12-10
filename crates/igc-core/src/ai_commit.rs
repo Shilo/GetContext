@@ -64,6 +64,30 @@ pub fn generate_commit_message(
     request: CommitMessageRequest<'_>,
     cancelled: &AtomicBool,
 ) -> Result<String, ManualFallback> {
+    #[cfg(windows)]
+    return generate(request, cancelled, windows::Draft::CommitMessage);
+    #[cfg(not(windows))]
+    generate(request, cancelled)
+}
+
+/// The same one-shot generation for a pull request: a title on the first
+/// line, a blank line, then the description. `request.diff` carries the
+/// branch's commit messages and its patch.
+pub fn generate_pull_request_text(
+    request: CommitMessageRequest<'_>,
+    cancelled: &AtomicBool,
+) -> Result<String, ManualFallback> {
+    #[cfg(windows)]
+    return generate(request, cancelled, windows::Draft::PullRequest);
+    #[cfg(not(windows))]
+    generate(request, cancelled)
+}
+
+fn generate(
+    request: CommitMessageRequest<'_>,
+    cancelled: &AtomicBool,
+    #[cfg(windows)] draft: windows::Draft,
+) -> Result<String, ManualFallback> {
     if cancelled.load(Ordering::Acquire) {
         return Err(ManualFallback::Cancelled);
     }
@@ -88,6 +112,7 @@ pub fn generate_commit_message(
             request.reviewed_claude_sha256,
             diff,
             cancelled,
+            draft,
         )
     }
     #[cfg(not(windows))]

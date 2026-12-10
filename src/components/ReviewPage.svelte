@@ -2,7 +2,7 @@
   import { Check, ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
+  import { SvelteMap } from 'svelte/reactivity';
   import FileBlock from './FileBlock.svelte';
   import { menuKeys, under } from './menu';
   import type { ReviewClient, ReviewPage } from '../review-client';
@@ -30,9 +30,11 @@
     actions?: Snippet;
   } = $props();
 
-  // Folds that differ from the default: a file is open until it is
-  // reviewed, a section until all of its files are, generated files never.
-  const toggled = new SvelteSet<string>();
+  // A file is open until it is reviewed, a section until all of its files
+  // are, generated files never. A fold the reader chose holds while what it
+  // was chosen on holds: a newer read of the page keeps a reviewed file
+  // folded, and keeps one the reader unfolded open.
+  const chosen = new SvelteMap<string, { open: boolean; on: string }>();
   const blocks: Record<string, ReturnType<typeof FileBlock>> = $state({});
   let scroller = $state<HTMLElement>();
   let menu: HTMLDialogElement;
@@ -49,14 +51,19 @@
   const order = $derived(readingOrder(list));
   const done = $derived(doneMessage(page, order));
   const chipLabel = $derived(chipText(order, at));
-  const isOpen = (key: string, byDefault: boolean) => byDefault !== toggled.has(key);
-  const sectionOpen = (section: Section) => isOpen(`sec\0${section.key}`, !sectionDone(section));
-  const fileOpen = (item: Entry) => isOpen(item.key, item.file.state !== 'seen');
+  const isOpen = (key: string, byDefault: boolean, on: string) => {
+    const choice = chosen.get(key);
+    return choice?.on === on ? choice.open : byDefault;
+  };
+  const sectionOn = (section: Section) => sectionDone(section) ? 'done' : 'open';
+  const sectionOpen = (section: Section) => isOpen(`sec\0${section.key}`, !sectionDone(section), sectionOn(section));
+  const fileOpen = (item: Entry) => isOpen(item.key, item.file.state !== 'seen', item.file.state);
 
-  function fold(key: string) {
-    if (toggled.has(key)) toggled.delete(key);
-    else toggled.add(key);
+  /** The reader folds or unfolds one thing: a file, a section, or a group of generated files. */
+  function fold(key: string, open: boolean, on: string) {
+    chosen.set(key, { open: !open, on });
   }
+  const foldSection = (section: Section) => fold(`sec\0${section.key}`, sectionOpen(section), sectionOn(section));
 
   function top(element: Element) {
     return element.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0);
@@ -65,7 +72,7 @@
   async function jump(key: string, focus = false) {
     const item = order.find((entry) => entry.key === key);
     const section = list.find((entry) => entry.key === item?.section);
-    if (section && !sectionOpen(section)) fold(`sec\0${section.key}`);
+    if (section && !sectionOpen(section)) foldSection(section);
     at = key;
     await tick();
     const element = blocks[key]?.element();
@@ -88,8 +95,8 @@
       const element = blocks[item.key]?.element();
       const above = element ? top(element) < 0 : false;
       const state = await client.setViewed(checkoutId, identity, reviewed);
-      toggled.delete(item.key);
-      toggled.delete(`sec\0${item.section}`);
+      chosen.delete(item.key);
+      chosen.delete(`sec\0${item.section}`);
       const next = withState(page, item.section, item.file.path, state, identity);
       onPage(next);
       if (state !== 'seen') return;
@@ -188,7 +195,7 @@
         {@const open = sectionOpen(section)}
         {@const complete = sectionDone(section)}
         <h2 class={['sec', { done: complete }]}>
-          <button onclick={() => fold(`sec\0${section.key}`)} aria-expanded={open}>
+          <button onclick={() => foldSection(section)} aria-expanded={open}>
             {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
             <span class="title">{section.title}</span>
             <span class="sub">{complete ? `${plural(section.files.length, 'file')} reviewed · ` : ''}{section.sub}</span>
@@ -199,13 +206,13 @@
           {#each section.files as item (item.key)}
             <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
               {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
-              onFold={() => fold(item.key)} onMark={(reviewed) => mark(item, reviewed)} />
+              onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
           {/each}
           {#if section.generated.length}
             {@const genKey = `gen\0${section.key}`}
-            {@const genOpen = isOpen(genKey, false)}
+            {@const genOpen = isOpen(genKey, false, 'generated')}
             <div class="generated-files">
-              <button class="mech" onclick={() => fold(genKey)} aria-expanded={genOpen}
+              <button class="mech" onclick={() => fold(genKey, genOpen, 'generated')} aria-expanded={genOpen}
                 title="Lockfiles and generated files stay folded and are not counted as files to review">
                 {#if genOpen}<ChevronDown />{:else}<ChevronRight />{/if}
                 <span>{plural(section.generated.length, 'generated file')}</span>
@@ -216,7 +223,7 @@
                 {#each section.generated as item (item.key)}
                   <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
                     {client} {theme} {colorblind} open plain scrollRoot={scroller} {context} {notify}
-                    onFold={() => fold(genKey)} onMark={() => {}} />
+                    onFold={() => fold(genKey, true, 'generated')} onMark={() => {}} />
                 {/each}
               {/if}
             </div>

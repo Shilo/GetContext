@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount, tick, type ComponentProps } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { SvelteMap } from 'svelte/reactivity';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
     GitBranch, GitFork, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
@@ -12,10 +12,10 @@
   import CloneRepository from './components/CloneRepository.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
   import BranchMenu from './components/BranchMenu.svelte';
-  import CommitBox from './components/CommitBox.svelte';
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
   import HistoryReview from './components/HistoryReview.svelte';
+  import NextStep from './components/NextStep.svelte';
   import ReviewPage from './components/ReviewPage.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
   import WindowControls from './components/WindowControls.svelte';
@@ -25,6 +25,10 @@
   import { createClient, hasDesktopTransport } from './client';
   import type { CheckoutStatus, CloneResult, Preference, Repository, RootFolder } from './client';
   import { createCommitClient } from './commit-client';
+  import type { CommitMemory } from './commit-client';
+  import { createNextStepClient } from './next-step-client';
+  import type { Assist, GhState, PullRequestMemory } from './next-step-client';
+  import { isWriting, nextStep, SETTLE_MS } from './next-step';
   import { createReviewClient } from './review-client';
   import type { HandoffTool, ReviewClient, ReviewPage as WorkPage, SyncAction } from './review-client';
   import { changedFiles, unreadCount } from './review-page';
@@ -50,13 +54,27 @@
   const client = createClient();
   const commitClient = createCommitClient();
   const reviewClient = countingViewed(createReviewClient());
+  const nextClient = createNextStepClient();
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
   const displayedStatuses = new SvelteMap<string, CheckoutStatus>();
   const pages = new SvelteMap<string, WorkPage>();
   const revisions = new SvelteMap<string, number>();
   /** Each checkout's last commit, so its Undo survives a tab switch and an empty page. */
-  const commits = new SvelteMap<string, ComponentProps<typeof CommitBox>['last']>();
+  const commits = new SvelteMap<string, CommitMemory | undefined>();
+  /** Each checkout's last pull request action, for its message. */
+  const opened = new SvelteMap<string, PullRequestMemory | undefined>();
+  /** When the watcher last saw a folder's own files change. */
+  const writes = new SvelteMap<string, number>();
+  /** Folders where "Commit anyway" was clicked, until the commit. */
+  const anyway = new SvelteSet<string>();
+  /** gh and the pull request, read when a checkout is opened or fetched. */
+  const ghStates = new SvelteMap<string, GhState>();
+  const pullRequestsRead = new Set<string>();
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  let settleClock = $state(Date.now());
+  let assist = $state.raw<Assist>();
+  let aiNotice = $state<string>();
   const summaries = new SvelteMap<string, WorkSummary>();
   const queuedScans = new Set<number>();
   const queuedStatus = new Set<string>();
@@ -132,6 +150,18 @@
     if (!status?.head || !status.branch || !status.upstream) return undefined;
     return status.behind > 0 ? 'pull_fast_forward' : status.ahead > 0 ? 'push' : 'fetch';
   });
+  const writingIds = $derived(new Set([...writes].filter(([, at]) => isWriting(at, settleClock)).map(([id]) => id)));
+  const targetTool = $derived(target?.checkout.tool ? toolNames[target.checkout.tool] : target?.checkout.main ? 'Something' : 'An agent');
+  const step = $derived(targetId && displayedStatus && targetPage ? nextStep({
+    status: displayedStatus,
+    branchCommits: targetPage.base ? targetPage.sections.filter((section) => section.kind === 'commit').length : 0,
+    unread: unreadCount(targetPage),
+    base: targetPage.base,
+    writing: writingIds.has(targetId),
+    anyway: anyway.has(targetId),
+    tool: targetTool,
+    gh: ghStates.get(targetId),
+  }) : undefined);
   const reviewedSync = $derived(syncTarget?.id === targetId && syncTarget?.status === displayedStatus ? syncTarget : undefined);
 
   $effect(() => {
@@ -267,6 +297,7 @@
     if (preferenceResult.status === 'fulfilled') {
       const preferences = preferenceResult.value;
       savedCheckoutId = preferences.selectedCheckout;
+      aiNotice = preferences.aiNotice;
       cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
@@ -278,6 +309,7 @@
     if (failure?.status === 'rejected') startupError = `Couldn’t load the saved workspace. ${message(failure.reason)}`;
     initializing = false;
     loadTarget();
+    nextClient.assist().then((value) => { assist = value; }, () => { assist = { tool: null, reason: null }; });
     workChecked = Date.now();
     roots.forEach((root) => void scan(root.id));
   }
@@ -297,8 +329,13 @@
     };
     window.addEventListener('focus', returned);
     let unlisten: (() => void) | undefined;
-    void client.watch(({ checkoutIds, rootIds }) => {
+    void client.watch(({ checkoutIds, rootIds, writingIds: writing }) => {
       if (disposed) return;
+      if (writing?.length) {
+        const at = Date.now();
+        writing.forEach((id) => writes.set(id, at));
+        settle();
+      }
       rootIds.filter((id) => roots.some((root) => root.id === id)).forEach((id) => void scan(id));
       for (const id of checkoutIds) {
         if (id === targetId || displayedStatuses.has(id) || reviews.has(id)) void loadStatus(id);
@@ -315,9 +352,37 @@
       unlisten?.();
       clearInterval(ticking);
       clearTimeout(workTimer);
+      clearTimeout(settleTimer);
       window.removeEventListener('focus', returned);
       narrowWindow.removeEventListener('change', fit);
     };
+  });
+
+  /** "Still writing" ends a while after the last file event; nothing is read to know it. */
+  function settle() {
+    clearTimeout(settleTimer);
+    settleClock = Date.now();
+    const next = Math.min(...[...writes.values()].map((at) => at + SETTLE_MS).filter((at) => at > settleClock));
+    if (Number.isFinite(next)) settleTimer = setTimeout(settle, next - settleClock + 50);
+  }
+
+  /** Reads gh and the pull request for a checkout. Only on opening, a fetch, or the app's own pull request actions. */
+  async function readPullRequest(id: string) {
+    const status = displayedStatuses.get(id);
+    if (!status?.hasRemote) return;
+    pullRequestsRead.add(id);
+    try {
+      const state = await nextClient.pullRequest(id, status.branch);
+      if (!disposed) ghStates.set(id, state);
+    } catch (error) {
+      if (!disposed) ghStates.set(id, { gh: 'unavailable', reason: message(error) });
+    }
+  }
+
+  // Opening a checkout reads its pull request once its branch is known.
+  $effect(() => {
+    const id = targetId;
+    if (desktop && id && displayedStatus && !pullRequestsRead.has(id)) void readPullRequest(id);
   });
 
   function mergeRepository(repository: Repository) {
@@ -487,6 +552,7 @@
     if (id !== targetId) {
       previousCheckoutId = targetId;
       tab = 'Review';
+      pullRequestsRead.delete(id);
     }
     selectionRevision += 1;
     savedCheckoutId = id;
@@ -636,6 +702,7 @@
       await reviewClient.sync(id, action, token);
       notice = action === 'push' ? 'Commits pushed.' : action === 'fetch' ? 'Upstream fetched.' : 'Checkout updated.';
       refreshStatus(id);
+      if (action !== 'push') void readPullRequest(id);
     } catch (error) {
       notice = message(error);
     } finally {
@@ -722,7 +789,7 @@
 
     <div class="toolbar-actions">
       {#if target}
-        {#if syncAction}
+        {#if syncAction && step?.kind !== 'push'}
           <button class="button" onclick={() => syncCheckout()} disabled={Boolean(syncing || !reviewedSync?.token)}
             title={displayedStatus?.operation ?? reviewedSync?.error ?? displayedStatus?.upstream ?? ''}>
             {#if syncAction === 'push'}<ArrowUp /> Push {displayedStatus?.ahead ?? ''}
@@ -747,6 +814,7 @@
       selectedId={page === 'review' ? targetId : undefined}
       selectedRepositoryId={page === 'review' ? target?.repository.id : undefined}
       checking={initializing || workBusy}
+      writing={writingIds}
       settingsOpen={page === 'settings'}
       onOpen={openWork}
       onHide={() => setSidebar('collapsed')}
@@ -880,11 +948,20 @@
                 tabs={tabBar}
               >
                 {#snippet actions()}
-                  {#if displayedStatus}
-                    <!-- Step 3 turns this into the next-step button. -->
-                    <CommitBox checkoutId={target.checkout.id} status={displayedStatus} client={commitClient}
-                      bind:last={() => commits.get(target.checkout.id), (value) => commits.set(target.checkout.id, value)}
-                      onComplete={() => refreshStatus(target.checkout.id)} />
+                  {#if displayedStatus && step}
+                    {@const id = target.checkout.id}
+                    <NextStep checkoutId={id} status={displayedStatus} page={targetPage} {step}
+                      gh={ghStates.get(id)} {assist} {aiNotice} {commitClient} client={nextClient}
+                      bind:last={() => commits.get(id), (value) => commits.set(id, value)}
+                      bind:opened={() => opened.get(id), (value) => opened.set(id, value)}
+                      onAnyway={() => anyway.add(id)}
+                      onComplete={(wrote) => {
+                        if (wrote === 'commit') anyway.delete(id);
+                        refreshStatus(id);
+                      }}
+                      onPullRequest={() => void readPullRequest(id)}
+                      onNotice={(tool) => { aiNotice = tool; savePreference('aiNotice', tool); }}
+                      notify={(value) => { notice = value; }} />
                   {/if}
                 {/snippet}
               </ReviewPage>
@@ -973,10 +1050,11 @@
   </div>
 
   <CheckoutPicker bind:this={picker} {repositories} selectedId={targetId} onSelect={selectCheckout} />
-  <WorkMenu bind:this={workMenu} {work} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy}
+  <WorkMenu bind:this={workMenu} {work} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy} writing={writingIds}
     onOpen={openWork} onSearch={() => picker.show()} />
   <BranchMenu bind:this={branchMenu} path={target?.checkout.path ?? ''} branch={targetBranch} name={targetName}
     repository={target?.repository.name ?? ''} others={(target?.repository.checkouts.length ?? 1) - 1}
+    writer={targetId && writingIds.has(targetId) ? targetTool : undefined}
     onFolders={() => picker.show(target?.repository.id)} />
 
   <dialog class="popover commands-popover" aria-label="Commands" bind:this={commands} onkeydown={commandKeys} onclick={(event) => { if (event.target === commands) commands.close(); }}>

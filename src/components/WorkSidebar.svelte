@@ -6,8 +6,9 @@
   import { RECENT_WORK_DAYS, holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, selectedId, selectedRepositoryId, checking, settingsOpen, onOpen, onHide, onSettings }: {
+  let { work, selectedId, selectedRepositoryId, checking, settingsOpen, writing, onOpen, onHide, onSettings }: {
     work: RecentWork;
+    writing?: ReadonlySet<string>;
     selectedId: string | undefined;
     selectedRepositoryId: string | undefined;
     checking: boolean;
@@ -39,7 +40,7 @@
     onpointerleave={() => { held = undefined; }}
   >
     {#if shown.groups.length}
-      <WorkList work={shown} {selectedId} {onOpen} />
+      <WorkList work={shown} {selectedId} {writing} {onOpen} />
     {:else}
       <p class="side-note" role="status">
         {checking ? 'Checking your folders…' : `Nothing to review from the last ${RECENT_WORK_DAYS} days.`}

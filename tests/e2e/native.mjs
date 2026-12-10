@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -122,12 +122,67 @@ async function localPort() {
   }
 }
 
-function appEnvironment(fixture, appData, profile, port) {
+/**
+ * A fake GitHub CLI for the pull request walk: it answers the few commands the app runs and records them.
+ * It never reaches GitHub. The app finds it first on its PATH as gh.cmd.
+ */
+const fakeGhScript = String.raw`
+import { readFileSync, writeFileSync } from 'node:fs';
+const file = new URL('./state.json', import.meta.url);
+const state = JSON.parse(readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+state.calls.push(args);
+const save = () => writeFileSync(file, JSON.stringify(state));
+const option = (name) => args[args.indexOf(name) + 1];
+const input = () => readFileSync(0, 'utf8');
+const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [] });
+save();
+if (args[0] === 'auth') {
+  if (!state.signedIn) { process.stderr.write('You are not logged into any GitHub hosts.\n'); process.exit(1); }
+} else if (args[0] === 'pr' && args[1] === 'view' && args.includes('--web')) {
+  // Records the call; nothing opens.
+} else if (args[0] === 'pr' && args[1] === 'view') {
+  if (!state.pullRequest) { process.stderr.write('no pull requests found for branch "' + args[2] + '"\n'); process.exit(1); }
+  process.stdout.write(JSON.stringify(json()));
+} else if (args[0] === 'pr' && args[1] === 'create') {
+  const number = 7;
+  state.pullRequest = { number, title: option('--title'), body: input(), url: 'https://github.invalid/fixture/pull/' + number,
+    head: option('--head'), base: option('--base') };
+  save();
+  process.stdout.write(state.pullRequest.url + '\n');
+} else if (args[0] === 'pr' && args[1] === 'edit') {
+  state.pullRequest = { ...state.pullRequest, title: option('--title'), body: input() };
+  save();
+} else {
+  process.stderr.write('fake gh: unsupported command\n');
+  process.exit(2);
+}
+`;
+
+async function fakeGh(appData) {
+  const dir = path.join(appData, 'fake-gh');
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, 'gh.mjs'), fakeGhScript);
+  await writeFile(path.join(dir, 'gh.cmd'), `@"${process.execPath}" "%~dp0gh.mjs" %*\r\n`);
+  const file = path.join(dir, 'state.json');
+  const write = (state) => writeFile(file, JSON.stringify(state));
+  await write({ signedIn: false, pullRequest: null, calls: [] });
+  return {
+    dir,
+    read: async () => JSON.parse(await readFile(file, 'utf8')),
+    signIn: async () => write({ ...JSON.parse(await readFile(file, 'utf8')), signedIn: true }),
+  };
+}
+
+function appEnvironment(fixture, appData, profile, port, ghDir) {
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$)/i.test(key)));
+    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$|PATH$)/i.test(key)));
   const gitControl = path.join(fixture.world, 'git-control');
+  const searchPath = Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   return {
     ...env,
+    // The fake gh comes first, so the app never runs a real gh against GitHub.
+    PATH: `${ghDir}${path.delimiter}${searchPath}`,
     IGC_TEST_APP_DATA: appData,
     IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
     WEBVIEW2_USER_DATA_FOLDER: profile,
@@ -335,9 +390,9 @@ async function checkShell(page, fixture, screenshotDir) {
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  // Rows of the list and file blocks are content. Count the page's own controls.
+  // Rows of the list and file blocks are content. Count the page's own controls; the next step's split button is one.
   const defaultControls = await page.locator(
-    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .page-bar .tabs button, .file-chip, .commit-button',
+    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .page-bar .tabs button, .file-chip, .next-step .go, .next-step > button',
   ).count();
   assert(defaultControls <= 12, `The dirty Review page without an upstream has ${defaultControls} persistent controls, over 12`);
   await views.getByRole('tab', { name: 'Files' }).click(wait);
@@ -414,8 +469,7 @@ async function checkShell(page, fixture, screenshotDir) {
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
     await page.getByLabel('Colorblind diff colors').uncheck(wait);
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-    await probe.locator('.fold').click(wait);
-    await expect(probe.getByRole('region', { name: `Diff for ${watchFile}` }).locator('.viewport:not(.waiting)')).toBeVisible(wait);
+    await expect(probe.locator('.fold'), 'A reviewed file stays folded').toHaveAttribute('aria-expanded', 'false', wait);
     await page.mouse.move(1, 1);
     await page.locator('.repo-trigger').focus();
     await capture('review-light');
@@ -454,6 +508,23 @@ async function checkShell(page, fixture, screenshotDir) {
   await rail.getByRole('button', { name: /^Show recent work/ }).click(wait);
   await expect(side).toBeVisible(wait);
   await capture('recent-work-dark');
+
+  // An agent writing in the folder holds the next step, the row says so, and Commit anyway overrides it once.
+  put(fixture.world, path.join(dirty, 'settle-probe.txt'), 'Written by an agent\n');
+  const pageBar = page.locator('.page-bar .next-step');
+  await expect(pageBar).toContainText('T3 Code is still writing', { timeout: timeout.watch * 2 });
+  await expect(commitButton).toBeHidden(wait);
+  // While it writes, the row's title says so too, so find the row by its folder.
+  const writingRow = side.locator(`.work-list .work[title$="${dirty.replaceAll('\\', '\\\\')}"]`);
+  await expect(writingRow).toHaveAttribute('title', /writing here now/, wait);
+  await expect(writingRow.locator('.when.now')).toHaveText('writing now', wait);
+  await folderOf.click(wait);
+  await expect(page.getByRole('dialog', { name: 'Branch of this folder' })).toContainText('T3 Code is still writing in this folder', wait);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(1, 1);
+  await capture('settle-gate-dark');
+  await pageBar.getByRole('button', { name: 'Commit anyway' }).click(wait);
+  await expect(commitButton).toHaveText(/Commit \d+ files?/, wait);
   if (screenshotDir) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('light', wait);
@@ -472,17 +543,66 @@ async function checkSync(page, fixture) {
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
-    [fixture.sync.ahead, /^Push \d+$/, 'Commits pushed.'],
+    [fixture.sync.ahead, /^Push 1 commit$/, 'Pushed 1 commit.'],
     [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
   ]) {
     await openSearch(page, wait);
     await search.fill(path, wait);
     await search.press('Enter', wait);
     await expect(trigger).toHaveAttribute('title', folderTitle(path), wait);
-    await toolbar.getByRole('button', { name: label }).click(wait);
+    const step = page.locator('.page-bar .next-step');
+    await (path === fixture.sync.ahead ? step : toolbar).getByRole('button', { name: label }).click(wait);
     await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
     await expect(toolbar.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
   }
+}
+
+/** The next step on an agent's branch: commit, Push while gh is signed out, then a pull request once it is signed in. */
+async function checkNextStep(page, fixture, gh, screenshotDir) {
+  const wait = { timeout: timeout.ipc };
+  const capture = async (name) => {
+    if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
+  };
+  const folder = fixture.sync.feature;
+  await openSearch(page, wait);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill(folder, wait);
+  await search.press('Enter', wait);
+  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
+  const step = page.locator('.page-bar .next-step');
+  // The gate is off in this build: the button says so by leaving out the sparkle, and opens the form.
+  await step.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await commit.getByLabel('Summary').fill('Add the feature', wait);
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('You wrote the message.', wait);
+  // Signed out of gh, the step after a commit is Push, and its menu says how to enable pull requests.
+  await expect(step.getByRole('button', { name: 'Push 1 commit' })).toBeVisible(wait);
+  await step.getByRole('button', { name: 'About pull requests' }).click(wait);
+  await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('gh auth login', wait);
+  await page.keyboard.press('Escape');
+  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
+  await expect(page.getByText('Pushed 1 commit.', { exact: true })).toBeVisible(wait);
+  const remoteHead = spawnSync('git', ['--git-dir', fixture.sync.remote, 'rev-parse', 'refs/heads/claude/feature'], { encoding: 'utf8' });
+  assert.equal(remoteHead.status, 0, 'The push should publish the branch to the fixture remote');
+  // Signed in, a fetch reads gh again and the step becomes Open pull request.
+  await gh.signIn();
+  await page.locator('.toolbar').getByRole('button', { name: 'Fetch', exact: true }).click(wait);
+  await step.getByRole('button', { name: 'Open pull request' }).click(wait);
+  const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
+  await expect(form.getByLabel('Title')).toHaveValue('Add the feature', wait);
+  await form.getByLabel('Description').fill('Adds the feature file.', wait);
+  await form.getByRole('button', { name: 'Open pull request' }).click(wait);
+  await expect(page.getByRole('region', { name: 'Pull request' })).toContainText('Opened pull request #7', wait);
+  await expect(step.locator('.pr-status')).toHaveText(/PR #7 · No checks/, wait);
+  await page.mouse.move(1, 1);
+  await capture('pull-request-dark');
+  await step.getByRole('button', { name: 'Open on GitHub' }).click(wait);
+  await expect.poll(async () => (await gh.read()).calls.some((args) => args.includes('--web')), wait).toBe(true);
+  const { pullRequest, calls } = await gh.read();
+  assert.deepEqual([pullRequest.head, pullRequest.base, pullRequest.title, pullRequest.body.trim()],
+    ['claude/feature', 'main', 'Add the feature', 'Adds the feature file.']);
+  assert(!calls.some((args) => args.includes('merge')), 'The app never merges');
 }
 
 async function checkClone(page, fixture) {
@@ -615,7 +735,8 @@ async function run(args) {
     const endpoint = `http://127.0.0.1:${port}`;
 
     stage = 'launch Windows app and attach to WebView2';
-    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port), windowsHide: true, stdio: 'ignore' });
+    const gh = await fakeGh(appData);
+    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port, gh.dir), windowsHide: true, stdio: 'ignore' });
     appExit = exitOf(app);
     const exited = appExit.then((code) => { throw new Error(`App exited before the IPC test completed (${code ?? 'terminated'})`); });
     // It can exit between phases. Mark the failure handled until the next race observes it.
@@ -673,6 +794,9 @@ async function run(args) {
         await checkShell(page, fixture, screenshots);
         stage = 'push and fast-forward against the local fixture remote';
         await checkSync(page, fixture);
+        stage = 'walk the next step: commit, push, pull request with a fake gh';
+        await checkNextStep(page, fixture, gh, screenshots);
+        summary.nextStep = true;
         stage = 'clone the fixture remote inside and outside watched folders';
         await checkClone(page, fixture);
         summary.clone = true;

@@ -442,7 +442,6 @@ impl Git {
         repo.update_index(self, &staged, &snapshot.changes, &temp)?;
         repo.update_index(self, &preserved, &snapshot.index_updates, &temp)?;
         let tree = repo.write_tree(self, &staged)?;
-        let local_only = repo.local_only(self)?;
         let mut result = repo.make_commit(
             self,
             Candidate {
@@ -453,7 +452,7 @@ impl Git {
                 amend: None,
                 message: &message,
                 head: &snapshot.head,
-                local_only,
+                rewritable: true,
             },
         )?;
 
@@ -468,7 +467,7 @@ impl Git {
             |started| {
                 snapshot.verify_with_budget(self, started, REF_TIMEOUT)?;
                 if result.commit.rewrite_allowed.load(Ordering::Relaxed)
-                    && !repo.local_only(self)?
+                    && repo.published(self, result.commit.oid())?
                 {
                     result
                         .commit
@@ -525,7 +524,7 @@ impl Git {
                 amend: Some(owned.oid()),
                 message: &message,
                 head: &owned.head,
-                local_only: true,
+                rewritable: true,
             },
         )?;
         let index_lock = IndexLock::acquire(repo)?;
@@ -613,7 +612,7 @@ impl OwnedCommit {
         if !self.rewrite_allowed.load(Ordering::Relaxed) {
             return Err(CommitError::RewriteUnavailable);
         }
-        if !self.repo.local_only(git)?
+        if self.repo.published(git, self.oid())?
             || !self.repo.head(git).is_ok_and(|head| head == self.head)
             || !self.repo.has_rewrite_reflog(git, self)?
         {
@@ -1024,30 +1023,23 @@ impl Repo {
         self.oid(output)
     }
 
-    fn local_only(&self, git: &Git) -> Result<bool> {
-        // Remote-tracking refs are a cache, not proof of non-publication.
-        // Allow only a local checkout with no configured destination and no
-        // remote-tracking refs. Direct pushes to arbitrary URLs outside the
-        // app and removed remote configurations cannot be observed.
-        Ok(self.query(git, &["remote"])?.is_empty()
-            && self
-                .query(
-                    git,
-                    &["for-each-ref", "--format=%(refname)", "refs/remotes"],
-                )?
-                .is_empty()
-            && self
-                .optional(
-                    git,
-                    &[
-                        "config",
-                        "--includes",
-                        "--name-only",
-                        "--get-regexp",
-                        r"^remote\.|^branch\..*\.(remote|pushremote)$",
-                    ],
-                )?
-                .is_none())
+    /// A commit is published once any remote-tracking ref contains it. The
+    /// app's own push updates those refs, and so does an ordinary `git push`
+    /// or fetch by an agent. A push to a bare URL that updates no
+    /// remote-tracking ref cannot be observed.
+    fn published(&self, git: &Git, oid: &str) -> Result<bool> {
+        Ok(!self
+            .query(
+                git,
+                &[
+                    "for-each-ref",
+                    "--format=%(refname)",
+                    "--contains",
+                    oid,
+                    "refs/remotes",
+                ],
+            )?
+            .is_empty())
     }
 
     fn has_rewrite_reflog(&self, git: &Git, commit: &OwnedCommit) -> Result<bool> {
@@ -1218,7 +1210,7 @@ struct Candidate<'a> {
     amend: Option<&'a str>,
     message: &'a [u8],
     head: &'a Head,
-    local_only: bool,
+    rewritable: bool,
 }
 
 impl Repo {
@@ -1231,7 +1223,7 @@ impl Repo {
             amend,
             message,
             head,
-            local_only,
+            rewritable,
         } = candidate;
         let msg_path = temp.path.join("COMMIT_EDITMSG");
         write_file(&msg_path, message)?;
@@ -1298,7 +1290,7 @@ impl Repo {
                     oid: Some(oid),
                 },
                 parent: parent.map(str::to_owned),
-                rewrite_allowed: AtomicBool::new(local_only),
+                rewrite_allowed: AtomicBool::new(rewritable),
                 reflog: format!(
                     "commit ({}igc {})",
                     if amend.is_some() { "amend, " } else { "" },
@@ -2369,7 +2361,7 @@ mod tests {
     }
 
     #[test]
-    fn rewrite_receipt_stays_revoked_after_observing_a_remote() {
+    fn rewrite_receipt_stays_revoked_after_a_remote_ref_holds_the_commit() {
         let f = Fixture::new();
         f.seed();
         f.write("a", b"committed\n");
@@ -2377,17 +2369,30 @@ mod tests {
             .git
             .apply_commit(&f.snapshot(CommitSource::Worktree, "a"), "local")
             .unwrap();
+        // A remote alone does not publish the commit: its message can still change.
         f.git(&["remote", "add", "fixture", "absent-fixture-remote"]);
+        f.git(&["update-ref", "refs/remotes/fixture/main", "HEAD^"]);
+        let amended = f
+            .git
+            .amend_commit_message(&first.commit, "local, renamed")
+            .unwrap();
+        // Once a remote-tracking ref holds it, it is published, and that stays.
+        f.git(&[
+            "update-ref",
+            "refs/remotes/fixture/main",
+            amended.commit.oid(),
+        ]);
         assert!(matches!(
-            f.git.undo_commit(&first.commit),
+            f.git.undo_commit(&amended.commit),
             Err(CommitError::RewriteUnavailable)
         ));
+        f.git(&["update-ref", "-d", "refs/remotes/fixture/main"]);
         f.git(&["remote", "remove", "fixture"]);
         assert!(matches!(
-            f.git.undo_commit(&first.commit),
+            f.git.undo_commit(&amended.commit),
             Err(CommitError::RewriteUnavailable)
         ));
-        assert_eq!(f.head(), first.commit.oid());
+        assert_eq!(f.head(), amended.commit.oid());
     }
 
     #[test]

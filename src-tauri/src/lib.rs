@@ -13,6 +13,7 @@ mod cleanup_view;
 mod clone;
 mod commit;
 mod live;
+mod next_step;
 mod page;
 mod review;
 mod work;
@@ -112,6 +113,8 @@ enum Preference {
     Sidebar,
     SelectedCheckout,
     CloneParent,
+    /// The agent CLI the user was told gets the diff when it drafts text.
+    AiNotice,
 }
 
 impl Preference {
@@ -124,6 +127,7 @@ impl Preference {
             Self::Sidebar => "sidebar",
             Self::SelectedCheckout => "selectedCheckout",
             Self::CloneParent => "cloneParent",
+            Self::AiNotice => "aiNotice",
         }
     }
 
@@ -134,6 +138,7 @@ impl Preference {
                 matches!(value, "true" | "false")
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
+            Self::AiNotice => value.len() <= 64 && !value.contains('\0'),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -155,6 +160,7 @@ async fn get_preferences(
         Preference::Sidebar,
         Preference::SelectedCheckout,
         Preference::CloneParent,
+        Preference::AiNotice,
     ] {
         if let Some(value) = store
             .setting(key.key())
@@ -192,6 +198,7 @@ pub fn run() {
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(commit::Commits::default());
+            app.manage(next_step::Drafting::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -223,6 +230,15 @@ pub fn run() {
             commit::prepare_commit,
             commit::confirm_commit,
             commit::rewrite_app_commit,
+            next_step::commit_assist,
+            next_step::draft_commit_message,
+            next_step::draft_pull_request,
+            next_step::cancel_draft,
+            next_step::push_branch,
+            next_step::pull_request_state,
+            next_step::create_pull_request,
+            next_step::edit_pull_request,
+            next_step::open_pull_request,
             cleanup_view::scan_cleanup,
             cleanup_view::cancel_cleanup,
         ])

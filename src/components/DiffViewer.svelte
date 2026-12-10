@@ -198,6 +198,9 @@
     --diffs-font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
     --diffs-font-size: 12px;
     --diffs-line-height: 20px;
+    /* A scrollbar only under code with a line too long to fit, not an empty strip under every file. */
+    --diffs-overflow-override: auto;
+    --diffs-scrollbar-gutter-override: 0px;
     --viewer-focus: light-dark(#4c50ba, #a9adff);
     --viewer-add-hue: 155;
     --viewer-del-hue: 22;

@@ -101,7 +101,7 @@ pub async fn sync_checkout(
     .await
 }
 
-fn sync_error(error: SyncError) -> String {
+pub(super) fn sync_error(error: SyncError) -> String {
     match error {
         SyncError::NoUpstream | SyncError::UpstreamGone => {
             "This branch needs a current upstream to sync.".into()

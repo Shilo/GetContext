@@ -5,8 +5,9 @@
   import { RECENT_WORK_DAYS, holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, selectedId, checking, onOpen, onSearch }: {
+  let { work, selectedId, checking, writing, onOpen, onSearch }: {
     work: RecentWork;
+    writing?: ReadonlySet<string>;
     selectedId: string | undefined;
     checking: boolean;
     onOpen: (id: string) => void;
@@ -48,7 +49,7 @@
       <h2>Recent work</h2>
       <div class="scroll">
         {#if shown.groups.length}
-          <WorkList work={shown} {selectedId} onOpen={(id) => choose(() => onOpen(id))} />
+          <WorkList work={shown} {selectedId} {writing} onOpen={(id) => choose(() => onOpen(id))} />
         {:else}
           <p class="hint" role="status">
             {checking ? 'Checking your folders…' : `Nothing to review from the last ${RECENT_WORK_DAYS} days.`}

@@ -2,7 +2,9 @@
   import { Check, Folder } from '@lucide/svelte';
   import { menuKeys, under } from './menu';
 
-  let { path, branch, name, repository, others, onFolders }: {
+  let { path, branch, name, repository, others, writer, onFolders }: {
+    /** The tool still writing in this folder, if one is. */
+    writer?: string;
     /** The folder this menu is about, and the only one a switch would change. */
     path: string;
     branch: string | null;
@@ -41,6 +43,9 @@
       <p class="hint mono">{path}</p>
       <div class="menu-item"><Check /><span>{#if branch}On <b>{branch}</b>{:else}On no branch · {name}{/if}</span></div>
       <h2>Switch this folder to another branch</h2>
+      {#if writer}
+        <p class="hint writing-hint">{writer} is still writing in this folder. Switching its branch now would move the work out from under it.</p>
+      {/if}
       <p class="hint">
         Switching is not in this app yet. Switch in your agent tool or a terminal and this folder’s new branch shows here.
         Only this folder would change.

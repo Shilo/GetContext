@@ -133,6 +133,10 @@ const rejected = git(world, diverged, ['push', 'origin', 'main'], { status: 1 })
 assert.match(rejected.stderr, /\[rejected\].*\(non-fast-forward\)/);
 run(publisher, 'push', 'origin', '--delete', 'will-disappear');
 run(gone, 'fetch', '--prune', 'origin');
+// An agent's branch in a clone, with work not yet committed: the next step walks commit, push, pull request.
+const feature = clone('feature');
+run(feature, 'switch', '-c', 'claude/feature');
+write(feature, 'feature.txt', 'Ready for a pull request\n');
 
 const firstParty = {
   claude: ['Co-Authored-By: Claude <noreply@anthropic.com>', 'Claude-Session: fixture-0001'],
@@ -262,7 +266,7 @@ const manifest = {
       .filter(([id]) => !['nestedVisible', 'nestedIgnored'].includes(id))
       .map(([, dir]) => dir),
   },
-  sync: { remote: bare, publisher, ahead, behind, diverged, gone, rejectedExit: rejected.status },
+  sync: { remote: bare, publisher, ahead, behind, diverged, gone, feature, rejectedExit: rejected.status },
   worktrees,
   cleanup: {
     baseRef: 'main',

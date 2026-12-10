@@ -10,8 +10,8 @@ const call = (dir, ...args) => git(world, dir, args).stdout.trimEnd();
 const status = (dir, ...args) => call(dir, 'status', '--porcelain=v1', ...args);
 
 assert.equal(roots.length, 2);
-assert.equal(discovery.expectedTopLevel.length, 20);
-assert.equal(Object.keys(repos).length, 22);
+assert.equal(discovery.expectedTopLevel.length, 21);
+assert.equal(Object.keys(repos).length, 23);
 for (const dir of Object.values(repos)) {
   assert.equal(fs.realpathSync(call(dir, 'rev-parse', '--show-toplevel')), dir);
 }
@@ -31,6 +31,8 @@ for (const [key, ahead, behind] of [['publisher', 0, 0], ['ahead', 1, 0], ['behi
 }
 assert.match(call(sync.gone, 'status', '--short', '--branch'), /\[gone\]/);
 assert.equal(sync.rejectedExit, 1);
+assert.equal(call(sync.feature, 'branch', '--show-current'), 'claude/feature');
+assert.equal(call(sync.feature, 'status', '--porcelain'), '?? feature.txt');
 
 const registrations = new Map(call(repos.studio, 'worktree', 'list', '--porcelain', '-z')
   .split('\0\0').filter(Boolean).map((entry) => {

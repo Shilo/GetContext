@@ -26,6 +26,9 @@ struct LiveState {
 struct ChangeEvent {
     checkout_ids: BTreeSet<String>,
     root_ids: BTreeSet<i64>,
+    /// Checkouts whose own files changed, not only their Git metadata. The
+    /// page reads this as "still writing" for a short while.
+    writing_ids: BTreeSet<String>,
 }
 
 pub fn start(app: &AppHandle) -> std::io::Result<()> {
@@ -191,9 +194,11 @@ fn route_changes(
                         if kind == CheckoutChange::Layout {
                             event.root_ids.extend(repo.root_ids.iter().copied());
                         }
-                        event
-                            .checkout_ids
-                            .insert(checkout_key(&repo.inventory, tree));
+                        let key = checkout_key(&repo.inventory, tree);
+                        if kind == CheckoutChange::Worktree {
+                            event.writing_ids.insert(key.clone());
+                        }
+                        event.checkout_ids.insert(key);
                     }
                 }
             }
@@ -279,7 +284,28 @@ mod tests {
             let event = route_changes(&roots, &repos, BTreeSet::from([change]), BTreeSet::new());
             assert_eq!(event.root_ids, BTreeSet::from([1, 2]));
             assert_eq!(event.checkout_ids, BTreeSet::from([checkout_id.clone()]));
+            assert!(event.writing_ids.is_empty());
         }
+        let edited = route_changes(
+            &roots,
+            &repos,
+            BTreeSet::from([Invalidation::Checkout(
+                PathBuf::from("external/checkout"),
+                CheckoutChange::Worktree,
+            )]),
+            BTreeSet::new(),
+        );
+        assert_eq!(edited.writing_ids, BTreeSet::from([checkout_id.clone()]));
+        let committed = route_changes(
+            &roots,
+            &repos,
+            BTreeSet::from([
+                Invalidation::Checkout(PathBuf::from("external/checkout"), CheckoutChange::Index),
+                Invalidation::Checkout(PathBuf::from("external/checkout"), CheckoutChange::Head),
+            ]),
+            BTreeSet::new(),
+        );
+        assert!(committed.writing_ids.is_empty());
         let replaced = route_changes(
             &roots,
             &repos,

@@ -4,9 +4,11 @@
   import { toolNames } from '../checkouts';
   import type { RecentWork, WorkRow } from '../recent-work';
 
-  let { work, selectedId, onOpen }: {
+  let { work, selectedId, writing = new Set(), onOpen }: {
     work: RecentWork;
     selectedId: string | undefined;
+    /** Folders whose files changed in the last moments: an agent is still writing. */
+    writing?: ReadonlySet<string>;
     onOpen: (id: string) => void;
   } = $props();
 
@@ -18,12 +20,12 @@
   <button
     class={['work', { unread: row.toReview > 0 }]}
     aria-current={row.id === selectedId ? 'true' : undefined}
-    title={[row.tool ? toolNames[row.tool] : '', row.path].filter(Boolean).join(' · ')}
+    title={[row.tool ? toolNames[row.tool] : '', writing.has(row.id) ? 'writing here now' : '', row.path].filter(Boolean).join(' · ')}
     onclick={() => onOpen(row.id)}
   >
     <span class={['tool', row.letter ? row.letter.toLowerCase() : 'n']} aria-hidden="true">{row.letter}</span>
     <span class="name">{row.name}</span>
-    <span class="when">{row.when}</span>
+    {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>writing now</span>{:else}<span class="when">{row.when}</span>{/if}
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
   </button>
 {/snippet}

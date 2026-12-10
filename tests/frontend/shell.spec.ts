@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { CheckoutStatus, CloneResult, FileChange, Invalidation, Repository, ScanUpdate } from '../../src/client';
+import type { CommitReceipt } from '../../src/commit-client';
+import type { GhState, PullRequest } from '../../src/next-step-client';
 
 const root = { id: 1, path: 'C:\\Projects' };
 const firstRepo: Repository = {
@@ -51,6 +53,11 @@ type MockControls = {
   viewedCalls: number;
   blobReads: number;
   releaseWork: () => void;
+  /** The watcher saw the agent's files change. */
+  write: () => void;
+  /** Next-step calls, in order: push, create, edit, open, draft. */
+  calls: unknown[];
+  gh: GhState;
 };
 
 declare global {
@@ -77,6 +84,14 @@ interface MockOptions {
   extraFile?: boolean;
   /** Recent work waits for releaseWork(). */
   holdWork?: boolean;
+  /** The agent CLI that drafts text; none means the gate is off. */
+  assist?: string;
+  /** gh as the app finds it. Without it the checkout has no remote and gh is never read. */
+  gh?: 'ready' | 'missing' | 'signedOut';
+  /** A file whose diff has a line too long to fit. */
+  longLine?: string;
+  /** Nothing uncommitted: the branch’s work is all in commits. */
+  committed?: boolean;
 }
 
 async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}, options: MockOptions = {}) {
@@ -87,7 +102,14 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     const statusReads: string[] = [];
     const workReads: string[][] = [];
     let patchReads = 0;
-    let files = options.extraFile ? [...status.files, { path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' as const }] : status.files;
+    let files = options.committed ? [] : options.extraFile ? [...status.files, { path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' as const }] : status.files;
+    // The agent branch's own state: commits made here, its head, and its upstream.
+    const made: { oid: string; subject: string; paths: string[] }[] = [];
+    let head = status.head!;
+    let upstream: string | null = null;
+    let ahead = 0;
+    const calls: unknown[] = [];
+    let gh: GhState = options.gh === 'ready' ? { gh: 'ready', pullRequest: null } : { gh: options.gh === 'signedOut' ? 'signedOut' : 'missing' };
     let emit: (update: ScanUpdate) => void;
     let invalidate: (event: Invalidation) => void;
     let finishScan: () => void;
@@ -118,7 +140,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       },
       checkoutStatus: async (id) => {
         statusReads.push(id);
-        return id === 'agent' ? { ...status, files } : { ...status, branch: 'main', files: [] };
+        return id === 'agent' ? { ...status, head, upstream, ahead, hasRemote: Boolean(options.gh), files } : { ...status, branch: 'main', files: [] };
       },
       watch: async (listener) => { invalidate = listener; return () => {}; },
     };
@@ -150,6 +172,8 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       if (id !== 'agent') return { head: oid, base: null, before: oid, sections: [], toReview: 0, truncated: false };
       const sections = [
         ...files.length ? [{ kind: 'uncommitted' as const, files: files.map((file) => pageFile(file.path, file.kind === 'untracked' ? 'untracked' : 'base')) }] : [],
+        ...made.map((commit) => ({ kind: 'commit' as const, commit: { oid: commit.oid, parents: [oid], author_name: 'Fixture', author_email: '', authored_at: Math.floor(Date.now() / 1000), subject: commit.subject },
+          files: commit.paths.map((path) => pageFile(path, 'committed')) })).reverse(),
         { kind: 'commit' as const, commit: { oid, parents: [base], author_name: 'Fixture', author_email: '', authored_at: Math.floor(Date.now() / 1000) - 3600, subject: 'Build navigation' },
           files: [pageFile('src/nav.ts', 'committed'), pageFile('package-lock.json', 'committed', true)] },
       ];
@@ -171,7 +195,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         const name = decode(path);
         return {
           metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false, review_identity: identityOf(name) },
-          bytes: new TextEncoder().encode(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-before\n+after\n`),
+          bytes: new TextEncoder().encode(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-before\n+after${name === options.longLine ? ` ${"x".repeat(400)}` : ""}\n`),
         };
       },
       setViewed: async (_checkout, identity, viewed) => {
@@ -199,7 +223,76 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         return true;
       },
     };
+    // Committing moves the chosen files into a commit at a new HEAD; Undo moves them back.
+    let receipt: CommitReceipt | undefined;
+    window.__IGC_TEST_COMMIT__ ??= {
+      prepare: async (_id, chosen) => ({
+        id: made.length + 1,
+        files: chosen.map((item) => ({ path: encode(item.file.path), staged: false, patches: [{ source: 'unstaged' as const, text: '+x\n' }] })),
+      }),
+      confirm: async (_id, _confirmation, message) => {
+        const paths = files.map((file) => file.path);
+        const next = (made.length + 7).toString(16).padStart(40, 'c');
+        made.push({ oid: next, subject: message.split('\n')[0], paths });
+        files = [];
+        head = next;
+        ahead += 1;
+        receipt = { oid: next, subject: message.split('\n')[0], message, hookWarnings: [] };
+        calls.push(['commit', message]);
+        invalidate({ checkoutIds: ['agent'], rootIds: [] });
+        return { state: 'complete' as const, receipt };
+      },
+      rewrite: async (_id, commitOid, message) => {
+        const last = made.at(-1);
+        if (!last || last.oid !== commitOid) throw new Error('This commit is no longer available to edit or undo.');
+        if (message === undefined) {
+          made.pop();
+          files = last.paths.map((path) => ({ path, index: '', worktree: 'M', kind: 'ordinary' as const }));
+          head = made.at(-1)?.oid ?? status.head!;
+          ahead = Math.max(0, ahead - 1);
+          calls.push(['undo']);
+          invalidate({ checkoutIds: ['agent'], rootIds: [] });
+          return null;
+        }
+        last.subject = message.split('\n')[0];
+        calls.push(['amend', message]);
+        receipt = { oid: last.oid, subject: last.subject, message, hookWarnings: [] };
+        return receipt;
+      },
+    };
+    const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
+    window.__IGC_TEST_NEXT__ = {
+      assist: async () => options.assist ? { tool: options.assist, reason: null } : { tool: null, reason: 'Automatic messages are off in this build until the agent CLI’s isolation is verified, so you write the message.' },
+      draftCommit: async () => { calls.push(['draft commit']); return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null }; },
+      draftPullRequest: async () => { calls.push(['draft pull request']); return { text: 'Navigation polish\n\nA calmer header.', fallback: null }; },
+      cancelDraft: async () => {},
+      push: async (_id, pushedHead, branch) => {
+        calls.push(['push', branch, pushedHead]);
+        upstream = `origin/${branch}`;
+        ahead = 0;
+        invalidate({ checkoutIds: ['agent'], rootIds: [] });
+      },
+      pullRequest: async (_id, branch) => { calls.push(['read', branch]); return gh; },
+      createPullRequest: async (_id, pushedHead, branch, base, title, body) => {
+        if (gh.gh !== 'ready') throw new Error('Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.');
+        calls.push(['push', branch, pushedHead], ['create', base, title, body]);
+        upstream = `origin/${branch}`;
+        ahead = 0;
+        gh = { gh: 'ready', pullRequest: pr(title, body) };
+        invalidate({ checkoutIds: ['agent'], rootIds: [] });
+        return pr(title, body);
+      },
+      editPullRequest: async (_id, number, title, body) => {
+        calls.push(['edit', number, title, body]);
+        gh = { gh: 'ready', pullRequest: pr(title, body) };
+        return pr(title, body);
+      },
+      openPullRequest: async (_id, number) => { calls.push(['open', number]); },
+    };
     window.mock = {
+      write: () => invalidate({ checkoutIds: ['agent'], rootIds: [], writingIds: ['agent'] }),
+      calls,
+      get gh() { return gh; },
       finish: () => finishScan(),
       finishDownload: () => finishDownload(),
       finishClone: (outcome) => {
@@ -716,28 +809,206 @@ test('the Recent work menu fills in when it was opened before the first read fin
   await expect(menu.getByText('Checking your folders…')).toHaveCount(0);
 });
 
-test('the last commit and its Undo stay after a trip to History', async ({ page }) => {
-  await page.addInitScript(() => {
-    const receipt = { oid: 'abcdef1234567890', subject: 'Polish the navigation', message: 'Polish the navigation', hookWarnings: [] };
-    const bytes = (text: string) => [...new TextEncoder().encode(text)];
-    window.__IGC_TEST_COMMIT__ = {
-      prepare: async (_id, files) => ({
-        id: 1,
-        files: files.map((item) => ({ path: bytes(item.file.path), staged: false, patches: [{ source: 'untracked' as const, text: '+x\n' }] })),
-      }),
-      confirm: async () => ({ state: 'complete', receipt }),
-      rewrite: async () => null,
+
+/** The next-step area at the top right of the page bar. */
+const nextStepArea = (page: Page) => page.locator('.page-bar .next-step');
+const calls = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify(window.mock.calls)) as unknown[][]);
+
+test('a reviewed file stays folded when the page reads the folder again, and an unfolded one stays open', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await mockTransport(page, true, {}, { unreadCommit: true, extraFile: true });
+  const layout = page.locator('[data-wrap$="src/layout.ts"]');
+  const fold = layout.locator('.fold');
+  await layout.getByRole('button', { name: 'Mark layout.ts reviewed' }).click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  // The agent touches the folder: the newer read waits behind the pill, then shows.
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  const pill = page.locator('.refresh-button');
+  await pill.click();
+  await expect(pill).toBeHidden();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(layout.getByRole('region')).toHaveCount(0);
+  // Unfolded by the reader, it stays open across the next read.
+  await fold.click();
+  await expect(layout.getByRole('region', { name: 'Diff for src/layout.ts' })).toBeVisible();
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  await pill.click();
+  await expect(pill).toBeHidden();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  // A fold chosen on one version does not carry over to a new one: the file changed again, so it is open.
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.click();
+  await page.evaluate((files) => {
+    window.mock.marks['src/layout.ts'] = 'changedSinceSeen';
+    window.mock.updateStatus(files);
+  }, [firstFile, newFile]);
+  await pill.click();
+  await expect(layout.locator('.changed')).toBeVisible();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('code shows a scrollbar only when a line is too long to fit', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await mockTransport(page, true, {}, { unreadCommit: true, longLine: 'src/nav.ts' });
+  const code = (path: string) => page.locator(`[data-wrap$="${path}"] .viewport:not(.waiting)`).evaluate((viewport) => {
+    const find = (node: Element | ShadowRoot): HTMLElement | null => {
+      for (const child of node.querySelectorAll('*')) {
+        const inner = child.shadowRoot?.querySelector<HTMLElement>('[data-code]') ?? (child.shadowRoot ? find(child.shadowRoot) : null);
+        if (inner) return inner;
+      }
+      return null;
     };
+    const element = find(viewport)!;
+    return { overflow: getComputedStyle(element).overflowX, strip: element.offsetHeight - element.clientHeight, wide: element.scrollWidth > element.clientWidth };
   });
-  await mockTransport(page, true, {}, {});
-  await page.locator('.page-bar .commit-button').click();
+  await expect.poll(() => code('src/layout.ts').catch(() => null), { timeout: 20_000 }).toEqual({ overflow: 'auto', strip: 0, wide: false });
+  const long = await code('src/nav.ts');
+  expect(long.overflow).toBe('auto');
+  expect(long.wide).toBe(true);
+});
+
+test('with the gate off, the next step commits with your message, then Edit message and Undo work', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await mockTransport(page, true, {}, { unreadCommit: true });
+  const area = nextStepArea(page);
+  const main = area.locator('.go-main');
+  await expect(main).toHaveText('Commit 1 file');
+  await expect(main).toHaveAttribute('title', /Automatic messages are off/);
+  // It is the only high-contrast button on screen.
+  await expect(page.locator('.go')).toHaveCount(1);
+  await expect(page.locator('.button.primary:visible')).toHaveCount(0);
+  await main.click();
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await commit.getByLabel('Summary').fill('Polish the navigation');
   await commit.getByRole('button', { name: 'Commit', exact: true }).click();
   const last = page.getByRole('region', { name: 'Last commit' });
-  await expect(last).toContainText('Polish the navigation');
-  await expect(last.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expect(last).toContainText('Committed 1 file: “Polish the navigation”. You wrote the message.');
+  // The branch's work is committed, and gh is not set up here: nothing to push to.
+  await expect(main).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('committed-dark.png') });
+
+  await last.getByRole('button', { name: 'Edit message' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit commit message' });
+  await edit.getByLabel('Commit message').fill('Polish the navigation header');
+  await edit.getByRole('button', { name: 'Save message' }).click();
+  await expect(last).toContainText('“Polish the navigation header”');
+  expect((await calls(page)).at(-1)).toEqual(['amend', 'Polish the navigation header']);
+
+  // The message and its Undo outlive a trip to History.
   await page.getByRole('tab', { name: 'History' }).click();
   await page.getByRole('tab', { name: /Review/ }).click();
+  await last.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(main).toHaveText('Commit 1 file');
+  await expect.poll(() => sectionTitles(page)).toEqual(['Uncommitted', 'Build navigation']);
+});
+
+test('with an agent CLI, one click writes the message and commits, after naming the tool once', async ({ page }) => {
+  await mockTransport(page, true, {}, { assist: 'Claude Code' });
+  const main = nextStepArea(page).locator('.go-main');
+  await expect(main).toHaveText('Commit 1 file');
+  await expect(main.locator('svg')).toHaveCount(1);
+  await main.click();
+  const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
+  await expect(notice).toContainText('calls no model itself');
+  await notice.getByRole('button', { name: 'Continue' }).click();
+  const last = page.getByRole('region', { name: 'Last commit' });
+  await expect(last).toContainText('Committed 1 file: “Polish the navigation”. Claude Code wrote the message.');
+  expect(await calls(page)).toEqual([['draft commit'], ['commit', 'Polish the navigation\n\nThe header reads better.']]);
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiNotice)).toBe('Claude Code');
   await expect(last.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+});
+
+test('the next step walks commit, then open pull request, then its status', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await mockTransport(page, true, { theme: 'light' }, { unreadCommit: true, gh: 'ready' });
+  const area = nextStepArea(page);
+  const main = area.locator('.go-main');
+  // Opening the checkout read its pull request through gh, once.
+  await expect.poll(() => calls(page)).toEqual([['read', 't3/nav-polish']]);
+  await expect(main).toHaveText('Commit 1 file');
+  // Commit and push is one click from the menu.
+  await area.getByRole('button', { name: 'Other ways to commit' }).click();
+  const menu = page.getByRole('dialog', { name: 'Other ways to do this' });
+  await expect(menu.getByRole('button')).toHaveText(['Commit and push', 'Write the message myself…', 'Choose which files to commit…']);
+  await menu.getByRole('button', { name: 'Choose which files to commit…' }).click();
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await expect(commit.locator('details.file-options')).toHaveAttribute('open', '');
+  await commit.getByLabel('Summary').fill('Polish the navigation');
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click();
+
+  // Committed, not pushed, on its own branch: open a pull request, saying what is not reviewed.
+  await expect(main).toHaveText('Open pull request');
+  await expect(area.locator('.status.warn')).toHaveText('2 files not reviewed');
+  await area.getByRole('button', { name: 'Other ways to do this' }).click();
+  await expect(menu.getByRole('button')).toHaveText(['Push only', 'Write the title and description myself…']);
+  await page.keyboard.press('Escape');
+  await main.click();
+  const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
+  await form.getByLabel('Title').fill('Navigation polish');
+  await form.getByLabel('Description').fill('A calmer header.');
+  await form.getByRole('button', { name: 'Open pull request' }).click();
+  const opened = page.getByRole('region', { name: 'Pull request' });
+  await expect(opened).toContainText('Opened pull request #42 “Navigation polish”. You wrote the title and description.');
+  expect((await calls(page)).filter((call) => call[0] !== 'read' && call[0] !== 'commit'))
+    .toEqual([['push', 't3/nav-polish', 'c'.repeat(39) + '7'], ['create', 'main', 'Navigation polish', 'A calmer header.']]);
+
+  // From then on the page bar shows its number and checks, and Open on GitHub.
+  await expect(area.locator('.pr-status')).toHaveText('PR #42 · Checks running');
+  await expect(main).toHaveCount(0);
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: info.outputPath('pull-request-light.png') });
+  await opened.getByRole('button', { name: 'Edit title and description' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit the pull request' });
+  await expect(edit.getByLabel('Description')).toHaveValue('A calmer header.');
+  await edit.getByLabel('Title').fill('Calmer navigation');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(opened).toContainText('#42 “Calmer navigation”');
+  await area.getByRole('button', { name: 'Open on GitHub' }).click();
+  expect((await calls(page)).filter((call) => call[0] !== 'read').slice(-2))
+    .toEqual([['edit', 42, 'Calmer navigation', 'A calmer header.'], ['open', 42]]);
+});
+
+test('the next step waits while an agent is still writing, and Commit anyway commits once', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await mockTransport(page, true, {}, { unreadCommit: true });
+  const area = nextStepArea(page);
+  await expect(area.locator('.go-main')).toHaveText('Commit 1 file');
+  await page.evaluate(() => window.mock.write());
+  await expect(area.locator('.status.writing')).toHaveText('T3 Code is still writing');
+  await expect(area.locator('.go-main')).toHaveCount(0);
+  // The Recent work row says so, and the branch menu will not switch this folder.
+  await expect(page.getByRole('button', { name: /^nav-polish/ }).locator('.when')).toHaveText('writing now');
+  await page.locator('.branch-trigger').click();
+  await expect(page.getByRole('dialog', { name: 'Branch of this folder' })).toContainText('T3 Code is still writing in this folder.');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: info.outputPath('settle-gate-dark.png') });
+  await area.getByRole('button', { name: 'Commit anyway' }).click();
+  await expect(area.locator('.go-main')).toHaveText('Commit 1 file');
+  await area.locator('.go-main').click();
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await commit.getByLabel('Summary').fill('Commit while writing');
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Commit while writing');
+  // Once: new writing after the commit holds the next commit again.
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile]);
+  await page.evaluate(() => window.mock.write());
+  await page.locator('.refresh-button').click();
+  await expect(area.locator('.status.writing')).toHaveText('T3 Code is still writing');
+});
+
+test('without gh the next step after a commit is Push, and its menu says how to enable pull requests', async ({ page }) => {
+  await mockTransport(page, true, {}, { gh: 'missing', committed: true });
+  const area = nextStepArea(page);
+  const main = area.locator('.go-main');
+  await expect(main).toHaveText('Push 1 commit');
+  await area.getByRole('button', { name: 'About pull requests' }).click();
+  await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('install GitHub CLI and run “gh auth login” once');
+  await page.keyboard.press('Escape');
+  // The toolbar does not repeat the push.
+  await expect(page.locator('.toolbar-actions').getByRole('button', { name: /Push/ })).toHaveCount(0);
+  await main.click();
+  await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', '42']);
+  await expect(main).toHaveCount(0);
 });
