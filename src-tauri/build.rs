@@ -19,7 +19,7 @@ fn main() {
             "review_file",
             "review_patch",
             "set_viewed",
-            "review_activity",
+            "recent_work",
             "sync_checkout",
             "review_sync_target",
             "open_checkout",

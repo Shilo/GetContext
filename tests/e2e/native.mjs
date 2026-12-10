@@ -271,7 +271,23 @@ async function watchCheckout(ipc, fixture, checkout) {
   }
 }
 
-async function checkShell(page, screenshotDir) {
+/** The title of the header's branch button: the folder it speaks for. */
+const folderTitle = (folder) => `The branch of this folder · ${folder}`;
+
+/** Opens the search of every checkout from the header's repository menu. */
+async function openSearch(page, wait) {
+  await page.locator('.repo-trigger').click(wait);
+  await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click(wait);
+}
+
+/** What a Recent work row says: files to review and uncommitted files. */
+async function rowCounts(row) {
+  const [, review = '0'] = /(\d+) to review/.exec(await row.innerText()) ?? [];
+  const [, uncommitted = '0'] = /(\d+) uncommitted/.exec(await row.innerText()) ?? [];
+  return { review: Number(review), uncommitted: Number(uncommitted) };
+}
+
+async function checkShell(page, fixture, screenshotDir) {
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
   const capture = async (name) => {
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
@@ -281,16 +297,43 @@ async function checkShell(page, screenshotDir) {
   const views = page.getByRole('tablist', { name: 'Review views' });
   const wait = { timeout: timeout.launch };
   await expect(views.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true', wait);
-  await page.locator('.checkout-trigger').click(wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
-  await search.fill('t3/dirty', wait);
-  await search.press('Enter', wait);
-  await expect(page.locator('.checkout-trigger')).toContainText('T3 Code', wait);
+  // Recent work is open on first run and lists the fixture's dirty T3 worktree.
+  const side = page.getByRole('complementary', { name: 'Recent work' });
+  const dirty = fixture.worktrees.dirty.path;
+  const row = side.locator('.work-list .work').filter({ has: page.locator('.tool.t') })
+    .and(side.locator(`[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`));
+  await expect(row, 'Recent work should list the dirty T3 worktree').toBeVisible(wait);
+  await expect(row.locator('.name')).toHaveText('dirty', wait);
+  await expect(side.locator('.side-head .count')).toHaveText(/^[1-9]\d* to review$/, wait);
+  await row.click(wait);
+  const folderOf = page.locator('.branch-trigger');
+  await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
+  await expect(folderOf.locator('.branch')).toHaveText('t3/dirty', wait);
+  await expect(folderOf.locator('.tool')).toHaveText('T', wait);
+  await expect(row).toHaveAttribute('aria-current', 'true', wait);
   const changes = page.getByRole('region', { name: 'Review navigation' });
   await expect(changes.getByRole('button', { name: `Untracked ${watchFile}` }),
     'The Changes tab should show the file unique to the external T3 worktree').toBeVisible(wait);
-  const defaultControls = await page.locator('.toolbar button:not(.window-controls button), .rail button, .review-tabs button, .commit-button').count();
-  assert(defaultControls <= 11, 'The dirty Changes view without an upstream exceeded 11 persistent controls');
+  const dirtyFiles = await changes.getByRole('listitem').count();
+  await expect.poll(async () => (await rowCounts(row)).uncommitted,
+    { ...wait, message: 'The row should count the uncommitted files the Changes tab lists' }).toBe(dirtyFiles);
+
+  // The repository heading opens the main folder, and the row brings the worktree back.
+  const heading = row.locator('xpath=preceding-sibling::button[contains(@class,"group")][1]');
+  const mainFolder = (await heading.getAttribute('title', wait)).replace('Open the main folder · ', '');
+  await heading.click(wait);
+  await expect(folderOf).toHaveAttribute('title', folderTitle(mainFolder), wait);
+  await expect(page.locator('.where')).toHaveText('Main folder', wait);
+  await openSearch(page, wait);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill('t3/dirty', wait);
+  await search.press('Enter', wait);
+  await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
+  // Rows of the list are content. Its own controls count: hide, Settings and the folded lines.
+  const defaultControls = await page.locator(
+    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .review-tabs button, .commit-button',
+  ).count();
+  assert(defaultControls <= 11, `The dirty Changes view without an upstream has ${defaultControls} persistent controls, over 11`);
   const panel = page.getByRole('tabpanel');
   await views.getByRole('tab', { name: 'Files' }).click(wait);
   await expect(panel.getByRole('button', { name: /README\.md/ })).toBeVisible(wait);
@@ -305,11 +348,16 @@ async function checkShell(page, screenshotDir) {
   const viewed = panel.getByRole('button', { name: 'Viewed' });
   await expect(viewed).toBeVisible(wait);
   await expect(viewed).toHaveAttribute('aria-pressed', 'false', wait);
+  // Let earlier reads of this checkout land, so the count before the click is settled.
+  await pause(3_000);
+  const before = (await rowCounts(row)).review;
   await viewed.click(wait);
   await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
+  await expect.poll(async () => (await rowCounts(row)).review,
+    { ...wait, message: 'Marking a file viewed should take it off the row’s count' }).toBe(before - 1);
   if (screenshotDir) {
     await page.mouse.move(1, 1);
-    await page.locator('.checkout-trigger').focus();
+    await page.locator('.repo-trigger').focus();
   }
   await capture('changes-dark');
 
@@ -322,6 +370,7 @@ async function checkShell(page, screenshotDir) {
   await capture('commit-dark');
   await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
   await expect(changes.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
+  await expect.poll(async () => (await rowCounts(row)).uncommitted, wait).toBe(dirtyFiles - 1);
 
   await views.getByRole('tab', { name: 'History' }).click(wait);
   await expect(panel.getByRole('heading', { name: 'Commit native acceptance marker' })).toBeVisible(wait);
@@ -352,24 +401,68 @@ async function checkShell(page, screenshotDir) {
     await expect(panel.getByText('Reading diff…', { exact: true })).toBeHidden(wait);
     await expect(panel.getByRole('region', { name: `Diff for ${watchFile}` }).locator('.viewport:not(.waiting)')).toBeVisible(wait);
     await page.mouse.move(1, 1);
-    await page.locator('.checkout-trigger').focus();
+    await page.locator('.repo-trigger').focus();
     await capture('changes-light-colorblind');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('dark', wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+  } else {
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+  }
+
+  // The sidebar comes back as it was left, and the header menus work beside the rail.
+  await side.getByRole('button', { name: 'Hide sidebar' }).click(wait);
+  const rail = page.getByRole('navigation', { name: 'Workspace' });
+  await expect(rail.getByRole('button', { name: /^Show recent work, \d+ to review$/ })).toContainText('Work', wait);
+  await expect(rail.getByRole('button', { name: 'Settings', exact: true })).toBeVisible(wait);
+  assert.equal(Math.round((await rail.boundingBox()).width), 64);
+  await expect.poll(() => page.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_preferences')).then(({ sidebar }) => sidebar), wait)
+    .toBe('collapsed');
+  await page.reload({ timeout: timeout.launch });
+  await expect(rail).toBeVisible(wait);
+  await expect(side).toBeHidden(wait);
+  await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
+  await page.locator('.repo-trigger').click(wait);
+  const menu = page.getByRole('dialog', { name: 'Recent work' });
+  await expect(menu.locator(`.work[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`)).toHaveAttribute('aria-current', 'true', wait);
+  await capture('work-menu-dark');
+  await page.keyboard.press('Escape');
+  await folderOf.click(wait);
+  const folderMenu = page.getByRole('dialog', { name: 'Branch of this folder' });
+  await expect(folderMenu).toContainText(dirty, wait);
+  await expect(folderMenu).toContainText('Only this folder would change.', wait);
+  await capture('branch-menu-dark');
+  await page.keyboard.press('Escape');
+  await capture('rail-dark');
+  await rail.getByRole('button', { name: /^Show recent work/ }).click(wait);
+  await expect(side).toBeVisible(wait);
+  await capture('recent-work-dark');
+  if (screenshotDir) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('light', wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.mouse.move(1, 1);
+    await capture('recent-work-light');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('dark', wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
   }
 }
 
 async function checkSync(page, fixture) {
   const wait = { timeout: timeout.ipc };
-  const trigger = page.locator('.checkout-trigger');
+  const trigger = page.locator('.branch-trigger');
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
     [fixture.sync.ahead, /^Push \d+$/, 'Commits pushed.'],
     [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
   ]) {
-    await trigger.click(wait);
+    await openSearch(page, wait);
     await search.fill(path, wait);
     await search.press('Enter', wait);
-    await expect(trigger).toHaveAttribute('title', path, wait);
+    await expect(trigger).toHaveAttribute('title', folderTitle(path), wait);
     await toolbar.getByRole('button', { name: label }).click(wait);
     await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
     await expect(toolbar.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
@@ -381,7 +474,7 @@ async function checkClone(page, fixture) {
   const external = path.join(fixture.world, 'clones with spaces');
   await mkdir(external);
   const remote = pathToFileURL(fixture.sync.remote).href;
-  const trigger = page.locator('.checkout-trigger');
+  const trigger = page.locator('.branch-trigger');
   const dialog = page.getByRole('dialog', { name: 'Clone repository' });
   const name = dialog.getByLabel('Repository folder name');
 
@@ -399,7 +492,7 @@ async function checkClone(page, fixture) {
     await name.press('Enter', wait);
     await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing checkout…)$/, wait);
     await expect(page.locator('.clone-notice strong')).toHaveText('Repository cloned', wait);
-    await expect(trigger).toHaveAttribute('title', destination, wait);
+    await expect(trigger).toHaveAttribute('title', folderTitle(destination), wait);
     await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible(wait);
     assert(existsSync(path.join(destination, '.git', 'config')));
   }
@@ -410,14 +503,14 @@ async function checkClone(page, fixture) {
   assert(!roots.some((root) => nativePath(root.path) === nativePath(external)),
     'Cloning should register the checkout without adding its parent');
   await page.reload(wait);
-  await expect(trigger).toHaveAttribute('title', path.join(fixture.roots[0], 'review copy'), wait);
-  await trigger.click(wait);
+  await expect(trigger).toHaveAttribute('title', folderTitle(path.join(fixture.roots[0], 'review copy')), wait);
+  await openSearch(page, wait);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill('review copy', wait);
   await expect(page.getByRole('option')).toHaveCount(2, wait);
   await search.fill(path.join(external, 'review copy'), wait);
   await search.press('Enter', wait);
-  await expect(trigger).toHaveAttribute('title', path.join(external, 'review copy'), wait);
+  await expect(trigger).toHaveAttribute('title', folderTitle(path.join(external, 'review copy')), wait);
 }
 
 async function checkWindowControls(page, processId, executable) {
@@ -561,7 +654,7 @@ async function run(args) {
 
       if (ui) {
         stage = 'open the production shell review tabs';
-        await checkShell(page, screenshots);
+        await checkShell(page, fixture, screenshots);
         stage = 'push and fast-forward against the local fixture remote';
         await checkSync(page, fixture);
         stage = 'clone the fixture remote inside and outside watched folders';

@@ -41,6 +41,7 @@ type MockControls = {
   publish: (repo: Repository) => void;
   updateStatus: (files: FileChange[]) => void;
   statusReads: string[];
+  workReads: string[][];
   patchReads: number;
   preferences: Record<string, string>;
   cloneRequest?: { remote: string; parent: string; name: string };
@@ -52,12 +53,22 @@ declare global {
   interface Window { mock: MockControls }
 }
 
-async function mockTransport(page: Page, cached: boolean) {
-  await page.addInitScript(({ root, firstRepo, duplicateRepo, status, cached }) => {
+/** The title of the header's branch button: the folder it speaks for. */
+const folder = (path: string) => `The branch of this folder · ${path}`;
+
+/** Opens the search of every checkout from the header's repository menu. */
+async function openSearch(page: Page) {
+  await page.locator('.repo-trigger').click();
+  await page.getByRole('dialog', { name: 'Recent work' }).getByRole('button', { name: /^Search / }).click();
+}
+
+async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}) {
+  await page.addInitScript(({ root, firstRepo, duplicateRepo, status, cached, saved }) => {
     let roots = cached ? [root] : [];
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
-    const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark' } : {};
+    const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark', ...saved } : {};
     const statusReads: string[] = [];
+    const workReads: string[][] = [];
     let patchReads = 0;
     let files = status.files;
     let emit: (update: ScanUpdate) => void;
@@ -110,6 +121,19 @@ async function mockTransport(page: Page, cached: boolean) {
       },
       sync: async () => {},
       open: async () => {},
+      // The agent checkout holds the only work: its uncommitted files, changed 12 minutes ago.
+      recentWork: async (ids, update) => {
+        workReads.push(ids);
+        for (const id of ids) {
+          const count = id === 'agent' ? files.length : 0;
+          update({
+            checkoutId: id, branch: id === 'agent' ? status.branch : 'main', head: '42', toReview: count, uncommitted: count,
+            firstUncommitted: count ? files[0].path : null, subject: 'Build navigation',
+            lastChanged: Math.floor(Date.now() / 1000) - 12 * 60,
+          });
+        }
+        return true;
+      },
     };
     window.mock = {
       finish: () => finishScan(),
@@ -129,10 +153,11 @@ async function mockTransport(page: Page, cached: boolean) {
       },
       updateStatus: (next) => { files = next; invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
       statusReads,
+      workReads,
       get patchReads() { return patchReads; },
       preferences,
     };
-  }, { root, firstRepo, duplicateRepo, status, cached });
+  }, { root, firstRepo, duplicateRepo, status, cached, saved });
   await page.goto('/');
 }
 
@@ -164,7 +189,8 @@ test('chooses a root and streams an actionable checkout before discovery complet
   await page.getByRole('button', { name: 'Add folder' }).click();
   await expect(page.getByRole('heading', { name: 'Finding repositories' })).toBeVisible();
   await page.evaluate((repo) => window.mock.publish(repo), firstRepo);
-  await expect(page.getByRole('button', { name: 'web-app · main' })).toBeVisible();
+  await expect(page.locator('.repo-trigger')).toHaveText('web-app');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('main');
   await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible();
   await expect(page.getByText('Finding repositories…')).toBeVisible();
   await page.evaluate(() => window.mock.finish());
@@ -222,8 +248,8 @@ test('first-run clone shows the destination, retains inputs on conflict, and ope
     kind: 'complete', root: { ...cloneRoot, path },
     repository: { ...cloneRepo, path, checkouts: [{ ...cloneRepo.checkouts[0], path }] },
   });
-  await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', path);
-  await expect(page.locator('.checkout-trigger')).toBeFocused();
+  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folder(path));
+  await expect(page.locator('.repo-trigger')).toBeFocused();
   await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.cloneParent)).toBe('C:\\My Projects');
 });
@@ -231,8 +257,10 @@ test('first-run clone shows the destination, retains inputs on conflict, and ope
 test('palette clone lets review switch, reports incomplete files, and deduplicates discovery', async ({ page }, info) => {
   await page.setViewportSize({ width: 640, height: 480 });
   await mockTransport(page, true);
-  const trigger = page.locator('.checkout-trigger');
-  await expect(trigger).toHaveAttribute('title', firstRepo.checkouts[1].path);
+  const trigger = page.locator('.repo-trigger');
+  const branch = page.locator('.branch-trigger .branch');
+  const folderOf = page.locator('.branch-trigger');
+  await expect(folderOf).toHaveAttribute('title', folder(firstRepo.checkouts[1].path));
   await expect(page.getByRole('region', { name: 'Diff for src/layout.ts' })).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.getByRole('searchbox', { name: 'Search commands' }).fill('clone');
@@ -257,32 +285,34 @@ test('palette clone lets review switch, reports incomplete files, and deduplicat
   await expect(remote).toHaveValue(url);
   await expect(name).toHaveValue('review copy');
   await name.press('Enter');
-  await trigger.click();
+  await openSearch(page);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(duplicateRepo.path);
   await search.press('Enter');
-  await expect(trigger).toHaveAttribute('title', duplicateRepo.path);
+  await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.path));
   await page.evaluate((repo) => window.mock.publish(repo), cloneRepo);
   await page.evaluate((repository) => window.mock.finishClone({
     kind: 'complete', root: { id: 2, path: repository.path, checkoutOnly: true }, repository,
   }), cloneRepo);
   const open = page.getByRole('button', { name: 'Open repository' });
   await expect(open).toBeVisible();
-  await expect(trigger).toHaveAttribute('title', duplicateRepo.path);
+  await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.path));
   await open.click();
-  await expect(trigger).toHaveAttribute('title', cloneRepo.path);
+  await expect(folderOf).toHaveAttribute('title', folder(cloneRepo.path));
   await expect(trigger).toBeFocused();
-  await trigger.click();
+  await openSearch(page);
   await search.fill(cloneRepo.path);
   await expect(page.getByRole('option')).toHaveCount(1);
 });
 
 test('restores cached identity, searches and browses exact checkouts, and applies updates in place', async ({ page }) => {
   await mockTransport(page, true);
-  const trigger = page.locator('.checkout-trigger');
-  await expect(trigger).toContainText('t3/nav-polish');
-  await expect(trigger).toContainText('Projects');
-  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  const trigger = page.locator('.repo-trigger');
+  const branch = page.locator('.branch-trigger .branch');
+  const folderOf = page.locator('.branch-trigger');
+  await expect(branch).toHaveText('t3/nav-polish');
+  await expect(trigger).toHaveText('web-app (in Projects)');
+  await expect(page.getByRole('complementary', { name: 'Recent work' })).toBeVisible();
   const file = page.getByRole('button', { name: /layout.ts/ });
   await expect(file).toBeVisible();
   const originalPosition = await file.boundingBox();
@@ -293,30 +323,30 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await page.keyboard.press('r');
   await expect(page.getByRole('button', { name: /header.ts/ })).toBeVisible();
 
-  await trigger.click();
+  await openSearch(page);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await expect(search).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await trigger.click();
+  await openSearch(page);
   await page.getByRole('button', { name: 'Browse repositories' }).click();
   const picker = page.getByRole('dialog', { name: 'Switch checkout' });
   await page.evaluate((repo) => window.mock.publish(repo), streamedRepo);
   await expect(picker.getByRole('button', { name: /^api / })).toBeHidden();
   await page.getByRole('button', { name: /C:\\Work\\web-app/ }).click();
-  await expect(trigger).toContainText('t3/nav-polish');
+  await expect(branch).toHaveText('t3/nav-polish');
   await page.getByRole('option', { name: /C:\\Work\\web-app/ }).click();
-  await expect(trigger).toContainText('main');
-  await expect(trigger).toContainText('Work');
+  await expect(branch).toHaveText('main');
+  await expect(trigger).toHaveText('web-app (in Work)');
   await expect.poll(() => page.evaluate(() => window.mock.statusReads.at(-1))).toBe('work-main');
 
-  await trigger.click();
+  await openSearch(page);
   await page.getByRole('button', { name: 'Browse repositories' }).click();
   await expect(picker.getByRole('button', { name: /^api / })).toBeVisible();
   await page.getByRole('button', { name: 'Back to checkouts' }).click();
   await search.fill('t3/nav-polish');
   await search.press('Enter');
-  await expect(trigger).toContainText('t3/nav-polish');
+  await expect(branch).toHaveText('t3/nav-polish');
   await expect.poll(() => page.evaluate(() => window.mock.preferences.selectedCheckout)).toBe('agent');
 
   await page.getByRole('button', { name: 'Open in' }).click();
@@ -332,9 +362,11 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await expect(page.locator('.shell')).toHaveAttribute('data-colorblind', 'true');
   await page.setViewportSize({ width: 720, height: 480 });
   await expect.poll(() => page.evaluate(() => window.mock.preferences.colorblindDiff)).toBe('true');
-  await page.getByRole('button', { name: 'What’s new' }).click();
-  await expect(page.getByRole('heading', { name: 'What’s new' })).toBeVisible();
-  await page.getByRole('region', { name: 'Current changes' }).getByRole('button', { name: /web-app · t3\/nav-polish/ }).click();
+  // A narrow window keeps the rail, and its Work button opens the list as a menu.
+  await expect(page.getByRole('complementary', { name: 'Recent work' })).toBeHidden();
+  await page.getByRole('button', { name: 'Show recent work, 1 to review' }).click();
+  await page.getByRole('dialog', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ }).click();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.sidebar)).toBeUndefined();
   await page.getByRole('tab', { name: /Changes/ }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'History' })).toBeFocused();
@@ -344,11 +376,105 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await page.keyboard.press('Control+k');
   await page.getByRole('searchbox', { name: 'Search commands' }).fill('hide current repository');
   await page.keyboard.press('Enter');
-  await expect(trigger).toHaveAttribute('title', duplicateRepo.checkouts[0].path);
+  await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.checkouts[0].path));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const hidden = page.getByRole('region', { name: 'Hidden repositories' });
   await expect(hidden).toContainText('web-app');
   await hidden.getByRole('button', { name: 'Show repository' }).click();
   await expect(hidden).toBeHidden();
   await page.evaluate(() => window.mock.finish());
+});
+
+test('Recent work lists what there is to review and opens the row or the repository', async ({ page }) => {
+  await mockTransport(page, true);
+  const side = page.getByRole('complementary', { name: 'Recent work' });
+  await expect(side.getByRole('heading', { name: 'Recent work' })).toBeVisible();
+  await expect(side.getByText('1 to review', { exact: true })).toBeVisible();
+  // One call reads each repository's checkouts together, the main folder first.
+  await expect.poll(() => page.evaluate(() => window.mock.workReads[0])).toEqual(['main', 'agent', 'work-main']);
+
+  const heading = side.getByRole('button', { name: /^web-app in Projects/ });
+  await expect(heading).toHaveAttribute('title', `Open the main folder · ${firstRepo.path}`);
+  await expect(heading).toContainText('main');
+  const row = side.getByRole('button', { name: /^nav-polish/ });
+  await expect(row).toHaveText(/nav-polish\s*12 min\s*1 to review · 1 uncommitted/);
+  await expect(row).toHaveAttribute('aria-current', 'true');
+  await expect(row.locator('.tool')).toHaveText('T');
+  await expect(side.getByRole('button', { name: 'Older uncommitted work' })).toBeHidden();
+
+  const branch = page.locator('.branch-trigger .branch');
+  const folderOf = page.locator('.branch-trigger');
+  await heading.click();
+  await expect(folderOf).toHaveAttribute('title', folder(firstRepo.path));
+  await expect(branch).toHaveText('main');
+  await expect(heading).toHaveAttribute('aria-current', 'true');
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.selectedCheckout)).toBe('main');
+  await row.click();
+  await expect(branch).toHaveText('t3/nav-polish');
+
+  // A repository with nothing to review waits behind a folded line.
+  const other = side.getByRole('button', { name: 'Other repositories 1' });
+  await expect(other).toHaveAttribute('aria-expanded', 'false');
+  await other.click();
+  await side.getByRole('button', { name: /^web-app \(in Work\)/ }).click();
+  await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.path));
+
+  // A second file changes what the row says without a new catalog read.
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  await expect(row).toContainText('2 to review · 2 uncommitted');
+  await expect(side.getByText('1 to review', { exact: true })).toBeVisible();
+});
+
+test('the sidebar opens as it was left, and the header menus work beside the rail', async ({ page }) => {
+  await mockTransport(page, true, { sidebar: 'collapsed' });
+  const side = page.getByRole('complementary', { name: 'Recent work' });
+  const rail = page.getByRole('navigation', { name: 'Workspace' });
+  await expect(rail).toBeVisible();
+  await expect(side).toBeHidden();
+  const work = rail.getByRole('button', { name: 'Show recent work, 1 to review' });
+  await expect(work).toHaveText(/1\s*Work/);
+  await expect(rail.getByRole('button', { name: 'Settings' })).toHaveText('Settings');
+  expect((await rail.boundingBox())?.width).toBe(64);
+
+  const branch = page.locator('.branch-trigger .branch');
+  const folderOf = page.locator('.branch-trigger');
+  await page.locator('.repo-trigger').click();
+  const menu = page.getByRole('dialog', { name: 'Recent work' });
+  await expect(menu.getByRole('button', { name: /^nav-polish/ })).toHaveAttribute('aria-current', 'true');
+  await menu.getByRole('button', { name: /^web-app in Projects/ }).click();
+  await expect(menu).toBeHidden();
+  await expect(branch).toHaveText('main');
+  await page.locator('.repo-trigger').click();
+  await expect(menu.getByRole('button', { name: 'Search 1 other repository…' })).toBeVisible();
+  await menu.getByRole('button', { name: /^nav-polish/ }).click();
+  await expect(branch).toHaveText('t3/nav-polish');
+
+  await folderOf.click();
+  const folderMenu = page.getByRole('dialog', { name: 'Branch of this folder' });
+  await expect(folderMenu).toContainText(firstRepo.checkouts[1].path);
+  await expect(folderMenu).toContainText('On t3/nav-polish');
+  await expect(folderMenu).toContainText('Only this folder would change.');
+  await expect(folderMenu).toContainText('1 other branch of web-app is open in its own folder.');
+  await folderMenu.getByRole('button', { name: 'Show the folders of web-app' }).click();
+  const picker = page.getByRole('dialog', { name: 'Switch checkout' });
+  await expect(picker.getByRole('option')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+
+  await work.click();
+  await expect(side).toBeVisible();
+  await expect(rail).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.sidebar)).toBe('open');
+  await side.getByRole('button', { name: 'Hide sidebar' }).click();
+  await expect(rail).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.sidebar)).toBe('collapsed');
+  await page.keyboard.press('Control+\\');
+  await expect(side).toBeVisible();
+  await page.evaluate(() => window.mock.finish());
+});
+
+test('the sidebar is open on first run', async ({ page }) => {
+  await mockTransport(page, true);
+  await expect(page.getByRole('complementary', { name: 'Recent work' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Workspace' })).toBeHidden();
+  expect(await page.evaluate(() => window.mock.preferences.sidebar)).toBeUndefined();
 });

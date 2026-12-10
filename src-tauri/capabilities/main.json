@@ -21,7 +21,7 @@
     "allow-review-file",
     "allow-review-patch",
     "allow-set-viewed",
-    "allow-review-activity",
+    "allow-recent-work",
     "allow-sync-checkout",
     "allow-review-sync-target",
     "allow-open-checkout",

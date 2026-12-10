@@ -757,10 +757,31 @@ pub fn for_checkout<T>(
     checkout_id: &str,
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
+    let catalog = app.state::<Catalog>();
+    let _slot = catalog.foreground_slots.take();
+    with_checkout(app, checkout_id, action)
+}
+
+/// For reads nobody is waiting on. They share the discovery scan's slots, so
+/// the checkout on screen keeps its own.
+pub fn for_background_checkout<T>(
+    app: &AppHandle,
+    checkout_id: &str,
+    action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
+) -> Result<T, String> {
+    let catalog = app.state::<Catalog>();
+    let _slot = catalog.background_slots.take();
+    with_checkout(app, checkout_id, action)
+}
+
+fn with_checkout<T>(
+    app: &AppHandle,
+    checkout_id: &str,
+    action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
+) -> Result<T, String> {
     let (common, _, _): (String, String, Option<String>) = serde_json::from_str(checkout_id)
         .map_err(|_| "Refresh the repository list and choose this checkout again.")?;
     let catalog = app.state::<Catalog>();
-    let _slot = catalog.foreground_slots.take();
     let store = app.state::<Mutex<Store>>();
     let (source, tree) = {
         let store = store.lock().map_err(|_| "App state is unavailable")?;

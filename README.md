@@ -1,6 +1,6 @@
 # Intuitive Git Client
 
-A Windows desktop client for reviewing Git changes across repositories and agent worktrees. Add a parent folder to discover repositories and linked checkouts. Use the checkout picker to switch by repository, branch, or path.
+A Windows desktop client for reviewing Git changes across repositories and agent worktrees. Add a parent folder to discover repositories and linked checkouts. **Recent work** lists every folder with files to review, grouped by repository. The repository name in the header opens the same list, with a search of every checkout by repository, branch, or path.
 
 Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a Git repository. Paste its URL, choose a parent folder, and confirm the new checkout’s name. The clone appears in your workspace when it’s ready.
 
@@ -8,7 +8,7 @@ Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a
 
 - **Changes** shows live local edits in a unified diff. Apply the refresh cue when you’re ready to see incoming changes.
 - **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews.
-- **What’s new** surfaces dirty checkouts and recent unread commits across your saved folders.
+- **Recent work** lists the checkouts with unreviewed files that changed in the last 3 days. A row shows the agent tool’s letter, the branch, when it last changed, and the files to review and uncommitted. Older uncommitted work and the other repositories wait in two folded lines. Hide the sidebar with **Ctrl+\\**; it opens as you left it.
 - **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
 - **Free up space** inventories known worktrees and build folders. It reports measured file lengths and reasons a folder needs review.
 

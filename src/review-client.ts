@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { CheckoutStatus, FileChange } from './client';
+import type { WorkSummary } from './recent-work';
 
 export type LocalDiff = 'staged' | 'unstaged' | 'untracked';
 export type SyncAction = 'fetch' | 'pull_fast_forward' | 'push';
@@ -78,8 +79,6 @@ export interface PatchMetadata {
 }
 
 export type ViewedState = 'unseen' | 'seen' | 'changedSinceSeen';
-export type ActivityItem = { kind: 'changes'; checkoutId: string; count: number } |
-  { kind: 'commit'; checkoutId: string; oid: string; subject: string };
 export interface ReviewIdentity {
   path: number[];
   old_path: number[] | null;
@@ -104,7 +103,11 @@ export interface ReviewClient {
   sync(checkoutId: string, action: SyncAction, reviewedTarget: string): Promise<void>;
   open(checkoutId: string, tool: HandoffTool): Promise<void>;
   setViewed?(checkoutId: string, identity: ReviewIdentity, viewed: boolean): Promise<ViewedState>;
-  activity?(checkoutIds: string[], update: (item: ActivityItem) => void): Promise<boolean>;
+  /**
+   * Streams one summary for each checkout. List a repository's checkouts
+   * together, main folder first. Resolves false when some could not be read.
+   */
+  recentWork?(checkoutIds: string[], update: (item: WorkSummary) => void): Promise<boolean>;
 }
 
 declare global {
@@ -126,7 +129,7 @@ export function createReviewClient(): ReviewClient {
     sync: (checkoutId, action, reviewedTarget) => invoke('sync_checkout', { checkoutId, action, reviewedTarget }),
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
     setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
-    activity: (checkoutIds, update) => invoke('review_activity', { checkoutIds, updates: new Channel(update) }),
+    recentWork: (checkoutIds, update) => invoke('recent_work', { checkoutIds, updates: new Channel(update) }),
   };
 }
 

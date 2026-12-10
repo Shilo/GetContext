@@ -40,7 +40,7 @@ export interface ScanResult {
   count: number;
 }
 
-export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'railExpanded' | 'selectedCheckout' | 'cloneParent';
+export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent';
 
 export type CloneProblem = 'remote' | 'parent' | 'name' | 'destination_exists' | 'destination_unavailable'
   | 'authentication' | 'host_key' | 'connection' | 'timed_out' | 'git_failed' | 'move_failed' | 'path_too_long';

@@ -195,7 +195,8 @@ async function hotRefresh(page, checkoutId) {
 }
 
 async function largeDiffScroll(page, fixture) {
-  await page.locator('.checkout-trigger').click({ timeout });
+  await page.locator('.repo-trigger').click({ timeout });
+  await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click({ timeout });
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(path.basename(fixture.content.path), { timeout });
   await search.press('Enter', { timeout });

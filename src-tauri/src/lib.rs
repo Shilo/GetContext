@@ -14,6 +14,7 @@ mod clone;
 mod commit;
 mod live;
 mod review;
+mod work;
 
 fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
@@ -107,7 +108,7 @@ enum Preference {
     ColorblindDiff,
     AutoViewed,
     NativeTitleBar,
-    RailExpanded,
+    Sidebar,
     SelectedCheckout,
     CloneParent,
 }
@@ -119,7 +120,7 @@ impl Preference {
             Self::ColorblindDiff => "colorblindDiff",
             Self::AutoViewed => "autoViewed",
             Self::NativeTitleBar => "nativeTitleBar",
-            Self::RailExpanded => "railExpanded",
+            Self::Sidebar => "sidebar",
             Self::SelectedCheckout => "selectedCheckout",
             Self::CloneParent => "cloneParent",
         }
@@ -128,9 +129,10 @@ impl Preference {
     fn accepts(self, value: &str) -> bool {
         match self {
             Self::Theme => matches!(value, "light" | "dark" | "system"),
-            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar | Self::RailExpanded => {
+            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar => {
                 matches!(value, "true" | "false")
             }
+            Self::Sidebar => matches!(value, "open" | "collapsed"),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -149,7 +151,7 @@ async fn get_preferences(
         Preference::ColorblindDiff,
         Preference::AutoViewed,
         Preference::NativeTitleBar,
-        Preference::RailExpanded,
+        Preference::Sidebar,
         Preference::SelectedCheckout,
         Preference::CloneParent,
     ] {
@@ -189,6 +191,7 @@ pub fn run() {
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(commit::Commits::default());
+            app.manage(work::WorkClaims::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -211,7 +214,7 @@ pub fn run() {
             review::review_file,
             review::review_patch,
             review::set_viewed,
-            review::review_activity,
+            work::recent_work,
             actions::sync_checkout,
             actions::review_sync_target,
             actions::open_checkout,
@@ -228,4 +231,37 @@ pub fn run() {
                 live::stop(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_choice_is_saved_and_read_back_after_reopening() {
+        let path = std::env::temp_dir().join(format!(
+            "igc-preferences-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let key = Preference::Sidebar.key();
+        {
+            let store = Store::open(&path).unwrap();
+            // Nothing saved means a first run, which opens the sidebar.
+            assert_eq!(store.setting(key).unwrap(), None);
+            assert!(Preference::Sidebar.accepts("collapsed"));
+            assert!(Preference::Sidebar.accepts("open"));
+            assert!(!Preference::Sidebar.accepts("true"));
+            store.set_setting(key, "collapsed").unwrap();
+        }
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.setting(key).unwrap().as_deref(), Some("collapsed"));
+        drop(reopened);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
 }

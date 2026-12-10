@@ -5,12 +5,13 @@
   import { SvelteMap } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
-    GitBranch, GitCommitHorizontal, GitFork, Inbox, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
+    GitBranch, GitFork, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CleanupPane from './components/CleanupPane.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
+  import BranchMenu from './components/BranchMenu.svelte';
   import CommitBox from './components/CommitBox.svelte';
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
@@ -18,14 +19,19 @@
   import LocalReview from './components/LocalReview.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
   import WindowControls from './components/WindowControls.svelte';
-  import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, toolNames } from './checkouts';
+  import WorkMenu from './components/WorkMenu.svelte';
+  import WorkSidebar from './components/WorkSidebar.svelte';
+  import { checkoutLabel, choicesFor, repoPathQualifier, toolNames } from './checkouts';
   import { createClient, fileChangeKey, hasDesktopTransport } from './client';
   import type { CheckoutStatus, CloneResult, Preference, Repository, RootFolder } from './client';
   import { createCommitClient } from './commit-client';
   import { createReviewClient } from './review-client';
-  import type { ActivityItem, HandoffTool, SyncAction } from './review-client';
+  import type { HandoffTool, ReviewClient, SyncAction } from './review-client';
+  import { currentBranch, recentWork, toolLetter, workName, workOrder } from './recent-work';
+  import type { WorkSummary } from './recent-work';
 
-  type Page = 'review' | 'news' | 'settings' | 'compare' | 'cleanup';
+  type Page = 'review' | 'settings' | 'compare' | 'cleanup';
+  type Sidebar = 'open' | 'collapsed';
   type Theme = 'system' | 'dark' | 'light';
   type ReviewTab = 'Changes' | 'History' | 'Files';
   interface ReviewState {
@@ -41,17 +47,23 @@
   const nativeWindow = isTauri();
   const client = createClient();
   const commitClient = createCommitClient();
-  const reviewClient = createReviewClient();
+  const reviewClient = countingViewed(createReviewClient());
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
   const displayedStatuses = new SvelteMap<string, CheckoutStatus>();
-  const lastReviewed = new SvelteMap<string, string>();
+  const summaries = new SvelteMap<string, WorkSummary>();
   const selectedFiles = new SvelteMap<string, string>();
   const queuedScans = new Set<number>();
   const queuedStatus = new Set<string>();
   const readingStatus = new Set<string>();
   const applyingStatus = new Set<string>();
   const preferenceWrites = new Map<Preference, Promise<void>>();
+  const queuedWork = new Set<string>();
+  const requestedWork = new Set<string>();
+  let workTimer: ReturnType<typeof setTimeout> | undefined;
+  let workRunning = false;
+  let workWarned = false;
+  let workChecked = 0;
   let catalogRevision = 0;
   let disposed = false;
 
@@ -64,6 +76,8 @@
   let notice = $state('');
   let clone: ReturnType<typeof CloneRepository>;
   let checkoutTrigger: HTMLButtonElement | undefined = $state();
+  let branchTrigger: HTMLButtonElement | undefined = $state();
+  let workButton: HTMLButtonElement | undefined = $state();
   let cloneParent = $state('');
   let selectionRevision = 0;
   let cloneStarted = { revision: 0, id: undefined as string | undefined, page: 'review' as Page };
@@ -78,9 +92,13 @@
   let autoViewed = $state(true);
   let nativeTitleBar = $state(false);
   let changingTitleBar = $state(false);
-  let railExpanded = $state(false);
-  let railRepoId = $state<string>();
+  let sidebar = $state<Sidebar>('open');
+  let narrow = $state(false);
+  let workBusy = $state(false);
+  let clock = $state(Date.now());
   let picker: ReturnType<typeof CheckoutPicker>;
+  let workMenu: ReturnType<typeof WorkMenu>;
+  let branchMenu: ReturnType<typeof BranchMenu>;
   let commands: HTMLDialogElement;
   let handoff: HTMLDialogElement;
   let copyPath = $state('');
@@ -88,10 +106,6 @@
   let handoffTool = $state('');
   let syncing = $state<string>();
   let syncTarget = $state.raw<{ id: string; status: CheckoutStatus; token?: string; error?: string }>();
-  let news = $state.raw<ActivityItem[]>([]);
-  let newsBusy = $state(false);
-  let newsPartial = $state(false);
-  let newsCommit = $state<string>();
   let commandQuery = $state('');
 
   const choices = $derived(choicesFor(repositories));
@@ -102,7 +116,9 @@
     ?? choices.find(({ checkout, repository }) => checkout.available && repository.available)
     ?? choices[0]);
   const targetId = $derived(target?.checkout.id);
-  const railProject = $derived(shownRepositories.find((repo) => repo.id === railRepoId) ?? target?.repository);
+  const work = $derived(recentWork(repositories, summaries, clock, targetId));
+  // A narrow window has no room for the list beside the review, whatever was chosen.
+  const sideOpen = $derived(sidebar === 'open' && !narrow);
   const review = $derived(targetId ? reviews.get(targetId) : undefined);
   const displayedStatus = $derived(targetId ? displayedStatuses.get(targetId) : undefined);
   const syncAction = $derived.by<SyncAction | undefined>(() => {
@@ -126,28 +142,23 @@
   });
   const scanning = $derived([...scans.values()].some((scan) => scan.running));
   const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
-  const recentChanges = $derived(choices.filter(({ checkout, repository }) =>
-    checkout.available && repository.available && Boolean(
-      news.some((item) => item.kind === 'changes' && item.checkoutId === checkout.id) ||
-      (reviews.get(checkout.id)?.pending ?? displayedStatuses.get(checkout.id))?.files.length,
-    ),
-  ));
   const previousCheckout = $derived(choices.find(({ checkout, repository }) =>
     checkout.id === previousCheckoutId && checkout.available && repository.available));
   const nextChangingCheckout = $derived.by(() => {
-    const changing = new Set(recentChanges.map(({ checkout }) => checkout.id));
-    const index = choices.findIndex(({ checkout }) => checkout.id === targetId);
-    const next = choices.slice(index + 1).find(({ checkout }) => changing.has(checkout.id))
-      ?? choices.slice(0, index).find(({ checkout }) => changing.has(checkout.id));
-    return next?.checkout.id;
+    const order = workOrder(work);
+    const index = targetId ? order.indexOf(targetId) : -1;
+    return order.slice(index + 1).concat(order.slice(0, Math.max(index, 0))).find((id) => id !== targetId);
   });
-  const newCommits = $derived(news.filter((item) => item.kind === 'commit').flatMap((item) => {
-    const candidate = choices.find(({ checkout }) => checkout.id === item.checkoutId && checkout.available);
-    return candidate ? [{ ...item, ...candidate }] : [];
-  }));
-  const qualifier = $derived(target ? [
-    repoPathQualifier(target.repository, shownRepositories),
-    checkoutPathQualifier(target.checkout, target.repository.checkouts),
+  const targetSummary = $derived(targetId ? summaries.get(targetId) : undefined);
+  const targetBranch = $derived(!target ? null
+    : displayedStatus ? displayedStatus.branch : currentBranch(target.checkout, targetSummary));
+  const targetName = $derived(target ? targetBranch ?? workName(target.checkout, targetSummary) : '');
+  // "t3/" reads apart from the rest, as the tool's letter already says who made it.
+  const branchSlash = $derived(targetBranch ? targetBranch.indexOf('/') + 1 : 0);
+  const repoQualifier = $derived(target ? repoPathQualifier(target.repository, shownRepositories) : undefined);
+  const where = $derived(target ? [
+    target.checkout.main ? 'Main folder' : '',
+    work.all.get(target.checkout.id)?.folder ? `folder ${work.all.get(target.checkout.id)?.folder}` : '',
   ].filter(Boolean).join(' · ') : '');
 
   function message(error: unknown): string {
@@ -161,6 +172,80 @@
       notice = `Couldn’t save the setting. ${message(error)}`;
     });
     preferenceWrites.set(key, write);
+  }
+
+  /** A file marked viewed changes the counts of every checkout that shows it. */
+  function countingViewed(inner: ReviewClient): ReviewClient {
+    const { setViewed } = inner;
+    if (!setViewed) return inner;
+    return {
+      ...inner,
+      setViewed: async (checkoutId, identity, viewed) => {
+        const result = await setViewed(checkoutId, identity, viewed);
+        const repository = repositories.find((repo) => repo.checkouts.some((checkout) => checkout.id === checkoutId));
+        queueWork([checkoutId, ...(repository?.checkouts ?? [])
+          .filter((checkout) => summaries.get(checkout.id)?.toReview).map((checkout) => checkout.id)]);
+        return result;
+      },
+    };
+  }
+
+  function queueWork(ids: Iterable<string>, delay = 1500) {
+    if (!desktop || !reviewClient.recentWork) return;
+    for (const id of ids) queuedWork.add(id);
+    if (!queuedWork.size) return;
+    workBusy = true;
+    workTimer ??= setTimeout(() => {
+      workTimer = undefined;
+      void runWork();
+    }, delay);
+  }
+
+  async function runWork() {
+    if (workRunning || disposed || !reviewClient.recentWork) return;
+    // A repository's checkouts go together, main folder first, so commits
+    // that several of them hold are counted once.
+    const ids = repositories.filter((repository) => repository.available && !repository.hidden)
+      .flatMap((repository) => [...repository.checkouts].sort((a, b) => Number(b.main) - Number(a.main)))
+      .filter((checkout) => checkout.available && queuedWork.has(checkout.id)).map((checkout) => checkout.id);
+    queuedWork.clear();
+    if (!ids.length) {
+      workBusy = false;
+      return;
+    }
+    workRunning = true;
+    let complete = false;
+    let failure = '';
+    try {
+      complete = await reviewClient.recentWork(ids, (item) => {
+        if (!disposed) summaries.set(item.checkoutId, item);
+      });
+    } catch (error) {
+      failure = message(error);
+    }
+    workRunning = false;
+    if (disposed) return;
+    clock = Date.now();
+    if (!complete && !workWarned) {
+      workWarned = true;
+      notice = `Couldn’t check every folder for recent work.${failure ? ` ${failure}` : ''}`;
+    }
+    if (queuedWork.size) queueWork([], 300);
+    else workBusy = false;
+  }
+
+  /** Reads the checkouts that have not been read yet. */
+  function queueNewWork() {
+    const fresh = choices.filter(({ checkout, repository }) =>
+      checkout.available && repository.available && !requestedWork.has(checkout.id)).map(({ checkout }) => checkout.id);
+    fresh.forEach((id) => requestedWork.add(id));
+    queueWork(fresh);
+  }
+
+  function refreshAllWork() {
+    workChecked = Date.now();
+    queueWork(choices.filter(({ checkout, repository }) => checkout.available && repository.available)
+      .map(({ checkout }) => checkout.id), 0);
   }
 
   async function initialize() {
@@ -181,18 +266,31 @@
       colorblind = preferences.colorblindDiff === 'true';
       autoViewed = preferences.autoViewed !== 'false';
       if (nativeWindow && preferences.nativeTitleBar === 'true') void changeTitleBar(true, false);
-      railExpanded = preferences.railExpanded === 'true';
+      // Open on first run, then as the user left it.
+      sidebar = preferences.sidebar === 'collapsed' ? 'collapsed' : 'open';
     }
     const failure = [rootResult, repositoryResult, preferenceResult].find((result) => result.status === 'rejected');
     if (failure?.status === 'rejected') startupError = `Couldn’t load the saved workspace. ${message(failure.reason)}`;
     initializing = false;
     loadTarget();
+    workChecked = Date.now();
     roots.forEach((root) => void scan(root.id));
   }
 
   onMount(() => {
-    if (!desktop) return;
+    const narrowWindow = window.matchMedia('(max-width: 900px)');
+    const fit = () => { narrow = narrowWindow.matches; };
+    fit();
+    narrowWindow.addEventListener('change', fit);
+    if (!desktop) return () => narrowWindow.removeEventListener('change', fit);
     void initialize();
+    // Keeps "12 min" and the 3-day window current without reading anything.
+    const ticking = setInterval(() => { clock = Date.now(); }, 60_000);
+    // Coming back to the app is when a missed change would show.
+    const returned = () => {
+      if (document.visibilityState === 'visible' && !initializing && Date.now() - workChecked > 5 * 60_000) refreshAllWork();
+    };
+    window.addEventListener('focus', returned);
     let unlisten: (() => void) | undefined;
     void client.watch(({ checkoutIds, rootIds }) => {
       if (disposed) return;
@@ -200,6 +298,7 @@
       for (const id of checkoutIds) {
         if (id === targetId || displayedStatuses.has(id) || reviews.has(id)) void loadStatus(id);
       }
+      queueWork(checkoutIds);
     }).then((stop) => {
       if (disposed) stop();
       else unlisten = stop;
@@ -209,6 +308,10 @@
     return () => {
       disposed = true;
       unlisten?.();
+      clearInterval(ticking);
+      clearTimeout(workTimer);
+      window.removeEventListener('focus', returned);
+      narrowWindow.removeEventListener('change', fit);
     };
   });
 
@@ -304,9 +407,8 @@
   }
 
   function loadTarget() {
+    queueNewWork();
     if (!target?.checkout.available || !target.repository.available) return;
-    if (!railRepoId || !shownRepositories.some((repo) => repo.id === railRepoId)) railRepoId = target.repository.id;
-    lastReviewed.set(target.repository.id, target.checkout.id);
     const id = target.checkout.id;
     if (!displayedStatuses.has(id) && !reviews.has(id) && !readingStatus.has(id)) void loadStatus(id);
   }
@@ -353,6 +455,14 @@
   function refreshStatus(checkoutId: string) {
     applyingStatus.add(checkoutId);
     void loadStatus(checkoutId);
+    queueWork([checkoutId], 300);
+  }
+
+  /** Opens a piece of work where its unreviewed files are. */
+  function openWork(id: string) {
+    const row = id === targetId ? undefined : work.all.get(id);
+    selectCheckout(id);
+    if (row && !row.uncommitted && row.toReview) tab = 'History';
   }
 
   function selectCheckout(id: string) {
@@ -401,15 +511,19 @@
     checkoutTrigger?.focus();
   }
 
-  function toggleRail() {
-    railExpanded = !railExpanded;
-    savePreference('railExpanded', String(railExpanded));
+  function setSidebar(value: Sidebar) {
+    sidebar = value;
+    savePreference('sidebar', value);
   }
 
-  function openRailProject(repo: Repository) {
-    const id = lastReviewed.get(repo.id);
-    if (id && repo.checkouts.some((checkout) => checkout.id === id)) selectCheckout(id);
-    else picker.show(repo.id);
+  function showWork() {
+    if (!narrow) setSidebar('open');
+    else if (workButton) workMenu.show(workButton);
+  }
+
+  function toggleSidebar() {
+    if (sideOpen) setSidebar('collapsed');
+    else showWork();
   }
 
   function showSettings() {
@@ -444,24 +558,6 @@
       loadTarget();
     } catch (error) {
       notice = `Couldn’t update repository visibility. ${message(error)}`;
-    }
-  }
-
-  async function showNews() {
-    page = 'news';
-    if (newsBusy || !reviewClient.activity) return;
-    news = [];
-    newsPartial = false;
-    newsBusy = true;
-    try {
-      const ids = choices.filter(({ checkout, repository }) => checkout.available && repository.available)
-        .map(({ checkout }) => checkout.id);
-      newsPartial = !await reviewClient.activity(ids, (item) => { news = [...news, item]; });
-    } catch (error) {
-      newsPartial = true;
-      notice = `Couldn’t check all repositories. ${message(error)}`;
-    } finally {
-      newsBusy = false;
     }
   }
 
@@ -537,7 +633,6 @@
     { label: 'Switch checkout', run: () => picker.show(target?.repository.id), enabled: Boolean(choices.length) },
     { label: 'Previous checkout', run: () => { if (previousCheckout) selectCheckout(previousCheckout.checkout.id); }, enabled: Boolean(previousCheckout), shortcut: 'Ctrl+Shift+L' },
     { label: 'Next changing checkout', run: () => { if (nextChangingCheckout) selectCheckout(nextChangingCheckout); }, enabled: Boolean(nextChangingCheckout) },
-    { label: 'What’s new', run: showNews, enabled: desktop },
     { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
     { label: 'Clone repository', run: () => clone.show(), enabled: desktop && !initializing },
     { label: 'Hide current repository', run: () => { if (target) return setHidden(target.repository, true); }, enabled: Boolean(target) },
@@ -545,7 +640,7 @@
     { label: 'Compare with branch', run: () => { page = 'compare'; }, enabled: Boolean(displayedStatus?.head) },
     { label: 'Fetch', run: () => syncCheckout('fetch'), enabled: Boolean(reviewedSync?.token && !syncing) },
     { label: 'Open in', run: showHandoff, enabled: Boolean(target) },
-    { label: railExpanded ? 'Collapse sidebar' : 'Expand sidebar', run: toggleRail, enabled: desktop },
+    { label: sideOpen ? 'Hide sidebar' : 'Show sidebar', run: toggleSidebar, enabled: desktop, shortcut: 'Ctrl+\\' },
     { label: 'Settings', run: showSettings, enabled: desktop },
     { label: 'Free up space', run: showCleanup, enabled: desktop },
   ].filter((action) => action.enabled && action.label.toLowerCase().includes(commandQuery.trim().toLowerCase())));
@@ -566,7 +661,7 @@
     }
     if (event.ctrlKey && !event.altKey && event.key === '\\' && desktop) {
       event.preventDefault();
-      toggleRail();
+      toggleSidebar();
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey ||
@@ -577,27 +672,35 @@
 
 <svelte:window onkeydown={handleKeys} />
 
-<div class={['shell', { 'rail-expanded': railExpanded }]} data-theme={theme} data-colorblind={colorblind}>
+<div class={['shell', { 'side-collapsed': !sideOpen }]} data-theme={theme} data-colorblind={colorblind}>
   <header class={['toolbar', { 'integrated-toolbar': integratedTitleBar }]}>
     {#if target}
-      <button
-        class="checkout-trigger"
-        bind:this={checkoutTrigger}
-        aria-haspopup="dialog"
-        aria-controls="checkout-picker"
-        title={target.checkout.path}
-        onclick={() => picker.show(target.repository.id)}
-      >
-        <GitBranch />
-        <span class="checkout-identity">
-          <strong class="repo-name">{target.repository.name}</strong>
-          <span class="separator">·</span>
-          <span class="branch-name">{displayedStatus?.branch ?? checkoutLabel(target.checkout)}</span>
-          {#if target.checkout.tool}<span class="checkout-tool">· {toolNames[target.checkout.tool]}</span>{/if}
-          {#if qualifier}<span class="target-qualifier" title={qualifier}>({qualifier})</span>{/if}
-        </span>
-        <ChevronDown class="disclosure-icon" />
-      </button>
+      <div class="crumb">
+        <button
+          class="chip repo-trigger"
+          bind:this={checkoutTrigger}
+          aria-haspopup="dialog"
+          aria-controls="work-menu"
+          title={`${target.repository.path} · switch to other work`}
+          onclick={() => { if (checkoutTrigger) workMenu.show(checkoutTrigger); }}
+        >
+          <b>{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
+          <ChevronDown />
+        </button>
+        <button
+          class="chip branch-trigger"
+          bind:this={branchTrigger}
+          aria-haspopup="dialog"
+          aria-controls="branch-menu"
+          title={`The branch of this folder · ${target.checkout.path}`}
+          onclick={() => { if (branchTrigger) branchMenu.show(branchTrigger); }}
+        >
+          <span class={['tool', toolLetter(target.checkout.tool).toLowerCase() || 'n']} aria-hidden="true">{toolLetter(target.checkout.tool)}</span>
+          <span class="branch">{#if branchSlash}<span class="prefix">{targetName.slice(0, branchSlash)}</span>{/if}{targetName.slice(branchSlash)}</span>
+          <ChevronDown />
+        </button>
+        {#if where}<span class="where">{where}</span>{/if}
+      </div>
     {:else}
       <span class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}><GitBranch /> Intuitive Git Client</span>
     {/if}
@@ -613,7 +716,7 @@
             {:else}<RefreshCw /> Fetch{/if}
           </button>
         {/if}
-        <button class="button" aria-haspopup="dialog" aria-controls="handoff-dialog" onclick={showHandoff}>
+        <button class="button outlined" aria-haspopup="dialog" aria-controls="handoff-dialog" onclick={showHandoff}>
           Open in <ChevronDown class="disclosure-icon" />
         </button>
       {/if}
@@ -624,41 +727,35 @@
     {#if integratedTitleBar}<WindowControls onError={(value) => { notice = value; }} />{/if}
   </header>
 
-  <nav class="rail" aria-label="Workspace">
-    <button class="rail-button" aria-label="What’s new" title="What’s new" aria-current={page === 'news' ? 'page' : undefined} onclick={showNews}>
-      <Inbox />{#if railExpanded}<span>What’s new</span>{/if}
-    </button>
-
-    {#if railExpanded}
-      <div class="rail-projects">
-        {#each shownRepositories as repo (repo.id)}
-          {@const label = [repo.name, repoPathQualifier(repo, shownRepositories)].filter(Boolean).join(' · ')}
-          <button class="rail-button repo-shortcut" aria-haspopup="dialog" title={repo.path} onclick={() => picker.show(repo.id)}>
-            <FolderGit2 /> <span>{label}</span>
-          </button>
-        {/each}
-      </div>
-    {:else if railProject}
+  {#if sideOpen}
+    <WorkSidebar
+      {work}
+      selectedId={page === 'review' ? targetId : undefined}
+      selectedRepositoryId={page === 'review' ? target?.repository.id : undefined}
+      checking={initializing || workBusy}
+      settingsOpen={page === 'settings'}
+      onOpen={openWork}
+      onHide={() => setSidebar('collapsed')}
+      onSettings={showSettings}
+    />
+  {:else}
+    <nav class="rail" aria-label="Workspace">
       <button
         class="rail-button"
-        aria-label={`Review ${railProject.name}`}
-        aria-current={page === 'review' && target?.repository.id === railProject.id ? 'page' : undefined}
-        title={railProject.path}
-        onclick={() => openRailProject(railProject)}
+        bind:this={workButton}
+        aria-label={`Show recent work, ${work.count} to review`}
+        aria-haspopup={narrow ? 'dialog' : undefined}
+        title="Show recent work (Ctrl+\)"
+        onclick={showWork}
       >
-        <span class="project-tile">{railProject.name.slice(0, 2).toUpperCase()}</span>
+        <PanelLeft />{#if work.count}<span class="badge">{work.count}</span>{/if}<span>Work</span>
       </button>
-    {/if}
-
-    <div class="rail-bottom">
-      <button class="rail-button" aria-label={railExpanded ? 'Collapse sidebar' : 'Expand sidebar'} title={railExpanded ? 'Collapse sidebar' : 'Expand sidebar'} onclick={toggleRail}>
-        <PanelLeft />{#if railExpanded}<span>Collapse sidebar</span>{/if}
+      <span class="grow"></span>
+      <button class="rail-button" aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
+        <Settings2 /><span>Settings</span>
       </button>
-      <button class="rail-button" aria-label="Settings" title="Settings" aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
-        <Settings2 />{#if railExpanded}<span>Settings</span>{/if}
-      </button>
-    </div>
-  </nav>
+    </nav>
+  {/if}
 
   <main class="main-content" aria-label="Workspace content">
     {#if page === 'settings'}
@@ -743,45 +840,6 @@
           </section>
         {/if}
       </div>
-    {:else if page === 'news'}
-      <div class="news-page">
-        <h1>What’s new</h1>
-        {#if newsBusy}<p class="muted" role="status">Checking your checkouts…</p>{/if}
-        {#if newsPartial}<p class="muted">Showing the checkouts that completed in this scan.</p>{/if}
-        <section aria-labelledby="changes-heading">
-          <h2 id="changes-heading">Current changes</h2>
-          {#each recentChanges as { repository, checkout } (checkout.id)}
-            <button class="picker-row news-row" onclick={() => selectCheckout(checkout.id)}>
-              <GitBranch />
-              <span class="picker-label">
-                <strong>{repository.name} · {checkoutLabel(checkout)}</strong>
-                <span class="path" title={checkout.path}>{checkout.path}</span>
-              </span>
-              <span class="picker-meta">{checkout.tool ? toolNames[checkout.tool] : ''}</span>
-            </button>
-          {:else}
-            {#if !newsBusy}<p class="muted">No local changes in the checkouts checked.</p>{/if}
-          {/each}
-        </section>
-        <section aria-labelledby="new-commits-heading">
-          <h2 id="new-commits-heading">Unreviewed commits</h2>
-          {#each newCommits as item (`${item.checkoutId}:${item.oid}`)}
-            <button class="picker-row news-row" onclick={() => {
-              selectCheckout(item.checkoutId);
-              newsCommit = item.oid;
-              tab = 'History';
-            }}>
-              <GitCommitHorizontal />
-              <span class="picker-label">
-                <strong>{item.subject || item.oid.slice(0, 8)}</strong>
-                <span class="muted">{item.repository.name} · {checkoutLabel(item.checkout)}</span>
-              </span>
-            </button>
-          {:else}
-            {#if !newsBusy}<p class="muted">No unreviewed commits found.</p>{/if}
-          {/each}
-        </section>
-      </div>
     {:else if page === 'cleanup'}
       <CleanupPane onBack={() => { page = cleanupReturnPage; }} />
     {:else if page === 'compare' && target && displayedStatus?.head}
@@ -816,7 +874,7 @@
         {#snippet otherView(view, checkout)}
           {#key `${checkout.id}\0${view}`}
             {#if view === 'History'}
-              <HistoryPane checkoutId={checkout.id} client={reviewClient} initialCommit={newsCommit}>
+              <HistoryPane checkoutId={checkout.id} client={reviewClient}>
                 {#snippet renderPatch(item)}
                   {#key item.patch}
                     <HistoryReview {item} client={reviewClient} {theme} {colorblind} {autoViewed} />
@@ -884,6 +942,11 @@
   </div>
 
   <CheckoutPicker bind:this={picker} {repositories} selectedId={targetId} onSelect={selectCheckout} />
+  <WorkMenu bind:this={workMenu} {work} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy}
+    onOpen={openWork} onSearch={() => picker.show()} />
+  <BranchMenu bind:this={branchMenu} path={target?.checkout.path ?? ''} branch={targetBranch} name={targetName}
+    repository={target?.repository.name ?? ''} others={(target?.repository.checkouts.length ?? 1) - 1}
+    onFolders={() => picker.show(target?.repository.id)} />
 
   <dialog class="popover commands-popover" aria-label="Commands" bind:this={commands} onkeydown={commandKeys} onclick={(event) => { if (event.target === commands) commands.close(); }}>
     <div class="popover-content">
