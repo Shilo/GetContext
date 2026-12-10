@@ -1,31 +1,28 @@
-//! Recent work: one summary for each checkout, built from the status, history
-//! and review marks the app already reads. Nothing here writes to a repository.
+//! Recent work: one summary for each checkout. Its count of files to review
+//! is the one-page Review's, so a row and the page always agree. Nothing here
+//! writes to a repository.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use igc_core::git::{BranchHead, BranchOid, ChangeCode, Git, LocalDiff, StatusEntry};
+use igc_core::git::{BranchHead, BranchOid, Git, StatusEntry};
 use igc_core::repositories::CheckoutIdentity;
-use igc_core::store::{ReviewState, Store};
+use igc_core::store::Store;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
-use super::catalog::{for_background_checkout, raw_path};
-use super::review::{blocking, path_marked, review_baseline, state_of, string_error};
+use super::catalog::for_background_checkout;
+use super::page::build_page;
+use super::review::{blocking, review_baseline, string_error};
 
 const WORKERS: usize = 4;
 const CHECKOUT_LIMIT: usize = 500;
 const TIME_LIMIT: Duration = Duration::from_secs(60);
-/// History is read as far as the unreviewed-commit list always has.
-const COMMIT_LIMIT: usize = 8;
 /// Files whose modification time is read to date a checkout's last change.
 const DATED_FILES: usize = 400;
-/// Uncommitted files that were marked before and so need their current
-/// contents compared with the mark. Unmarked files need no Git read.
-const COMPARED_FILES: usize = 40;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,8 +30,8 @@ pub struct WorkSummary {
     checkout_id: String,
     branch: Option<String>,
     head: Option<String>,
-    /// Distinct paths with an uncommitted or recently committed version that
-    /// has no review mark.
+    /// Files on the checkout's Review page that are not generated and have
+    /// no review mark for their current version.
     to_review: usize,
     uncommitted: usize,
     first_uncommitted: Option<String>,
@@ -42,11 +39,6 @@ pub struct WorkSummary {
     /// Seconds since the Unix epoch.
     last_changed: Option<i64>,
 }
-
-/// Which checkout lists each unreviewed commit. Checkouts of one repository
-/// share most of their history, and a commit should be counted once.
-#[derive(Default)]
-pub struct WorkClaims(Mutex<HashMap<(String, String), String>>);
 
 #[tauri::command]
 pub async fn recent_work(
@@ -73,17 +65,11 @@ pub async fn recent_work(
                 complete = false;
                 continue;
             };
-            // Keep the caller's order inside a repository. It lists the main
-            // checkout first, which then keeps the commits it shares.
+            // Keep the caller's order inside a repository, main checkout first.
             match repositories.iter_mut().find(|(key, _)| *key == repository) {
                 Some((_, ids)) => ids.push(id),
                 None => repositories.push((repository, vec![id])),
             }
-        }
-        {
-            let claims = app.state::<WorkClaims>();
-            let mut claims = claims.0.lock().map_err(|_| "Review state is unavailable")?;
-            claims.retain(|_, owner| !seen.contains(owner));
         }
 
         let started = Instant::now();
@@ -108,7 +94,6 @@ pub async fn recent_work(
                                         checkout,
                                         &checkout_id,
                                         &app.state::<Mutex<Store>>(),
-                                        &app.state::<WorkClaims>(),
                                         baseline,
                                     )
                                 });
@@ -135,11 +120,9 @@ fn summarize(
     checkout: &CheckoutIdentity,
     checkout_id: &str,
     store: &Mutex<Store>,
-    claims: &WorkClaims,
     baseline: i64,
 ) -> Result<WorkSummary, String> {
     let root = &checkout.root;
-    let repo = raw_path(&checkout.common_dir);
     let status = git.status(root).map_err(string_error)?;
     let entries: Vec<_> = status
         .entries
@@ -153,61 +136,11 @@ fn summarize(
         last_changed = last_changed.max(modified(&path));
     }
 
-    let mut unreviewed = HashSet::<Vec<u8>>::new();
-    let mut compared = 0;
-    for entry in &entries {
-        let marked = {
-            let store = store.lock().map_err(|_| "Review state is unavailable")?;
-            path_marked(&store, &repo, entry.path())?
-        };
-        // A path with no mark at all cannot be reviewed, whatever it holds now.
-        let reviewed = marked && compared < COMPARED_FILES && {
-            compared += 1;
-            local_reviewed(git, root, store, &repo, entry)
-        };
-        if !reviewed {
-            unreviewed.insert(entry.path().to_vec());
-        }
-    }
-
-    let history = git
-        .history(root, b"HEAD", 0, COMMIT_LIMIT)
-        .map_err(string_error)?;
-    let subject = history.commits.first().map(|commit| commit.subject.clone());
+    let page = build_page(git, checkout, store, baseline, &status)?;
+    let latest = git.history(root, b"HEAD", 0, 1).map_err(string_error)?;
+    let subject = latest.commits.first().map(|commit| commit.subject.clone());
     if last_changed.is_none() {
-        last_changed = history.commits.first().map(|commit| commit.authored_at);
-    }
-    for commit in history
-        .commits
-        .iter()
-        .filter(|commit| commit.authored_at >= baseline)
-    {
-        {
-            let mut claims = claims
-                .0
-                .lock()
-                .map_err(|_| "Review state is unavailable")?;
-            let owner = claims
-                .entry((repo.clone(), commit.oid.clone()))
-                .or_insert_with(|| checkout_id.to_owned());
-            if owner != checkout_id {
-                continue;
-            }
-        }
-        let range = git
-            .commit_range(root, commit.oid.as_bytes())
-            .map_err(string_error)?;
-        let files = git.range_files(root, &range).map_err(string_error)?;
-        let store = store.lock().map_err(|_| "Review state is unavailable")?;
-        for file in files {
-            let reviewed = match file.review_identity() {
-                Some(identity) => state_of(&store, &repo, &identity)? == ReviewState::Seen,
-                None => false,
-            };
-            if !reviewed {
-                unreviewed.insert(file.path);
-            }
-        }
+        last_changed = latest.commits.first().map(|commit| commit.authored_at);
     }
 
     Ok(WorkSummary {
@@ -220,7 +153,7 @@ fn summarize(
             BranchOid::Commit(value) => Some(value),
             BranchOid::Initial => None,
         }),
-        to_review: unreviewed.len(),
+        to_review: page.to_review,
         uncommitted: entries.len(),
         first_uncommitted: entries
             .first()
@@ -228,44 +161,6 @@ fn summarize(
         subject,
         last_changed,
     })
-}
-
-/// Compares the diff the Changes tab opens for this file with its review
-/// mark. A file that cannot be compared counts as not reviewed.
-fn local_reviewed(
-    git: &Git,
-    root: &Path,
-    store: &Mutex<Store>,
-    repo: &str,
-    entry: &StatusEntry,
-) -> bool {
-    let (scope, path, old_path) = match entry {
-        StatusEntry::Untracked { path } => (LocalDiff::Untracked, path, None),
-        StatusEntry::Ordinary { change } if change.worktree != ChangeCode::Unchanged => {
-            (LocalDiff::Unstaged, &change.path, None)
-        }
-        StatusEntry::Ordinary { change } => (LocalDiff::Staged, &change.path, None),
-        StatusEntry::RenamedOrCopied { change, .. } if change.worktree != ChangeCode::Unchanged => {
-            (LocalDiff::Unstaged, &change.path, None)
-        }
-        StatusEntry::RenamedOrCopied { change, rename } => (
-            LocalDiff::Staged,
-            &change.path,
-            Some(rename.source.as_slice()),
-        ),
-        StatusEntry::Unmerged { .. } | StatusEntry::Ignored { .. } => return false,
-    };
-    let Ok(patch) = git.local_patch(root, scope, path, old_path) else {
-        return false;
-    };
-    let Some(identity) = patch.metadata.review_identity else {
-        return false;
-    };
-    store
-        .lock()
-        .ok()
-        .and_then(|store| state_of(&store, repo, &identity).ok())
-        == Some(ReviewState::Seen)
 }
 
 fn modified(path: &Path) -> Option<i64> {
@@ -276,12 +171,15 @@ fn modified(path: &Path) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::page::{PageSection, PageSource, build_page};
     use super::*;
-    use igc_core::git::ReviewIdentity;
-    use igc_core::store::BlobReview;
+    use igc_core::git::{LocalDiff, ReviewIdentity};
+    use igc_core::store::{BlobReview, ReviewState};
     use std::fs;
     use std::process::Command;
     use std::time::SystemTime;
+
+    use super::super::catalog::raw_path;
 
     fn now() -> i64 {
         SystemTime::now()
@@ -297,23 +195,49 @@ mod tests {
         }
     }
 
+    /// Marks as the page does: the identity and the blob that was read.
     fn mark(store: &Mutex<Store>, repo: &str, identity: &ReviewIdentity) {
         let (path, oid) = super::super::review::seen_key(identity).unwrap();
+        let reviewed = identity.after.as_ref().map(|side| side.oid.as_str());
         store
             .lock()
             .unwrap()
-            .mark_seen(
-                repo,
-                &[BlobReview {
-                    path: &path,
-                    oid: &oid,
-                }],
-            )
+            .mark_seen_at(repo, &BlobReview { path: &path, oid: &oid }, reviewed, now())
             .unwrap();
     }
 
+    fn titles(page: &super::super::page::ReviewPage) -> Vec<(String, Vec<String>)> {
+        page.sections
+            .iter()
+            .map(|section| {
+                let title = match section {
+                    PageSection::Uncommitted { .. } => "Uncommitted".to_owned(),
+                    PageSection::Commit { commit, .. } => commit.subject.clone(),
+                    PageSection::Earlier { .. } => "Earlier".to_owned(),
+                };
+                let files = section
+                    .files()
+                    .iter()
+                    .map(|file| String::from_utf8_lossy(&file.path).into_owned())
+                    .collect();
+                (title, files)
+            })
+            .collect()
+    }
+
+    fn file<'a>(
+        page: &'a super::super::page::ReviewPage,
+        path: &str,
+    ) -> &'a super::super::page::PageFile {
+        page.sections
+            .iter()
+            .flat_map(PageSection::files)
+            .find(|file| file.path == path.as_bytes())
+            .unwrap()
+    }
+
     #[test]
-    fn counts_follow_review_marks_and_shared_commits_are_listed_once() {
+    fn the_page_and_recent_work_count_the_same_files_against_the_base_branch() {
         let git = Git::detect().unwrap();
         let world = std::env::temp_dir().join(format!(
             "igc-recent-work-{}-{}",
@@ -364,8 +288,12 @@ mod tests {
             &["worktree", "add", "-b", "t3/coupons", linked.to_str().unwrap()],
         );
         fs::write(linked.join("coupon.ts"), "export const coupon = 1;\n").unwrap();
-        run(&linked, &["add", "coupon.ts"]);
+        fs::write(linked.join("package-lock.json"), "{}\n").unwrap();
+        run(&linked, &["add", "coupon.ts", "package-lock.json"]);
         run(&linked, &["commit", "-m", "Add coupons"]);
+        fs::write(linked.join("cart.ts"), "export const cart = 1;\n").unwrap();
+        run(&linked, &["add", "cart.ts"]);
+        run(&linked, &["commit", "-m", "Add a cart"]);
         fs::write(linked.join("base.txt"), "base\nchanged by the agent\n").unwrap();
         fs::write(linked.join("notes.md"), "not committed\n").unwrap();
 
@@ -385,51 +313,93 @@ mod tests {
         let repo = raw_path(&main_checkout.common_dir);
         let database = fixture.0.join("state.db");
         let store = Mutex::new(Store::open(&database).unwrap());
-        let claims = WorkClaims::default();
         let summarize = |checkout: &CheckoutIdentity, id: &str| {
-            claims.0.lock().unwrap().retain(|_, owner| owner != id);
-            super::summarize(&git, checkout, id, &store, &claims, 0).unwrap()
+            super::summarize(&git, checkout, id, &store, 0).unwrap()
+        };
+        let page = |checkout: &CheckoutIdentity| {
+            let status = git.status(&checkout.root).unwrap();
+            build_page(&git, checkout, &store, 0, &status).unwrap()
         };
 
-        // The base commit belongs to the main checkout, which is read first.
+        // On the base branch, the recent commits are the work.
         let first = summarize(&main_checkout, "main");
         assert_eq!((first.to_review, first.uncommitted), (1, 0));
         assert_eq!(first.branch.as_deref(), Some("main"));
         assert_eq!(first.subject.as_deref(), Some("Base"));
         assert!(first.last_changed.is_some_and(|time| now() - time < 3600));
+        assert_eq!(page(&main_checkout).base, None);
 
+        // A branch is measured against main: Uncommitted first, then each
+        // commit, newest first. The lockfile folds and is not counted.
+        let work_page = page(&linked_checkout);
+        assert_eq!(work_page.base.as_deref(), Some("main"));
+        assert_eq!(
+            titles(&work_page),
+            [
+                ("Uncommitted".into(), vec!["base.txt".into(), "notes.md".into()]),
+                ("Add a cart".into(), vec!["cart.ts".into()]),
+                ("Add coupons".into(), vec!["coupon.ts".into(), "package-lock.json".into()]),
+            ]
+        );
+        assert!(file(&work_page, "package-lock.json").generated);
+        assert_eq!(file(&work_page, "notes.md").source, PageSource::Untracked);
+        assert_eq!(work_page.to_review, 4);
         let work = summarize(&linked_checkout, "linked");
         assert_eq!(work.branch.as_deref(), Some("t3/coupons"));
         assert_eq!(work.uncommitted, 2);
-        // base.txt and notes.md are uncommitted, coupon.ts is in its commit.
-        assert_eq!(work.to_review, 3);
+        assert_eq!(work.to_review, work_page.to_review);
         assert_eq!(work.first_uncommitted.as_deref(), Some("base.txt"));
-        assert_eq!(work.subject.as_deref(), Some("Add coupons"));
+        assert_eq!(work.subject.as_deref(), Some("Add a cart"));
 
-        // Marking the diff the Changes tab shows takes the file off the count.
+        // Marking the diff the page shows takes the file off both counts.
+        let before = work_page.before.clone();
         let patch = git
-            .local_patch(&linked, LocalDiff::Unstaged, b"base.txt", None)
+            .base_patch(&linked, before.as_deref(), b"base.txt", None)
             .unwrap();
         mark(&store, &repo, &patch.metadata.review_identity.unwrap());
-        assert_eq!(summarize(&linked_checkout, "linked").to_review, 2);
-
-        // A later edit to a reviewed file brings it back.
-        fs::write(linked.join("base.txt"), "base\nchanged again\n").unwrap();
+        let marked = page(&linked_checkout);
+        assert_eq!(file(&marked, "base.txt").state, ReviewState::Seen);
+        assert_eq!(marked.to_review, 3);
         assert_eq!(summarize(&linked_checkout, "linked").to_review, 3);
 
-        // The committed file is reviewed through its commit.
-        let range = git.commit_range(&linked, b"HEAD").unwrap();
-        for file in git.range_files(&linked, &range).unwrap() {
-            mark(&store, &repo, &file.review_identity().unwrap());
-        }
-        assert_eq!(summarize(&linked_checkout, "linked").to_review, 2);
+        // A reviewed uncommitted file stays reviewed when the agent commits it.
+        run(&linked, &["add", "base.txt"]);
+        run(&linked, &["commit", "-m", "Change base"]);
+        let committed = page(&linked_checkout);
+        assert_eq!(titles(&committed)[1].0, "Change base");
+        assert_eq!(file(&committed, "base.txt").source, PageSource::Committed);
+        assert_eq!(file(&committed, "base.txt").state, ReviewState::Seen);
+        assert_eq!(committed.to_review, 3);
 
-        // Commits older than the first-run baseline never count.
-        claims.0.lock().unwrap().clear();
-        let old = super::summarize(&git, &main_checkout, "main", &store, &claims, i64::MAX).unwrap();
+        // An edit after the review brings the file back. Git has the reviewed
+        // version, as it was committed, so the page can show only what is new.
+        fs::write(linked.join("base.txt"), "base\nchanged again\n").unwrap();
+        let edited = page(&linked_checkout);
+        let again = file(&edited, "base.txt");
+        assert_eq!(again.state, ReviewState::ChangedSinceSeen);
+        assert_eq!(again.source, PageSource::Base);
+        assert!(again.reviewed_blob.is_some());
+        assert_eq!(edited.to_review, 4);
+        assert_eq!(summarize(&linked_checkout, "linked").to_review, 4);
+
+        // Reviewed while uncommitted and edited again: Git never had the
+        // reviewed version, so there is nothing to compare with.
+        let patch = git
+            .local_patch(&linked, LocalDiff::Untracked, b"notes.md", None)
+            .unwrap();
+        mark(&store, &repo, &patch.metadata.review_identity.unwrap());
+        fs::write(linked.join("notes.md"), "not committed, edited\n").unwrap();
+        let notes = page(&linked_checkout);
+        assert_eq!(file(&notes, "notes.md").state, ReviewState::ChangedSinceSeen);
+        assert_eq!(file(&notes, "notes.md").reviewed_blob, None);
+
+        // Commits older than the first-run baseline never count on main.
+        let status = git.status(&main_checkout.root).unwrap();
+        let old = build_page(&git, &main_checkout, &store, i64::MAX, &status).unwrap();
         assert_eq!(old.to_review, 0);
+        assert!(old.sections.is_empty());
 
-        // A checkout with no branch reports the file its name is taken from.
+        // A checkout with no branch is measured against main as well.
         drop(store);
         let detached = fixture.0.join("detached");
         run(
@@ -440,8 +410,7 @@ mod tests {
         let store = Mutex::new(Store::open(&database).unwrap());
         let inventory = igc_core::repositories::inspect(&main, read).unwrap();
         let checkout = resolve(&inventory, "detached");
-        let claims = WorkClaims::default();
-        let summary = super::summarize(&git, &checkout, "detached", &store, &claims, i64::MAX).unwrap();
+        let summary = super::summarize(&git, &checkout, "detached", &store, i64::MAX).unwrap();
         assert_eq!(summary.branch, None);
         assert_eq!(summary.first_uncommitted.as_deref(), Some("coupon.ts"));
         assert_eq!((summary.to_review, summary.uncommitted), (1, 1));

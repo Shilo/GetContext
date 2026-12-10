@@ -294,9 +294,9 @@ async function checkShell(page, fixture, screenshotDir) {
   };
   // Reload to exercise startup from the catalog persisted by the IPC smoke.
   await page.reload({ timeout: timeout.launch });
-  const views = page.getByRole('tablist', { name: 'Review views' });
+  const views = page.getByRole('tablist', { name: 'Review views' }).first();
   const wait = { timeout: timeout.launch };
-  await expect(views.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true', wait);
+  await expect(views.getByRole('tab', { name: /Review/ })).toHaveAttribute('aria-selected', 'true', wait);
   // Recent work is open on first run and lists the fixture's dirty T3 worktree.
   const side = page.getByRole('complementary', { name: 'Recent work' });
   const dirty = fixture.worktrees.dirty.path;
@@ -311,12 +311,18 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(folderOf.locator('.branch')).toHaveText('t3/dirty', wait);
   await expect(folderOf.locator('.tool')).toHaveText('T', wait);
   await expect(row).toHaveAttribute('aria-current', 'true', wait);
-  const changes = page.getByRole('region', { name: 'Review navigation' });
-  await expect(changes.getByRole('button', { name: `Untracked ${watchFile}` }),
-    'The Changes tab should show the file unique to the external T3 worktree').toBeVisible(wait);
-  const dirtyFiles = await changes.getByRole('listitem').count();
+  // Review is one page: the sidebar and the page, with no file-list column.
+  const panel = page.getByRole('tabpanel');
+  const probe = panel.getByRole('region', { name: watchFile, exact: true });
+  await expect(probe, 'The Review page should show the file unique to the external T3 worktree').toBeVisible(wait);
+  const commitButton = page.locator('.page-bar .commit-button');
+  const uncommitted = async () => Number(/Commit (\d+) file/.exec(await commitButton.innerText())?.[1] ?? 0);
+  await expect.poll(uncommitted, wait).toBeGreaterThan(0);
+  const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
-    { ...wait, message: 'The row should count the uncommitted files the Changes tab lists' }).toBe(dirtyFiles);
+    { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
+  await expect.poll(async () => Number(/(\d+)/.exec(await views.getByRole('tab', { name: /Review/ }).innerText())?.[1] ?? 0),
+    { ...wait, message: 'The Review tab and the row should count the same files' }).toBe((await rowCounts(row)).review);
 
   // The repository heading opens the main folder, and the row brings the worktree back.
   const heading = row.locator('xpath=preceding-sibling::button[contains(@class,"group")][1]');
@@ -329,39 +335,38 @@ async function checkShell(page, fixture, screenshotDir) {
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  // Rows of the list are content. Its own controls count: hide, Settings and the folded lines.
+  // Rows of the list and file blocks are content. Count the page's own controls.
   const defaultControls = await page.locator(
-    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .review-tabs button, .commit-button',
+    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .page-bar .tabs button, .file-chip, .commit-button',
   ).count();
-  assert(defaultControls <= 11, `The dirty Changes view without an upstream has ${defaultControls} persistent controls, over 11`);
-  const panel = page.getByRole('tabpanel');
+  assert(defaultControls <= 12, `The dirty Review page without an upstream has ${defaultControls} persistent controls, over 12`);
   await views.getByRole('tab', { name: 'Files' }).click(wait);
   await expect(panel.getByRole('button', { name: /README\.md/ })).toBeVisible(wait);
   await capture('files');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
-  await page.getByLabel('Mark diffs viewed after opening them').uncheck(wait);
   await page.getByLabel('Theme').selectOption('dark', wait);
   await capture('settings-dark');
   await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-  await views.getByRole('tab', { name: 'Changes' }).click(wait);
-  await changes.getByRole('button', { name: `Untracked ${watchFile}` }).click(wait);
-  const viewed = panel.getByRole('button', { name: 'Viewed' });
-  await expect(viewed).toBeVisible(wait);
-  await expect(viewed).toHaveAttribute('aria-pressed', 'false', wait);
-  // Let earlier reads of this checkout land, so the count before the click is settled.
+  await page.getByRole('tab', { name: /Review/ }).click(wait);
+  const markProbe = page.getByRole('button', { name: `Mark ${watchFile} reviewed`, exact: true });
+  await expect(markProbe).toBeVisible(wait);
+  // Opening and scrolling mark nothing. Let earlier reads land, so the count before the click is settled.
   await pause(3_000);
   const before = (await rowCounts(row)).review;
-  await viewed.click(wait);
-  await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
+  await expect(markProbe, 'Nothing is marked without a click').toBeVisible(wait);
+  await markProbe.click(wait);
+  const reviewedProbe = page.getByRole('button', { name: `${watchFile} is reviewed. Mark as not reviewed`, exact: true });
+  await expect(reviewedProbe).toBeVisible(wait);
+  await expect(probe.locator('.fold')).toHaveAttribute('aria-expanded', 'false', wait);
   await expect.poll(async () => (await rowCounts(row)).review,
-    { ...wait, message: 'Marking a file viewed should take it off the row’s count' }).toBe(before - 1);
+    { ...wait, message: 'Marking a file reviewed should take it off the row’s count' }).toBe(before - 1);
   if (screenshotDir) {
     await page.mouse.move(1, 1);
     await page.locator('.repo-trigger').focus();
   }
-  await capture('changes-dark');
+  await capture('review-dark');
 
-  await changes.getByRole('button', { name: 'Commit 2 files' }).click(wait);
+  await commitButton.click(wait);
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await commit.getByText('Choose files', { exact: false }).click(wait);
   await commit.getByLabel('README.md', { exact: true }).uncheck(wait);
@@ -369,16 +374,27 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(commit.getByRole('region', { name: `Patch for ${watchFile}` })).toContainText('+Native watcher probe', wait);
   await capture('commit-dark');
   await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
-  await expect(changes.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
   await expect.poll(async () => (await rowCounts(row)).uncommitted, wait).toBe(dirtyFiles - 1);
+  // A file read before it was committed stays reviewed under its commit, folded to one line.
+  const pill = page.locator('.refresh-button');
+  const committed = panel.locator('h2.sec', { hasText: 'Commit native acceptance marker' });
+  await expect.poll(async () => {
+    if (await pill.isVisible()) await pill.click();
+    return committed.innerText().catch(() => '');
+  }, { ...wait, message: 'The commit should list the reviewed file as reviewed' }).toContain('1 file reviewed');
+  await capture('review-committed-dark');
 
   await views.getByRole('tab', { name: 'History' }).click(wait);
   await expect(panel.getByRole('heading', { name: 'Commit native acceptance marker' })).toBeVisible(wait);
-  await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
   await capture('history-dark');
-  await views.getByRole('tab', { name: 'Changes' }).click(wait);
-  await changes.getByRole('button', { name: 'Undo', exact: true }).click(wait);
-  await expect(changes.getByRole('button', { name: new RegExp(watchFile) })).toBeVisible(wait);
+  await page.getByRole('tab', { name: /Review/ }).click(wait);
+  await page.getByRole('region', { name: 'Last commit' }).getByRole('button', { name: 'Undo', exact: true }).click(wait);
+  await expect.poll(async () => {
+    if (await pill.isVisible()) await pill.click();
+    return probe.isVisible();
+  }, { ...wait, message: 'Undo should bring the file back to Uncommitted' }).toBe(true);
+  await expect(reviewedProbe, 'The undone file keeps its review mark').toBeVisible(wait);
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
   await page.getByRole('button', { name: 'Free up space' }).click(wait);
@@ -396,13 +412,13 @@ async function checkShell(page, fixture, screenshotDir) {
     await expect(page.getByRole('heading', { name: /in build-folder candidates/ })).toBeVisible(wait);
     await capture('cleanup-light');
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.getByLabel('Colorblind diff colors').uncheck(wait);
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-    await changes.getByRole('button', { name: new RegExp(watchFile) }).click(wait);
-    await expect(panel.getByText('Reading diff…', { exact: true })).toBeHidden(wait);
-    await expect(panel.getByRole('region', { name: `Diff for ${watchFile}` }).locator('.viewport:not(.waiting)')).toBeVisible(wait);
+    await probe.locator('.fold').click(wait);
+    await expect(probe.getByRole('region', { name: `Diff for ${watchFile}` }).locator('.viewport:not(.waiting)')).toBeVisible(wait);
     await page.mouse.move(1, 1);
     await page.locator('.repo-trigger').focus();
-    await capture('changes-light-colorblind');
+    await capture('review-light');
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('dark', wait);
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
@@ -493,7 +509,7 @@ async function checkClone(page, fixture) {
     await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing checkout…)$/, wait);
     await expect(page.locator('.clone-notice strong')).toHaveText('Repository cloned', wait);
     await expect(trigger).toHaveAttribute('title', folderTitle(destination), wait);
-    await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible(wait);
+    await expect(page.getByRole('heading', { name: /^(Nothing new here|No changes against .+)$/ })).toBeVisible(wait);
     assert(existsSync(path.join(destination, '.git', 'config')));
   }
 

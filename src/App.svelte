@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type ComponentProps } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { SvelteMap } from 'svelte/reactivity';
@@ -16,26 +16,28 @@
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
   import HistoryReview from './components/HistoryReview.svelte';
-  import LocalReview from './components/LocalReview.svelte';
+  import ReviewPage from './components/ReviewPage.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
   import WindowControls from './components/WindowControls.svelte';
   import WorkMenu from './components/WorkMenu.svelte';
   import WorkSidebar from './components/WorkSidebar.svelte';
   import { checkoutLabel, choicesFor, repoPathQualifier, toolNames } from './checkouts';
-  import { createClient, fileChangeKey, hasDesktopTransport } from './client';
+  import { createClient, hasDesktopTransport } from './client';
   import type { CheckoutStatus, CloneResult, Preference, Repository, RootFolder } from './client';
   import { createCommitClient } from './commit-client';
   import { createReviewClient } from './review-client';
-  import type { HandoffTool, ReviewClient, SyncAction } from './review-client';
+  import type { HandoffTool, ReviewClient, ReviewPage as WorkPage, SyncAction } from './review-client';
+  import { changedFiles, unreadCount } from './review-page';
   import { currentBranch, recentWork, toolLetter, workName, workOrder } from './recent-work';
   import type { WorkSummary } from './recent-work';
 
   type Page = 'review' | 'settings' | 'compare' | 'cleanup';
   type Sidebar = 'open' | 'collapsed';
   type Theme = 'system' | 'dark' | 'light';
-  type ReviewTab = 'Changes' | 'History' | 'Files';
+  type ReviewTab = 'Review' | 'History' | 'Files';
   interface ReviewState {
     pending?: CheckoutStatus;
+    page?: WorkPage;
     error?: string;
   }
   interface ScanState {
@@ -51,8 +53,11 @@
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
   const displayedStatuses = new SvelteMap<string, CheckoutStatus>();
+  const pages = new SvelteMap<string, WorkPage>();
+  const revisions = new SvelteMap<string, number>();
+  /** Each checkout's last commit, so its Undo survives a tab switch and an empty page. */
+  const commits = new SvelteMap<string, ComponentProps<typeof CommitBox>['last']>();
   const summaries = new SvelteMap<string, WorkSummary>();
-  const selectedFiles = new SvelteMap<string, string>();
   const queuedScans = new Set<number>();
   const queuedStatus = new Set<string>();
   const readingStatus = new Set<string>();
@@ -86,10 +91,9 @@
   let page = $state<Page>('review');
   let preferenceReturnPage: Exclude<Page, 'settings'> = 'review';
   let cleanupReturnPage: Exclude<Page, 'cleanup'> = 'review';
-  let tab = $state<ReviewTab>('Changes');
+  let tab = $state<ReviewTab>('Review');
   let theme = $state<Theme>('system');
   let colorblind = $state(false);
-  let autoViewed = $state(true);
   let nativeTitleBar = $state(false);
   let changingTitleBar = $state(false);
   let sidebar = $state<Sidebar>('open');
@@ -121,6 +125,8 @@
   const sideOpen = $derived(sidebar === 'open' && !narrow);
   const review = $derived(targetId ? reviews.get(targetId) : undefined);
   const displayedStatus = $derived(targetId ? displayedStatuses.get(targetId) : undefined);
+  const targetPage = $derived(targetId ? pages.get(targetId) : undefined);
+  const pendingFiles = $derived(review?.pending ? (targetPage && review.page ? changedFiles(targetPage, review.page) : 0) : undefined);
   const syncAction = $derived.by<SyncAction | undefined>(() => {
     const status = displayedStatus;
     if (!status?.head || !status.branch || !status.upstream) return undefined;
@@ -264,7 +270,6 @@
       cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
-      autoViewed = preferences.autoViewed !== 'false';
       if (nativeWindow && preferences.nativeTitleBar === 'true') void changeTitleBar(true, false);
       // Open on first run, then as the user left it.
       sidebar = preferences.sidebar === 'collapsed' ? 'collapsed' : 'open';
@@ -424,13 +429,15 @@
         queuedStatus.delete(id);
         try {
           const next = await client.checkoutStatus(id);
+          const nextPage = await reviewClient.page?.(id);
           if (disposed || queuedStatus.has(id)) continue;
           const previous = displayedStatuses.get(id);
           // Status cannot detect a second edit to an already-modified path.
           if (!applyingStatus.has(id) && previous && (previous.files.length || next.files.length || previous.head !== next.head)) {
-            reviews.set(id, { pending: next });
+            reviews.set(id, { pending: next, page: nextPage });
           } else {
             displayedStatuses.set(id, next);
+            showPage(id, nextPage);
             reviews.delete(id);
           }
         } catch (error) {
@@ -448,8 +455,16 @@
     if (!targetId) return;
     if (review?.pending && !review.error) {
       displayedStatuses.set(targetId, review.pending);
+      showPage(targetId, review.page);
       reviews.delete(targetId);
     } else refreshStatus(targetId);
+  }
+
+  /** A newer read of a page replaces what is on screen only here, so nothing moves under the reader. */
+  function showPage(id: string, next: WorkPage | undefined) {
+    if (!next) return;
+    pages.set(id, next);
+    revisions.set(id, (revisions.get(id) ?? 0) + 1);
   }
 
   function refreshStatus(checkoutId: string) {
@@ -460,9 +475,8 @@
 
   /** Opens a piece of work where its unreviewed files are. */
   function openWork(id: string) {
-    const row = id === targetId ? undefined : work.all.get(id);
     selectCheckout(id);
-    if (row && !row.uncommitted && row.toReview) tab = 'History';
+    tab = 'Review';
   }
 
   function selectCheckout(id: string) {
@@ -472,7 +486,7 @@
     }
     if (id !== targetId) {
       previousCheckoutId = targetId;
-      tab = 'Changes';
+      tab = 'Review';
     }
     selectionRevision += 1;
     savedCheckoutId = id;
@@ -495,7 +509,7 @@
     cloneParent = parent;
     savePreference('cloneParent', parent);
     if (!main || keepReview) return main?.id;
-    if (main.id === targetId && !cloneStarted.id) tab = 'Changes';
+    if (main.id === targetId && !cloneStarted.id) tab = 'Review';
     const focus = document.activeElement;
     selectCheckout(main.id);
     if (!cloneStarted.id) {
@@ -666,7 +680,7 @@
     }
     if (event.ctrlKey || event.metaKey || event.altKey ||
         (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
-    if (event.key.toLowerCase() === 'r' && page === 'review' && review?.pending) applyStatus();
+    if (event.key.toLowerCase() === 'r' && page === 'review' && tab === 'Review' && review?.pending) applyStatus();
   }
 </script>
 
@@ -793,13 +807,6 @@
             </select>
           </label>
           <label class="setting-row">
-            Mark diffs viewed after opening them
-            <input type="checkbox" checked={autoViewed} onchange={(event) => {
-              autoViewed = event.currentTarget.checked;
-              if (desktop) savePreference('autoViewed', String(autoViewed));
-            }} />
-          </label>
-          <label class="setting-row">
             Colorblind diff colors
             <input type="checkbox" checked={colorblind} onchange={(event) => {
               colorblind = event.currentTarget.checked;
@@ -845,31 +852,55 @@
     {:else if page === 'compare' && target && displayedStatus?.head}
       {#key target.checkout.id}
         <BranchCompare checkoutId={target.checkout.id} head={displayedStatus.head} client={reviewClient} {theme} {colorblind}
-          onBack={() => { page = 'review'; tab = 'Changes'; }} />
+          onBack={() => { page = 'review'; tab = 'Review'; }} />
       {/key}
     {:else if target}
       <ReviewPane
         checkout={target.checkout}
         available={target.checkout.available && target.repository.available}
-        status={displayedStatus}
-        pending={review?.pending}
-        error={review?.error}
-        selectedPath={selectedFiles.get(target.checkout.id)}
-        onFile={(path) => selectedFiles.set(target.checkout.id, path)}
+        count={targetPage ? unreadCount(targetPage) : undefined}
         {tab}
         onTab={(value) => { tab = value; }}
-        onRefresh={applyStatus}
       >
-        {#snippet detail(checkout, file, status)}
-          {#key `${checkout.id}\0${fileChangeKey(file)}`}
-            <LocalReview checkoutId={checkout.id} context={`${target.repository.name} · ${checkoutLabel(checkout)}\n${checkout.path}`}
-              {file} {status} client={reviewClient} {theme} {colorblind} {autoViewed} notify={(value) => { notice = value; }} />
-          {/key}
-        {/snippet}
-        {#snippet commitAction(checkout, status)}
-          {#key checkout.id}
-            <CommitBox checkoutId={checkout.id} {status} client={commitClient} onComplete={() => refreshStatus(checkout.id)} />
-          {/key}
+        {#snippet reviewPage(tabBar)}
+          {#if targetPage}
+            {#key target.checkout.id}
+              <ReviewPage
+                checkoutId={target.checkout.id}
+                page={targetPage}
+                revision={revisions.get(target.checkout.id) ?? 0}
+                client={reviewClient}
+                {theme}
+                {colorblind}
+                context={`${target.repository.name} · ${checkoutLabel(target.checkout)}\n${target.checkout.path}`}
+                updated={pendingFiles}
+                onRefresh={applyStatus}
+                onPage={(next) => pages.set(target.checkout.id, next)}
+                notify={(value) => { notice = value; }}
+                tabs={tabBar}
+              >
+                {#snippet actions()}
+                  {#if displayedStatus}
+                    <!-- Step 3 turns this into the next-step button. -->
+                    <CommitBox checkoutId={target.checkout.id} status={displayedStatus} client={commitClient}
+                      bind:last={() => commits.get(target.checkout.id), (value) => commits.set(target.checkout.id, value)}
+                      onComplete={() => refreshStatus(target.checkout.id)} />
+                  {/if}
+                {/snippet}
+              </ReviewPage>
+            {/key}
+          {:else}
+            <div class="page-bar">{@render tabBar()}</div>
+            <div class="review-placeholder">
+              {#if review?.error}
+                <h2>Couldn’t read the changes</h2>
+                <p>{review.error}</p>
+                <button class="button bordered" onclick={applyStatus}>Try again</button>
+              {:else}
+                <h2 role="status">Reading changes…</h2>
+              {/if}
+            </div>
+          {/if}
         {/snippet}
         {#snippet otherView(view, checkout)}
           {#key `${checkout.id}\0${view}`}
@@ -877,7 +908,7 @@
               <HistoryPane checkoutId={checkout.id} client={reviewClient}>
                 {#snippet renderPatch(item)}
                   {#key item.patch}
-                    <HistoryReview {item} client={reviewClient} {theme} {colorblind} {autoViewed} />
+                    <HistoryReview {item} client={reviewClient} {theme} {colorblind} />
                   {/key}
                 {/snippet}
               </HistoryPane>

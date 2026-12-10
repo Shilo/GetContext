@@ -17,7 +17,8 @@
   let place = $state('');
   // The list as it was when the menu opened. Rows do not move while it is open.
   let opened = $state.raw<RecentWork>();
-  const shown = $derived(opened ? holdOrder(opened, work) : undefined);
+  // A list that was still empty when the menu opened shows rows as they arrive.
+  const shown = $derived(!opened ? undefined : opened.groups.length ? holdOrder(opened, work) : work);
   const quiet = $derived(work.quiet.length);
 
   export function show(anchor: HTMLElement) {

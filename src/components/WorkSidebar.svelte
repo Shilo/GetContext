@@ -22,7 +22,7 @@
   let held = $state.raw<RecentWork>();
   let olderOpen = $state(false);
   let quietOpen = $state(false);
-  const shown = $derived(held ? holdOrder(held, work) : work);
+  const shown = $derived(held?.groups.length ? holdOrder(held, work) : work);
 </script>
 
 <aside class="side" aria-label="Recent work">

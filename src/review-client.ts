@@ -6,7 +6,8 @@ export type LocalDiff = 'staged' | 'unstaged' | 'untracked';
 export type SyncAction = 'fetch' | 'pull_fast_forward' | 'push';
 export type HandoffTool = 'explorer' | 'terminal' | 'vs_code' | 'cursor';
 export type ReviewRange = { before: string | null; after: string };
-export type PatchScope = { kind: 'local'; source: LocalDiff } | { kind: 'range'; range: ReviewRange };
+export type PatchScope = { kind: 'local'; source: LocalDiff } | { kind: 'range'; range: ReviewRange }
+  | { kind: 'base'; before: string | null };
 
 export interface CommitRow {
   oid: string;
@@ -108,6 +109,10 @@ export interface ReviewClient {
    * together, main folder first. Resolves false when some could not be read.
    */
   recentWork?(checkoutIds: string[], update: (item: WorkSummary) => void): Promise<boolean>;
+  /** Everything the work changed against its base branch, in page order. */
+  page?(checkoutId: string): Promise<ReviewPage>;
+  /** A blob by object ID: the reviewed side of "Show only what is new". */
+  blob?(checkoutId: string, object: string): Promise<BinaryResponse<FileMetadata>>;
 }
 
 declare global {
@@ -130,6 +135,8 @@ export function createReviewClient(): ReviewClient {
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
     setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
     recentWork: (checkoutIds, update) => invoke('recent_work', { checkoutIds, updates: new Channel(update) }),
+    page: (checkoutId) => invoke('review_page', { checkoutId }),
+    blob: (checkoutId, object) => payload('review_blob', { checkoutId, object }),
   };
 }
 
@@ -155,4 +162,37 @@ export function localScopes(file: FileChange): LocalDiff[] {
   if (file.index) sources.push('staged');
   if (file.worktree) sources.push('unstaged');
   return sources;
+}
+
+export type PageSource = 'base' | 'untracked' | 'committed' | 'conflict';
+export type PageStatus = 'added' | 'modified' | 'deleted' | 'renamed' | 'copied' | 'conflict';
+
+export interface PageFile {
+  path: number[];
+  oldPath: number[] | null;
+  status: PageStatus;
+  source: PageSource;
+  /** Committed files only. An uncommitted file's identity comes with its patch. */
+  identity: ReviewIdentity | null;
+  state: ViewedState;
+  generated: boolean;
+  /** Counted as reviewed: its commit is older than the review baseline. */
+  beforeBaseline: boolean;
+  /** The reviewed version of a file that changed since, when Git still has it. */
+  reviewedBlob: string | null;
+}
+
+export type PageSection =
+  | { kind: 'uncommitted'; files: PageFile[] }
+  | { kind: 'commit'; commit: CommitRow; files: PageFile[] }
+  | { kind: 'earlier'; files: PageFile[] };
+
+export interface ReviewPage {
+  head: string | null;
+  /** The base branch, or null when the page lists the base branch's own recent commits. */
+  base: string | null;
+  before: string | null;
+  sections: PageSection[];
+  toReview: number;
+  truncated: boolean;
 }

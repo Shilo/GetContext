@@ -13,10 +13,12 @@
     split?: boolean;
     state?: State;
     placeholder?: Snippet<[UnavailableState]>;
+    /** Grow to the diff's height inside a page that scrolls, instead of scrolling itself. */
+    fit?: boolean;
   }
 
   let {
-    patch, path, oldText, newText, metadata, theme = 'system', colorblind = false,
+    patch, path, oldText, newText, metadata, compare, theme = 'system', colorblind = false, fit = false,
     split = false, state: diffState = 'text', placeholder,
   }: Props = $props();
 
@@ -143,15 +145,15 @@
   }
 </script>
 
-<div class="diff-viewer" data-theme={theme} data-colorblind={colorblind} aria-label={`Diff for ${path}`} role="region">
+<div class={['diff-viewer', { fit }]} data-theme={theme} data-colorblind={colorblind} aria-label={`Diff for ${path}`} role="region">
   {#if diffState !== 'text'}
     {#if placeholder}
       {@render placeholder(diffState)}
     {:else}
       <p class="empty" role={diffState === 'error' ? 'alert' : 'status'}>{messages[diffState]}</p>
     {/if}
-  {:else if patch}
-    {#if !ready}
+  {:else if patch || compare}
+    {#if !ready && patch}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the patch.) -->
       <pre tabindex="0" class="plain" aria-label="Git patch">{patch}</pre>
     {/if}
@@ -163,7 +165,7 @@
       role="group"
       aria-label="Diff lines. Press Control or Command F to find."
       {@attach (node) => {
-        const input = { patch, path, oldText, newText, metadata: metadata?.previousPath ? { previousPath: metadata.previousPath } : undefined };
+        const input = { patch, path, oldText, newText, compare, metadata: metadata?.previousPath ? { previousPath: metadata.previousPath } : undefined };
         return untrack(() => attachViewer(node, input));
       }}
     ></div>
@@ -234,6 +236,10 @@
   }
 
   .viewport.waiting { opacity: 0; pointer-events: none; }
+
+  .fit { height: auto; grid-template: auto / minmax(0, 1fr); }
+  .fit .viewport { overflow: visible; }
+  .fit .plain { overflow: auto hidden; }
 
   .plain {
     margin: 0;

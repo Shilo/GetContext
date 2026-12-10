@@ -4,11 +4,15 @@
   import type { CommitClient, CommitPreview, CommitReceipt, CommitSelection } from '../commit-client';
   import { textOf } from '../review-client';
 
-  let { checkoutId, status, client, onComplete }: {
+  /** The last commit, kept by the caller so its Undo outlives this box (a tab switch, or no files left). */
+  interface CommitMemory { receipt?: CommitReceipt; canUndo: boolean; notice: string }
+
+  let { checkoutId, status, client, onComplete, last = $bindable() }: {
     checkoutId: string;
     status: CheckoutStatus;
     client: CommitClient;
     onComplete: () => void;
+    last?: CommitMemory;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
@@ -21,10 +25,13 @@
   let busy = $state(false);
   let preparing = $state(false);
   let error = $state('');
-  let publicationNotice = $state('');
+  const publicationNotice = $derived(last?.notice ?? '');
   let prepared = $state.raw<CommitPreview>();
-  let receipt = $state.raw<CommitReceipt>();
-  let canUndo = $state(false);
+  const receipt = $derived(last?.receipt);
+  const canUndo = $derived(last?.canUndo ?? false);
+  function remember(change: Partial<CommitMemory>) {
+    last = { receipt, canUndo, notice: publicationNotice, ...change };
+  }
   let frozen = $state.raw<CheckoutStatus>();
   let request = 0;
   const files = $derived(groupFiles(status));
@@ -105,20 +112,20 @@
     error = '';
     try {
       if (editing && previous) {
-        receipt = await client.rewrite(checkoutId, previous.oid, draftMessage) ?? undefined;
+        remember({ receipt: await client.rewrite(checkoutId, previous.oid, draftMessage) ?? undefined });
       } else if (target) {
         const text = draftBody ? `${draftSubject.trim()}\n\n${draftBody}` : draftSubject.trim();
         const outcome = await client.confirm(checkoutId, target.id, text);
         if (outcome.state === 'complete') {
-          receipt = outcome.receipt;
-          canUndo = Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path));
-          publicationNotice = '';
+          remember({ receipt: outcome.receipt, canUndo: Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path)), notice: '' });
         } else {
-          receipt = undefined;
           const oid = outcome.oid.slice(0, 8);
-          publicationNotice = outcome.state === 'indexNeedsReview'
-            ? `Commit ${oid} was published. Review staged changes before committing again.`
-            : `Confirm whether ${oid} appears in History and check staged changes before retrying.`;
+          remember({
+            receipt: undefined,
+            notice: outcome.state === 'indexNeedsReview'
+              ? `Commit ${oid} was published. Review staged changes before committing again.`
+              : `Confirm whether ${oid} appears in History and check staged changes before retrying.`,
+          });
         }
       }
       draftSubject = '';
@@ -147,7 +154,7 @@
     error = '';
     try {
       await client.rewrite(checkoutId, receipt.oid);
-      receipt = undefined;
+      remember({ receipt: undefined });
       onComplete();
     } catch (failure) {
       error = message(failure);

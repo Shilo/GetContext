@@ -13,6 +13,7 @@ mod cleanup_view;
 mod clone;
 mod commit;
 mod live;
+mod page;
 mod review;
 mod work;
 
@@ -191,7 +192,6 @@ pub fn run() {
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(commit::Commits::default());
-            app.manage(work::WorkClaims::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -215,6 +215,8 @@ pub fn run() {
             review::review_patch,
             review::set_viewed,
             work::recent_work,
+            page::review_page,
+            page::review_blob,
             actions::sync_checkout,
             actions::review_sync_target,
             actions::open_checkout,

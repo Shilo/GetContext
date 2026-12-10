@@ -128,6 +128,8 @@ pub async fn review_file(
 pub enum PatchScope {
     Local { source: LocalDiff },
     Range { range: ReviewRange },
+    /// A commit, or None for the empty tree, against the worktree.
+    Base { before: Option<String> },
 }
 
 #[tauri::command]
@@ -146,6 +148,9 @@ pub async fn review_patch(
                 }
                 PatchScope::Range { range } => {
                     git.range_patch(&checkout.root, &range, &path, old_path.as_deref())
+                }
+                PatchScope::Base { before } => {
+                    git.base_patch(&checkout.root, before.as_deref(), &path, old_path.as_deref())
                 }
             }
             .map_err(string_error)?;
@@ -193,7 +198,15 @@ pub async fn set_viewed(
             let store = app.state::<Mutex<Store>>();
             let mut store = store.lock().map_err(|_| "Review state is unavailable")?;
             if viewed {
-                store.mark_seen(&repo, &[blob]).map_err(string_error)?;
+                // Remember the blob that was read, so a later version can be
+                // compared with it while Git still has it.
+                let reviewed = identity.after.as_ref().map(|side| side.oid.as_str());
+                let marked = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |elapsed| elapsed.as_millis() as i64);
+                store
+                    .mark_seen_at(&repo, &blob, reviewed, marked)
+                    .map_err(string_error)?;
             } else {
                 store.mark_unseen(&repo, &blob).map_err(string_error)?;
             }
@@ -249,6 +262,11 @@ pub(super) fn seen_key(identity: &ReviewIdentity) -> Result<(String, String), St
     }
     let serialized = serde_json::to_vec(&identity).map_err(string_error)?;
     Ok((digest_hex(&identity.path), digest_hex(&serialized)))
+}
+
+/// The key a path's marks are stored under.
+pub(super) fn path_digest(path: &[u8]) -> String {
+    digest_hex(path)
 }
 
 fn digest_hex(bytes: &[u8]) -> String {

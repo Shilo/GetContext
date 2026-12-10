@@ -92,7 +92,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=4).contains(&version) {
+        if !(0..=5).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -156,6 +156,21 @@ impl Store {
             migration.execute_batch(
                 "ALTER TABLE roots ADD COLUMN checkout_only INTEGER NOT NULL DEFAULT 0;
                  PRAGMA user_version = 4;",
+            )?;
+        }
+        if version < 5 {
+            // The blob a review mark was made on, so a later version can be
+            // compared with it. An object ID only, never the contents.
+            migration.execute_batch(
+                "CREATE TABLE IF NOT EXISTS seen_blobs (
+                     repo TEXT NOT NULL,
+                     path TEXT NOT NULL,
+                     oid TEXT NOT NULL,
+                     PRIMARY KEY (repo, path, oid)
+                 ) WITHOUT ROWID;
+                 ALTER TABLE seen_blobs ADD COLUMN reviewed TEXT;
+                 ALTER TABLE seen_blobs ADD COLUMN marked INTEGER NOT NULL DEFAULT 0;
+                 PRAGMA user_version = 5;",
             )?;
         }
         migration.commit()?;
@@ -405,6 +420,35 @@ impl Store {
         tx.commit()
     }
 
+    /// Marks one version and remembers the blob it was read at, when that is
+    /// known. `marked` orders the marks of one path.
+    pub fn mark_seen_at(
+        &mut self,
+        repo: &str,
+        blob: &BlobReview<'_>,
+        reviewed: Option<&str>,
+        marked: i64,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO seen_blobs (repo, path, oid, reviewed, marked) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (repo, path, oid) DO UPDATE SET reviewed = excluded.reviewed, marked = excluded.marked",
+            params![repo, blob.path, blob.oid, reviewed, marked],
+        )?;
+        Ok(())
+    }
+
+    /// The blob of the path's most recent review mark, if one was recorded.
+    pub fn reviewed_blob(&self, repo: &str, path: &str) -> Result<Option<String>> {
+        self.db
+            .query_row(
+                "SELECT reviewed FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND reviewed IS NOT NULL
+                 ORDER BY marked DESC LIMIT 1",
+                params![repo, path],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
     pub fn mark_unseen(&self, repo: &str, blob: &BlobReview<'_>) -> Result<()> {
         self.db.execute(
             "DELETE FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND oid = ?3",
@@ -473,6 +517,23 @@ mod tests {
         );
         store.mark_unseen("repo", &reviewed)?;
         assert_eq!(store.review_state("repo", &reviewed)?, ReviewState::Unseen);
+        Ok(())
+    }
+
+    #[test]
+    fn the_latest_reviewed_blob_is_remembered() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&temp.path().join("state.db")).unwrap();
+        let first = BlobReview { path: "p", oid: "one" };
+        let second = BlobReview { path: "p", oid: "two" };
+        assert_eq!(store.reviewed_blob("repo", "p")?, None);
+        store.mark_seen_at("repo", &first, Some("aaaa"), 1)?;
+        store.mark_seen_at("repo", &second, None, 2)?;
+        assert_eq!(store.reviewed_blob("repo", "p")?.as_deref(), Some("aaaa"));
+        store.mark_seen_at("repo", &second, Some("bbbb"), 3)?;
+        assert_eq!(store.reviewed_blob("repo", "p")?.as_deref(), Some("bbbb"));
+        assert_eq!(store.review_state("repo", &first)?, ReviewState::Seen);
+        assert_eq!(store.reviewed_blob("other", "p")?, None);
         Ok(())
     }
 
