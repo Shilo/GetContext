@@ -10,6 +10,7 @@
   import type { Assist, GhState, NextStepClient, PullRequestMemory } from '../next-step-client';
   import type { ReviewPage } from '../review-client';
   import { plural } from '../review-page';
+  import { inStack } from '../message-stack';
   import '../next-step.css';
 
   let {
@@ -289,7 +290,7 @@
   onComplete={() => onComplete('commit')} onPush={push} />
 
 {#if opened && !opened.dismissed}
-  <section class="step-message" aria-label="Pull request">
+  <section class="step-message" aria-label="Pull request" {@attach inStack}>
     <p role="status">
       Opened pull request #{opened.pullRequest.number} “<b>{opened.pullRequest.title}</b>”.
       {opened.wrote === 'You' ? 'You wrote the title and description.' : `${opened.wrote} wrote the title and description.`}

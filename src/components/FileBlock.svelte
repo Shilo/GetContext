@@ -5,9 +5,10 @@
   import { bytesOf, textOf } from '../review-client';
   import type { BinaryResponse, PatchMetadata, PatchScope, ReviewClient, ReviewIdentity } from '../review-client';
   import type { Entry } from '../review-page';
+  import type { LineMark, ViewerLine } from '../diff/viewer';
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, plain = false, scrollRoot, context,
-    onFold, onMark, notify }: {
+    onFold, onMark, notify, onLine, marks }: {
     checkoutId: string;
     item: Entry;
     /** Changes when a newer read of the page is shown. */
@@ -24,6 +25,10 @@
     onFold: () => void;
     onMark: (reviewed: boolean) => void;
     notify: (message: string) => void;
+    /** Starts a note on a line. Generated files take none. */
+    onLine?: (line: ViewerLine, keyboard?: boolean) => void;
+    /** This file's lines with notes. */
+    marks?: ReadonlyMap<string, LineMark>;
   } = $props();
 
   let wrap: HTMLElement;
@@ -149,6 +154,20 @@
     return response?.metadata.review_identity ?? null;
   }
 
+  /** A line's top on screen, once the diff shows it. */
+  export function linePosition(line: ViewerLine): number | undefined {
+    return viewer?.linePosition(line);
+  }
+
+  /** Puts the keyboard back in the diff, after a note. */
+  export function focusLines() {
+    wrap?.querySelector<HTMLElement>('.viewport')?.focus({ preventScroll: true });
+  }
+
+  // "Only what is new" numbers removed lines on the reviewed version, which is
+  // not the version notes speak of.
+  const noteLine = (line: ViewerLine, keyboard?: boolean) => { if (!(onlyNew && line.side === 'deletions')) onLine?.(line, keyboard); };
+
   /** The wrapper the page scrolls to. */
   export function element(): HTMLElement {
     return wrap;
@@ -243,9 +262,10 @@
     <div class="body">
       {#if onlyNew && compare}
         <p class="only-new" role="status">Only what changed since you reviewed this file.</p>
-        <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} bind:this={viewer} />
+        <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />
       {:else}
         <DiffViewer fit {patch} path={item.path} {theme} {colorblind} {split} state={viewState}
+          onLine={onLine && !plain ? noteLine : undefined} {marks}
           metadata={file.oldPath ? { previousPath: textOf(file.oldPath) } : undefined} bind:this={viewer}>
           {#snippet placeholder(state)}
             <div class="file-note">

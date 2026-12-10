@@ -78,6 +78,36 @@ pub enum ReviewState {
     ChangedSinceSeen,
 }
 
+/// Which side of a diff a note's line number counts on: the new file, or
+/// the old one for a removed line.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoteSide {
+    Additions,
+    Deletions,
+}
+
+impl NoteSide {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Additions => "additions",
+            Self::Deletions => "deletions",
+        }
+    }
+}
+
+/// A note the reader left on a line of a checkout's diff, for the agent.
+/// The file, the line, its side and the note: never the code itself.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewNote {
+    pub id: i64,
+    pub path: String,
+    pub side: NoteSide,
+    pub line: i64,
+    pub text: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct BlobReview<'a> {
     pub path: &'a str,
@@ -92,7 +122,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=5).contains(&version) {
+        if !(0..=6).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -171,6 +201,22 @@ impl Store {
                  ALTER TABLE seen_blobs ADD COLUMN reviewed TEXT;
                  ALTER TABLE seen_blobs ADD COLUMN marked INTEGER NOT NULL DEFAULT 0;
                  PRAGMA user_version = 5;",
+            )?;
+        }
+        if version < 6 {
+            // Notes on lines, kept per checkout until they are sent. The
+            // file, line, side and note only: no code is stored.
+            migration.execute_batch(
+                "CREATE TABLE review_notes (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     checkout TEXT NOT NULL,
+                     path TEXT NOT NULL,
+                     side TEXT NOT NULL CHECK (side IN ('additions', 'deletions')),
+                     line INTEGER NOT NULL CHECK (line > 0),
+                     text TEXT NOT NULL
+                 );
+                 CREATE INDEX review_notes_checkout ON review_notes (checkout);
+                 PRAGMA user_version = 6;",
             )?;
         }
         migration.commit()?;
@@ -449,6 +495,71 @@ impl Store {
             .optional()
     }
 
+    /// A checkout's notes, oldest first.
+    pub fn notes(&self, checkout: &str) -> Result<Vec<ReviewNote>> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT id, path, side, line, text FROM review_notes WHERE checkout = ?1 ORDER BY id",
+        )?;
+        stmt.query_map([checkout], |row| {
+            Ok(ReviewNote {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                side: if row.get::<_, String>(2)? == "deletions" {
+                    NoteSide::Deletions
+                } else {
+                    NoteSide::Additions
+                },
+                line: row.get(3)?,
+                text: row.get(4)?,
+            })
+        })?
+        .collect()
+    }
+
+    pub fn add_note(
+        &self,
+        checkout: &str,
+        path: &str,
+        side: NoteSide,
+        line: i64,
+        text: &str,
+    ) -> Result<ReviewNote> {
+        self.db.execute(
+            "INSERT INTO review_notes (checkout, path, side, line, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![checkout, path, side.as_str(), line, text],
+        )?;
+        Ok(ReviewNote {
+            id: self.db.last_insert_rowid(),
+            path: path.into(),
+            side,
+            line,
+            text: text.into(),
+        })
+    }
+
+    pub fn remove_note(&self, checkout: &str, id: i64) -> Result<bool> {
+        let changed = self.db.execute(
+            "DELETE FROM review_notes WHERE checkout = ?1 AND id = ?2",
+            params![checkout, id],
+        )?;
+        Ok(changed != 0)
+    }
+
+    /// Removes the notes that were sent. A note added while sending stays.
+    pub fn clear_notes(&mut self, checkout: &str, ids: &[i64]) -> Result<usize> {
+        let tx = self.db.transaction()?;
+        let mut removed = 0;
+        {
+            let mut stmt =
+                tx.prepare_cached("DELETE FROM review_notes WHERE checkout = ?1 AND id = ?2")?;
+            for id in ids {
+                removed += stmt.execute(params![checkout, id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(removed)
+    }
+
     pub fn mark_unseen(&self, repo: &str, blob: &BlobReview<'_>) -> Result<()> {
         self.db.execute(
             "DELETE FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND oid = ?3",
@@ -524,8 +635,14 @@ mod tests {
     fn the_latest_reviewed_blob_is_remembered() -> Result<()> {
         let temp = tempfile::tempdir().unwrap();
         let mut store = Store::open(&temp.path().join("state.db")).unwrap();
-        let first = BlobReview { path: "p", oid: "one" };
-        let second = BlobReview { path: "p", oid: "two" };
+        let first = BlobReview {
+            path: "p",
+            oid: "one",
+        };
+        let second = BlobReview {
+            path: "p",
+            oid: "two",
+        };
         assert_eq!(store.reviewed_blob("repo", "p")?, None);
         store.mark_seen_at("repo", &first, Some("aaaa"), 1)?;
         store.mark_seen_at("repo", &second, None, 2)?;
@@ -534,6 +651,37 @@ mod tests {
         assert_eq!(store.reviewed_blob("repo", "p")?.as_deref(), Some("bbbb"));
         assert_eq!(store.review_state("repo", &first)?, ReviewState::Seen);
         assert_eq!(store.reviewed_blob("other", "p")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn notes_belong_to_their_checkout_and_survive_reopen() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.db");
+        let store = Store::open(&path).unwrap();
+        let first = store.add_note("one", "src/a.ts", NoteSide::Additions, 12, "Rename this")?;
+        let second = store.add_note("one", "src/b.ts", NoteSide::Deletions, 3, "Keep it")?;
+        let other = store.add_note("two", "src/a.ts", NoteSide::Additions, 12, "Elsewhere")?;
+        drop(store);
+
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.notes("one")?, vec![first.clone(), second.clone()]);
+        assert_eq!(store.notes("two")?, vec![other.clone()]);
+        // A note is removed only from its own checkout.
+        assert!(!store.remove_note("two", first.id)?);
+        assert!(store.remove_note("one", first.id)?);
+        // Sending clears the sent notes, not one added meanwhile.
+        let late = store.add_note("one", "src/c.ts", NoteSide::Additions, 1, "Later")?;
+        assert_eq!(store.clear_notes("one", &[second.id, other.id])?, 1);
+        assert_eq!(store.notes("one")?, vec![late]);
+        assert_eq!(store.notes("two")?, vec![other]);
+        // Only the file, line, side and note are stored.
+        let columns: Vec<String> = store
+            .db
+            .prepare("SELECT name FROM pragma_table_info('review_notes')")?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_>>()?;
+        assert_eq!(columns, ["id", "checkout", "path", "side", "line", "text"]);
         Ok(())
     }
 

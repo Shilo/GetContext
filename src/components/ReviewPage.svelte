@@ -4,15 +4,26 @@
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import FileBlock from './FileBlock.svelte';
+  import NotesMargin from './NotesMargin.svelte';
   import { menuKeys, under } from './menu';
+  import { bytesOf, textOf } from '../review-client';
   import type { ReviewClient, ReviewPage } from '../review-client';
+  import type { AgentTool } from '../client';
+  import { lineKey } from '../diff/viewer';
+  import type { LineMark, ViewerLine } from '../diff/viewer';
+  import { lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
+  import type { Note, NoteTarget, PromptContext } from '../notes';
+  import type { NotesClient } from '../notes-client';
+  import { toolLetter } from '../recent-work';
   import {
     chipText, doneMessage, nextUnread, plural, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
   import type { Entry, Section } from '../review-page';
   import '../review-page.css';
+  import '../notes.css';
 
-  let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions }: {
+  let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions,
+    notes, notesClient, agent, about, onNotes }: {
     checkoutId: string;
     page: ReviewPage;
     /** Changes when a newer read of the page is shown. */
@@ -28,6 +39,14 @@
     notify: (message: string) => void;
     tabs: Snippet;
     actions?: Snippet;
+    /** This checkout's notes; undefined until they are read. */
+    notes: readonly Note[] | undefined;
+    notesClient: NotesClient;
+    /** The tool that made the work, which the notes go to. */
+    agent: AgentTool | null;
+    /** The repository, branch and folder, for the prompt. */
+    about: PromptContext;
+    onNotes: (notes: Note[]) => void;
   } = $props();
 
   // A file is open until it is reviewed, a section until all of its files
@@ -46,6 +65,31 @@
   let frame = 0;
   // A jump moves the page itself; the spy leaves the jumped-to file named.
   let quietUntil = 0;
+
+  // Notes on lines: the line a note is being written for, the line whose
+  // card is pointed at, and a counter that moves the cards with the page.
+  let compose = $state.raw<NoteTarget>();
+  /** A note started from the keyboard gives the keyboard back to its diff. */
+  let composeByKeys = false;
+  let lit = $state.raw<NoteTarget>();
+  let layout = $state(0);
+  let sending = $state(false);
+  let pageElement: HTMLElement | undefined = $state();
+  const noMarks: ReadonlyMap<string, LineMark> = new Map();
+  const route = $derived(routeFor(agent));
+  const shownNotes = $derived(notes ?? []);
+  const marks = $derived.by(() => {
+    const byPath = new Map<string, Map<string, LineMark>>();
+    const put = (target: NoteTarget, mark: LineMark) => {
+      const lines = byPath.get(target.path) ?? new Map<string, LineMark>();
+      byPath.set(target.path, lines);
+      lines.set(lineKey(target), mark);
+    };
+    for (const note of shownNotes) put(note, 'note');
+    if (lit) put(lit, 'lit');
+    if (compose) put(compose, 'picked');
+    return byPath;
+  });
 
   const list = $derived(sections(page));
   const order = $derived(readingOrder(list));
@@ -148,6 +192,114 @@
     });
   }
 
+  /** A click on a line, or Enter on it, starts a note there; a second one lets it go. */
+  function startNote(path: string, line: ViewerLine, keyboard = false) {
+    const target = { path, side: line.side, line: line.line };
+    composeByKeys = keyboard;
+    compose = sameTarget(compose, target) ? undefined : target;
+  }
+
+  /** The block that shows a file's notes: its first, in page order. */
+  function blockOf(path: string) {
+    const item = order.find((entry) => entry.path === path && blocks[entry.key]);
+    return item ? blocks[item.key] : undefined;
+  }
+
+  /** Where a note's line is now, or its file's header while the diff is not shown. */
+  function anchor(target: NoteTarget): number | undefined {
+    const block = blockOf(target.path);
+    return block?.linePosition(target) ?? block?.element()?.getBoundingClientRect().top;
+  }
+
+  async function addNote(text: string): Promise<boolean> {
+    const target = compose;
+    if (!target) return false;
+    try {
+      const note = await notesClient.add(checkoutId, target, text);
+      onNotes([...shownNotes, note]);
+      if (sameTarget(compose, target)) compose = undefined;
+      if (composeByKeys) blockOf(target.path)?.focusLines();
+      return true;
+    } catch (error) {
+      notify(`Couldn’t save the note. ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
+  async function removeNote(note: Note) {
+    try {
+      await notesClient.remove(checkoutId, note.id);
+      onNotes(shownNotes.filter((entry) => entry.id !== note.id));
+      if (lit && sameTarget(lit, note)) lit = undefined;
+    } catch {
+      notify('Couldn’t remove the note.');
+    }
+  }
+
+  /** The prompt as it will be copied, with each line of code read from the diff now. */
+  async function prompt(sent: readonly Note[] = shownNotes): Promise<string> {
+    const quotes = new Map<string, string | undefined>();
+    for (const path of new Set(sent.map((note) => note.path))) {
+      const item = order.find((entry) => entry.path === path)
+        ?? list.flatMap((section) => section.generated).find((entry) => entry.path === path);
+      const scope = item ? scopeOf(page, item.file) : undefined;
+      if (!item || !scope) continue;
+      try {
+        const response = await client.patch(checkoutId, scope, bytesOf(path), item.file.oldPath ?? undefined);
+        const patch = textOf(response.bytes);
+        for (const note of sent) if (note.path === path) quotes.set(targetKey(note), lineText(patch, note.side, note.line));
+      } catch {
+        // The note still goes, without its line of code.
+      }
+    }
+    return promptText(about, sent, quotes, order.map((entry) => entry.path));
+  }
+
+  /** Copies the notes as one prompt, opens the tool where the app can, and clears them. */
+  async function sendNotes() {
+    if (sending || !shownNotes.length) return;
+    sending = true;
+    const sent = [...shownNotes];
+    try {
+      const text = await prompt(sent);
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        notify('Couldn’t copy to the clipboard, so the notes are still here.');
+        return;
+      }
+      let openError: string | undefined;
+      if (route.open) {
+        try {
+          await client.open(checkoutId, route.open);
+        } catch (error) {
+          openError = error instanceof Error ? error.message : String(error);
+        }
+      }
+      const ids = sent.map((note) => note.id);
+      try {
+        await notesClient.clear(checkoutId, ids);
+        onNotes(shownNotes.filter((note) => !ids.includes(note.id)));
+      } catch {
+        notify('The notes were copied, but couldn’t be cleared here.');
+        return;
+      }
+      lit = undefined;
+      notify(sentMessage(route, sent.length, about.folder, openError));
+    } finally {
+      sending = false;
+    }
+  }
+
+  // The cards follow their lines when files fold, load or change height.
+  $effect(() => {
+    const element = pageElement;
+    if (!element) return;
+    const observer = new ResizeObserver(() => { layout += 1; });
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
+
   function showMenu() {
     if (!chip) return;
     menuPlace = under(chip, 460);
@@ -162,7 +314,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} onresize={() => { layout += 1; }} />
 
 <div class="review-page">
   <div class="page-bar">
@@ -179,7 +331,12 @@
 
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
-    <div class="page">
+    <div class={['sheet', { one: !page.sections.length }]} {@attach (node) => {
+      const moved = () => { layout += 1; };
+      node.addEventListener('igc-layout', moved);
+      return () => node.removeEventListener('igc-layout', moved);
+    }}>
+    <div class="page" bind:this={pageElement}>
       {#if !page.sections.length}
         <div class="blank">
           {#if page.base}
@@ -206,6 +363,7 @@
           {#each section.files as item (item.key)}
             <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
               {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
+              onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
               onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
           {/each}
           {#if section.generated.length}
@@ -239,6 +397,12 @@
           <p>{done.text}</p>
         </div>
       {/if}
+    </div>
+    {#if page.sections.length}
+      <NotesMargin notes={shownNotes} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
+        onAdd={addNote} onCancel={() => { const target = compose; compose = undefined; if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
+        onRemove={removeNote} onSend={sendNotes} prompt={() => prompt()} onLit={(target) => { lit = target; }} />
+    {/if}
     </div>
   </div>
 

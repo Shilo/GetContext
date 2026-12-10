@@ -29,6 +29,10 @@
   import { createNextStepClient } from './next-step-client';
   import type { Assist, GhState, PullRequestMemory } from './next-step-client';
   import { isWriting, nextStep, SETTLE_MS } from './next-step';
+  import { STACK_ID } from './message-stack';
+  import { createNotesClient } from './notes-client';
+  import type { Note } from './notes';
+  import { plural } from './review-page';
   import { createReviewClient } from './review-client';
   import type { HandoffTool, ReviewClient, ReviewPage as WorkPage, SyncAction } from './review-client';
   import { changedFiles, unreadCount } from './review-page';
@@ -55,6 +59,10 @@
   const commitClient = createCommitClient();
   const reviewClient = countingViewed(createReviewClient());
   const nextClient = createNextStepClient();
+  const notesClient = createNotesClient();
+  /** Each checkout's notes on lines, read from the store when it is first shown. */
+  const notesBy = new SvelteMap<string, Note[]>();
+  const notesRead = new Set<string>();
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
   const displayedStatuses = new SvelteMap<string, CheckoutStatus>();
@@ -162,6 +170,20 @@
     tool: targetTool,
     gh: ghStates.get(targetId),
   }) : undefined);
+  // Notes belong to the checkout: read once, then kept here across switches.
+  $effect(() => {
+    const id = targetId;
+    if (!id || notesRead.has(id)) return;
+    notesRead.add(id);
+    notesClient.list(id).then((list) => {
+      // A note added before the read came back is kept beside the stored ones.
+      const added = (notesBy.get(id) ?? []).filter((note) => !list.some((stored) => stored.id === note.id));
+      notesBy.set(id, [...list, ...added]);
+    }, (error: unknown) => {
+      notesRead.delete(id);
+      notice = `Couldn’t read the notes. ${message(error)}`;
+    });
+  });
   const reviewedSync = $derived(syncTarget?.id === targetId && syncTarget?.status === displayedStatus ? syncTarget : undefined);
 
   $effect(() => {
@@ -688,6 +710,9 @@
     handoff.close();
     try {
       await reviewClient.open(id, tool);
+      // Plain Open in keeps the notes.
+      const kept = notesBy.get(id)?.length ?? 0;
+      if (kept) notice = `Your ${plural(kept, 'note')} ${kept === 1 ? 'is' : 'are'} still here. The button under ${kept === 1 ? 'it sends it' : 'them sends them'} along.`;
     } catch (error) {
       notice = message(error);
     }
@@ -946,6 +971,11 @@
                 onPage={(next) => pages.set(target.checkout.id, next)}
                 notify={(value) => { notice = value; }}
                 tabs={tabBar}
+                notes={notesBy.get(target.checkout.id)}
+                {notesClient}
+                agent={target.checkout.tool}
+                about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
+                onNotes={(next) => notesBy.set(target.checkout.id, next)}
               >
                 {#snippet actions()}
                   {#if displayedStatus && step}
@@ -1037,7 +1067,7 @@
     </div>
   {/if}
 
-  <div class="notice-stack">
+  <div class="notice-stack" id={STACK_ID}>
     {#if notice}
       <div class="notice">
         <span role="status">{notice}</span>

@@ -68,7 +68,11 @@
 @container (max-width: 620px) {
   .file .long { display: none; }
   .file .short { display: inline; }
-  .file .kind, .sec .sub { display: none; }
+  .file .kind { display: none; }
+}
+/* Beside the notes margin a page is often under 620 px; the subtitle truncates there and goes only when very narrow. */
+@container (max-width: 480px) {
+  .sec .sub { display: none; }
 }
 
 .body { border-bottom: 1px solid var(--rule); }

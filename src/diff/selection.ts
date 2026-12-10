@@ -151,3 +151,13 @@ export function selectionText(diff: FileDiffMetadata, range: SelectedLineRange, 
     return line.endsWith('\n') ? line : line + '\n';
   }).join('');
 }
+
+/** The diff's lines in reading order, one per row, for moving between them with the keyboard. */
+export function rowLines(diff: FileDiffMetadata, layout: DiffLayout): { side: SelectionSide; line: number }[] {
+  const lines: { side: SelectionSide; line: number }[] = [];
+  for (const row of rows(diff, layout)) {
+    const line = row.additions ?? row.deletions;
+    if (line) lines.push({ side: row.additions ? 'additions' : 'deletions', line: line.number });
+  }
+  return lines;
+}

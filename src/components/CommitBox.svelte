@@ -5,6 +5,7 @@
   import type { CommitClient, CommitMemory, CommitPreview } from '../commit-client';
   import { textOf } from '../review-client';
   import { plural } from '../review-page';
+  import { inStack } from '../message-stack';
 
   /** The manual commit: the message form, file choices, Edit message, and the message after a commit. */
   let { checkoutId, status, client, onComplete, onPush, last = $bindable() }: {
@@ -170,7 +171,7 @@
 </script>
 
 {#if shown && last}
-  <section class="step-message" aria-label="Last commit">
+  <section class="step-message" aria-label="Last commit" {@attach inStack}>
     {#if last.notice}<p class="warning-text" role="alert">{last.notice}</p>{/if}
     {#if receipt}
       <p role="status">

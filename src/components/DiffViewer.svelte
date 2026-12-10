@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte';
   import type { SelectedLineRange } from '@pierre/diffs';
   import type { DiffInput } from '../diff/patch';
-  import type { ViewerControls, ViewerOptions } from '../diff/viewer';
+  import type { LineMark, LineNotes, ViewerControls, ViewerLine, ViewerOptions } from '../diff/viewer';
 
   type State = 'text' | 'loading' | 'empty' | 'binary' | 'large' | 'error';
   type UnavailableState = Exclude<State, 'text'>;
@@ -15,11 +15,15 @@
     placeholder?: Snippet<[UnavailableState]>;
     /** Grow to the diff's height inside a page that scrolls, instead of scrolling itself. */
     fit?: boolean;
+    /** A click on a line, or Enter on the keyboard's line, starts a note there. */
+    onLine?: (line: ViewerLine, keyboard?: boolean) => void;
+    /** Lines with notes, by `lineKey`. */
+    marks?: ReadonlyMap<string, LineMark>;
   }
 
   let {
     patch, path, oldText, newText, metadata, compare, theme = 'system', colorblind = false, fit = false,
-    split = false, state: diffState = 'text', placeholder,
+    split = false, state: diffState = 'text', placeholder, onLine, marks,
   }: Props = $props();
 
   const messages = {
@@ -35,6 +39,16 @@
   let selection = $state.raw<SelectedLineRange | null>(null);
   let copyStatus = $state('');
   let pendingFind: { query?: string } | undefined;
+  /** The keyboard's line, shown as the selected line. */
+  let cursor = $state.raw<ViewerLine | null>(null);
+  let cursorText = $state('');
+  let viewportElement: HTMLElement | undefined;
+
+  // Pierre reads the marks when it renders lines; lines already on screen are marked again here.
+  $effect(() => {
+    void marks;
+    controls?.refreshMarks();
+  });
 
   const options: ViewerOptions = $derived({ theme, layout: split ? 'split' : 'unified' });
   $effect(() => controls?.setOptions(options));
@@ -48,6 +62,12 @@
   /** Read the current gutter selection for copy and hand-off actions. */
   export function getSelectedText() {
     return controls?.selectedText() ?? null;
+  }
+
+  /** The line's top on screen, in client pixels, once the diff has rendered it. */
+  export function linePosition(line: ViewerLine): number | undefined {
+    const offset = controls?.linePosition(line);
+    return offset === undefined || !viewportElement ? undefined : viewportElement.getBoundingClientRect().top + offset;
   }
 
   /** Read the gutter selection's source line numbers and sides. */
@@ -68,7 +88,8 @@
           try {
             const { mountViewer } = await import('../diff/viewer');
             if (abort.signal.aborted) return;
-            mounted = await mountViewer(node, input, () => options, reveal, updateSelection, abort.signal);
+            const notes: LineNotes | undefined = onLine ? { onLine: (line) => onLine?.(line), marks: () => marks ?? new Map() } : undefined;
+            mounted = await mountViewer(node, input, () => options, reveal, updateSelection, abort.signal, notes);
             if (abort.signal.aborted) mounted?.destroy();
             else controls = mounted;
           } catch {
@@ -95,6 +116,8 @@
       if (abort.signal.aborted) return;
       selection = range;
       copyStatus = '';
+      cursor = range && range.start === range.end && (range.endSide ?? range.side) === range.side
+        ? { side: range.side ?? 'additions', line: range.start } : null;
     }
 
     const observer = new IntersectionObserver((entries) => {
@@ -102,6 +125,7 @@
     });
     observer.observe(node);
     node.addEventListener('keydown', handleViewerKey, { signal: abort.signal });
+    viewportElement = node;
 
     return () => {
       abort.abort();
@@ -134,7 +158,52 @@
     if (text !== null) void copyLines(text);
   }
 
+  /** Arrow keys move between lines, Enter starts a note on the line, Escape lets go of it. */
+  function moveCursor(event: KeyboardEvent): boolean {
+    if (!onLine || !controls || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+    if (event.target !== viewportElement) return false;
+    if (event.key === 'Escape' && cursor) {
+      controls.select(null);
+      cursorText = '';
+      return true;
+    }
+    if (event.key === 'Enter' && cursor) {
+      onLine(cursor, true);
+      return true;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return false;
+    const lines = controls.lines();
+    if (!lines.length) return false;
+    const index = cursor ? lines.findIndex((line) => line.side === cursor?.side && line.line === cursor?.line) : -1;
+    const next = index < 0 ? lines[event.key === 'ArrowUp' ? lines.length - 1 : 0]
+      : lines[Math.max(0, Math.min(lines.length - 1, index + (event.key === 'ArrowUp' ? -1 : 1)))];
+    controls.select(next);
+    cursor = next;
+    cursorText = `Line ${next.line}${next.side === 'deletions' ? ', removed' : ''}. Enter adds a note.`;
+    showLine(next);
+    return true;
+  }
+
+  /** Keeps the keyboard's line in view in whatever scrolls the diff. */
+  function showLine(line: ViewerLine) {
+    const top = linePosition(line);
+    let scroller = viewportElement?.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    if (top === undefined || !scroller) return;
+    const box = scroller.getBoundingClientRect();
+    // The file's header is sticky at the top of the page.
+    const above = top - (box.top + 52);
+    const below = top + 24 - box.bottom;
+    if (above < 0) scroller.scrollTop += above;
+    else if (below > 0) scroller.scrollTop += below;
+  }
+
   function handleViewerKey(event: KeyboardEvent) {
+    if (moveCursor(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
     if (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) return;
     if (window.getSelection()?.isCollapsed === false) return;
@@ -163,12 +232,13 @@
       inert={!ready}
       tabindex="0"
       role="group"
-      aria-label="Diff lines. Press Control or Command F to find."
+      aria-label={onLine ? 'Diff lines. Arrow keys move between lines and Enter adds a note. Press Control F to find.' : 'Diff lines. Press Control or Command F to find.'}
       {@attach (node) => {
         const input = { patch, path, oldText, newText, compare, metadata: metadata?.previousPath ? { previousPath: metadata.previousPath } : undefined };
         return untrack(() => attachViewer(node, input));
       }}
     ></div>
+    {#if onLine}<span class="visually-hidden" role="status">{cursorText}</span>{/if}
     {#if selection}
       <div class="selection-actions">
         <span role="status">{copyStatus}</span>
@@ -252,6 +322,8 @@
   }
 
   .empty { margin: 16px; }
+
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   .selection-actions {
     position: absolute;

@@ -14,6 +14,7 @@ mod clone;
 mod commit;
 mod live;
 mod next_step;
+mod notes;
 mod page;
 mod review;
 mod work;
@@ -227,6 +228,10 @@ pub fn run() {
             actions::sync_checkout,
             actions::review_sync_target,
             actions::open_checkout,
+            notes::review_notes,
+            notes::add_review_note,
+            notes::remove_review_note,
+            notes::clear_review_notes,
             commit::prepare_commit,
             commit::confirm_commit,
             commit::rewrite_app_commit,

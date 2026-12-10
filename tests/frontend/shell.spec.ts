@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import type { CheckoutStatus, CloneResult, FileChange, Invalidation, Repository, ScanUpdate } from '../../src/client';
 import type { CommitReceipt } from '../../src/commit-client';
 import type { GhState, PullRequest } from '../../src/next-step-client';
+import type { Note } from '../../src/notes';
 
 const root = { id: 1, path: 'C:\\Projects' };
 const firstRepo: Repository = {
@@ -58,6 +59,12 @@ type MockControls = {
   /** Next-step calls, in order: push, create, edit, open, draft. */
   calls: unknown[];
   gh: GhState;
+  /** Rows the notes store holds, as the app sent them. */
+  stored: (Note & { checkoutId: string })[];
+  /** The last text written to the clipboard. */
+  clipboard: string | undefined;
+  /** Open in calls: checkout and tool. */
+  opens: [string, string][];
 };
 
 declare global {
@@ -92,10 +99,15 @@ interface MockOptions {
   longLine?: string;
   /** Nothing uncommitted: the branch’s work is all in commits. */
   committed?: boolean;
+  /** Diffs of a few lines each, a notes store, and a clipboard the test reads. */
+  notes?: boolean;
+  /** The tool that made the agent checkout, instead of T3 Code. */
+  tool?: Repository['checkouts'][number]['tool'];
 }
 
 async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}, options: MockOptions = {}) {
   await page.addInitScript(({ root, firstRepo, duplicateRepo, status, cached, saved, options }) => {
+    if (options.tool !== undefined) firstRepo.checkouts[1].tool = options.tool;
     let roots = cached ? [root] : [];
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
     const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark', ...saved } : {};
@@ -153,6 +165,31 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       'src/nav.ts': options.unreadCommit ? 'unseen' : 'seen', ...options.states,
     };
     let viewedCalls = 0;
+    const opens: [string, string][] = [];
+    const stored: (Note & { checkoutId: string })[] = [];
+    let clipboard: string | undefined;
+    if (options.notes) {
+      let next = 1;
+      window.__IGC_TEST_NOTES__ = {
+        list: async (checkoutId) => stored.filter((row) => row.checkoutId === checkoutId).map(({ checkoutId: _, ...note }) => note),
+        add: async (checkoutId, target, text) => {
+          const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim() };
+          stored.push({ checkoutId, ...note });
+          return note;
+        },
+        remove: async (checkoutId, id) => {
+          const index = stored.findIndex((row) => row.checkoutId === checkoutId && row.id === id);
+          if (index >= 0) stored.splice(index, 1);
+        },
+        clear: async (checkoutId, ids) => {
+          for (const id of ids) {
+            const index = stored.findIndex((row) => row.checkoutId === checkoutId && row.id === id);
+            if (index >= 0) stored.splice(index, 1);
+          }
+        },
+      };
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { clipboard = text; } } });
+    }
     let blobReads = 0;
     let releaseWork = () => {};
     const held = options.holdWork ? new Promise<void>((resolve) => { releaseWork = resolve; }) : undefined;
@@ -193,6 +230,13 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       patch: async (_checkout, _scope, path) => {
         patchReads += 1;
         const name = decode(path);
+        if (options.notes) {
+          const stem = name.replace(/^.*\/|\..*$/g, '');
+          return {
+            metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false, review_identity: identityOf(name) },
+            bytes: new TextEncoder().encode(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,4 @@\n export function ${stem}() {\n-  return 'before';\n+  const label = '${stem}';\n+  return label;\n }\n`),
+          };
+        }
         return {
           metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false, review_identity: identityOf(name) },
           bytes: new TextEncoder().encode(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1 @@\n-before\n+after${name === options.longLine ? ` ${"x".repeat(400)}` : ""}\n`),
@@ -206,7 +250,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       },
       page: async (id) => pageOf(id),
       sync: async () => {},
-      open: async () => {},
+      open: async (id, tool) => { opens.push([id, tool]); },
       // The agent checkout holds the only work, changed 12 minutes ago. It
       // counts what its page counts.
       recentWork: async (ids, update) => {
@@ -317,6 +361,9 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       releaseWork: () => releaseWork(),
       marks,
       preferences,
+      stored,
+      get clipboard() { return clipboard; },
+      opens,
     };
   }, { root, firstRepo, duplicateRepo, status, cached, saved, options });
   await page.goto('/');
@@ -1011,4 +1058,220 @@ test('without gh the next step after a commit is Push, and its menu says how to 
   await main.click();
   await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', '42']);
   await expect(main).toHaveCount(0);
+});
+
+// ── Notes on lines, handed to the agent (redesign step 4) ──
+
+/** Screenshots for the hand-off report live outside test-results, which Playwright clears. */
+const shot = (info: { outputPath: (name: string) => string }, name: string) =>
+  process.env.IGC_SHOTS ? `${process.env.IGC_SHOTS}/${name}` : info.outputPath(name);
+
+/** A line of a file's diff, inside Pierre's shadow root. */
+const codeLine = (page: Page, path: string, line: number, type = 'change-addition') =>
+  page.locator(`[data-wrap$="${path}"] [data-line="${line}"][data-line-type="${type}"]`);
+const margin = (page: Page) => page.getByRole('complementary', { name: /^Notes for / });
+
+async function addNote(page: Page, path: string, line: number, text: string) {
+  await codeLine(page, path, line).click();
+  const field = margin(page).getByRole('textbox', { name: new RegExp(`^Note for .* on ${path.replace(/^.*\//, '').replace('.', '\\.')}:${line}$`) });
+  await expect(field).toBeFocused();
+  await field.fill(text);
+  await field.press('Enter');
+  await expect(field).toHaveCount(0);
+}
+
+test('notes on two files survive switching away and back, preview as the prompt and are cleared when sent', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTransport(page, true, {}, { notes: true, unreadCommit: true });
+  const side = margin(page);
+  await expect(side.getByRole('heading', { name: 'Notes for T3 Code' })).toBeVisible();
+  await expect(side).toContainText('Click a line of code to leave a note for T3 Code.');
+  expect((await side.boundingBox())?.width).toBe(328);
+
+  await addNote(page, 'src/layout.ts', 2, 'Name this after what it lays out.');
+  await addNote(page, 'src/nav.ts', 3, 'Return the label from a shared helper.');
+  await expect(side.locator('.margin-head')).toContainText('2 notes');
+  // Each line is tinted and labelled; its card sits beside it.
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
+  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'note');
+  const card = side.getByRole('group', { name: 'Your note on layout.ts:2' });
+  const lineBox = await codeLine(page, 'src/layout.ts', 2).boundingBox();
+  const cardBox = await card.boundingBox();
+  expect(Math.abs((cardBox?.y ?? 0) - (lineBox?.y ?? 0))).toBeLessThan(10);
+  const send = side.getByRole('button', { name: 'Copy 2 notes for T3 Code' });
+  await expect(send).toBeVisible();
+  await expect(side.locator('.send p')).toContainText('Copies the notes with file and line. Paste into T3 Code’s chat for this folder.');
+  // The store holds the file, line, side and note: no code.
+  expect(await page.evaluate(() => window.mock.stored)).toEqual([
+    { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'Name this after what it lays out.' },
+    { checkoutId: 'agent', id: 2, path: 'src/nav.ts', side: 'additions', line: 3, text: 'Return the label from a shared helper.' },
+  ]);
+  await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ })).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: shot(info, 'notes-dark.png') });
+
+  // Notes belong to the checkout: away to the main folder and back.
+  const work = page.getByRole('complementary', { name: 'Recent work' });
+  await work.getByRole('button', { name: /^web-app in Projects/ }).click();
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('main');
+  await work.getByRole('button', { name: /^nav-polish/ }).click();
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
+  await expect(margin(page).locator('.margin-head')).toContainText('2 notes');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
+
+  const expected = [
+    'Review notes for web-app, t3/nav-polish, in C:\\Agents\\web-app\\agent:',
+    '',
+    'src/layout.ts:2',
+    '    const label = \'layout\';',
+    'Name this after what it lays out.',
+    '',
+    'src/nav.ts:3',
+    '    return label;',
+    'Return the label from a shared helper.',
+  ].join('\n');
+  await margin(page).getByRole('button', { name: 'See the prompt' }).click();
+  const dialog = page.getByRole('dialog', { name: 'What T3 Code will get' });
+  await expect(dialog.locator('pre')).toHaveText(expected);
+  await page.screenshot({ path: shot(info, 'prompt-dark.png') });
+  await dialog.getByRole('button', { name: 'Copy 2 notes for T3 Code' }).click();
+
+  await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toBe(expected);
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied with file and line. Paste into T3 Code’s chat for C:\\Agents\\web-app\\agent with Ctrl V.');
+  await expect(margin(page)).toContainText('Click a line of code to leave a note for T3 Code.');
+  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
+  expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
+  // T3 Code has no proven route to a folder, so nothing was opened.
+  expect(await page.evaluate(() => window.mock.opens)).toEqual([]);
+});
+
+test('a note can be removed, Escape lets one go, and plain Open in keeps the notes', async ({ page }) => {
+  await mockTransport(page, true, {}, { notes: true });
+  await addNote(page, 'src/layout.ts', 3, 'Inline this.');
+  const side = margin(page);
+  await expect(side.getByRole('group', { name: 'Your note on layout.ts:3' })).toContainText('Inline this.');
+
+  await page.getByRole('button', { name: 'Open in' }).click();
+  await page.getByRole('button', { name: 'Cursor' }).click();
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Your 1 note is still here.');
+  expect(await page.evaluate(() => window.mock.opens)).toEqual([['agent', 'cursor']]);
+
+  await side.getByRole('button', { name: 'Remove the note on layout.ts:3' }).click();
+  await expect(side.getByRole('group', { name: /^Your note/ })).toHaveCount(0);
+  await expect(codeLine(page, 'src/layout.ts', 3)).not.toHaveAttribute('data-igc-note');
+  expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
+
+  // An empty note is not added; Escape lets the line go.
+  await codeLine(page, 'src/layout.ts', 2).click();
+  const field = side.getByRole('textbox');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'picked');
+  await field.press('Enter');
+  await expect(side).toContainText('Type the note first.');
+  await field.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
+  // A second click on the same line lets it go too.
+  await codeLine(page, 'src/layout.ts', 2).click();
+  await expect(side.getByRole('textbox')).toBeVisible();
+  await codeLine(page, 'src/layout.ts', 2).click();
+  await expect(side.getByRole('textbox')).toHaveCount(0);
+});
+
+test('keyboard: Tab reaches the code lines, arrows move between them and Enter starts a note', async ({ page }) => {
+  await mockTransport(page, true, {}, { notes: true });
+  const wrap = page.locator('[data-wrap$="src/layout.ts"]');
+  await expect(wrap.locator('.viewport:not(.waiting)')).toBeVisible();
+  await wrap.getByRole('button', { name: 'Mark layout.ts reviewed' }).focus();
+  await page.keyboard.press('Tab');
+  const viewport = wrap.locator('.viewport');
+  await expect(viewport).toBeFocused();
+  // Context, then the removed line, then the added one.
+  await page.keyboard.press('ArrowDown');
+  await expect(wrap.getByRole('status').filter({ hasText: /^Line/ })).toHaveText('Line 1. Enter adds a note.');
+  await page.keyboard.press('ArrowDown');
+  await expect(wrap.getByRole('status').filter({ hasText: /^Line/ })).toHaveText('Line 2, removed. Enter adds a note.');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(wrap.getByRole('status').filter({ hasText: /^Line/ })).toHaveText('Line 2. Enter adds a note.');
+  await page.keyboard.press('Enter');
+  const field = margin(page).getByRole('textbox', { name: 'Note for T3 Code on layout.ts:2' });
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Keep the old return.');
+  await page.keyboard.press('Enter');
+  await expect(margin(page).getByRole('group', { name: 'Your note on layout.ts:2' })).toBeVisible();
+  // The keyboard is back in the diff, on the same line.
+  await expect(viewport).toBeFocused();
+  // A removed line takes a note on the old file's numbering.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Why was this removed?');
+  await page.keyboard.press('Enter');
+  await expect(margin(page).getByRole('group', { name: 'Your note on layout.ts:2' })).toHaveCount(2);
+  expect((await page.evaluate(() => window.mock.stored)).map((row) => [row.side, row.line])).toEqual([['additions', 2], ['deletions', 2]]);
+});
+
+test('where the app can open the tool at the folder, the button copies and opens it', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await mockTransport(page, true, { theme: 'light' }, { notes: true, tool: 'cursor' });
+  // Below about 1240 px the margin narrows, and the page bar keeps its controls.
+  expect((await margin(page).boundingBox())?.width).toBe(288);
+  await expect(nextStepArea(page).locator('.go-main')).toBeVisible();
+  await expect(page.locator('.file-chip')).toBeVisible();
+  // The default 1200 px window leaves the page about 600 px: section subtitles still show.
+  await expect(page.locator('.sec .sub').first()).toBeVisible();
+  await page.screenshot({ path: shot(info, 'notes-1200-light.png') });
+  await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
+  const send = margin(page).getByRole('button', { name: 'Copy 1 note, open Cursor' });
+  await expect(margin(page).locator('.send p')).toContainText('Copies the note with file and line, then opens Cursor in this folder.');
+  await send.click();
+  await expect.poll(() => page.evaluate(() => window.mock.opens)).toEqual([['agent', 'cursor']]);
+  expect(await page.evaluate(() => window.mock.clipboard)).toContain('src/layout.ts:2\n    const label = \'layout\';\nUse a constant.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Cursor is opening in C:\\Agents\\web-app\\agent');
+});
+
+test('notes in light, with a card pushed down beside a neighbour', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTransport(page, true, { theme: 'light' }, { notes: true, unreadCommit: true });
+  await addNote(page, 'src/layout.ts', 2, 'Name this after what it lays out.');
+  await addNote(page, 'src/layout.ts', 3, 'And return it directly.');
+  const first = await margin(page).getByRole('group', { name: 'Your note on layout.ts:2' }).boundingBox();
+  const second = await margin(page).getByRole('group', { name: 'Your note on layout.ts:3' }).boundingBox();
+  expect((second?.y ?? 0)).toBeGreaterThanOrEqual((first?.y ?? 0) + (first?.height ?? 0));
+  await codeLine(page, 'src/nav.ts', 2).click();
+  await margin(page).getByRole('textbox').fill('Is the label translated?');
+  await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ })).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: shot(info, 'notes-light.png') });
+});
+
+test('messages at the foot of the window stack instead of overlapping', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await mockTransport(page, true, {}, { gh: 'ready', notes: true });
+  const area = nextStepArea(page);
+  await area.locator('.go-main').click();
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await commit.getByLabel('Summary').fill('Polish the navigation');
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click();
+  await area.locator('.go-main').click();
+  const form = page.getByRole('dialog', { name: /^Open a pull request/ });
+  await form.getByLabel('Title').fill('Navigation polish');
+  await form.getByRole('button', { name: 'Open pull request' }).click();
+  // The commit, the pull request and a notice, all at once.
+  await page.getByRole('button', { name: 'Open in' }).click();
+  await page.getByRole('button', { name: /^Copy checkout path/ }).click();
+  const boxes = await Promise.all([
+    page.getByRole('region', { name: 'Last commit' }),
+    page.getByRole('region', { name: 'Pull request' }),
+    page.locator('.notice:not(.clone-notice)').filter({ hasText: 'Checkout path copied.' }),
+  ].map(async (item) => { await expect(item).toBeVisible(); return (await item.boundingBox())!; }));
+  for (let a = 0; a < boxes.length; a++) {
+    for (let b = a + 1; b < boxes.length; b++) {
+      const apart = boxes[a].y + boxes[a].height <= boxes[b].y || boxes[b].y + boxes[b].height <= boxes[a].y;
+      expect(apart, `messages ${a} and ${b} overlap`).toBe(true);
+    }
+  }
+  // None covers the notes margin's foot or the window's right edge.
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  expect(right).toBeLessThan(1280 - 16);
 });

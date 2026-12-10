@@ -605,6 +605,64 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   assert(!calls.some((args) => args.includes('merge')), 'The app never merges');
 }
 
+/** The Windows clipboard's text, or undefined when it holds none. */
+function clipboardText() {
+  const read = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw'], { encoding: 'utf8' });
+  return read.status === 0 ? read.stdout.replace(/\r?\n$/, '') : undefined;
+}
+
+function setClipboardText(text) {
+  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -Value ([Console]::In.ReadToEnd())'], { input: text, encoding: 'utf8' });
+}
+
+/** A note on a line of the feature commit: stored without code, kept across a reload, previewed and sent. */
+async function checkNotes(page, appData, screenshotDir) {
+  const wait = { timeout: timeout.ipc };
+  const { DatabaseSync } = await import('node:sqlite');
+  const rows = () => {
+    const db = new DatabaseSync(path.join(appData, 'state.db'), { readOnly: true });
+    try {
+      return { columns: db.prepare("SELECT name FROM pragma_table_info('review_notes')").all().map((row) => row.name),
+        notes: db.prepare('SELECT path, side, line, text FROM review_notes').all().map((row) => ({ ...row })) };
+    } finally {
+      db.close();
+    }
+  };
+  const margin = page.getByRole('complementary', { name: /^Notes for / });
+  await expect(margin).toBeVisible(wait);
+  const line = page.locator('.review-page .viewport:not(.waiting) [data-line-type="change-addition"]').first();
+  await line.click(wait);
+  const field = margin.getByRole('textbox');
+  await field.fill('Say what the feature does.', wait);
+  await field.press('Enter', wait);
+  const card = margin.getByRole('group', { name: /^Your note on / });
+  await expect(card).toHaveCount(1, wait);
+  await expect(line).toHaveAttribute('data-igc-note', 'note', wait);
+  // The app's SQLite store holds the file, line, side and note: no code.
+  await expect.poll(() => rows().notes.length, wait).toBe(1);
+  const stored = rows();
+  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text']);
+  assert.equal(stored.notes[0].text, 'Say what the feature does.');
+  assert.equal(stored.notes[0].side, 'additions');
+  // Notes outlive the window's page.
+  await page.reload(wait);
+  await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);
+  await margin.getByRole('button', { name: 'See the prompt' }).click(wait);
+  const dialog = page.getByRole('dialog', { name: /^What .+ will get$/ });
+  const prompt = (await dialog.locator('pre').textContent(wait)) ?? '';
+  assert.match(prompt, /^Review notes for .+:\n\n\S+:\d+\n {4}\S.*\nSay what the feature does\.$/);
+  if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'notes-prompt-native.png'), animations: 'disabled' });
+  const before = clipboardText();
+  try {
+    await dialog.getByRole('button', { name: /^Copy 1 note/ }).click(wait);
+    await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(0, wait);
+    await expect.poll(() => rows().notes.length, wait).toBe(0);
+    await expect.poll(() => clipboardText()?.replace(/\r\n/g, '\n'), wait).toBe(prompt);
+  } finally {
+    if (before !== undefined) setClipboardText(before);
+  }
+}
+
 async function checkClone(page, fixture) {
   const wait = { timeout: timeout.ipc };
   const external = path.join(fixture.world, 'clones with spaces');
@@ -797,6 +855,9 @@ async function run(args) {
         stage = 'walk the next step: commit, push, pull request with a fake gh';
         await checkNextStep(page, fixture, gh, screenshots);
         summary.nextStep = true;
+        stage = 'leave a note on a line and send it to the clipboard';
+        await checkNotes(page, appData, screenshots);
+        summary.notes = true;
         stage = 'clone the fixture remote inside and outside watched folders';
         await checkClone(page, fixture);
         summary.clone = true;
