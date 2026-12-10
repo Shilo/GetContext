@@ -1,5 +1,7 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
+#[cfg(windows)]
+pub mod clone;
 pub mod commit;
 mod isolation;
 mod review;

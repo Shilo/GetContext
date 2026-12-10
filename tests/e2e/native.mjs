@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { build } from 'vite';
@@ -376,6 +376,50 @@ async function checkSync(page, fixture) {
   }
 }
 
+async function checkClone(page, fixture) {
+  const wait = { timeout: timeout.ipc };
+  const external = path.join(fixture.world, 'clones with spaces');
+  await mkdir(external);
+  const remote = pathToFileURL(fixture.sync.remote).href;
+  const trigger = page.locator('.checkout-trigger');
+  const dialog = page.getByRole('dialog', { name: 'Clone repository' });
+  const name = dialog.getByLabel('Repository folder name');
+
+  for (const parent of [external, fixture.roots[0]]) {
+    await page.getByRole('button', { name: 'Commands', exact: true }).click(wait);
+    const search = page.getByRole('searchbox', { name: 'Search commands' });
+    await search.fill('clone repository', wait);
+    await search.press('Enter', wait);
+    await dialog.getByLabel('Repository URL').fill(remote, wait);
+    await dialog.getByLabel('Parent folder').fill(parent, wait);
+    await expect(name).toHaveValue('sandbox-remote', wait);
+    await name.fill('review copy', wait);
+    const destination = path.join(parent, 'review copy');
+    await expect(dialog.getByText(destination, { exact: true })).toBeVisible(wait);
+    await name.press('Enter', wait);
+    await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing checkout…)$/, wait);
+    await expect(page.locator('.clone-notice strong')).toHaveText('Repository cloned', wait);
+    await expect(trigger).toHaveAttribute('title', destination, wait);
+    await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible(wait);
+    assert(existsSync(path.join(destination, '.git', 'config')));
+  }
+
+  const roots = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_roots'));
+  assert.deepEqual(pathSet(roots.filter((root) => root.checkoutOnly).map((root) => root.path)),
+    pathSet([path.join(external, 'review copy'), path.join(fixture.roots[0], 'review copy')]));
+  assert(!roots.some((root) => nativePath(root.path) === nativePath(external)),
+    'Cloning should register the checkout without adding its parent');
+  await page.reload(wait);
+  await expect(trigger).toHaveAttribute('title', path.join(fixture.roots[0], 'review copy'), wait);
+  await trigger.click(wait);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill('review copy', wait);
+  await expect(page.getByRole('option')).toHaveCount(2, wait);
+  await search.fill(path.join(external, 'review copy'), wait);
+  await search.press('Enter', wait);
+  await expect(trigger).toHaveAttribute('title', path.join(external, 'review copy'), wait);
+}
+
 async function checkWindowControls(page, processId, executable) {
   const wait = { timeout: timeout.launch };
   const windowState = async (action = 'Read') => {
@@ -520,6 +564,9 @@ async function run(args) {
         await checkShell(page, screenshots);
         stage = 'push and fast-forward against the local fixture remote';
         await checkSync(page, fixture);
+        stage = 'clone the fixture remote inside and outside watched folders';
+        await checkClone(page, fixture);
+        summary.clone = true;
         stage = 'exercise the integrated window controls';
         await checkWindowControls(page, app.pid, exe);
         assert.equal(summary.pageErrors, 0, 'WebView2 reported an uncaught JavaScript error');

@@ -6,6 +6,7 @@
 | [SIMPLICITY.md](SIMPLICITY.md) | Online comparison, control inventory, reviewer debate, decision and participant test plan. |
 | [CLONE-HANDOFF.md](CLONE-HANDOFF.md) | User journey, interaction states, and acceptance checks for cloning a remote repository. |
 | [REDESIGN-HANDOFF.md](REDESIGN-HANDOFF.md) | Research and design mandate for rethinking the AI-native workflow. |
+| [CLONE.md](CLONE.md) | URL-first clone interaction, destination handling and recovery. |
 | [simplicity/](simplicity/) | Three interactive layout comparisons with matching fixtures and screenshots. |
 | [archive/](archive/) | **Frozen** past attempts, each with its HTML, screenshots, and the user's feedback on it. Never edit an archived attempt. |
 

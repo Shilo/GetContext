@@ -320,6 +320,31 @@ pub fn set_repository_hidden(
         .map_err(|error| error.to_string())
 }
 
+#[cfg(windows)]
+pub fn register_clone(
+    app: &AppHandle,
+    git: &Git,
+    path: &Path,
+) -> Result<(igc_core::store::Root, Repository), String> {
+    let inventory = repositories::inspect(path, |cwd, args| git.read(cwd, args))
+        .map_err(|error| error.to_string())?;
+    let path = discovery::canonical_folder(path).map_err(|error| format!("{error:?}"))?;
+    let key = raw_path(&inventory.selected.common_dir);
+    let metadata = serde_json::to_string(&inventory).map_err(|error| error.to_string())?;
+    let observation = RootObservation {
+        locations: BTreeSet::from([inventory.selected.root.clone()]),
+        ..RootObservation::default()
+    };
+    let store = app.state::<Mutex<Store>>();
+    let mut store = store.lock().map_err(|_| "App state is unavailable")?;
+    let root = store
+        .register_clone(&path, &key, &metadata, &observation.serialize()?)
+        .map_err(|error| error.to_string())?;
+    let sources = merge_sources(store.cached_repository(&key).map_err(|e| e.to_string())?)?;
+    let root_ids = sources[&key].root_ids.iter().copied().collect();
+    Ok((root, card(&inventory, root_ids, true, false)))
+}
+
 struct CancelScan(Arc<AtomicBool>);
 
 impl Drop for CancelScan {
@@ -393,9 +418,17 @@ fn run_scan(
                 }
             });
         }
+        let limits = if root.checkout_only {
+            ScanLimits {
+                max_depth: 0,
+                max_entries: 1,
+            }
+        } else {
+            ScanLimits::default()
+        };
         let outcome = discovery::scan_with_limits(
             &[Path::new(&root.path)],
-            ScanLimits::default(),
+            limits,
             || scan.cancelled(),
             |event| match event {
                 DiscoveryEvent::Candidate { path, .. } => {
@@ -406,7 +439,11 @@ fn run_scan(
             },
         );
         drop(tx);
-        outcome
+        if root.checkout_only && outcome == ScanOutcome::DepthLimitReached {
+            ScanOutcome::Complete
+        } else {
+            outcome
+        }
     });
 
     let result = scan.finish(outcome);

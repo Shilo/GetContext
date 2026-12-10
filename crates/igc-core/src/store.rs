@@ -56,6 +56,7 @@ impl From<rusqlite::Error> for OpenError {
 pub struct Root {
     pub id: i64,
     pub path: String,
+    pub checkout_only: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -91,7 +92,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=3).contains(&version) {
+        if !(0..=4).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -151,6 +152,12 @@ impl Store {
                  PRAGMA user_version = 3;",
             )?;
         }
+        if version < 4 {
+            migration.execute_batch(
+                "ALTER TABLE roots ADD COLUMN checkout_only INTEGER NOT NULL DEFAULT 0;
+                 PRAGMA user_version = 4;",
+            )?;
+        }
         migration.commit()?;
         let mode: String = db.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
         if !mode.eq_ignore_ascii_case("wal") {
@@ -163,22 +170,26 @@ impl Store {
     pub fn add_root(&self, path: &str) -> Result<Root> {
         let id = self.db.query_row(
             "INSERT INTO roots (path) VALUES (?1)
-             ON CONFLICT (path) DO UPDATE SET path = excluded.path RETURNING id",
+             ON CONFLICT (path) DO UPDATE SET checkout_only = 0 RETURNING id",
             [path],
             |row| row.get(0),
         )?;
         Ok(Root {
             id,
             path: path.into(),
+            checkout_only: false,
         })
     }
 
     pub fn roots(&self) -> Result<Vec<Root>> {
-        let mut stmt = self.db.prepare("SELECT id, path FROM roots ORDER BY id")?;
+        let mut stmt = self
+            .db
+            .prepare("SELECT id, path, checkout_only FROM roots ORDER BY id")?;
         stmt.query_map([], |row| {
             Ok(Root {
                 id: row.get(0)?,
                 path: row.get(1)?,
+                checkout_only: row.get(2)?,
             })
         })?
         .collect()
@@ -234,6 +245,45 @@ impl Store {
         metadata: &str,
     ) -> Result<()> {
         let tx = self.db.transaction()?;
+        Self::cache_in_transaction(&tx, root_id, common_dir, inventory, metadata)?;
+        tx.commit()
+    }
+
+    /// Save only the explicit checkout and its confirmed inventory, together.
+    pub fn register_clone(
+        &mut self,
+        path: &str,
+        common_dir: &str,
+        inventory: &str,
+        metadata: &str,
+    ) -> Result<Root> {
+        let tx = self.db.transaction()?;
+        let (id, checkout_only) = tx.query_row(
+            "INSERT INTO roots (path, checkout_only) VALUES (?1, 1)
+             ON CONFLICT (path) DO UPDATE SET path = excluded.path RETURNING id, checkout_only",
+            [path],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Self::cache_in_transaction(&tx, id, common_dir, inventory, metadata)?;
+        tx.execute(
+            "DELETE FROM hidden_repositories WHERE common_dir = ?1",
+            [common_dir],
+        )?;
+        tx.commit()?;
+        Ok(Root {
+            id,
+            path: path.into(),
+            checkout_only,
+        })
+    }
+
+    fn cache_in_transaction(
+        tx: &rusqlite::Transaction<'_>,
+        root_id: i64,
+        common_dir: &str,
+        inventory: &str,
+        metadata: &str,
+    ) -> Result<()> {
         tx.execute(
             "INSERT INTO repository_cache (root_id, common_dir, metadata, available, observed)
              VALUES (?1, ?2, ?3, 1, (SELECT coalesce(max(observed), 0) + 1 FROM repository_cache))
@@ -246,7 +296,7 @@ impl Store {
              ON CONFLICT (common_dir) DO UPDATE SET metadata = excluded.metadata",
             params![common_dir, inventory],
         )?;
-        tx.commit()
+        Ok(())
     }
 
     /// Reconcile a root after traversal. A missing entry has no replacement

@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 export interface RootFolder {
   id: number;
   path: string;
+  checkoutOnly?: boolean;
 }
 
 export type AgentTool = 'claude' | 'codex' | 't3' | 'cursor' | 'copilot';
@@ -39,7 +40,15 @@ export interface ScanResult {
   count: number;
 }
 
-export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'railExpanded' | 'selectedCheckout';
+export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'railExpanded' | 'selectedCheckout' | 'cloneParent';
+
+export type CloneProblem = 'remote' | 'parent' | 'name' | 'destination_exists' | 'destination_unavailable'
+  | 'authentication' | 'host_key' | 'connection' | 'timed_out' | 'git_failed' | 'move_failed' | 'path_too_long';
+
+export type CloneResult =
+  | { kind: 'complete'; root: RootFolder; repository: Repository }
+  | { kind: 'failed'; problem: CloneProblem; path: string | null; remaining: string | null; downloaded: boolean }
+  | { kind: 'unlisted'; path: string };
 
 export interface FileChange {
   path: string;
@@ -68,7 +77,8 @@ export type Invalidation = { checkoutIds: string[]; rootIds: number[] };
 
 export interface GitClient {
   getRoots(): Promise<RootFolder[]>;
-  chooseFolder(): Promise<string | null>;
+  chooseFolder(forClone?: boolean): Promise<string | null>;
+  cloneRepository(remote: string, parent: string, name: string, onFinishing: () => void): Promise<CloneResult>;
   addRoot(path: string): Promise<RootFolder>;
   removeRoot(id: number): Promise<boolean>;
   getPreferences(): Promise<Partial<Record<Preference, string>>>;
@@ -92,7 +102,11 @@ export function createClient(): GitClient {
   }
   return {
     getRoots: () => invoke('get_roots'),
-    chooseFolder: () => invoke('choose_folder'),
+    chooseFolder: (forClone = false) => invoke('choose_folder', { forClone }),
+    cloneRepository(remote, parent, name, onFinishing) {
+      const progress = new Channel<'finishing'>(onFinishing);
+      return invoke('clone_repository', { remote, parent, name, progress });
+    },
     addRoot: (path) => invoke('add_root', { path }),
     removeRoot: (id) => invoke('remove_root', { id }),
     getPreferences: () => invoke('get_preferences'),

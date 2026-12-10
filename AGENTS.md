@@ -6,6 +6,7 @@ Read this file first. It says what the project is, where it stands, and which de
 
 - **The native Windows app is in integration and hardening.** Read **[HANDOFF.md](HANDOFF.md) first** for the mandate, then [STATUS.md](docs/STATUS.md) for implementation and release gates.
 - The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. First-time participant testing remains open.
+- [Clone repository](docs/design/CLONE.md) is available from the empty workspace and command palette on Windows.
 - The [Phase 0 spikes](docs/spikes/README.md) selected Tauri 2.13 and Pierre as the diff integration candidate. Windows watch, AI commit, T3 hand-off and cleanup still have production verification gates in [STATUS.md](docs/STATUS.md).
 - The autonomous defaults from [HANDOFF.md §9](HANDOFF.md) are recorded in [CONCERNS §5](docs/CONCERNS.md) and the [PROPOSAL decision log](docs/PROPOSAL.md).
 

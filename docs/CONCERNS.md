@@ -269,6 +269,7 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 - [ ] Decide light-mode word-diff contrast (1.25:1 separation is the weakest token; 05 §5.3).
 
 ### Verify (facts not yet confirmed)
+- [ ] Include finding **Clone repository** from the empty workspace in first-time participant testing. Verify that people with a Git URL distinguish it from **Add folder**. [Clone design](design/CLONE.md)
 - [ ] T3 Code: whether `t3code://` or the exe can open a folder; the meaning of `T3-Head-Moved-At`; T3's local session state.
 - [ ] Exact non-interactive, no-tools flags for `claude -p` and `codex exec` when used as a commit-message generator.
 - [ ] Claude Desktop's default branch prefix; Cursor's local worktree folder; whether Codex `/undo` still exists (02 open questions).

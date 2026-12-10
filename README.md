@@ -2,6 +2,8 @@
 
 A Windows desktop client for reviewing Git changes across repositories and agent worktrees. Add a parent folder to discover repositories and linked checkouts. Use the checkout picker to switch by repository, branch, or path.
 
+Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a Git repository. Paste its URL, choose a parent folder, and confirm the new checkout’s name. The clone appears in your workspace when it’s ready.
+
 ## Review changes
 
 - **Changes** shows live local edits in a unified diff. Apply the refresh cue when you’re ready to see incoming changes.

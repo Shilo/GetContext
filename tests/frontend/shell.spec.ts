@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import type { CheckoutStatus, FileChange, Invalidation, Repository, ScanUpdate } from '../../src/client';
+import type { CheckoutStatus, CloneResult, FileChange, Invalidation, Repository, ScanUpdate } from '../../src/client';
 
 const root = { id: 1, path: 'C:\\Projects' };
 const firstRepo: Repository = {
@@ -43,6 +43,9 @@ type MockControls = {
   statusReads: string[];
   patchReads: number;
   preferences: Record<string, string>;
+  cloneRequest?: { remote: string; parent: string; name: string };
+  finishClone: (outcome: CloneResult) => void;
+  finishDownload: () => void;
 };
 
 declare global {
@@ -60,10 +63,17 @@ async function mockTransport(page: Page, cached: boolean) {
     let emit: (update: ScanUpdate) => void;
     let invalidate: (event: Invalidation) => void;
     let finishScan: () => void;
+    let finishClone: (outcome: CloneResult) => void;
+    let finishDownload: () => void;
     const scan = new Promise<void>((resolve) => { finishScan = resolve; });
     window.__IGC_TEST_TRANSPORT__ = {
       getRoots: async () => roots,
       chooseFolder: async () => root.path,
+      cloneRepository: (remote, parent, name, onFinishing) => {
+        window.mock.cloneRequest = { remote, parent, name };
+        finishDownload = onFinishing;
+        return new Promise((resolve) => { finishClone = resolve; });
+      },
       addRoot: async () => { roots = [root]; return root; },
       removeRoot: async () => true,
       getPreferences: async () => preferences,
@@ -103,6 +113,14 @@ async function mockTransport(page: Page, cached: boolean) {
     };
     window.mock = {
       finish: () => finishScan(),
+      finishDownload: () => finishDownload(),
+      finishClone: (outcome) => {
+        if (outcome.kind === 'complete') {
+          if (!repositories.some(({ id }) => id === outcome.repository.id)) repositories.push(outcome.repository);
+          roots = [...roots, outcome.root];
+        }
+        finishClone(outcome);
+      },
       publish: (repo) => {
         const index = repositories.findIndex(({ id }) => id === repo.id);
         if (index < 0) repositories.push(repo);
@@ -143,7 +161,7 @@ test('chooses a root and streams an actionable checkout before discovery complet
   const issues: Error[] = [];
   page.on('pageerror', (error) => issues.push(error));
   await expect(page.getByRole('heading', { name: 'Find your repositories' })).toBeVisible();
-  await page.getByRole('button', { name: 'Choose folder' }).click();
+  await page.getByRole('button', { name: 'Add folder' }).click();
   await expect(page.getByRole('heading', { name: 'Finding repositories' })).toBeVisible();
   await page.evaluate((repo) => window.mock.publish(repo), firstRepo);
   await expect(page.getByRole('button', { name: 'web-app · main' })).toBeVisible();
@@ -152,6 +170,111 @@ test('chooses a root and streams an actionable checkout before discovery complet
   await page.evaluate(() => window.mock.finish());
   await expect(page.getByText('Finding repositories…')).toBeHidden();
   expect(issues).toEqual([]);
+});
+
+const cloneRoot = { id: 2, path: 'C:\\My Projects\\review copy', checkoutOnly: true };
+const cloneRepo: Repository = {
+  ...firstRepo, id: 'new-clone', name: 'review copy', path: cloneRoot.path, rootIds: [2],
+  checkouts: [{ ...firstRepo.checkouts[0], id: 'cloned-main', path: cloneRoot.path }],
+};
+
+test('first-run clone shows the destination, retains inputs on conflict, and opens the checkout', async ({ page }, info) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mockTransport(page, false);
+  const launch = page.getByRole('button', { name: 'Clone repository' });
+  await expect(page.getByRole('button', { name: 'Add folder' })).toBeVisible();
+  await launch.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Clone repository' });
+  const remote = dialog.getByLabel('Repository URL');
+  const parent = dialog.getByLabel('Parent folder');
+  const name = dialog.getByLabel('Repository folder name');
+  await expect(remote).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(launch).toBeFocused();
+  await page.keyboard.press('Enter');
+  const url = 'https://example.com/team/review%20copy.git';
+  await remote.fill(url);
+  await expect(name).toHaveValue('review copy');
+  await page.keyboard.press('Tab');
+  await expect(parent).toBeFocused();
+  await parent.fill('C:\\My Projects');
+  await expect(dialog.getByText(cloneRoot.path, { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('clone-empty-light.png') });
+  await name.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Cloning repository…')).toBeVisible();
+  await page.evaluate((path) => window.mock.finishClone({
+    kind: 'failed', problem: 'destination_exists', path, remaining: null, downloaded: false,
+  }), cloneRoot.path);
+  await expect(dialog.getByText(/already exists/)).toBeVisible();
+  await expect(remote).toHaveValue(url);
+  await expect(parent).toHaveValue('C:\\My Projects');
+  await expect(name).toBeFocused();
+  await name.fill('review copy 2');
+  await name.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.mock.cloneRequest?.name)).toBe('review copy 2');
+  await page.evaluate(() => window.mock.finishDownload());
+  await expect(page.getByText('Preparing checkout…')).toBeVisible();
+  const path = cloneRoot.path + ' 2';
+  await page.evaluate((outcome) => window.mock.finishClone(outcome), {
+    kind: 'complete', root: { ...cloneRoot, path },
+    repository: { ...cloneRepo, path, checkouts: [{ ...cloneRepo.checkouts[0], path }] },
+  });
+  await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', path);
+  await expect(page.locator('.checkout-trigger')).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.cloneParent)).toBe('C:\\My Projects');
+});
+
+test('palette clone lets review switch, reports incomplete files, and deduplicates discovery', async ({ page }, info) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await mockTransport(page, true);
+  const trigger = page.locator('.checkout-trigger');
+  await expect(trigger).toHaveAttribute('title', firstRepo.checkouts[1].path);
+  await expect(page.getByRole('region', { name: 'Diff for src/layout.ts' })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox', { name: 'Search commands' }).fill('clone');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Clone repository' });
+  const remote = dialog.getByLabel('Repository URL');
+  const url = 'git@example.com:team/review-copy.git';
+  await remote.fill(url);
+  await dialog.getByRole('button', { name: 'Browse…' }).click();
+  const name = dialog.getByLabel('Repository folder name');
+  await expect(name).toBeFocused();
+  await name.fill('review copy');
+  await page.screenshot({ path: info.outputPath('clone-populated-dark.png') });
+  await name.press('Enter');
+  await page.evaluate(() => window.mock.finishClone({
+    kind: 'failed', problem: 'connection', path: 'C:\\Projects\\review copy',
+    remaining: 'C:\\Projects\\.igc-clone-fixture', downloaded: false,
+  }));
+  await expect(page.getByText(/An incomplete clone may remain at/)).toBeVisible();
+  await page.getByRole('button', { name: 'Edit and retry' }).click();
+  await expect(remote).toBeFocused();
+  await expect(remote).toHaveValue(url);
+  await expect(name).toHaveValue('review copy');
+  await name.press('Enter');
+  await trigger.click();
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill(duplicateRepo.path);
+  await search.press('Enter');
+  await expect(trigger).toHaveAttribute('title', duplicateRepo.path);
+  await page.evaluate((repo) => window.mock.publish(repo), cloneRepo);
+  await page.evaluate((repository) => window.mock.finishClone({
+    kind: 'complete', root: { id: 2, path: repository.path, checkoutOnly: true }, repository,
+  }), cloneRepo);
+  const open = page.getByRole('button', { name: 'Open repository' });
+  await expect(open).toBeVisible();
+  await expect(trigger).toHaveAttribute('title', duplicateRepo.path);
+  await open.click();
+  await expect(trigger).toHaveAttribute('title', cloneRepo.path);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await search.fill(cloneRepo.path);
+  await expect(page.getByRole('option')).toHaveCount(1);
 });
 
 test('restores cached identity, searches and browses exact checkouts, and applies updates in place', async ({ page }) => {
