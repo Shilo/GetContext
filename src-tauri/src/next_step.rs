@@ -110,24 +110,18 @@ pub struct Drafting(Mutex<Option<Arc<AtomicBool>>>);
 fn fallback_text(reason: ManualFallback) -> &'static str {
     match reason {
         ManualFallback::Cancelled => "Stopped.",
-        ManualFallback::DiffTooLarge => {
-            "The change is too large to send, so you write the message."
-        }
-        ManualFallback::LauncherMissing => {
-            "Claude Code isn’t installed where the app looks for it, so you write the message."
-        }
-        ManualFallback::AuthenticationRequired => {
-            "Claude Code isn’t signed in, so you write the message."
-        }
-        ManualFallback::TimedOut => "Claude Code took too long, so you write the message.",
+        ManualFallback::DiffTooLarge => "The change exceeds Claude Code’s draft limit.",
+        ManualFallback::LauncherMissing => "Install Claude Code to generate drafts.",
+        ManualFallback::AuthenticationRequired => "Sign in to Claude Code to generate drafts.",
+        ManualFallback::TimedOut => "Claude Code timed out.",
         ManualFallback::UnsupportedVersion => {
             "This Claude Code version is older than the one the app verified (2.1.332), so you write the message."
         }
         ManualFallback::UnsupportedAuthentication => {
-            "Claude Code is signed in another way than a Claude subscription, so you write the message."
+            "Drafting requires a Claude subscription login."
         }
         ManualFallback::UnverifiedLauncher | ManualFallback::IsolationUnverified => GATE_OFF,
-        _ => "Claude Code couldn’t write it, so you write the message.",
+        _ => "Claude Code couldn’t generate a draft.",
     }
 }
 
@@ -197,7 +191,7 @@ pub async fn draft_pull_request(app: AppHandle, checkout_id: String) -> Result<D
                 input.push_str(&commit.subject);
                 input.push('\n');
             }
-            input.truncate(MAX_DIFF_BYTES.min(input.len()));
+            input.truncate(input.floor_char_boundary(MAX_DIFF_BYTES));
             Ok((checkout.root.clone(), input.into_bytes()))
         })?;
         Ok(draft_with(&app, &root, &input, generate_pull_request_text))
@@ -221,6 +215,7 @@ fn push(
     checkout: &CheckoutIdentity,
     expected_head: &str,
     expected_branch: &str,
+    set_upstream: bool,
 ) -> Result<(), String> {
     let target = git.sync_target(&checkout.root).map_err(sync_error)?;
     if target.head != expected_head
@@ -233,6 +228,11 @@ fn push(
     if target.upstream.is_some() {
         git.sync(&target, SyncAction::Push, &credentials)
             .map_err(sync_error)
+    } else if !set_upstream {
+        Err(
+            "The branch has no upstream. Refresh the review and confirm before publishing it."
+                .into(),
+        )
     } else {
         git.publish(&target, &credentials).map(|_| ()).map_err(|error| match error {
             SyncError::NoUpstream => "This repository has no remote to push to.".into(),
@@ -250,10 +250,17 @@ pub async fn push_branch(
     checkout_id: String,
     expected_head: String,
     expected_branch: String,
+    set_upstream: bool,
 ) -> Result<(), String> {
     blocking(move || {
         for_checkout(&app, &checkout_id, |git, checkout| {
-            push(git, checkout, &expected_head, &expected_branch)
+            push(
+                git,
+                checkout,
+                &expected_head,
+                &expected_branch,
+                set_upstream,
+            )
         })
     })
     .await
@@ -598,6 +605,7 @@ pub async fn create_pull_request(
     base: String,
     title: String,
     body: String,
+    set_upstream: bool,
 ) -> Result<PullRequest, String> {
     blocking(move || {
         checked_text(&title, &body)?;
@@ -607,7 +615,13 @@ pub async fn create_pull_request(
         let root = checkout_root(&app, &checkout_id)?;
         let gh = ready_gh(&root)?;
         for_checkout(&app, &checkout_id, |git, checkout| {
-            push(git, checkout, &expected_head, &expected_branch)
+            push(
+                git,
+                checkout,
+                &expected_head,
+                &expected_branch,
+                set_upstream,
+            )
         })?;
         let output = run_gh(
             &gh,

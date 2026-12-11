@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dismiss, findingTarget, flaggedLabel, openFindings, reviewedMessage, reviewInput, walkOrder } from './ai-review';
+import { dismiss, findingTarget, flaggedLabel, openFindings, reviewInput, walkOrder } from './ai-review';
 import type { AiState, Finding } from './ai-review';
 import { promptText } from './notes';
 import type { Note } from './notes';
@@ -64,13 +64,10 @@ describe('findings', () => {
     expect(findingTarget(findings[0], true)).toEqual({ path: 'src/a.ts', side: 'deletions', line: 2 });
   });
 
-  it('are counted on the button and in the message', () => {
+  it('are counted on the button', () => {
     expect(flaggedLabel(2, 3)).toBe('Claude flagged 2');
     expect(flaggedLabel(0, 3)).toBe('Claude flagged nothing else');
     expect(flaggedLabel(0, 0)).toBe('Claude flagged nothing');
-    expect(reviewedMessage(3, 2, 0)).toBe('Claude read 3 files and flagged 2 lines. They are in the margin beside the code: add each to your notes or dismiss it.');
-    expect(reviewedMessage(1, 0, 0)).toBe('Claude read 1 file and flagged nothing. That is a suggestion, not a check: read the changes as usual.');
-    expect(reviewedMessage(3, 1, 1)).toContain('(1 file too large to send, listed for it to read in the folder)');
   });
 
   it('kept as a note go to the agent saying whose they were', () => {

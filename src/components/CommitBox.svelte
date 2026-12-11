@@ -1,7 +1,7 @@
 <script lang="ts">
   import { X } from '@lucide/svelte';
   import type { CheckoutStatus } from '../client';
-  import { groupFiles, selectionOf } from '../commit-client';
+  import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory, CommitPreview } from '../commit-client';
   import { textOf } from '../review-client';
   import { plural } from '../review-page';
@@ -14,7 +14,7 @@
     client: CommitClient;
     onComplete: () => void;
     /** Pushes after a commit; resolves to why it could not. */
-    onPush: () => Promise<string | undefined>;
+    onPush: (head: string, branch: string | null) => Promise<string | undefined>;
     last?: CommitMemory;
   } = $props();
 
@@ -30,6 +30,7 @@
   let busy = $state(false);
   let preparing = $state(false);
   let error = $state('');
+  let draftFallback = $state('');
   let prepared = $state.raw<CommitPreview>();
   const receipt = $derived(last?.receipt);
   let frozen = $state.raw<CheckoutStatus>();
@@ -37,7 +38,7 @@
   const files = $derived(groupFiles(status));
   const frozenFiles = $derived(frozen ? groupFiles(frozen) : []);
   const writingAllowed = $derived(Boolean(status.branch && !status.operation && !status.files.some((file) => file.kind === 'conflict')));
-  // Its message changes, and it undoes, only while it is HEAD and not pushed.
+  // The backend checks the receipt, reflog and local remote-tracking refs.
   const canRewrite = $derived(Boolean(receipt && !last?.pushed && status.head === receipt.oid));
   const canUndo = $derived(canRewrite && Boolean(last?.canUndo));
   const shown = $derived(Boolean(last && !last.dismissed && (last.receipt || last.notice)));
@@ -51,12 +52,13 @@
   }
 
   /** Opens the message form. "Choose which files" opens it with the file list showing. */
-  export function start(options: { choose?: boolean; push?: boolean } = {}) {
+  export function start(options: { choose?: boolean; push?: boolean; fallback?: string } = {}) {
     if (busy || !writingAllowed || !files.length) return;
     editing = false;
     thenPush = Boolean(options.push);
     chooseOpen = Boolean(options.choose);
     error = '';
+    draftFallback = options.fallback ?? '';
     frozen = status;
     included = files.map((file) => file.path);
     workingFiles = [];
@@ -121,16 +123,13 @@
             canUndo: Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path)),
           };
           if (thenPush) {
-            const failed = await onPush();
+            const failed = await onPush(outcome.receipt.oid, frozen?.branch ?? null);
             remember(failed ? { pushError: failed } : { pushed: true });
           }
         } else {
-          const oid = outcome.oid.slice(0, 8);
           last = {
             canUndo: false, files: 0, wrote: 'You', pushed: false,
-            notice: outcome.state === 'indexNeedsReview'
-              ? `Commit ${oid} was published. Review staged changes before committing again.`
-              : `Confirm whether ${oid} appears in History and check staged changes before retrying.`,
+            notice: commitRecovery(outcome),
           };
         }
       }
@@ -176,7 +175,7 @@
     {#if receipt}
       <p role="status">
         Committed {plural(last.files || 1, 'file')}: “<b title={receipt.oid}>{receipt.subject}</b>”.
-        {last.wrote === 'You' ? 'You wrote the message.' : `${last.wrote} wrote the message.`}
+        {#if last.wrote !== 'You'}Drafted by {last.wrote}.{/if}
         {#if last.pushed}{' '}Pushed.{/if}
         {#if last.pushError}{' '}<span class="warning-text">Not pushed: {last.pushError}</span>{/if}
       </p>
@@ -199,9 +198,10 @@
       <button class="button" type="button" aria-label="Close commit" onclick={() => dialog?.close()} disabled={busy}><X /></button>
     </header>
     {#if editing}
-      <p class="muted">The commit has not been pushed, so changing its message is safe.</p>
+      <p class="muted">Saving replaces the current commit. If you shared it outside this app, keep its original message.</p>
       <label>Commit message <textarea bind:value={draftMessage} rows="8"></textarea></label>
     {:else}
+      {#if draftFallback}<p class="muted" role="status">{draftFallback}</p>{/if}
       <label>Summary <input bind:value={draftSubject} maxlength="200" /></label>
       <label>Description <textarea bind:value={draftBody} rows="3"></textarea></label>
       <details class="file-options" open={chooseOpen}>

@@ -2,9 +2,7 @@
 
 *Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Last updated 2026-12-10 for the [work-first redesign](design/REDESIGN.md).*
 
-For the current Windows build, see [STATUS.md](STATUS.md). The release gates cover automatic commit messages, direct agent-app handoff, and cleanup removal. The current app provides manual commits with an exact patch review, copy-path and copy-prompt handoff, and disk inventory.
-
-Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. They are prototyped in [design/redesign/ui/](design/redesign/ui/index.html) and are not in the app yet.
+The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
 ## The guiding idea
 
@@ -54,7 +52,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
   - A review mark is keyed by **git blob ID** (file content), so:
     - **reviewing uncommitted work carries over when the agent commits it**, and you never re-read it;
     - it survives the agent amending or rebasing;
-    - a file the agent edits again comes back, marked **"Changed since you read it"**, with an amber bar on the new lines. **Show only what is new** hides the rest.
+    - a file the agent edits again comes back marked **"Changed since you read it"**. **Show only what is new** compares against the reviewed blob when Git already has it. For a missing blob, the page keeps the badge and shows the full diff. Per-line amber markers are prototype-only.
   - **Generated files fold.** Lockfiles and generated code sit under one line per group ("2 generated files") and are not counted as files to read. They are never hidden.
   - **Recent work** replaces "What's new": every piece of work with unread files that changed in the last 3 days, across all repos ([§2](#2-multi-repo-features)).
   - First run: commits older than 24 h start as reviewed. Uncommitted work is always shown.
@@ -68,7 +66,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Why:** the app returns the human to the agent with context, instead of keeping them inside the app.
 - **What:**
   - **Notes on lines (v1 · redesign, was v1.1):** click a line of code, type a note, press Enter. Notes collect in a margin beside the code, each with its file and line. Findings kept from an AI review join them.
-  - **One button under the notes sends them** to the tool that did the work, in that folder. Its label says what will really happen: "Open Claude with 2 notes" where the tool accepts a prefilled message, "Copy 2 notes, open T3 Code" where it does not. Nothing is sent until the user presses Enter in that tool.
+  - **One button under the notes copies a prompt.** The T3 Code and Codex routes then ask the tool to open that folder. Claude uses the clipboard only. Paste and submit in the agent tool when ready. The app supplies no prefilled messages.
   - **See the prompt** previews the message. The notes go out as one prompt in the `path:line` form that other review tools use.
   - **Copy as prompt (v1):** `@path:line` plus the selected code, formatted the way Claude Code and Codex accept `@path` mentions. Paste it straight into the agent chat.
   - **Open in… (v1):** one click launches your tool *at that worktree's path*. Built-in presets: **Claude Code, Claude Desktop, Codex, T3 Code**, VS Code/Cursor, Windows Terminal, Explorer. These are user-editable command templates with `{path}`, `{branch}`, `{file}` and `{line}`. The tool that created a worktree is offered first. Whether T3 Code can be opened with a message is still unverified, so it gets the clipboard; see [CONCERNS §3](CONCERNS.md).
@@ -88,19 +86,20 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
   | Main folder with commits to push | **Push N commits** | |
 
 - **Commit:**
-  1. Clicking sends the included files' diff (plus the last ~10 commit subjects and any `AGENTS.md`/`CLAUDE.md` commit conventions) to the user's **installed agent CLI** (Claude Code `claude -p`, Codex `codex exec`; T3 if it offers a CLI). The CLI writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled.
+  1. Clicking sends the included files' diff to the user's **installed Claude Code CLI**. The CLI writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled. Context from commit history and convention files is planned.
   2. The app commits immediately. Hooks run normally.
-  3. A message shows what was committed, with **Edit message** and **Undo**. Editing amends the message only, which is allowed while the commit is HEAD and unpushed.
+  3. A message shows what was committed, with **Edit message** and **Undo** for eligible app commits. The backend checks HEAD, the reflog and local remote-tracking refs. Publishing elsewhere can escape those local checks. See [CONCERNS §2](CONCERNS.md#2-ai-commit-new-feature-see-features-15-concerns).
 - **Pull request:**
   1. The same CLI writes the title and description from the branch's commits.
   2. The app pushes the branch and runs `gh pr create`.
   3. A message shows the number and title, with **Edit title and description** and **Open on GitHub**. There is no preview first, by the owner's decision, and a pull request has no Undo ([CONCERNS §2b](CONCERNS.md)).
   4. From then on the header shows the pull request's number and checks. Its state is read through `gh` when the checkout is opened or fetched. Nothing polls in the background.
-  - The app does not merge. "Open on GitHub" is the way there.
-- **Nothing commits, pushes or opens a pull request without a click.** "Commit and push" is one click.
+  - **Generate title and description** in the manual form fills both fields for editing when Claude Code is available. Publishing requires the form's Open pull request button. The app does not merge.
+- **Nothing commits, pushes or opens a pull request without a click.** A first push also asks before setting the branch's upstream in local Git config. This includes Commit and push and pull requests for branches without an upstream.
 - **Progressive disclosure for manual work:** "Write the message myself" expands the classic summary and description fields, and "Choose which files" shows the file checkboxes. A setting, "Review message before committing", shows the generated message for approval first (off by default).
 - **Fallback:** if no agent CLI is detected, the manual fields are the default and the ✦ button explains how to enable it. If `gh` is missing or signed out, the step after a commit is Push, and the menu says how to enable pull requests (proposed; [CONCERNS §2b](CONCERNS.md)).
-- **Rules:** the app makes no model calls of its own and stores no API keys. The CLI runs non-interactively with no tool use (flags to be verified). There is a one-time disclosure naming which tool receives the diff. Large diffs are capped and summarized. No AI attribution trailer by default (a setting).
+- **Rules:** the app makes no model calls of its own and stores no API keys. Claude Code drafting runs non-interactively with no tools and a one-time disclosure. A draft over the input limit falls back to manual entry. AI review shares the Settings › AI switch and uses Read, Grep and Glob.
+- **Authentication:** the built-in Claude Code route currently uses the CLI's existing first-party Claude subscription login. CLI-managed API credentials and Codex authentication are proposed follow-up work. The Git client would still keep no key.
 - Concerns and open questions: [CONCERNS §2](CONCERNS.md) and [§2b](CONCERNS.md).
 
 ### 1.6 Agent recognition: **v1** (labels only)
@@ -197,7 +196,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes |
 | Push / Pull / Fetch | v1 | Header buttons, shown when relevant. Pull is ff-only, with guided rebase. Credentials via Git Credential Manager plus SSH askpass |
 | Discard | v1 | Goes to the Recycle Bin |
-| Undo last commit | v1 | Only while unpushed. Offered in the message that follows a commit |
+| Undo last commit | v1 | Offered for eligible app commits, with HEAD, reflog and local remote-tracking checks. External publications can escape those checks |
 | Branch switch | v1 · redesign | From the branch name in the header. Refused while an agent is writing in that folder |
 | Branch create | v1.1 | — |
 | Hunk staging, stash, cherry-pick, interactive rebase, conflict editor, LFS/submodule/remote management UI | out / later | — |

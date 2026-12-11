@@ -6,6 +6,8 @@ Nothing here runs Git or calls a model. Actions change an in-memory fixture and 
 
 ## The chosen UI
 
+The current app's control count and a proposed trim are in the [clutter review](CLUTTER.md).
+
 The owner chose layout A, "One page" ([REDESIGN §11](../REDESIGN.md)). It is a working prototype in [ui/](ui/index.html), on the same fixture as the four layouts below.
 
 Open [ui/index.html](ui/index.html) in a browser. It opens in the theme Windows is set to and remembers the sidebar. To force a state, add to the address:

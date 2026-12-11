@@ -3,7 +3,7 @@
   import CommitBox from './CommitBox.svelte';
   import { menuKeys } from './menu';
   import type { CheckoutStatus } from '../client';
-  import { groupFiles, selectionOf } from '../commit-client';
+  import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory } from '../commit-client';
   import type { Step } from '../next-step';
   import { splitDraft } from '../next-step-client';
@@ -44,6 +44,7 @@
   let menuPlace = $state('');
   let menuOpen = $state(false);
   let notice: HTMLDialogElement;
+  let upstreamDialog: HTMLDialogElement;
   let pendingAi: (() => void) | undefined;
   let form: HTMLDialogElement;
   let formMode = $state<'create' | 'edit'>('create');
@@ -85,10 +86,23 @@
     notice.showModal();
   }
 
-  async function push(): Promise<string | undefined> {
-    if (!status.head || !status.branch) return 'This folder is on no branch.';
+  async function approveUpstream(branch: string): Promise<boolean> {
+    if (status.branch !== branch) return false;
+    upstreamDialog.returnValue = '';
+    upstreamDialog.showModal();
+    const confirmed = await new Promise<boolean>((resolve) => {
+      upstreamDialog.addEventListener('close', () => resolve(upstreamDialog.returnValue === 'publish'), { once: true });
+    });
+    return confirmed && status.branch === branch;
+  }
+
+  async function push(head: string | null, branch: string | null): Promise<string | undefined> {
+    if (!head || !branch) return 'This folder is on no branch.';
+    const needsUpstream = !status.upstream;
+    const setUpstream = needsUpstream && await approveUpstream(branch);
+    if (needsUpstream && !setUpstream) return 'Publishing was canceled.';
     try {
-      await client.push(checkoutId, status.head, status.branch);
+      await client.push(checkoutId, head, branch, setUpstream);
       onComplete('push');
       return undefined;
     } catch (failure) {
@@ -107,30 +121,30 @@
 
   /** The agent CLI writes the message from exactly the files committed, then the app commits. */
   async function aiCommit(thenPush: boolean) {
-    const files = groupFiles(status);
+    const snapshot = status;
+    const files = groupFiles(snapshot);
     busy = 'Writing message…';
     try {
-      const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), status);
+      const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
       const draft = await client.draftCommit(checkoutId, preview.id);
       if (!draft.text) {
-        if (draft.fallback) notify(draft.fallback);
-        commitBox.start({ push: thenPush });
+        commitBox.start({ push: thenPush, fallback: draft.fallback ?? undefined });
         return;
       }
       busy = 'Committing…';
       const outcome = await commitClient.confirm(checkoutId, preview.id, draft.text);
       if (outcome.state !== 'complete') {
-        notify(`Commit ${outcome.oid.slice(0, 8)} was published, but check History and the staged files before committing again.`);
+        notify(commitRecovery(outcome));
         onComplete('commit');
         return;
       }
-      last = { receipt: outcome.receipt, files: preview.files.length, wrote: ai ?? 'You', pushed: false, notice: '', canUndo: Boolean(status.head) };
-      onComplete('commit');
+      last = { receipt: outcome.receipt, files: preview.files.length, wrote: ai ?? 'You', pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
       if (thenPush) {
         busy = 'Pushing…';
-        const failed = await push();
+        const failed = await push(outcome.receipt.oid, snapshot.branch);
         last = { ...last, ...(failed ? { pushError: failed } : { pushed: true }) };
       }
+      onComplete('commit');
     } catch (failure) {
       notify(message(failure));
       onComplete('commit');
@@ -141,21 +155,25 @@
 
   async function pushOnly(count: number) {
     if (busy) return;
+    const head = status.head;
     busy = 'Pushing…';
-    const failed = await push();
+    const failed = await push(head, status.branch);
     busy = '';
     if (failed) notify(failed);
     else {
+      if (last?.receipt?.oid === head && last) {
+        last = { ...last, pushed: true };
+        if (!last.dismissed) return;
+      }
       notify(`Pushed ${plural(count, 'commit')}.`);
-      if (last?.receipt) last = { ...last, pushed: true };
     }
   }
 
-  function writeYourself(mode: 'create' | 'edit', title = '', body = '') {
+  function writeYourself(mode: 'create' | 'edit', title = '', body = '', fallback = '') {
     formMode = mode;
     formTitle = title;
     formBody = body;
-    formError = '';
+    formError = fallback;
     form.showModal();
   }
 
@@ -180,8 +198,7 @@
       const draft = await client.draftPullRequest(checkoutId);
       busy = '';
       if (!draft.text) {
-        if (draft.fallback) notify(draft.fallback);
-        writeYourself('create', suggestedTitle());
+        writeYourself('create', suggestedTitle(), '', draft.fallback ?? '');
         return;
       }
       const { title, body } = splitDraft(draft.text);
@@ -192,12 +209,36 @@
     }
   }
 
+  async function draftIntoForm() {
+    busy = 'Writing title and description…';
+    formError = '';
+    try {
+      const draft = await client.draftPullRequest(checkoutId);
+      if (!draft.text) {
+        formError = draft.fallback ?? 'Claude Code couldn’t write a draft. You can try again.';
+        return;
+      }
+      const { title, body } = splitDraft(draft.text);
+      formTitle = title;
+      formBody = body;
+    } catch (failure) {
+      formError = message(failure);
+    } finally {
+      busy = '';
+    }
+  }
+
   /** Pushes the branch and runs gh pr create. There is no preview first, by the owner's decision. */
   async function create(title: string, body: string, wrote: string): Promise<boolean> {
-    if (!status.head || !status.branch || !page.base) return false;
+    const { head, branch, upstream } = status;
+    const base = page.base;
+    if (!head || !branch || !base) return false;
+    formError = '';
     busy = 'Opening pull request…';
     try {
-      const made = await client.createPullRequest(checkoutId, status.head, status.branch, page.base, title, body);
+      const setUpstream = !upstream && await approveUpstream(branch);
+      if (!upstream && !setUpstream) return false;
+      const made = await client.createPullRequest(checkoutId, head, branch, base, title, body, setUpstream);
       opened = { pullRequest: made, wrote };
       if (last?.receipt) last = { ...last, pushed: true };
       onComplete('pullRequest');
@@ -224,7 +265,7 @@
     busy = 'Saving…';
     try {
       const changed = await client.editPullRequest(checkoutId, current.number, formTitle.trim(), formBody);
-      opened = { pullRequest: changed, wrote: 'You' };
+      opened = { pullRequest: changed, wrote: 'You', edited: true };
       form.close();
       onPullRequest();
     } catch (failure) {
@@ -292,12 +333,14 @@
 {#if opened && !opened.dismissed}
   <section class="step-message" aria-label="Pull request" {@attach inStack}>
     <p role="status">
-      Opened pull request #{opened.pullRequest.number} “<b>{opened.pullRequest.title}</b>”.
-      {opened.wrote === 'You' ? 'You wrote the title and description.' : `${opened.wrote} wrote the title and description.`}
+      {opened.edited ? 'Updated' : 'Opened'} PR #{opened.pullRequest.number} “<b>{opened.pullRequest.title}</b>”.
+      {#if opened.wrote !== 'You'}Drafted by {opened.wrote}.{/if}
     </p>
     <span class="message-actions">
       <button class="text-action" onclick={() => opened && writeYourself('edit', opened.pullRequest.title, opened.pullRequest.body)}>Edit title and description</button>
-      <button class="text-action" onclick={() => opened && openOnGitHub(opened.pullRequest.number)}>Open on GitHub</button>
+      {#if step.kind !== 'open' || step.pullRequest.number !== opened.pullRequest.number}
+        <button class="text-action" onclick={() => opened && openOnGitHub(opened.pullRequest.number)}>Open on GitHub</button>
+      {/if}
       <button class="icon-button" aria-label="Dismiss the pull request message" onclick={() => { if (opened) opened = { ...opened, dismissed: true }; }}><X /></button>
     </span>
   </section>
@@ -338,16 +381,35 @@
   </div>
 </dialog>
 
+<dialog bind:this={upstreamDialog} class="popover step-dialog" aria-labelledby="upstream-heading">
+  <form class="step-form" method="dialog">
+    <h2 id="upstream-heading">Publish {status.branch} and set its upstream?</h2>
+    <p>The app pushes this branch and saves its upstream in this repository’s local Git config. Future pushes and pulls will use that upstream.</p>
+    <footer>
+      <button class="button" value="cancel">Cancel</button>
+      <button class="button primary" value="publish">Publish and set upstream</button>
+    </footer>
+  </form>
+</dialog>
+
 <dialog bind:this={form} class="popover step-dialog" aria-labelledby="pr-form-heading"
   oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form class="step-form" onsubmit={(event) => { event.preventDefault(); void submitForm(); }}>
     <h2 id="pr-form-heading">{formMode === 'create' ? `Open a pull request on ${page.base}` : 'Edit the pull request'}</h2>
     {#if formMode === 'create'}<p class="muted">The app pushes {status.branch} and opens the pull request with gh.</p>{/if}
-    <label>Title <input bind:value={formTitle} maxlength="256" required /></label>
-    <label>Description <textarea bind:value={formBody} rows="8"></textarea></label>
+    <label>Title <input bind:value={formTitle} maxlength="256" required readonly={Boolean(busy)} /></label>
+    <label>Description <textarea bind:value={formBody} rows="8" readonly={Boolean(busy)}></textarea></label>
     {#if formError}<p class="warning-text" role="alert">{formError}</p>{/if}
     <footer>
       {#if busy}<span class="muted" role="status">{busy}</span>{/if}
+      {#if formMode === 'create' && ai}
+        {#if busy.startsWith('Writing')}
+          <button class="button" type="button" onclick={() => void client.cancelDraft()}>Stop</button>
+        {:else}
+          <button class="button" type="button" disabled={Boolean(busy)}
+            onclick={() => withNotice(() => void draftIntoForm())}>Generate title and description</button>
+        {/if}
+      {/if}
       <button class="button" type="button" disabled={Boolean(busy)} onclick={() => form.close()}>Cancel</button>
       <button class="button primary" type="submit" disabled={Boolean(busy) || !formTitle.trim()}>
         {formMode === 'create' ? 'Open pull request' : 'Save'}

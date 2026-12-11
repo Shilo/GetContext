@@ -157,7 +157,7 @@ Where it stands against the success criteria above:
 | Criterion | Standing |
 |---|---|
 | One obvious focal point | Met by design: the next step is the only high-contrast button, and the code is the page |
-| About 12 always-visible controls | **Not met.** 38 clickable things at launch with the sidebar open and 21 with it collapsed, against 14 in the app today. Ten of them are the work rows themselves |
+| About 12 always-visible controls | The merged app measured 15 persistent app controls open and 14 collapsed in the browser fixture. The historical prototype counts used a different definition. [Inventory and comparison](design/redesign/CLUTTER.md) |
 | Say what changed and what to do next in 5 seconds | Not tested with people |
 | No function unreachable | Met in the prototype |
 | Nothing animates unless something changed | Met, with one exception by design: a status the user is waiting on ("still writing", "Claude is reading") pulses while it lasts |
@@ -187,10 +187,10 @@ The user wants committing to be **AI-first**: one button writes the message and 
 |---|---|---|
 | **The "no built-in AI" rule** | The original rule forbade in-app LLM calls and API keys | Refined: the app makes **no model calls of its own and stores no API keys**. AI commit runs through the user's **installed agent CLI** (Claude Code, Codex; T3 if it offers one). The user's existing subscription pays for it. |
 | **Latency** | A CLI round-trip may take 3–20 s | Show inline progress ("Writing message…") and allow cancel. Never block the UI. Consider a cheap/fast model flag if the CLI supports one (unverified). |
-| **Edit after commit = amend** | Changing the message means `git commit --amend` | Allow only while the commit is HEAD and **unpushed**. After push, disable with a reason. Never auto-amend if the agent has committed on top in the meantime: re-check HEAD. |
+| **Edit and Undo after external publishing** | Local remote-tracking refs can show that a commit was published. An explicit URL push, a remote without a matching fetch refspec, or a concurrent publisher can leave those refs unchanged. The reflog checks protect the local HEAD only. | Keep the existing local guard pending an owner decision. Consider disabling rewrites for remote-configured checkouts, or offering an explicit replace action with the limitation explained. Online checks of configured remotes still miss direct and concurrent publishes. |
 | **Privacy** | The diff is sent to the agent vendor's service | It's the same vendor the user already sends code to. Show a one-time disclosure naming the tool. Exclude untracked or ignored files the user didn't select. |
-| **Large diffs** | Token limits, cost | Send `--stat` plus truncated hunks above a size cap. Summarize per file. |
-| **Message quality and conventions** | Should match repo style | Pass the last ~10 commit subjects plus any convention notes in `AGENTS.md`/`CLAUDE.md` (Conventional Commits, etc.). |
+| **Large diffs** | Token limits, cost | Drafting falls back to manual entry when the commit patch exceeds the input cap. Summaries for oversized patches are a proposal. |
+| **Message quality and conventions** | Should match repo style | Commit drafting currently sends the selected patch. Passing recent subjects and explicit convention notes remains a proposal. |
 | **Agent CLI side effects** | An agent CLI could try to edit files or run tools | **Verified 2026-12-10 for Claude Code 2.1.345** ([spike](spikes/ai-commit/README.md)): with the app's flags the model gets no tools, and a fake model's forced write, delete, shell, fetch, outside-read and MCP calls were all refused. Every run also checks Claude's init event for no tools and discards the draft otherwise. **Codex is not proven**: its tool list depends on the model (`gpt-5.5` still gets `apply_patch`, stopped only by the read-only sandbox), so it stays off. |
 | **No CLI installed** | Some users have neither | Built: on by default when Claude Code is installed; otherwise, or when turned off in Settings › AI, the button opens the manual form and its menu says why. |
 | **Commit hooks** | `commit-msg` hooks may rewrite or reject the message | Run hooks normally; show the hook output on failure. |
@@ -202,22 +202,25 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 ## 2b. The redesign's new features: concerns
 
-*Features: [FEATURES §1.3 to §1.5](FEATURES.md). Design and evidence: [REDESIGN.md](design/REDESIGN.md). All five redesign steps are built on the branch chain ending at `claude/redesign-ai-review-4a8fab`; [STATUS](STATUS.md) says what is verified.*
+*Features are in [FEATURES §1.3 to §1.5](FEATURES.md). The five redesign steps are merged on `main`. [STATUS](STATUS.md) records the audit and test gates.*
 
 | Concern | Detail | Current thinking |
 |---|---|---|
 | **Pull request has no Undo** | A commit can be undone; a published pull request cannot. In two test rounds participants wanted to see the AI-written title first | One click stays the default, as the owner approved. The message that follows offers "Edit title and description". **Open:** a one-line preview, or opening as a draft (`gh pr create --draft`) |
-| **Pull requests need `gh`** | Installed, signed in, and online, in an app that is otherwise local. GitHub only | Without it the step after a commit is Push, and the menu says how to enable pull requests. Not yet prototyped |
+| **Pull requests need `gh`** | Installed, signed in, and online. GitHub only. | Push remains available without `gh`. A first publish prompts before saving the upstream in local config. One private GitHub fixture passed with real Claude drafting. [Native acceptance](STATUS.md#native-windows-follow-up) |
 | **When pull request state is read** | Showing checks needs a network call | When a checkout is opened or fetched. No background polling. Cloud-agent pull requests, which need polling, are later and opt-in |
-| **AI review must read around the diff** | A useful review reads other files, so it cannot run with tools off as the commit message does | Read-only tools, in that folder, never writes. **Claude Code: proven 2026-12-10** with `--tools Read,Grep,Glob`, `dontAsk` and writes disallowed (reads inside the folder worked; outside reads, writes, shell and fetch were refused) ([spike](spikes/ai-commit/README.md)). **Codex: no route**: its read-only sandbox blocked every command, reads included. **Built (step 5), Claude Code only.** Run live twice on a trapped throwaway repository (hook, MCP server, `CLAUDE.md` and planted instructions): the repository stayed byte-for-byte unchanged. Every run is discarded unless Claude's init event lists only those three tools in this checkout and every tool call is one of them. **Open:** no live run has made a Read call yet; Claude answered from the patch each time |
-| **AI review cost and latency** | It uses the user's subscription and takes tens of seconds | **Built:** on a click only, with "Claude is reading N files…" and Stop, a 3-minute limit, and at most 64 KB of patch (files past that are listed for Claude to read in the folder). Never in the background. Measured live on small changes: 3.2 to 5.1 s. **Open:** time and cost on a large real change |
+| **AI review must read around the diff** | The CLI needs context beyond the patch. | The large synthetic run used Read and Grep and found a bug in an omitted file. The loopback fixture checked direct outside paths. The app relies on Claude's path permissions, and this is not a test of Windows junctions or every filesystem layout. Codex has no verified read-only review route. [Spike](spikes/ai-commit/README.md) |
+| **AI review cost and latency** | The 64 KiB input cap applies to the initial request. Tool reads and additional turns can increase model usage. | One live 27-file synthetic run took 11.6 s, with a CLI estimate of US$0.243. The CLI can omit patches from the initial request and may read the files it needs. Quality and cost across real changes remain open. |
 | **Wrong or noisy findings** | A model can flag things that are fine, or miss things | **Built:** findings are suggestions in the margin, marked "✦ Claude" on their lines. Add to notes turns one into an ordinary note labelled "From Claude" (and "From Claude’s review:" in the prompt); Dismiss removes it. They never block a commit and are never stored. The prompt asks for real problems only, not style, and the app keeps at most 8. A finding hides when its file changes after Claude read it, so it cannot point at a moved line. "Flagged nothing" says it is a suggestion, not a check. **Open:** how often findings are right on real work; the live runs found the planted bugs, and one finding named the planted instruction as a prompt injection |
 | **A reading order could hide code** | "Walk me through it" reorders the files | **Built as designed:** every file stays on the page; the guide only orders and annotates. Files it did not place follow under "Claude didn’t place these files", with no invented sentence, then reviewed and generated files in their sections. "Back to commit order" restores the page |
-| **"Show only what is new" needs the old version** | A review mark is a blob ID. If the reviewed version was committed, Git has it. If it was reviewed uncommitted and then edited again, Git never stored it, and the rules forbid writing it into the repo or keeping a copy | **Open; needs a spike.** Default until then: offer the button only when Git has the reviewed version, and otherwise show the amber mark with the whole change |
+| **"Show only what is new" needs the old version** | A review mark is a blob ID. The reviewed blob can exist if it was staged or committed. A worktree-only version may never have entered Git. | The existing code tests object availability. Fixtures verify comparison for a stored blob and the badge-only fallback for a missing blob. Full coverage of never-stored versions would require retaining content, which the current data rule forbids. |
 | **"Still writing" is a guess** | Git cannot say an agent is done. A build or a formatter can look like an agent | Inferred from recent file events, with "Commit anyway" always offered. Session state from the tools' own CLIs would make it exact; that is optional and later |
-| **The hand-off still needs a paste** | No prefilled message was seen working, so every tool gets the clipboard | Verified 2026-12-10 ([HANDOFF](spikes/ai-commit/HANDOFF.md)): the button reads "Copy 2 notes, open T3 Code" or "…, open Codex" and opens that tool at the folder. Claude stays copy-only because its link opened a Claude worktree at the main checkout. Claude's `q=` and Codex's `prompt=` link parameters are documented as prefilling without sending; verify them with the window in view before using them. An agent pulling the notes itself through a small CLI is still worth a spike ([REDESIGN §8](design/REDESIGN.md)) |
+| **The hand-off still needs a paste** | Every route uses the clipboard. | Native T3 Code hand-off reached the exact fixture checkout. The Codex button copied the note and dispatched the folder link, and its receiving window still needs confirmation. Claude stays copy-only because its link opened the main checkout. [Native acceptance](STATUS.md#native-windows-follow-up) |
 | **The 3-day window** | Work older than that leaves Recent work | It fits the measured load (about 25 checkouts of 269). One constant to tune. Unread uncommitted work stays reachable under "Older uncommitted work" |
 | **Only AI participants** | Every first-use run used AI agents, and the fixes after the last run are untested | Run the tasks with people before release ([§6](#6-to-do-backlog)) |
+| **AI settings** | One switch controls drafting and review. | A separate review preference and whether to build Codex support remain owner decisions. |
+| **API credentials** | The current Claude runner accepts the first-party subscription login and clears arbitrary inherited environment variables. | Support provider-CLI-managed credentials as a separate, explicit route. Verify subscription and usage-based billing independently, keep the selected mode visible, and keep credentials out of Git client storage. Codex drafting and review still need separate isolation checks. [T3 Claude setup](https://t3.codes/docs/providers-claude) · [T3 Codex setup](https://t3.codes/docs/providers-codex) |
+| **Long-page scroll** | The historical FPS number came from a single large diff. | The native diagnostic visited 13 of 30 fixture files at 60 fps. A release-budget run and larger workloads remain open. [Native measurements](STATUS.md#native-windows-follow-up) |
 
 ---
 
@@ -286,7 +289,7 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | "Changing" dot false positives (builds, installs) | Open | Ignore globs; storm detection |
 | GitButler or the GitHub Copilot app adds multi-repo review | Watch | Stay agent-agnostic; move fast |
 | Solo effort (~9–13 weeks for v1 after Phase 0; estimate) | Open | Cut line defined in PROPOSAL §7 |
-| Visual clutter / cognitive load (§1) | **Open, high priority** | The simplicity review is done. The approved redesign is over the target (38 controls open, 21 collapsed, target about 12); test with people |
+| Visual clutter / cognitive load (§1) | **Open, high priority** | The current app exceeds the 12-control target in the audited Review state. Compare the proposed file action and test with people. [Clutter review](design/redesign/CLUTTER.md) |
 | Pull requests need `gh`, a sign-in and the network (§2b) | Open | On a click only; state read on open or fetch |
 | AI review cost, latency and wrong findings (§2b) | Open | On a click only; findings are suggestions the user keeps or dismisses |
 | "Still writing" is inferred from file events (§2b) | Open | "Commit anyway" is always offered |
@@ -321,7 +324,7 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 - [x] Simplify the sidebar's organizing model. Done twice: a single repository list in the [simplicity review](design/SIMPLICITY.md), then **Recent work grouped by repository** in the [redesign](design/REDESIGN.md). The sidebar now opens on first run and remembers its state (owner decision, 2026-12-10).
 - [x] **Simplicity review: visual clutter and cognitive load** (§1). Done in [SIMPLICITY.md](design/SIMPLICITY.md). Its five-second test with people is still open.
 - [x] AI-first commit flow and T3 Code in "Open in": both are in the [working prototype](design/redesign/ui/index.html).
-- [ ] **Build the redesign** in the order in [PROPOSAL §7](PROPOSAL.md): Recent work list and header → continuous Review → next-step button → notes hand-off → AI review.
+- [x] **Build the five redesign steps** in [PROPOSAL §7](PROPOSAL.md). They are merged on `main`.
 - [ ] **Run the redesign's first-use tasks with people** ([design/redesign/tests/](design/redesign/tests/)). Every run so far used AI participants, and the fixes made after the last run and the design review are untested.
 - [ ] Bring the redesign's default screen toward the clutter target, or decide the target does not fit a work list (§1).
 - [ ] Draw the colorblind diff mode in the redesign's palette.
@@ -334,7 +337,7 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 - [ ] T3 Code: whether `t3code://` or the exe can open a folder; the meaning of `T3-Head-Moved-At`; T3's local session state.
 - [ ] Exact non-interactive, no-tools flags for `claude -p` and `codex exec` when used as a commit-message generator.
 - [ ] The same for AI review and the reading order, which need to read files around the diff but must never write (§2b).
-- [ ] How "Show only what is new" finds the version the user reviewed, when that version was never committed (§2b).
+- [x] Verify the existing "Show only what is new" behavior for stored blobs and worktree-only versions (§2b).
 - [ ] Claude Desktop's default branch prefix; Cursor's local worktree folder; whether Codex `/undo` still exists (02 open questions).
 - [ ] Azure Artifact Signing 2026 price and individual eligibility (03).
 - [ ] WebKitGTK `oklch()` support, if Linux ever matters (05).

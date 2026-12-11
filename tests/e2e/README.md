@@ -27,6 +27,9 @@ The test reports counts and watcher latency. The desktop process, generated fixt
 
 The `--read-only-root` mode switches off the fixture write scenarios and uses isolated app state. It prints aggregate counts without repository names. Its cleanup scan includes registered worktrees and the generated tool home.
 
+- `--live-repo owner/igc-native-verification-ID` requires approval, a private fixture repository with an initialized default branch, an existing Claude Code subscription login, and a signed-in GitHub CLI. The app reviews the generated defect, commits it with Claude's message, publishes the branch and opens one pull request. Local fixture data is removed after the run. The private repository and pull request remain for inspection.
+- `--live-handoff` requires approval and the installed T3 Code and Codex desktop apps. It creates and copies one synthetic note for each, then invokes the native hand-off. The receiving tools may retain a project or open an unsent draft.
+
 ## Full-app performance budgets on Windows
 
 Use the same interactive Windows session and `npm ci` prerequisites as the native acceptance smoke. Build the NSIS distribution normally. Build the benchmark executable separately with the `fixture-profile` Cargo feature, which enables the same temp-only state guard as the debug app. Keep the two build outputs separate.
@@ -46,11 +49,13 @@ try {
 
 The benchmark writes JSON to stdout with artifact SHA-256s, host information, individual samples and budget verdicts. It exits nonzero on a failed measured budget. Use `--diagnostic` for a debug executable or an exploratory run, and `--runs 1` for a quick smoke. Missing installer input leaves its verdict null. The benchmark reads the installer as a file only.
 
+Add `--scroll` to measure the continuous Review on 30 generated fixture files. The report includes the number of files visited, scroll distance, FPS and the 95th percentile frame time. The older single-diff FPS result used a different workload.
+
 | Measurement | Workload and threshold |
 | --- | --- |
 | Installer | File bytes, at most 10,000,000. |
 | Initial frontend | Sum of individually gzipped HTML and same-origin resources observed by the WebView on the empty first-run screen, at most 150,000 bytes. The report also gives the initial JS subtotal. |
-| Warm launch | Median of five process launches to the first observable cached sidebar project. Each relaunch uses the populated fixture database and the same WebView2 profile after the prior browser processes exit. The wall clock includes loopback CDP attachment and observation. At most 1,000 ms. |
+| Warm launch | Median of five process launches to the cached checkout picker. Each relaunch uses the populated fixture database and the same WebView2 profile after the prior browser processes exit. The wall clock includes loopback CDP attachment and observation. At most 1,000 ms. |
 | Hot status refresh | Eleven production `checkout_status` IPC round trips on the dirty fixture diff corpus after one priming call, at most 100 ms p50. Watcher debounce and diff rendering are outside this timing. |
 | Idle memory | Median of three samples targeted at 10, 15 and 20 seconds after the final cached startup. Counts the app and its WebView2 children using Windows private working set, at most blank-shell median plus 60 MiB and at most 25% of the VS Code reference. Total working set is reported for context and can count shared pages in multiple processes. |
 

@@ -82,7 +82,7 @@ pub fn generate_commit_message(
 
 /// The same one-shot generation for a pull request: a title on the first
 /// line, a blank line, then the description. `request.diff` carries the
-/// branch's commit messages and its patch.
+/// branch's commit subjects.
 pub fn generate_pull_request_text(
     request: CommitMessageRequest<'_>,
     cancelled: &AtomicBool,

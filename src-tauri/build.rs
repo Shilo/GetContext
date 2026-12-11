@@ -36,6 +36,8 @@ fn main() {
             "draft_commit_message",
             "draft_pull_request",
             "cancel_draft",
+            "ai_review",
+            "cancel_ai_review",
             "push_branch",
             "pull_request_state",
             "create_pull_request",

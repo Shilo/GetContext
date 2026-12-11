@@ -140,6 +140,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 - "Still writing" comes from the watcher: recent file events in that folder. While it holds, the next-step button waits and the branch menu will not switch that folder.
 - AI actions (commit message, pull request text, review findings, reading order) spawn the user's agent CLI on a click. Pull requests go through `gh pr create`.
 - Pull request state is read through `gh` when a checkout is opened or fetched. Nothing polls in the background.
+- The manual pull request form offers generation when a verified CLI is available. It fills the fields and waits for a separate publish action.
 
 **Concurrency rules (non-negotiable):**
 
@@ -155,6 +156,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
   - locked worktrees (Claude locks running agents) disable destructive actions.
 - **User network operations** (push, pull, fetch) *do* allow credential prompts: GCM, plus our askpass helper.
 - **Nothing is written to user repos or global config** (`safe.directory`, `fsmonitor`, commit-graph) without an explained opt-in.
+- A first publish shows a local Git config confirmation before recording the upstream. The push and pull request commands require that confirmation for a branch without an upstream.
 - **Parent-repo watchers ignore** `.claude/worktrees/**` and `.t3-worktrees/**`, even when unlisted in `.gitignore` (4 of 10 repos here).
 
 **Agent detection** (display only, never gates behaviour). A bundled signature table plus a local user-override file. Signals:
@@ -213,7 +215,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 |---|---|---|
 | **0. Spikes** (~2 wk) | De-risk and freeze the stack | (a) Rust toolchain, Tauri hello-world, then a Shiki-worker + virtual-list build. **Measure RAM** (app + WebView2 children), warm and cold start. **Freeze the shell.** (b) Recursive-watcher storm test on ~230 worktree roots (`npm install`, buffer overflow). (c) **Diff viewer bake-off** (buy by default). (d) Streaming discovery over a Tauri channel. (e) Blob-OID hashing parity under `core.autocrlf=true`. (f) AI commit CLI timing. (g) Cleanup safety on throwaway repos: junction hazard, partial removal, squash detection, sizing time, and agent tools' reactions. |
 | **1. v1** (~9–13 wk solo, AI-assisted; a rough estimate from [06 §S9](research/06-challenge-review.md)) | Features 1–14 | The user reads agent changes across several repos **and commits and pushes** without opening VS Code. |
-| **1b. Work-first redesign** (approved 2026-12-10; all five steps built on branches, not merged) | Build in this order, each step usable on its own: Recent work list and header → continuous Review → next-step button → notes hand-off → AI review | The first-use tasks in [design/redesign/tests/](design/redesign/tests/) pass with people before release |
+| **1b. Work-first redesign** (approved 2026-12-10, five steps merged on `main`) | Recent work list and header → continuous Review → next-step button → notes hand-off → AI review | The first-use tasks in [design/redesign/tests/](design/redesign/tests/) pass with people before release |
 | **2. v1.1** | Cleanup Step 2, search, branch create | — |
 | **3. v1.2** | `igc` CLI, deep link, session files, cloud-agent pull requests | — |
 | **4. Platforms & polish** | macOS, Linux, Mica, graph gutter, blame, gix if budgets are missed | — |
@@ -233,7 +235,7 @@ Launching or orchestrating agents · embedded terminal · built-in LLM / API key
 | Convention churn (paths, prefixes, trailers) | Bundled signature table plus user overrides |
 | Discovery noise (two-thirds of repos found are nested; 271 inside ignored paths) | Pass 1 only, ignored nested repos hidden, Active/Dormant grouping, Hide repo |
 | GitButler or the Copilot app adds multi-repo review | Move fast on multi-repo + worktree-aware + unread; stay agent-agnostic |
-| The redesign puts more on screen than the clutter target allows (38 controls with the sidebar open, 21 collapsed, target about 12) | Sidebar state is remembered; test with people; see [CONCERNS §1](CONCERNS.md) |
+| The redesign measured 15 persistent app controls with the sidebar open and 14 collapsed in the browser fixture, against a target of about 12 | Compare reducing repeated file actions and test with people. [Clutter review](design/redesign/CLUTTER.md) |
 | Pull requests need `gh`, a sign-in and the network, in an app that is otherwise local | On a click only; state read on open or fetch; Push remains without `gh` |
 | AI review costs the user's subscription and takes tens of seconds | On a click only, with progress and Stop |
 | "Still writing" is inferred from file events | "Commit anyway" is always offered; session state is an optional later overlay |

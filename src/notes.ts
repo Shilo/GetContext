@@ -60,15 +60,14 @@ export function sendLabel(route: Route, count: number): string {
 
 export function sendHint(route: Route, count: number): string {
   const them = count === 1 ? 'the note' : 'the notes';
-  if (route.open) return `Copies ${them} with file and line, then opens ${route.tool} in this folder. Paste into its chat.`;
-  return `Copies ${them} with file and line. Paste into ${possessive(route.tool)} chat for this folder.`;
+  return `Copies ${them} with file and line. Paste into ${possessive(route.tool)} chat.`;
 }
 
-export function sentMessage(route: Route, count: number, folder: string, openError?: string): string {
-  const copied = `${notesWord(count)} copied with file and line.`;
-  if (route.open && !openError) return `${copied} ${route.tool} is opening in ${folder}: paste into its chat with Ctrl V.`;
-  if (route.open) return `${copied} ${route.tool} didn’t open (${openError}). Paste into its chat for ${folder} with Ctrl V.`;
-  return `${copied} Paste into ${possessive(route.tool)} chat for ${folder} with Ctrl V.`;
+export function sentMessage(route: Route, count: number, openError?: string): string {
+  const copied = `${notesWord(count)} copied.`;
+  if (openError) return `${copied} ${openError}`;
+  if (route.open) return `${copied} Opening ${route.tool}.`;
+  return `${copied} Paste into ${possessive(route.tool)} chat.`;
 }
 
 /** The text of one line of a unified patch, on its side, or undefined when the patch does not show it. */

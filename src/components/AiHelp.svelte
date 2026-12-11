@@ -94,7 +94,7 @@
 <dialog bind:this={notice} class="popover step-dialog" aria-labelledby="ai-review-notice-heading">
   <div class="step-form">
     <h2 id="ai-review-notice-heading">{tool} reads this</h2>
-    <p>The app sends {tool} on this computer the changes you have not read. {tool} may also read other files in this folder, never outside it, and it can’t change, run or send anything from here. It sends what it reads to its service as it does for your other work. The app keeps no key and calls no model itself.</p>
+    <p>The app gives {tool} a list of unread files and the patches that fit. Claude Code uses its Read, Grep and Glob permissions to look for context in the checkout, and may send what it reads to its service. The app keeps no key and calls no model itself.</p>
     <footer>
       <button class="button" onclick={() => { notice.close(); pending = undefined; }}>Cancel</button>
       <button class="button primary" onclick={() => {

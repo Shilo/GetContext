@@ -13,7 +13,7 @@ export interface PullRequest {
 }
 
 /** What the last pull request action did in a folder, kept like the last commit. */
-export interface PullRequestMemory { pullRequest: PullRequest; wrote: string; dismissed?: boolean }
+export interface PullRequestMemory { pullRequest: PullRequest; wrote: string; edited?: boolean; dismissed?: boolean }
 
 /** `gh` as the app found it when the checkout was opened or fetched. */
 export type GhState =
@@ -39,9 +39,9 @@ export interface NextStepClient {
   draftCommit(checkoutId: string, confirmation: number): Promise<Draft>;
   draftPullRequest(checkoutId: string): Promise<Draft>;
   cancelDraft(): Promise<void>;
-  push(checkoutId: string, head: string, branch: string): Promise<void>;
+  push(checkoutId: string, head: string, branch: string, setUpstream: boolean): Promise<void>;
   pullRequest(checkoutId: string, branch: string | null): Promise<GhState>;
-  createPullRequest(checkoutId: string, head: string, branch: string, base: string, title: string, body: string): Promise<PullRequest>;
+  createPullRequest(checkoutId: string, head: string, branch: string, base: string, title: string, body: string, setUpstream: boolean): Promise<PullRequest>;
   editPullRequest(checkoutId: string, number: number, title: string, body: string): Promise<PullRequest>;
   openPullRequest(checkoutId: string, number: number): Promise<void>;
 }
@@ -57,10 +57,10 @@ export function createNextStepClient(): NextStepClient {
     draftCommit: (checkoutId, confirmation) => invoke('draft_commit_message', { checkoutId, confirmation }),
     draftPullRequest: (checkoutId) => invoke('draft_pull_request', { checkoutId }),
     cancelDraft: () => invoke('cancel_draft'),
-    push: (checkoutId, head, branch) => invoke('push_branch', { checkoutId, expectedHead: head, expectedBranch: branch }),
+    push: (checkoutId, head, branch, setUpstream) => invoke('push_branch', { checkoutId, expectedHead: head, expectedBranch: branch, setUpstream }),
     pullRequest: (checkoutId, branch) => invoke('pull_request_state', { checkoutId, branch }),
-    createPullRequest: (checkoutId, head, branch, base, title, body) => invoke('create_pull_request', {
-      checkoutId, expectedHead: head, expectedBranch: branch, base, title, body,
+    createPullRequest: (checkoutId, head, branch, base, title, body, setUpstream) => invoke('create_pull_request', {
+      checkoutId, expectedHead: head, expectedBranch: branch, base, title, body, setUpstream,
     }),
     editPullRequest: (checkoutId, number, title, body) => invoke('edit_pull_request', { checkoutId, number, title, body }),
     openPullRequest: (checkoutId, number) => invoke('open_pull_request', { checkoutId, number }),

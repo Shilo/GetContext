@@ -1,5 +1,13 @@
 # Phase 0 AI commit CLI spike
 
+## Independent rerun on `main`
+
+Claude Code 2.1.345 drafting exposed no tools to the loopback model. The review endpoint advertised Read, Grep, Glob and a deferred-tool placeholder. The CLI registered only Read, Grep and Glob. The tested direct outside reads and writes were refused. The fixture's inside read reached the fake model. The canary left the repository data and sentinel intact and made no request to the network canary. Its scratch probe was recorded in the test directory, so this standalone canary does not establish zero CLI filesystem activity.
+
+The production Rust draft and review tests, run against the installed CLI on disposable fixtures, took 2.32 s and 2.65 s. The review found the planted defect. The separate CLI spike with `--large` generated 27 changed files and 125,068 patch bytes. Its 63,976-byte initial request listed 13 omitted patches. Claude used Read and Grep, found all three planted code defects including the one in an omitted patch, and reported two other fixture findings. No fixture file changed. It took 11.58 s, with a CLI estimate of US$0.243337 (26,218 cache-creation input tokens, 59,345 cached input tokens, and 1,085 output tokens). This is a single synthetic sample and the estimate is not a charge to the subscription. Live app-window clicks and real-project review quality remain open.
+
+Reproduce with `node docs/spikes/ai-commit/live-review.mjs <claude.exe> --large`. It calls the installed Claude CLI once using generated fixture files.
+
 Use Claude Code as the first AI commit provider on supported versions and configurations (on by default since the 2026-12-10 verification below). Offer manual entry when the CLI or its isolation is unavailable. Keep Codex generation gated until the shipped integration can verify the model-visible tool list and isolation for the supported build and provider. Both CLIs generated viable subjects from a synthetic diff. Codex needed a version-specific setting to remove an interaction tool with one model selection.
 
 ## Verification on 2026-12-10: isolation proven for Claude Code, not for Codex

@@ -8,7 +8,7 @@ describe('the send button says what will really happen', () => {
       const route = routeFor(tool);
       expect(route).toEqual({ tool: name, open });
       expect(sendLabel(route, 2)).toBe(`Copy 2 notes, open ${name}`);
-      expect(sendHint(route, 2)).toBe(`Copies the notes with file and line, then opens ${name} in this folder. Paste into its chat.`);
+      expect(sendHint(route, 2)).toBe(`Copies the notes with file and line. Paste into ${name}’s chat.`);
     }
   });
 
@@ -16,22 +16,22 @@ describe('the send button says what will really happen', () => {
     const route = routeFor('claude');
     expect(route).toEqual({ tool: 'Claude', open: null });
     expect(sendLabel(route, 1)).toBe('Copy 1 note for Claude');
-    expect(sendHint(route, 2)).toBe('Copies the notes with file and line. Paste into Claude’s chat for this folder.');
+    expect(sendHint(route, 2)).toBe('Copies the notes with file and line. Paste into Claude’s chat.');
   });
 
   it('copies and opens where the Open in path already opens the tool at the folder', () => {
     const route = routeFor('cursor');
     expect(route).toEqual({ tool: 'Cursor', open: 'cursor' });
     expect(sendLabel(route, 2)).toBe('Copy 2 notes, open Cursor');
-    expect(sendHint(route, 1)).toBe('Copies the note with file and line, then opens Cursor in this folder. Paste into its chat.');
-    expect(sentMessage(route, 2, 'C:\\w')).toBe('2 notes copied with file and line. Cursor is opening in C:\\w: paste into its chat with Ctrl V.');
-    expect(sentMessage(route, 2, 'C:\\w', 'not found')).toContain('Cursor didn’t open (not found)');
+    expect(sendHint(route, 1)).toBe('Copies the note with file and line. Paste into Cursor’s chat.');
+    expect(sentMessage(route, 2)).toBe('2 notes copied. Opening Cursor.');
+    expect(sentMessage(route, 2, 'Cursor isn’t installed.')).toBe('2 notes copied. Cursor isn’t installed.');
   });
 
   it('names no tool when the folder’s tool is unknown', () => {
     const route = routeFor(null);
     expect(sendLabel(route, 3)).toBe('Copy 3 notes');
-    expect(sentMessage(route, 1, 'C:\\w')).toBe('1 note copied with file and line. Paste into your agent’s chat for C:\\w with Ctrl V.');
+    expect(sentMessage(route, 1)).toBe('1 note copied. Paste into your agent’s chat.');
   });
 });
 

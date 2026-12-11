@@ -34,7 +34,6 @@
   import { createAiReviewClient } from './ai-review-client';
   import type { AiState } from './ai-review';
   import type { Note } from './notes';
-  import { plural } from './review-page';
   import { createReviewClient } from './review-client';
   import type { HandoffTool, ReviewClient, ReviewPage as WorkPage, SyncAction } from './review-client';
   import { changedFiles, unreadCount } from './review-page';
@@ -732,9 +731,6 @@
     handoff.close();
     try {
       await reviewClient.open(id, tool);
-      // Plain Open in keeps the notes.
-      const kept = notesBy.get(id)?.length ?? 0;
-      if (kept) notice = `Your ${plural(kept, 'note')} ${kept === 1 ? 'is' : 'are'} still here. The button under ${kept === 1 ? 'it sends it' : 'them sends them'} along.`;
     } catch (error) {
       notice = message(error);
     }

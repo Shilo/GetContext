@@ -12,6 +12,13 @@ export interface CommitReceipt {
 export type CommitOutcome = { state: 'complete'; receipt: CommitReceipt } |
   { state: 'indexNeedsReview' | 'publicationUncertain'; oid: string };
 
+export function commitRecovery(outcome: Exclude<CommitOutcome, { state: 'complete' }>): string {
+  const oid = outcome.oid.slice(0, 8);
+  return outcome.state === 'indexNeedsReview'
+    ? `Commit ${oid} created locally. Check staged changes before committing again.`
+    : `Commit ${oid} may exist. Check History and staged changes before retrying.`;
+}
+
 export interface CommitPreview {
   id: number;
   files: ReviewedFile<{ text: string }>[];

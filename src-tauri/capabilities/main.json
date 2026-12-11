@@ -38,6 +38,8 @@
     "allow-draft-commit-message",
     "allow-draft-pull-request",
     "allow-cancel-draft",
+    "allow-ai-review",
+    "allow-cancel-ai-review",
     "allow-push-branch",
     "allow-pull-request-state",
     "allow-create-pull-request",

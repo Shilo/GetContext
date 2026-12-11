@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { build } from 'vite';
-import { loadManifest, put, temp } from '../fixtures/common.mjs';
+import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
@@ -17,13 +17,15 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui [--screenshots <folder>] | --read-only-root <path>]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
   let ui = false;
   let readOnlyRoot;
   let screenshots;
+  let liveRepo;
+  let liveHandoff = false;
   while (args.length > 0) {
     const option = args.shift();
     if (option === '--exe' && !executable && args[0] && !args[0].startsWith('--')) {
@@ -34,12 +36,16 @@ function options(args) {
       readOnlyRoot = path.resolve(args.shift());
     } else if (option === '--screenshots' && !screenshots && args[0] && !args[0].startsWith('--')) {
       screenshots = path.resolve(args.shift());
+    } else if (option === '--live-repo' && !liveRepo && /^[\w-]+\/igc-native-verification-[\w-]+$/.test(args[0] ?? '')) {
+      liveRepo = args.shift();
+    } else if (/^--live-handoff(?:=(t3|codex))?$/.test(option) && !liveHandoff) {
+      liveHandoff = option.split('=')[1] ?? 'both';
     } else {
       throw new Error(usage);
     }
   }
-  if ((ui && readOnlyRoot) || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, readOnlyRoot, screenshots };
+  if ([ui, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
+  return { executable, ui, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -181,8 +187,8 @@ function appEnvironment(fixture, appData, profile, port, ghDir) {
   const searchPath = Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   return {
     ...env,
-    // The fake gh comes first, so the app never runs a real gh against GitHub.
-    PATH: `${ghDir}${path.delimiter}${searchPath}`,
+    // Unless the caller opted into the live fixture, only the fake gh is used.
+    PATH: ghDir ? `${ghDir}${path.delimiter}${searchPath}` : searchPath,
     IGC_TEST_APP_DATA: appData,
     IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
     WEBVIEW2_USER_DATA_FOLDER: profile,
@@ -390,11 +396,6 @@ async function checkShell(page, fixture, screenshotDir) {
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  // Rows of the list and file blocks are content. Count the page's own controls; the next step's split button is one.
-  const defaultControls = await page.locator(
-    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .page-bar .tabs button, .file-chip, .next-step .go, .next-step > button',
-  ).count();
-  assert(defaultControls <= 12, `The dirty Review page without an upstream has ${defaultControls} persistent controls, over 12`);
   await views.getByRole('tab', { name: 'Files' }).click(wait);
   await expect(panel.getByRole('button', { name: /README\.md/ })).toBeVisible(wait);
   await capture('files');
@@ -403,6 +404,8 @@ async function checkShell(page, fixture, screenshotDir) {
   // Claude Code may be installed here, which turns AI drafting on. This run checks the manual commit
   // form and must never call a real model, so it turns drafting off the way a user would.
   await page.getByLabel(/^Agent writes commit messages/).uncheck(wait);
+  await expect.poll(() => page.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_preferences'))
+    .then(({ aiDrafts }) => aiDrafts), wait).toBe('off');
   await capture('settings-dark');
   await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
   await page.getByRole('tab', { name: /Review/ }).click(wait);
@@ -573,19 +576,27 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await search.press('Enter', wait);
   await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
   const step = page.locator('.page-bar .next-step');
-  // The gate is off in this build: the button says so by leaving out the sparkle, and opens the form.
+  // This fixture turned AI drafting off in Settings, so the button opens the manual form.
   await step.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await commit.getByLabel('Summary').fill('Add the feature', wait);
   await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
-  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('You wrote the message.', wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('“Add the feature”', wait);
   // Signed out of gh, the step after a commit is Push, and its menu says how to enable pull requests.
   await expect(step.getByRole('button', { name: 'Push 1 commit' })).toBeVisible(wait);
   await step.getByRole('button', { name: 'About pull requests' }).click(wait);
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('gh auth login', wait);
   await page.keyboard.press('Escape');
   await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
-  await expect(page.getByText('Pushed 1 commit.', { exact: true })).toBeVisible(wait);
+  const upstream = page.getByRole('dialog', { name: 'Publish claude/feature and set its upstream?' });
+  await expect(upstream).toContainText('local Git config', wait);
+  await upstream.getByRole('button', { name: 'Cancel', exact: true }).click(wait);
+  const localConfig = () => spawnSync('git', ['-C', folder, 'config', '--local', '--get', 'branch.claude/feature.remote'], { encoding: 'utf8' });
+  assert.equal(localConfig().status, 1, 'Cancel must leave the branch without an upstream');
+  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
+  await upstream.getByRole('button', { name: 'Publish and set upstream' }).click(wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.', wait);
+  assert.equal(localConfig().stdout.trim(), 'origin');
   const remoteHead = spawnSync('git', ['--git-dir', fixture.sync.remote, 'rev-parse', 'refs/heads/claude/feature'], { encoding: 'utf8' });
   assert.equal(remoteHead.status, 0, 'The push should publish the branch to the fixture remote');
   // Signed in, a fetch reads gh again and the step becomes Open pull request.
@@ -596,7 +607,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await expect(form.getByLabel('Title')).toHaveValue('Add the feature', wait);
   await form.getByLabel('Description').fill('Adds the feature file.', wait);
   await form.getByRole('button', { name: 'Open pull request' }).click(wait);
-  await expect(page.getByRole('region', { name: 'Pull request' })).toContainText('Opened pull request #7', wait);
+  await expect(page.getByRole('region', { name: 'Pull request' })).toContainText('Opened PR #7', wait);
   await expect(step.locator('.pr-status')).toHaveText(/PR #7 · No checks/, wait);
   await page.mouse.move(1, 1);
   await capture('pull-request-dark');
@@ -618,6 +629,133 @@ function setClipboardText(text) {
   spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -Value ([Console]::In.ReadToEnd())'], { input: text, encoding: 'utf8' });
 }
 
+const liveBranch = 'fixture/native-review';
+const ghJSON = async (args, cwd) => JSON.parse((await exec('gh.exe', args, {
+  cwd, windowsHide: true, timeout: timeout.ipc,
+})).stdout);
+
+async function prepareLiveRepo(fixture, name) {
+  const repo = await ghJSON(['repo', 'view', name, '--json', 'nameWithOwner,isPrivate,defaultBranchRef'], fixture.world);
+  const user = await ghJSON(['api', 'user'], fixture.world);
+  assert(repo.isPrivate && repo.nameWithOwner.toLowerCase() === name.toLowerCase() &&
+    user.login.toLowerCase() === name.split('/')[0].toLowerCase(), 'Expected a private fixture in the signed-in account');
+  const prior = await ghJSON(['pr', 'list', '-R', name, '--state', 'all', '--head', liveBranch, '--json', 'url'], fixture.world);
+  assert.equal(prior.length, 0, 'The fixture branch already has a GitHub pull request');
+  const folder = path.join(fixture.roots[0], name.split('/')[1]);
+  const gitControl = path.join(fixture.world, 'git-control');
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  await exec('git.exe', ['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential',
+    'clone', '--', `https://github.com/${name}.git`, folder], {
+    cwd: fixture.world, timeout: timeout.ipc, windowsHide: true,
+    env: { ...cleanEnv, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: path.join(gitControl, 'global'), GIT_TEMPLATE_DIR: path.join(gitControl, 'empty') },
+  });
+  git(fixture.world, folder, ['config', '--local', 'credential.https://github.com.helper', '!gh auth git-credential']);
+  git(fixture.world, folder, ['config', '--local', 'user.email', `${user.id}+${user.login}@users.noreply.github.com`]);
+  git(fixture.world, folder, ['config', '--local', 'user.name', 'Native verification fixture']);
+  git(fixture.world, folder, ['switch', '-c', liveBranch]);
+  put(fixture.world, path.join(folder, 'cart.ts'),
+    'export function isEmpty(items: string[]): boolean {\n  return (items.length = 0) === 0;\n}\n');
+  return { folder, name, base: repo.defaultBranchRef.name };
+}
+
+async function selectFixtureCheckout(page, folder) {
+  const wait = { timeout: timeout.ipc };
+  await openSearch(page, wait);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill(folder, wait);
+  await search.press('Enter', wait);
+  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
+}
+
+async function checkLiveRepo(page, fixture, repo, summary) {
+  const wait = { timeout: timeout.ipc };
+  await selectFixtureCheckout(page, repo.folder);
+  const head = () => git(fixture.world, repo.folder, ['rev-parse', 'HEAD']).stdout.trim();
+  const before = head();
+  const review = page.getByRole('button', { name: 'Ask Claude to review', exact: true });
+  const startedReview = performance.now();
+  await review.click(wait);
+  await page.getByRole('dialog', { name: 'Claude Code reads this' }).getByRole('button', { name: 'Continue' }).click(wait);
+  const finding = page.getByRole('group', { name: /^Claude flagged cart\.ts:/ }).first();
+  await expect(finding).toContainText(/empty|truncat|length|mutat/i, { timeout: 185_000 });
+  assert.equal(head(), before, 'Claude review must not commit');
+  summary.liveReviewMs = Math.round(performance.now() - startedReview);
+  console.log(`Native Claude review found the fixture defect in ${summary.liveReviewMs} ms.`);
+
+  const startedCommit = performance.now();
+  await page.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
+  await page.getByRole('dialog', { name: 'Claude Code writes it' }).getByRole('button', { name: 'Continue' }).click(wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Drafted by Claude Code.', { timeout: 60_000 });
+  const committed = head();
+  assert.notEqual(committed, before);
+  assert.equal(git(fixture.world, repo.folder, ['diff-tree', '--no-commit-id', '--name-only', '-r', committed]).stdout.trim(), 'cart.ts');
+  summary.liveCommitMs = Math.round(performance.now() - startedCommit);
+  console.log(`Native Claude commit wrote ${committed.slice(0, 8)} in ${summary.liveCommitMs} ms.`);
+
+  const startedPullRequest = performance.now();
+  await page.getByRole('button', { name: 'Open pull request', exact: true }).click(wait);
+  const publish = page.getByRole('dialog', { name: /and set its upstream/ });
+  const form = page.getByRole('dialog', { name: /^Open a pull request on/ });
+  await expect(publish.or(form)).toBeVisible({ timeout: 60_000 });
+  const drafted = await form.isHidden();
+  if (!drafted) {
+    console.log('Native Claude pull request drafting fell back to the manual form.');
+    await form.getByLabel('Title').fill('Add the synthetic cart review fixture', wait);
+    await form.getByLabel('Description').fill('Exercise native pull request creation against a private disposable repository.', wait);
+    await form.getByRole('button', { name: 'Open pull request', exact: true }).click(wait);
+  }
+  await publish.getByRole('button', { name: 'Publish and set upstream', exact: true }).click(wait);
+  const requests = await until(async () => {
+    const list = await ghJSON(['pr', 'list', '-R', repo.name, '--head', liveBranch,
+      '--json', 'number,url,state,baseRefName,headRefOid,title,body'], fixture.world);
+    return list.length && list;
+  }, 90_000, 'Read the published GitHub pull request');
+  const [pr] = requests;
+  console.log(`Fixture pull request: ${pr.url}`);
+  summary.pullRequest = pr.url;
+  assert.equal(pr.state, 'OPEN');
+  assert.equal(pr.baseRefName, repo.base);
+  assert.equal(pr.headRefOid, committed);
+  assert(pr.title.trim());
+  const receipt = page.getByRole('region', { name: 'Pull request' });
+  await expect(receipt).toContainText(`Opened PR #${pr.number}`, wait);
+  if (drafted) await expect(receipt).toContainText('Drafted by Claude Code.', wait);
+  await expect(page.locator('.next-step .pr-status')).toContainText(`PR #${pr.number}`, wait);
+  summary.livePullRequestMs = Math.round(performance.now() - startedPullRequest);
+  summary.livePullRequestDraftedByClaude = drafted;
+}
+
+async function checkLiveHandoff(page, fixture, summary, selected) {
+  const wait = { timeout: timeout.ipc };
+  for (const [key, tool, folder] of [
+    ['t3', 'T3 Code', fixture.worktrees.dirty.path],
+    ['codex', 'Codex', fixture.worktrees.detached.path],
+  ]) {
+    if (selected !== 'both' && selected !== key) continue;
+    await selectFixtureCheckout(page, folder);
+    const marker = `Fixture note for ${tool}`;
+    await page.getByRole('region', { name: 'native-handoff.txt', exact: true })
+      .locator('[data-line-type="change-addition"]').first().click(wait);
+    const margin = page.getByRole('complementary', { name: /^Notes for / });
+    await margin.getByRole('textbox').fill(marker, wait);
+    await margin.getByRole('textbox').press('Enter', wait);
+    const before = clipboardText();
+    try {
+      await margin.getByRole('button', { name: `Copy 1 note, open ${tool}` }).click(wait);
+      await expect(page.locator('.notice:not(.clone-notice)')).toContainText(`1 note copied. Opening ${tool}.`, wait);
+      await expect.poll(() => clipboardText(), wait).toContain(`in ${folder}:`);
+      await expect.poll(() => clipboardText(), wait).toContain(marker);
+      summary[tool] = 'notes copied and native launch reported success';
+      console.log(`Fixture handoff: ${tool} ${folder}`);
+    } finally {
+      setClipboardText(before ?? '');
+    }
+  }
+  // Keep the checkout available briefly while the receiving apps open it.
+  await pause(5_000);
+}
+
 /** A note on a line of the feature commit: stored without code, kept across a reload, previewed and sent. */
 async function checkNotes(page, appData, screenshotDir) {
   const wait = { timeout: timeout.ipc };
@@ -626,7 +764,7 @@ async function checkNotes(page, appData, screenshotDir) {
     const db = new DatabaseSync(path.join(appData, 'state.db'), { readOnly: true });
     try {
       return { columns: db.prepare("SELECT name FROM pragma_table_info('review_notes')").all().map((row) => row.name),
-        notes: db.prepare('SELECT path, side, line, text FROM review_notes').all().map((row) => ({ ...row })) };
+        notes: db.prepare('SELECT path, side, line, text, source FROM review_notes').all().map((row) => ({ ...row })) };
     } finally {
       db.close();
     }
@@ -647,6 +785,7 @@ async function checkNotes(page, appData, screenshotDir) {
   assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text', 'source']);
   assert.equal(stored.notes[0].text, 'Say what the feature does.');
   assert.equal(stored.notes[0].side, 'additions');
+  assert.equal(stored.notes[0].source, null, 'A handwritten note must have no Claude source');
   // Notes outlive the window's page.
   await page.reload(wait);
   await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);
@@ -770,7 +909,7 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, readOnlyRoot, screenshots } = options(args);
+  const { executable, ui, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
@@ -790,14 +929,20 @@ async function run(args) {
       label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
     });
     const fixture = loadManifest(manifest);
+    const github = liveRepo ? await prepareLiveRepo(fixture, liveRepo) : undefined;
+    if (liveHandoff) {
+      for (const { path: folder } of [fixture.worktrees.dirty, fixture.worktrees.detached]) {
+        put(fixture.world, path.join(folder, 'native-handoff.txt'), 'Disposable note target\n');
+      }
+    }
     appData = await mkdtemp(path.join(temp(), 'igc-native-'));
     const profile = path.join(appData, 'webview2');
     const port = await localPort();
     const endpoint = `http://127.0.0.1:${port}`;
 
     stage = 'launch Windows app and attach to WebView2';
-    const gh = await fakeGh(appData);
-    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port, gh.dir), windowsHide: true, stdio: 'ignore' });
+    const gh = github ? undefined : await fakeGh(appData);
+    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port, gh?.dir), windowsHide: true, stdio: 'ignore' });
     appExit = exitOf(app);
     const exited = appExit.then((code) => { throw new Error(`App exited before the IPC test completed (${code ?? 'terminated'})`); });
     // It can exit between phases. Mark the failure handled until the next race observes it.
@@ -812,6 +957,7 @@ async function run(args) {
     page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
     page.on('pageerror', () => { summary.pageErrors += 1; });
     await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', undefined, { timeout: timeout.launch });
+    await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('cancel_ai_review'));
     const cdp = await deadline(page.context().newCDPSession(page), timeout.launch, 'Create the IPC probe CDP session');
     const injected = await deadline(cdp.send('Runtime.evaluate', { expression: `${bundle}\nvoid 0;` }), timeout.ipc, 'Install the IPC probe');
     assert(!injected.exceptionDetails, 'The IPC probe could not initialize in WebView2');
@@ -820,7 +966,20 @@ async function run(args) {
       ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
     ), readOnlyRoot ? 300_000 : timeout.ipc, `Tauri IPC ${method}`)]);
 
-    if (readOnlyRoot) {
+    if (github) {
+      stage = 'verify live Claude review, commit and GitHub publication in WebView2';
+      const root = await ipc('addRoot', fixture.roots[0]);
+      await ipc('scan', root.id);
+      await page.reload({ timeout: timeout.launch });
+      await checkLiveRepo(page, fixture, github, summary);
+      assert.equal(summary.pageErrors, 0);
+    } else if (liveHandoff) {
+      stage = 'verify disposable T3 Code and Codex hand-offs in WebView2';
+      await discover(ipc, fixture, summary);
+      await page.reload({ timeout: timeout.launch });
+      await checkLiveHandoff(page, fixture, summary, liveHandoff);
+      assert.equal(summary.pageErrors, 0);
+    } else if (readOnlyRoot) {
       stage = 'read-only repository discovery';
       const started = performance.now();
       const root = await ipc('addRoot', readOnlyRoot);

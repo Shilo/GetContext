@@ -2,7 +2,6 @@
 // sent to the user's agent CLI, which findings show, how a kept finding
 // becomes a note, and the order the page reads in while Claude guides it.
 import type { Note, NoteSide } from './notes';
-import { plural } from './review-page';
 
 /** A line Claude flagged. `line` counts on the new version of the file. */
 export interface Finding {
@@ -107,14 +106,6 @@ export const findingTarget = (finding: Finding, deleted = false) => ({ path: fin
 export function flaggedLabel(open: number, total: number): string {
   if (open) return `Claude flagged ${open}`;
   return total ? 'Claude flagged nothing else' : 'Claude flagged nothing';
-}
-
-export function reviewedMessage(files: number, found: number, left: number): string {
-  const read = `Claude read ${plural(files, 'file')}`;
-  const skipped = left ? ` (${plural(left, 'file')} too large to send, listed for it to read in the folder)` : '';
-  return found
-    ? `${read}${skipped} and flagged ${plural(found, 'line')}. They are in the margin beside the code: add each to your notes or dismiss it.`
-    : `${read}${skipped} and flagged nothing. That is a suggestion, not a check: read the changes as usual.`;
 }
 
 /**

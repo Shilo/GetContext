@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review controls · layout comparison</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
+  main { display: grid; gap: 16px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  figure { margin: 0; min-width: 0; }
+  figcaption { padding: 0 0 5px; font-size: 12px; font-weight: 600; }
+  .window {
+    --panel: #191b20; --base: #121317; --muted: #b4bbc9; --text: #f0f2f7; --line: #353945;
+    --active: #242831; --green: #c6ecd6; --red: #fdc4c4; --green-bg: #203529; --red-bg: #42292d;
+    background: var(--base); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+    min-width: 0; overflow: hidden; font: 12px/1.4 Bahnschrift, system-ui, sans-serif;
+  }
+  .light {
+    --panel: #f1f2f6; --base: #fff; --muted: #4e5666; --text: #1b2029; --line: #d4d8e1;
+    --active: #e9eef9; --green: #194b2f; --red: #832c36; --green-bg: #e1f5e8; --red-bg: #fce8ea;
+  }
+  .bar, .tabs, .file-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .bar { background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px; }
+  .branch, .extra, .tools { color: var(--muted); }
+  .commands { margin-left: auto; }
+  .tabs { border-bottom: 1px solid var(--line); padding: 7px; flex-wrap: wrap; }
+  .review { font-weight: 700; }
+  .commit { background: var(--text); color: var(--base); padding: 4px 6px; border-radius: 4px; margin-left: auto; font-weight: 700; }
+  .section { margin: 9px 7px 5px; font-weight: 600; }
+  .file { border: 1px solid var(--line); border-radius: 5px; margin: 0 7px 6px; overflow: hidden; }
+  .file.current { border-color: #748cb8; }
+  .file-head { background: var(--panel); min-height: 34px; padding: 4px 6px; }
+  .current .file-head { background: var(--active); }
+  .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .mark { margin-left: auto; white-space: nowrap; border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; font-size: 10px; font-weight: 600; }
+  .change { display: block; padding: 3px 7px; overflow: hidden; white-space: nowrap; font: 10px/1.45 var(--font-mono, monospace); }
+  .plus { color: var(--green); background: var(--green-bg); }
+  .minus { color: var(--red); background: var(--red-bg); }
+  .note { margin: 0; font-size: 13px; }
+  @media (max-width: 550px) {
+    .window { font-size: 10px; }
+    .bar, .tabs, .file-head { gap: 4px; }
+    .extra, .commands { display: none; }
+    .mark { padding-inline: 3px; font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+<main aria-label="Side-by-side Review controls in dark and light">
+  <div id="dark" class="pair" aria-label="Dark theme"></div>
+  <div id="light" class="pair" aria-label="Light theme"></div>
+  <p class="note"><strong>Recommendation.</strong> Keep Mark reviewed visible on the current file. Show it on other files when the pointer is over their header or when keyboard focus enters it. Test whether a first-time reader can still mark any file with a pointer.</p>
+</main>
+<template id="sample">
+  <figure>
+    <figcaption></figcaption>
+    <div class="window">
+      <div class="bar"><b>storefront ▾</b><span class="branch">T3 · cart ▾</span><span class="commands tools">Commands</span><span class="tools">Open in ▾</span></div>
+      <div class="tabs"><span class="review">Review 3</span><span class="extra">History</span><span class="extra">Files</span><span class="tools">File 1 of 3 ▾</span><span class="commit">Commit 3 files ▾</span></div>
+      <div class="section">Uncommitted</div>
+      <div class="file current">
+        <div class="file-head"><span aria-hidden="true">⌄</span><b class="path">src/cart.ts</b><span class="mark">Mark reviewed</span></div>
+        <code class="change minus">− return total - discount;</code>
+        <code class="change plus">+ return Math.max(0, total - discount);</code>
+      </div>
+      <div class="file">
+        <div class="file-head"><span aria-hidden="true">⌄</span><b class="path">src/checkout.ts</b><span class="mark">Mark reviewed</span></div>
+        <code class="change plus">+ const total = priceCart(items);</code>
+      </div>
+      <div class="file">
+        <div class="file-head"><span aria-hidden="true">⌄</span><b class="path">src/cart.test.ts</b><span class="mark">Mark reviewed</span></div>
+        <code class="change plus">+ expect(total).toBe(0);</code>
+      </div>
+    </div>
+  </figure>
+</template>
+<script>
+  const sample = document.querySelector('#sample');
+  for (const theme of ['dark', 'light']) {
+    for (const currentOnly of [false, true]) {
+      const figure = sample.content.cloneNode(true);
+      figure.querySelector('figcaption').textContent = (currentOnly ? 'Current file · 1 action' : 'Every file · 3 actions') + ' · ' + theme;
+      figure.querySelector('.window').classList.add(theme);
+      if (currentOnly) {
+        for (const mark of figure.querySelectorAll('.file:not(.current) .mark')) mark.remove();
+      }
+      document.getElementById(theme).append(figure);
+    }
+  }
+</script>
+</body>
+</html>

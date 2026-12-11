@@ -344,15 +344,17 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       draftCommit: async () => { calls.push(['draft commit']); return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null }; },
       draftPullRequest: async () => { calls.push(['draft pull request']); return { text: 'Navigation polish\n\nA calmer header.', fallback: null }; },
       cancelDraft: async () => {},
-      push: async (_id, pushedHead, branch) => {
+      push: async (_id, pushedHead, branch, setUpstream) => {
+        if (pushedHead !== head || (!upstream && !setUpstream)) throw new Error('Push needs the current head and upstream confirmation.');
         calls.push(['push', branch, pushedHead]);
         upstream = `origin/${branch}`;
         ahead = 0;
         invalidate({ checkoutIds: ['agent'], rootIds: [] });
       },
       pullRequest: async (_id, branch) => { calls.push(['read', branch]); return gh; },
-      createPullRequest: async (_id, pushedHead, branch, base, title, body) => {
+      createPullRequest: async (_id, pushedHead, branch, base, title, body, setUpstream) => {
         if (gh.gh !== 'ready') throw new Error('Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.');
+        if (pushedHead !== head || (!upstream && !setUpstream)) throw new Error('A pull request needs the current head and upstream confirmation.');
         calls.push(['push', branch, pushedHead], ['create', base, title, body]);
         upstream = `origin/${branch}`;
         ahead = 0;
@@ -965,7 +967,7 @@ test('with the gate off, the next step commits with your message, then Edit mess
   await commit.getByLabel('Summary').fill('Polish the navigation');
   await commit.getByRole('button', { name: 'Commit', exact: true }).click();
   const last = page.getByRole('region', { name: 'Last commit' });
-  await expect(last).toContainText('Committed 1 file: “Polish the navigation”. You wrote the message.');
+  await expect(last).toContainText('Committed 1 file: “Polish the navigation”.');
   // The branch's work is committed, and gh is not set up here: nothing to push to.
   await expect(main).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('committed-dark.png') });
@@ -995,7 +997,7 @@ test('with an agent CLI, one click writes the message and commits, after naming 
   await expect(notice).toContainText('calls no model itself');
   await notice.getByRole('button', { name: 'Continue' }).click();
   const last = page.getByRole('region', { name: 'Last commit' });
-  await expect(last).toContainText('Committed 1 file: “Polish the navigation”. Claude Code wrote the message.');
+  await expect(last).toContainText('Drafted by Claude Code.');
   expect(await calls(page)).toEqual([['draft commit'], ['commit', 'Polish the navigation\n\nThe header reads better.']]);
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiNotice)).toBe('Claude Code');
   await expect(last.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
@@ -1036,6 +1038,17 @@ test('without a proven agent CLI the commit button says so and opens the manual 
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('Automatic messages need Claude Code');
 });
 
+test('with Claude Code available, Write the message myself commits without drafting', async ({ page }) => {
+  await mockTransport(page, true, {}, { assist: 'Claude Code' });
+  await nextStepArea(page).getByRole('button', { name: 'Other ways to commit' }).click();
+  await page.getByRole('button', { name: 'Write the message myself…' }).click();
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await commit.getByLabel('Summary').fill('Write this message by hand');
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Write this message by hand');
+  expect(await calls(page)).not.toContainEqual(['draft commit']);
+});
+
 test('the next step walks commit, then open pull request, then its status', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 760 });
   await mockTransport(page, true, { theme: 'light' }, { unreadCommit: true, gh: 'ready' });
@@ -1065,8 +1078,9 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByLabel('Description').fill('A calmer header.');
   await form.getByRole('button', { name: 'Open pull request' }).click();
+  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
   const opened = page.getByRole('region', { name: 'Pull request' });
-  await expect(opened).toContainText('Opened pull request #42 “Navigation polish”. You wrote the title and description.');
+  await expect(opened).toContainText('Opened PR #42 “Navigation polish”.');
   expect((await calls(page)).filter((call) => call[0] !== 'read' && call[0] !== 'commit'))
     .toEqual([['push', 't3/nav-polish', 'c'.repeat(39) + '7'], ['create', 'main', 'Navigation polish', 'A calmer header.']]);
 
@@ -1080,7 +1094,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await expect(edit.getByLabel('Description')).toHaveValue('A calmer header.');
   await edit.getByLabel('Title').fill('Calmer navigation');
   await edit.getByRole('button', { name: 'Save' }).click();
-  await expect(opened).toContainText('#42 “Calmer navigation”');
+  await expect(opened).toContainText('Updated PR #42 “Calmer navigation”.');
   await area.getByRole('button', { name: 'Open on GitHub' }).click();
   expect((await calls(page)).filter((call) => call[0] !== 'read').slice(-2))
     .toEqual([['edit', 42, 'Calmer navigation', 'A calmer header.'], ['open', 42]]);
@@ -1115,6 +1129,19 @@ test('the next step waits while an agent is still writing, and Commit anyway com
   await expect(area.locator('.status.writing')).toHaveText('T3 Code is still writing');
 });
 
+test('the manual pull request form can generate both fields without publishing', async ({ page }) => {
+  await mockTransport(page, true, {}, { gh: 'ready', committed: true, assist: 'Claude Code' });
+  const area = nextStepArea(page);
+  await area.getByRole('button', { name: 'Other ways to do this' }).click();
+  await page.getByRole('button', { name: 'Write the title and description myself…' }).click();
+  const form = page.getByRole('dialog', { name: /^Open a pull request/ });
+  await form.getByRole('button', { name: 'Generate title and description' }).click();
+  await page.getByRole('dialog', { name: 'Claude Code writes it' }).getByRole('button', { name: 'Continue' }).click();
+  await expect(form.getByLabel('Title')).toHaveValue('Navigation polish');
+  await expect(form.getByLabel('Description')).toHaveValue('A calmer header.');
+  expect((await calls(page)).filter(([action]) => action !== 'read')).toEqual([['draft pull request']]);
+});
+
 test('without gh the next step after a commit is Push, and its menu says how to enable pull requests', async ({ page }) => {
   await mockTransport(page, true, {}, { gh: 'missing', committed: true });
   const area = nextStepArea(page);
@@ -1126,9 +1153,31 @@ test('without gh the next step after a commit is Push, and its menu says how to 
   // The toolbar does not repeat the push.
   await expect(page.locator('.toolbar-actions').getByRole('button', { name: /Push/ })).toHaveCount(0);
   await main.click();
+  const publish = page.getByRole('dialog', { name: /set its upstream/ });
+  await expect(publish).toContainText('local Git config');
+  await publish.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await calls(page)).filter(([action]) => action === 'push')).toEqual([]);
+  await main.click();
+  await publish.getByRole('button', { name: 'Publish and set upstream' }).click();
   await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', '42']);
   await expect(main).toHaveCount(0);
 });
+
+for (const assist of [undefined, 'Claude Code']) {
+  test(`Commit and push publishes the new commit with ${assist ?? 'a manual message'}`, async ({ page }) => {
+    await mockTransport(page, true, { aiNotice: 'Claude Code' }, { gh: 'missing', assist });
+    await nextStepArea(page).getByRole('button', { name: 'Other ways to commit' }).click();
+    await page.getByRole('button', { name: 'Commit and push', exact: true }).click();
+    if (!assist) {
+      const commit = page.getByRole('dialog', { name: 'Commit changes' });
+      await commit.getByLabel('Summary').fill('Publish the reviewed changes');
+      await commit.getByRole('button', { name: 'Commit and push', exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+    await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.');
+    await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', 'c'.repeat(39) + '7']);
+  });
+}
 
 // ── Notes on lines, handed to the agent (redesign step 4) ──
 
@@ -1170,7 +1219,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   expect(Math.abs((cardBox?.y ?? 0) - (lineBox?.y ?? 0))).toBeLessThan(10);
   const send = side.getByRole('button', { name: 'Copy 2 notes, open T3 Code' });
   await expect(send).toBeVisible();
-  await expect(side.locator('.send p')).toContainText('Copies the notes with file and line, then opens T3 Code in this folder. Paste into its chat.');
+  await expect(side.locator('.send p')).toContainText('Copies the notes with file and line. Paste into T3 Code’s chat.');
   // The store holds the file, line, side and note: no code.
   expect(await page.evaluate(() => window.mock.stored)).toEqual([
     { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'Name this after what it lays out.' },
@@ -1207,7 +1256,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await dialog.getByRole('button', { name: 'Copy 2 notes, open T3 Code' }).click();
 
   await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toBe(expected);
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied with file and line. T3 Code is opening in C:\\Agents\\web-app\\agent: paste into its chat with Ctrl V.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied. Opening T3 Code.');
   await expect(margin(page)).toContainText('Click a line of code to leave a note for T3 Code.');
   await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
@@ -1223,7 +1272,7 @@ test('a note can be removed, Escape lets one go, and plain Open in keeps the not
 
   await page.getByRole('button', { name: 'Open in' }).click();
   await page.getByRole('button', { name: 'Cursor' }).click();
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Your 1 note is still here.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toHaveCount(0);
   expect(await page.evaluate(() => window.mock.opens)).toEqual([['agent', 'cursor']]);
 
   await side.getByRole('button', { name: 'Remove the note on layout.ts:3' }).click();
@@ -1293,11 +1342,11 @@ test('where the app can open the tool at the folder, the button copies and opens
   await page.screenshot({ path: shot(info, 'notes-1200-light.png') });
   await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
   const send = margin(page).getByRole('button', { name: 'Copy 1 note, open Cursor' });
-  await expect(margin(page).locator('.send p')).toContainText('Copies the note with file and line, then opens Cursor in this folder.');
+  await expect(margin(page).locator('.send p')).toContainText('Copies the note with file and line. Paste into Cursor’s chat.');
   await send.click();
   await expect.poll(() => page.evaluate(() => window.mock.opens)).toEqual([['agent', 'cursor']]);
   expect(await page.evaluate(() => window.mock.clipboard)).toContain('src/layout.ts:2\n    const label = \'layout\';\nUse a constant.');
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Cursor is opening in C:\\Agents\\web-app\\agent');
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Opening Cursor.');
 });
 
 test('Codex opens at the folder with the notes copied', async ({ page }) => {
@@ -1305,7 +1354,7 @@ test('Codex opens at the folder with the notes copied', async ({ page }) => {
   await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
   await margin(page).getByRole('button', { name: 'Copy 1 note, open Codex' }).click();
   await expect.poll(() => page.evaluate(() => window.mock.opens)).toEqual([['agent', 'codex']]);
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Codex is opening in C:\\Agents\\web-app\\agent');
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Opening Codex.');
 });
 
 test('a Claude worktree only copies: its link would open the main checkout', async ({ page }) => {
@@ -1343,6 +1392,7 @@ test('messages at the foot of the window stack instead of overlapping', async ({
   const form = page.getByRole('dialog', { name: /^Open a pull request/ });
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByRole('button', { name: 'Open pull request' }).click();
+  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
   // The commit, the pull request and a notice, all at once.
   await page.getByRole('button', { name: 'Open in' }).click();
   await page.getByRole('button', { name: /^Copy checkout path/ }).click();
@@ -1370,10 +1420,33 @@ const reviewOptions = { notes: true, unreadCommit: true, extraFile: true, assist
 test('Ask Claude to review puts findings beside their lines; one kept as a note, one dismissed, nothing committed', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockTransport(page, true, {}, reviewOptions);
+  await expect(page.getByRole('button', { name: 'Ask Claude to review' })).toBeVisible();
+  const sidebar = page.getByRole('complementary', { name: 'Recent work' });
+  await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toBeVisible();
+  const countControls = () => page.evaluate(() => {
+    const count = (selector: string) => [...document.querySelectorAll(selector)].filter((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+    }).length;
+    return {
+      toolbar: count('.toolbar button:not(.window-controls button)'),
+      sidebar: count('.side-head button, .side-foot button, .fold-row, .rail button'),
+      reviewBar: count('.page-bar button'),
+      workRows: count('.side .work-list button'),
+      fileHeaders: count('.file > button'),
+      sectionToggles: count('.page-scroll .sec button, .page-scroll button.mech'),
+    };
+  });
+  const open = await countControls();
+  await page.getByRole('button', { name: 'Hide sidebar' }).click();
+  const collapsed = await countControls();
+  console.log('Review control inventory', { open, collapsed });
+  expect([open.reviewBar, collapsed.reviewBar]).toEqual([8, 8]);
+  await page.getByRole('button', { name: /^Show recent work/ }).click();
   await page.getByRole('button', { name: 'Ask Claude to review' }).click();
   // The first run names the tool and what it may read, once.
   const notice = page.getByRole('dialog', { name: 'Claude Code reads this' });
-  await expect(notice).toContainText('may also read other files in this folder, never outside it');
+  await expect(notice).toContainText('uses its Read, Grep and Glob permissions to look for context in the checkout');
   await notice.getByRole('button', { name: 'Continue' }).click();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiReviewNotice)).toBe('Claude Code');
 
@@ -1388,7 +1461,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   expect(sent.input).not.toContain('package-lock.json');
 
   const side = margin(page);
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Claude read 3 files and flagged 2 lines.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toHaveCount(0);
   await expect(side.locator('.margin-head')).toContainText('2 flagged by Claude');
   const first = side.getByRole('group', { name: 'Claude flagged layout.ts:2' });
   await expect(first).toContainText('This label is never used outside the function.');
@@ -1444,7 +1517,7 @@ test('Walk me through it reads the page in Claude’s order with a sentence on e
   // The file Claude did not place still follows, without an invented sentence.
   await expect(page.locator('.why.rest')).toHaveText('+Claude didn’t place this file. It is still part of the change.');
   await expect.poll(() => filesOnPage(page)).toEqual(['src/nav.ts', 'src/layout.ts', 'src/header.ts']);
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Claude put 2 files in a reading order, with a sentence on each. 1 file it didn’t place follows them. Every file is still on the page.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toHaveCount(0);
   const [sent] = await aiCalls(page);
   expect(sent !== 'cancel' && sent.ask).toBe('walk');
   await page.mouse.move(1, 1);

@@ -6,7 +6,7 @@
   import AiHelp from './AiHelp.svelte';
   import FileBlock from './FileBlock.svelte';
   import NotesMargin from './NotesMargin.svelte';
-  import { dismiss, findingTarget, openFindings, reviewInput, reviewedMessage, walkOrder } from '../ai-review';
+  import { dismiss, findingTarget, openFindings, reviewInput, walkOrder } from '../ai-review';
   import type { AiState, Ask, Finding } from '../ai-review';
   import type { AiReviewClient } from '../ai-review-client';
   import { menuKeys, under } from './menu';
@@ -305,7 +305,7 @@
       try {
         await navigator.clipboard.writeText(text);
       } catch {
-        notify('Couldn’t copy to the clipboard, so the notes are still here.');
+        notify('Couldn’t copy notes. Notes kept.');
         return;
       }
       let openError: string | undefined;
@@ -317,15 +317,16 @@
         }
       }
       const ids = sent.map((note) => note.id);
+      const result = sentMessage(route, sent.length, openError);
       try {
         await notesClient.clear(checkoutId, ids);
         onNotes(shownNotes.filter((note) => !ids.includes(note.id)));
       } catch {
-        notify('The notes were copied, but couldn’t be cleared here.');
+        notify(`${result} Notes remain in Review.`);
         return;
       }
       lit = undefined;
-      notify(sentMessage(route, sent.length, about.folder, openError));
+      notify(result);
     } finally {
       sending = false;
     }
@@ -368,23 +369,20 @@
       const outcome = help.outcome;
       if (!outcome) {
         done();
-        notify(help.fallback ?? 'Claude Code couldn’t answer this time. Nothing was changed.');
+        notify(help.fallback ?? 'Claude Code couldn’t finish the review.');
         return;
       }
       if (outcome.kind === 'findings') {
         done((state) => ({ ...state, findings: outcome.findings, dismissed: [], readOn: Object.fromEntries(read) }));
         findingAt = -1;
-        notify(reviewedMessage(paths.length, outcome.findings.length, left.length));
         await tick();
         if (outcome.findings.length) await nextFinding();
       } else {
         done((state) => ({ ...state, walk: outcome.order }));
-        const named = outcome.order.length;
-        notify(`Claude put ${plural(named, 'file')} in a reading order, with a sentence on each.${named < paths.length
-          ? ` ${plural(paths.length - named, 'file')} it didn’t place ${paths.length - named === 1 ? 'follows' : 'follow'} them.` : ''} Every file is still on the page.`);
         await tick();
         if (scroller) scroller.scrollTop = 0;
       }
+      if (left.length) notify(`${plural(left.length, 'patch', 'patches')} omitted for size. Claude could read those files in the checkout.`);
     } catch (error) {
       done();
       notify(`Claude Code couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);

@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 import { build } from 'vite';
-import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
+import { loadManifest, put, temp } from '../fixtures/common.mjs';
 
 const runFile = promisify(execFile);
 const project = fileURLToPath(new URL('../../', import.meta.url));
@@ -194,45 +194,62 @@ async function hotRefresh(page, checkoutId) {
   }, checkoutId);
 }
 
-async function largeDiffScroll(page, fixture) {
+async function reviewScroll(page, fixture, files) {
   await page.locator('.repo-trigger').click({ timeout });
   await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click({ timeout });
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
-  await search.fill(path.basename(fixture.content.path), { timeout });
+  await search.fill(fixture.content.path, { timeout });
   await search.press('Enter', { timeout });
-  const file = path.win32.basename(fixture.content.paths.large);
-  await page.getByRole('region', { name: 'Review navigation' })
-    .getByRole('button', { name: new RegExp(file.replaceAll('.', '\\.')) }).click({ timeout });
-  const viewport = page.locator('.diff-viewer [aria-label^="Diff lines."]:not([inert])');
-  await viewport.waitFor({ timeout, state: 'visible' });
-  return viewport.evaluate(async (node) => {
+  const viewport = page.locator('.review-page .page-scroll');
+  const first = viewport.getByRole('region', { name: files[0], exact: true });
+  await first.waitFor({ timeout, state: 'attached' });
+  const fold = first.locator('.fold');
+  if (await fold.getAttribute('aria-expanded') === 'false') await fold.click({ timeout });
+  await first.scrollIntoViewIfNeeded({ timeout });
+  await first.locator('[data-line-type="change-addition"]').first().waitFor({ timeout, state: 'attached' });
+  return viewport.evaluate(async (node, fixtureFiles) => {
     const count = 120;
+    const wanted = new Set(fixtureFiles);
+    const blocks = [...node.querySelectorAll('.filewrap')]
+      .filter((block) => wanted.has(block.getAttribute('aria-label')));
+    if (blocks.length !== wanted.size) throw new Error('Missing files from the continuous Review fixture');
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const visited = new Set();
+    let scrollDistancePx = 0;
     const start = await frame();
     let prior = start;
     const periods = [];
+    node.scrollTop = 0;
     for (let n = 0; n < count; n++) {
-      node.scrollTop += node.clientHeight;
+      const before = node.scrollTop;
+      const direction = n < count / 2 ? 1 : -1;
+      node.scrollTop += direction * node.clientHeight * 0.75;
+      scrollDistancePx += Math.abs(node.scrollTop - before);
       const current = await frame();
       periods.push(current - prior);
       prior = current;
+      const viewport = node.getBoundingClientRect();
+      for (const block of blocks) {
+        const rect = block.getBoundingClientRect();
+        if (rect.bottom > viewport.top && rect.top < viewport.bottom) visited.add(block);
+      }
     }
-    const scrollDistancePx = node.scrollTop;
     node.scrollTop = 0;
-    if (scrollDistancePx <= node.clientHeight) throw new Error('The large diff did not scroll');
+    if (visited.size < 5 || scrollDistancePx <= node.clientHeight) {
+      throw new Error('The benchmark did not scroll through at least five fixture files');
+    }
     const p95FrameMs = periods.sort((a, b) => a - b)[Math.ceil(0.95 * count) - 1];
-    return { frames: count, scrollDistancePx, fps: count * 1000 / (prior - start), p95FrameMs };
-  }, undefined, { timeout });
+    return { frames: count, files: wanted.size, filesVisited: visited.size, scrollDistancePx, fps: count * 1000 / (prior - start), p95FrameMs };
+  }, files, { timeout });
 }
 
-function prepareScrollableDiff(fixture) {
-  const { path: repo, paths, largeLinesPerSide } = fixture.content;
-  const filename = path.join(repo, paths.large);
-  const content = (side) => Array.from({ length: largeLinesPerSide }, (_, i) => `${side} line ${i}\n`).join('');
-  // Keep the line count while fitting beneath the product's byte limits.
-  put(fixture.world, filename, content('before'));
-  git(fixture.world, repo, ['commit', '--only', '-m', 'Add scroll performance fixture', '--', paths.large]);
-  put(fixture.world, filename, content('after'));
+function prepareReviewScroll(fixture) {
+  return Array.from({ length: 30 }, (_, fileIndex) => {
+    const filename = `000-scroll-${String(fileIndex).padStart(2, '0')}.txt`;
+    const content = Array.from({ length: 160 }, (_, lineIndex) => `Fixture ${fileIndex} line ${lineIndex}\n`).join('');
+    put(fixture.world, path.join(fixture.content.path, filename), content);
+    return filename;
+  });
 }
 
 async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselineFile }) {
@@ -258,7 +275,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
   try {
     manifest = await nodeScript('tests/fixtures/generate.mjs');
     const fixture = loadManifest(manifest);
-    if (scroll) prepareScrollableDiff(fixture);
+    const scrollFiles = scroll ? prepareReviewScroll(fixture) : undefined;
     appData = await mkdtemp(path.join(temp(), 'igc-native-'));
     const profile = path.join(appData, 'webview2');
     const setup = await launch(executable, fixture, appData, profile,
@@ -269,7 +286,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
     const warm = [];
     for (let n = 0; n < runs; n++) {
       warm.push(await launch(executable, fixture, appData, profile,
-        (page) => page.locator('nav[aria-label="Workspace"] .project-tile'),
+        (page) => page.locator('.repo-trigger'),
         async (page, pid, readyAt) => {
           if (n !== runs - 1) return {};
           const idle = [];
@@ -278,7 +295,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
             idle.push(await windowsProbe('Memory', profile, pid));
           }
           const hotRefreshMs = await hotRefresh(page, setup.checkout);
-          return { idle, hotRefreshMs, ...(scroll ? { largeDiffScroll: await largeDiffScroll(page, fixture) } : {}) };
+          return { idle, hotRefreshMs, ...(scrollFiles ? { reviewScroll: await reviewScroll(page, fixture, scrollFiles) } : {}) };
         }));
     }
     const last = warm.at(-1);
