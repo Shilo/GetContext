@@ -22,13 +22,64 @@ export type GhState =
   | { gh: 'ready'; pullRequest: PullRequest | null }
   | { gh: 'unavailable'; reason: string };
 
-/** The agent CLI available for each task. */
+/** A route chosen in Settings › AI: the tool, who receives the data and who pays. */
+export interface RouteInfo {
+  key: string;
+  tool: string;
+  recipient: string;
+  billing: string;
+  model: string | null;
+  /** Why the button is off, when it is. */
+  blocked: string | null;
+}
+
+/** The route for each task, or null when nothing serves it. */
 export interface Assist {
-  commitDraft: string | null;
-  pullRequestDraft: string | null;
-  reviewFindings: string | null;
-  readingOrder: string | null;
+  commitDraft: RouteInfo | null;
+  pullRequestDraft: RouteInfo | null;
+  reviewFindings: RouteInfo | null;
+  readingOrder: RouteInfo | null;
   reason: string | null;
+}
+
+/** A route that can run now: chosen, and not blocked. */
+export function usable(route: RouteInfo | null | undefined): RouteInfo | null {
+  return route && !route.blocked ? route : null;
+}
+
+export type Credential = 'anthropic' | 'openAi' | 'deepSeek';
+
+/** What Settings › AI offers. Keys are only ever reported as present or not. */
+export interface AiOptions {
+  drafts: RouteInfo[];
+  review: RouteInfo[];
+  keys: Record<Credential, boolean>;
+}
+
+export interface AiSettingsClient {
+  options(): Promise<AiOptions>;
+  routeInfo(route: string): Promise<RouteInfo>;
+  opencodeModels(): Promise<string[]>;
+  saveKey(credential: Credential, key: string): Promise<void>;
+  deleteKey(credential: Credential): Promise<void>;
+}
+
+export function createAiSettingsClient(): AiSettingsClient {
+  if (import.meta.env.DEV && window.__IGC_TEST_AI_SETTINGS__) return window.__IGC_TEST_AI_SETTINGS__;
+  return {
+    options: () => invoke('ai_options'),
+    routeInfo: (route) => invoke('ai_route_info', { route }),
+    opencodeModels: () => invoke('opencode_models'),
+    saveKey: (credential, key) => invoke('save_ai_key', { credential, key }),
+    deleteKey: (credential) => invoke('delete_ai_key', { credential }),
+  };
+}
+
+let requests = 0;
+/** A number naming one AI request, so Stop reaches it even before it starts. */
+export function newRequest(): number {
+  requests += 1;
+  return Date.now() * 1000 + (requests % 1000);
 }
 
 /** A draft from the agent CLI, or why the user writes the text. */
@@ -39,9 +90,9 @@ export interface Draft {
 
 export interface NextStepClient {
   assist(): Promise<Assist>;
-  draftCommit(checkoutId: string, confirmation: number): Promise<Draft>;
-  draftPullRequest(checkoutId: string): Promise<Draft>;
-  cancelDraft(): Promise<void>;
+  draftCommit(checkoutId: string, confirmation: number, route: string, request: number): Promise<Draft>;
+  draftPullRequest(checkoutId: string, route: string, request: number, head: string): Promise<Draft>;
+  cancelDraft(request: number): Promise<void>;
   push(checkoutId: string, head: string, branch: string, setUpstream: boolean): Promise<void>;
   pullRequest(checkoutId: string, branch: string | null): Promise<GhState>;
   createPullRequest(checkoutId: string, head: string, branch: string, base: string, title: string, body: string, setUpstream: boolean): Promise<PullRequest>;
@@ -50,16 +101,16 @@ export interface NextStepClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_NEXT__?: NextStepClient; }
+  interface Window { __IGC_TEST_NEXT__?: NextStepClient; __IGC_TEST_AI_SETTINGS__?: AiSettingsClient; }
 }
 
 export function createNextStepClient(): NextStepClient {
   if (import.meta.env.DEV && window.__IGC_TEST_NEXT__) return window.__IGC_TEST_NEXT__;
   return {
-    assist: () => invoke('commit_assist'),
-    draftCommit: (checkoutId, confirmation) => invoke('draft_commit_message', { checkoutId, confirmation }),
-    draftPullRequest: (checkoutId) => invoke('draft_pull_request', { checkoutId }),
-    cancelDraft: () => invoke('cancel_draft'),
+    assist: () => invoke('ai_assist'),
+    draftCommit: (checkoutId, confirmation, route, request) => invoke('draft_commit_message', { checkoutId, confirmation, route, request }),
+    draftPullRequest: (checkoutId, route, request, head) => invoke('draft_pull_request', { checkoutId, route, request, expectedHead: head }),
+    cancelDraft: (request) => invoke('cancel_draft', { request }),
     push: (checkoutId, head, branch, setUpstream) => invoke('push_branch', { checkoutId, expectedHead: head, expectedBranch: branch, setUpstream }),
     pullRequest: (checkoutId, branch) => invoke('pull_request_state', { checkoutId, branch }),
     createPullRequest: (checkoutId, head, branch, base, title, body, setUpstream) => invoke('create_pull_request', {

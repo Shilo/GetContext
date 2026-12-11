@@ -1,11 +1,11 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Ask, Help } from './ai-review';
 
-/** AI review and the reading order, through the user's Claude Code, read-only, on a click. */
+/** AI review and the reading order, through the review route chosen in Settings, read-only, on a click. */
 export interface AiReviewClient {
-  run(checkoutId: string, ask: Ask, input: string, paths: string[]): Promise<Help>;
-  /** Stops the run in progress. Nothing was changed by it. */
-  cancel(): Promise<void>;
+  run(checkoutId: string, ask: Ask, input: string, paths: string[], route: string, request: number): Promise<Help>;
+  /** Stops that run. Nothing was changed by it. */
+  cancel(request: number): Promise<void>;
 }
 
 declare global {
@@ -21,7 +21,7 @@ export function createAiReviewClient(): AiReviewClient {
     };
   }
   return {
-    run: (checkoutId, ask, input, paths) => invoke('ai_review', { checkoutId, ask, input, paths }),
-    cancel: () => invoke('cancel_ai_review'),
+    run: (checkoutId, ask, input, paths, route, request) => invoke('ai_review', { checkoutId, ask, input, paths, route, request }),
+    cancel: (request) => invoke('cancel_ai_review', { request }),
   };
 }

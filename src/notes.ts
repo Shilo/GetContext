@@ -18,11 +18,14 @@ export interface NoteTarget {
 export interface Note extends NoteTarget {
   id: number;
   text: string;
-  /** Set when the note is a finding from Claude's review that the reader kept. */
+  /**
+   * Set when the note is a finding from an AI review that the reader kept. The
+   * stored value is still "claude" for every reviewer, so labels stay generic.
+   */
   from?: 'claude' | null;
 }
 
-/** Whether a note was kept from Claude's review, for its card, its line and the prompt. */
+/** Whether a note was kept from an AI review, for its card, its line and the prompt. */
 export const fromClaude = (note: Note): boolean => note.from === 'claude';
 
 export const targetKey = (target: NoteTarget) => `${target.path}\0${target.side}\0${target.line}`;
@@ -124,7 +127,7 @@ export function promptText(context: PromptContext, notes: readonly Note[], quote
     return [
       `${note.path}:${note.line}${note.side === 'deletions' ? ' (removed line)' : ''}`,
       ...code ? [`    ${code}`] : [],
-      fromClaude(note) ? `From Claude’s review: ${note.text}` : note.text,
+      fromClaude(note) ? `From an AI review: ${note.text}` : note.text,
     ].join('\n');
   });
   return [`Review notes for ${context.repository}, ${context.branch}, in ${context.folder}:`, ...entries].join('\n\n');

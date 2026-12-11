@@ -70,13 +70,13 @@ describe('findings', () => {
     expect(flaggedLabel(0, 0)).toBe('Claude flagged nothing');
   });
 
-  it('kept as a note go to the agent saying whose they were', () => {
+  it('kept as a note go to the agent marked as from an AI review', () => {
     const notes: Note[] = [
       { id: 1, path: 'src/a.ts', side: 'additions', line: 2, text: 'Off by one.', from: 'claude' },
       { id: 2, path: 'src/a.ts', side: 'additions', line: 3, text: 'Rename this.' },
     ];
     const text = promptText({ repository: 'shop', branch: 'fix', folder: 'C:\\w' }, notes, new Map());
-    expect(text).toBe('Review notes for shop, fix, in C:\\w:\n\nsrc/a.ts:2\nFrom Claude’s review: Off by one.\n\nsrc/a.ts:3\nRename this.');
+    expect(text).toBe('Review notes for shop, fix, in C:\\w:\n\nsrc/a.ts:2\nFrom an AI review: Off by one.\n\nsrc/a.ts:3\nRename this.');
   });
 });
 

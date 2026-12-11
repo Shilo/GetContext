@@ -1790,7 +1790,8 @@ impl Git {
                         found = Some((name.clone(), full, oid));
                         break 'names;
                     }
-                    Ok(None) | Err(ReviewError::MissingRevision | ReviewError::InvalidRevision) => {}
+                    Ok(None) | Err(ReviewError::MissingRevision | ReviewError::InvalidRevision) => {
+                    }
                     Err(error) => return Err(error),
                 }
             }
@@ -1806,7 +1807,8 @@ impl Git {
                 if !no_match(&output) {
                     let before = oid(trim_lf(&output.checked("merge-base", cwd)?))?;
                     let exclude = format!("^{before}");
-                    let mut commits = review.log(&[&head, &exclude], WORK_COMMIT_LIMIT + 1, false)?;
+                    let mut commits =
+                        review.log(&[&head, &exclude], WORK_COMMIT_LIMIT + 1, false)?;
                     let truncated = commits.len() > WORK_COMMIT_LIMIT;
                     commits.truncate(WORK_COMMIT_LIMIT);
                     return Ok(WorkBase {
@@ -1820,7 +1822,10 @@ impl Git {
             }
         }
         let mut commits = review.log(&[&head], RECENT_COMMIT_LIMIT, true)?;
-        if let Some(stale) = commits.iter().position(|commit| commit.authored_at < baseline) {
+        if let Some(stale) = commits
+            .iter()
+            .position(|commit| commit.authored_at < baseline)
+        {
             commits.truncate(stale);
         }
         let before = match commits.last() {
@@ -1838,7 +1843,11 @@ impl Git {
 
     /// The paths each commit changed against its first parent, renames under
     /// their new name. Merges list nothing.
-    pub fn commit_paths(&self, cwd: &Path, commits: &[String]) -> Result<Vec<(String, Vec<Vec<u8>>)>> {
+    pub fn commit_paths(
+        &self,
+        cwd: &Path,
+        commits: &[String],
+    ) -> Result<Vec<(String, Vec<Vec<u8>>)>> {
         if commits.is_empty() {
             return Ok(Vec::new());
         }
@@ -1852,8 +1861,14 @@ impl Git {
         let mut command = review.command();
         command.args(["diff-tree", "--stdin", "-r", "--root"]);
         diff_options(&mut command);
-        let output = run_bounded(&mut command, "diff-tree --stdin", review.started, LIST_LIMIT, Some(input))?
-            .checked("diff-tree --stdin", cwd)?;
+        let output = run_bounded(
+            &mut command,
+            "diff-tree --stdin",
+            review.started,
+            LIST_LIMIT,
+            Some(input),
+        )?
+        .checked("diff-tree --stdin", cwd)?;
         let mut result: Vec<(String, Vec<Vec<u8>>)> = Vec::new();
         let mut fields = output.split(|byte| *byte == b'\0').peekable();
         while let Some(field) = fields.next() {
@@ -1861,14 +1876,23 @@ impl Git {
                 continue;
             }
             if let Some(header) = field.strip_prefix(b":") {
-                let status = header.rsplit(|byte| *byte == b' ').next().unwrap_or_default();
-                let first = fields.next().ok_or(ReviewError::UnexpectedOutput("diff-tree"))?;
+                let status = header
+                    .rsplit(|byte| *byte == b' ')
+                    .next()
+                    .unwrap_or_default();
+                let first = fields
+                    .next()
+                    .ok_or(ReviewError::UnexpectedOutput("diff-tree"))?;
                 let path = if matches!(status.first(), Some(b'R' | b'C')) {
-                    fields.next().ok_or(ReviewError::UnexpectedOutput("diff-tree"))?
+                    fields
+                        .next()
+                        .ok_or(ReviewError::UnexpectedOutput("diff-tree"))?
                 } else {
                     first
                 };
-                let (_, paths) = result.last_mut().ok_or(ReviewError::UnexpectedOutput("diff-tree"))?;
+                let (_, paths) = result
+                    .last_mut()
+                    .ok_or(ReviewError::UnexpectedOutput("diff-tree"))?;
                 paths.push(path.to_vec());
             } else {
                 result.push((oid(trim_lf(field))?, Vec::new()));
@@ -1927,8 +1951,14 @@ impl Git {
         }
         let mut command = review.command();
         command.args(["cat-file", "--batch-check=%(objectname) %(objecttype)"]);
-        let output = run_bounded(&mut command, "cat-file", review.started, LIST_LIMIT, Some(input))?
-            .checked("cat-file", cwd)?;
+        let output = run_bounded(
+            &mut command,
+            "cat-file",
+            review.started,
+            LIST_LIMIT,
+            Some(input),
+        )?
+        .checked("cat-file", cwd)?;
         let lines: Vec<_> = trim_lf(&output).split(|byte| *byte == b'\n').collect();
         if lines.len() != objects.len() {
             return Err(ReviewError::UnexpectedOutput("cat-file"));
@@ -1949,7 +1979,12 @@ impl Review<'_> {
         Ok(Some(trim_lf(&output.stdout).to_vec()))
     }
 
-    fn log(&self, revisions: &[&str], limit: usize, first_parent: bool) -> Result<Vec<ReviewCommit>> {
+    fn log(
+        &self,
+        revisions: &[&str],
+        limit: usize,
+        first_parent: bool,
+    ) -> Result<Vec<ReviewCommit>> {
         let mut args = vec![
             "log",
             "--no-show-signature",

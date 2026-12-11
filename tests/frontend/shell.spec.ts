@@ -110,6 +110,8 @@ interface MockOptions {
   ai?: boolean;
   /** The fake Claude reads until Stop. */
   aiHold?: boolean;
+  /** The commit draft waits until Stop, then answers anyway, as a late CLI might. */
+  draftHold?: boolean;
 }
 
 async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}, options: MockOptions = {}) {
@@ -217,6 +219,20 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         cancel: async () => { aiCalls.push('cancel'); stopAi(); },
       };
     }
+    const routeOf = (tool: string | undefined) => tool ? {
+      key: 'claude-subscription', tool, recipient: 'Anthropic', billing: 'your Claude subscription', model: null, blocked: null,
+    } : null;
+    window.__IGC_TEST_AI_SETTINGS__ = {
+      options: async () => ({
+        drafts: [routeOf('Claude Code')!, { ...routeOf('Codex')!, key: 'codex-chatgpt', recipient: 'OpenAI', billing: 'your ChatGPT plan' }],
+        review: [routeOf('Claude Code')!],
+        keys: { anthropic: false, openAi: false, deepSeek: false },
+      }),
+      routeInfo: async () => routeOf('Claude Code')!,
+      opencodeModels: async () => ['opencode-go/deepseek-v4.1-flash'],
+      saveKey: async () => {},
+      deleteKey: async () => {},
+    };
     let blobReads = 0;
     let releaseWork = () => {};
     const held = options.holdWork ? new Promise<void>((resolve) => { releaseWork = resolve; }) : undefined;
@@ -337,19 +353,24 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       },
     };
     const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
+    let releaseDraft = () => {};
     window.__IGC_TEST_NEXT__ = {
       assist: async () => {
         const off = window.mock.preferences.aiDrafts === 'off';
-        const tool = off ? null : options.assist ?? null;
+        // Without a tool, the default route is shown blocked, as the backend does.
+        const tool = off ? null : routeOf(options.assist) ?? { ...routeOf('Claude Code')!, blocked: 'Claude Code isn’t installed where the app looks for it.' };
         return {
           commitDraft: tool, pullRequestDraft: tool, reviewFindings: tool, readingOrder: tool,
-          reason: off ? 'Automatic messages are off in Settings, so you write the message.'
-            : tool ? null : 'Automatic messages need Claude Code, the only agent CLI the app has verified, so you write the message.',
+          reason: off ? 'AI help is off in Settings › AI, so you write the text.' : null,
         };
       },
-      draftCommit: async () => { calls.push(['draft commit']); return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null }; },
+      draftCommit: async () => {
+        calls.push(['draft commit']);
+        if (options.draftHold) await new Promise<void>((resolve) => { releaseDraft = resolve; });
+        return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null };
+      },
       draftPullRequest: async () => { calls.push(['draft pull request']); return { text: 'Navigation polish\n\nA calmer header.', fallback: null }; },
-      cancelDraft: async () => {},
+      cancelDraft: async (request) => { calls.push(['cancel draft', typeof request]); releaseDraft(); },
       push: async (_id, pushedHead, branch, setUpstream) => {
         if (pushedHead !== head || (!upstream && !setUpstream)) throw new Error('Push needs the current head and upstream confirmation.');
         calls.push(['push', branch, pushedHead]);
@@ -964,7 +985,7 @@ test('with the gate off, the next step commits with your message, then Edit mess
   const area = nextStepArea(page);
   const main = area.locator('.go-main');
   await expect(main).toHaveText('Commit 1 file');
-  await expect(main).toHaveAttribute('title', /Automatic messages need Claude Code/);
+  await expect(main).toHaveAttribute('title', /Claude Code isn’t installed/);
   // It is the only high-contrast button on screen.
   await expect(page.locator('.go')).toHaveCount(1);
   await expect(page.locator('.button.primary:visible')).toHaveCount(0);
@@ -1000,12 +1021,12 @@ test('with an agent CLI, one click writes the message and commits, after naming 
   await expect(main.locator('svg')).toHaveCount(1);
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
-  await expect(notice).toContainText('calls no model itself');
+  await expect(notice).toContainText('It’s paid by your Claude subscription');
   await notice.getByRole('button', { name: 'Continue' }).click();
   const last = page.getByRole('region', { name: 'Last commit' });
   await expect(last).toContainText('Drafted by Claude Code.');
   expect(await calls(page)).toEqual([['draft commit'], ['commit', 'Polish the navigation\n\nThe header reads better.']]);
-  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiNotice)).toBe('Claude Code');
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiNotice)).toBe('claude-subscription');
   await expect(last.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
 });
 
@@ -1017,19 +1038,20 @@ test('the disclosure comes before the first AI commit, and Settings turns drafti
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
   await expect(notice).toContainText('gives Claude Code the selected patch');
-  await expect(notice).toContainText('through your Claude subscription');
+  await expect(notice).toContainText('It goes to Anthropic. It’s paid by your Claude subscription.');
   await notice.getByRole('button', { name: 'Cancel' }).click();
   expect(await calls(page)).toEqual([]);
   expect(await page.evaluate(() => window.mock.preferences.aiNotice)).toBeUndefined();
 
   // Turned off in Settings: the button opens the manual form and says why.
   await page.getByRole('button', { name: 'Settings' }).first().click();
-  const toggle = page.getByLabel('Agent writes commit messages and pull requests');
+  const toggle = page.getByLabel('AI writes commit messages and pull requests');
   await expect(toggle).toBeChecked();
-  await expect(page.locator('.settings-page')).toContainText('Claude Code on this computer writes them when you click');
+  await expect(page.getByLabel('Writer')).toHaveValue('claude-subscription');
+  await expect(page.locator('.settings-page')).toContainText('Sends to Anthropic. Paid by your Claude subscription.');
   await toggle.uncheck();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDrafts)).toBe('off');
-  await expect(page.locator('.settings-page')).toContainText('Automatic messages are off in Settings');
+  await expect(page.locator('.settings-page')).toContainText('AI help is off in Settings › AI');
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(main.locator('svg')).toHaveCount(0);
   await main.click();
@@ -1037,12 +1059,52 @@ test('the disclosure comes before the first AI commit, and Settings turns drafti
   expect(await calls(page)).toEqual([]);
 });
 
+test('Stop during an AI commit commits nothing, even when the answer arrives late', async ({ page }) => {
+  await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { assist: 'Claude Code', draftHold: true });
+  const area = nextStepArea(page);
+  await area.locator('.go-main').click();
+  await area.getByRole('button', { name: 'Stop' }).click();
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await expect(commit).toContainText('Stopped. Nothing was committed.');
+  expect(await calls(page)).toEqual([['draft commit'], ['cancel draft', 'number']]);
+});
+
+test('Settings › AI saves the writer and keeps a key out of the page and the settings', async ({ page }) => {
+  await mockTransport(page, true, {}, { assist: 'Claude Code' });
+  await page.evaluate(() => {
+    const settings = window.__IGC_TEST_AI_SETTINGS__!;
+    const saved: string[] = [];
+    (window as unknown as { savedKeys: string[] }).savedKeys = saved;
+    settings.saveKey = async (credential) => { saved.push(credential); };
+  });
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const writer = page.getByLabel('Writer');
+  await expect(writer).toHaveValue('claude-subscription');
+  await writer.selectOption('codex-chatgpt');
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDraftRoute)).toBe('codex-chatgpt');
+  await writer.selectOption('opencode');
+  // The model decides billing, so nothing changes until one is chosen.
+  await expect(page.locator('.ai-where')).toHaveCount(1); // the reviewer's only
+  expect(await page.evaluate(() => window.mock.preferences.aiDraftRoute)).toBe('codex-chatgpt');
+  await page.getByLabel('OpenCode model').selectOption('opencode-go/deepseek-v4.1-flash');
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDraftRoute)).toBe('opencode:opencode-go/deepseek-v4.1-flash');
+  await expect(page.getByLabel('OpenCode model')).toHaveValue('opencode-go/deepseek-v4.1-flash');
+
+  const key = page.getByLabel('DeepSeek API key');
+  await key.fill('sk-test-never-shown-0001');
+  await page.locator('.setting-row', { has: key }).getByRole('button', { name: 'Save' }).click();
+  await expect(key).toHaveValue('');
+  expect(await page.evaluate(() => (window as unknown as { savedKeys: string[] }).savedKeys)).toEqual(['deepSeek']);
+  expect(JSON.stringify(await page.evaluate(() => window.mock.preferences))).not.toContain('sk-test');
+  await expect(page.locator('.settings-page')).not.toContainText('sk-test');
+});
+
 test('without a proven agent CLI the commit button says so and opens the manual form', async ({ page }) => {
   await mockTransport(page, true);
   const area = nextStepArea(page);
   await expect(area.locator('.go-main svg')).toHaveCount(0);
   await area.getByRole('button', { name: 'Other ways to commit' }).click();
-  await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('Automatic messages need Claude Code');
+  await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('Claude Code isn’t installed');
 });
 
 test('with Claude Code available, Write the message myself commits without drafting', async ({ page }) => {
@@ -1172,7 +1234,7 @@ test('without gh the next step after a commit is Push, and its menu says how to 
 
 for (const assist of [undefined, 'Claude Code']) {
   test(`Commit and push publishes the new commit with ${assist ?? 'a manual message'}`, async ({ page }) => {
-    await mockTransport(page, true, { aiNotice: 'Claude Code' }, { gh: 'missing', assist });
+    await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { gh: 'missing', assist });
     await nextStepArea(page).getByRole('button', { name: 'Other ways to commit' }).click();
     await page.getByRole('button', { name: 'Commit and push', exact: true }).click();
     if (!assist) {
@@ -1453,9 +1515,9 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await page.getByRole('button', { name: 'Ask Claude to review' }).click();
   // The first run names the tool and what it may read, once.
   const notice = page.getByRole('dialog', { name: 'Claude Code reads this' });
-  await expect(notice).toContainText('can read other files in the checkout');
+  await expect(notice).toContainText('can read other files in this checkout, read-only, and sends what it reads to Anthropic');
   await notice.getByRole('button', { name: 'Continue' }).click();
-  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiReviewNotice)).toBe('Claude Code');
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiReviewNotice)).toBe('claude-subscription');
 
   // Claude got the three unread files in page order, with their patches; not the generated lockfile.
   await expect.poll(async () => (await aiCalls(page)).length).toBe(1);
@@ -1480,8 +1542,8 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
 
   // Kept: an ordinary note that says where it came from.
   await first.getByRole('button', { name: 'Add Claude’s finding on layout.ts:2 to your notes' }).click();
-  const kept = side.getByRole('group', { name: 'Note from Claude on layout.ts:2' });
-  await expect(kept.locator('h3')).toContainText('From Claude');
+  const kept = side.getByRole('group', { name: 'Note from an AI review on layout.ts:2' });
+  await expect(kept.locator('h3')).toContainText('From AI review');
   await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'kept');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([
     { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'This label is never used outside the function.', from: 'claude' },
@@ -1499,7 +1561,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
     '',
     'src/layout.ts:2',
     '    const label = \'layout\';',
-    'From Claude’s review: This label is never used outside the function.',
+    'From an AI review: This label is never used outside the function.',
   ].join('\n'));
   await page.keyboard.press('Escape');
   // Review never commits, pushes or opens anything.
@@ -1509,11 +1571,11 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
 
 test('Walk me through it reads the page in Claude’s order with a sentence on each file, and hides none', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await mockTransport(page, true, { aiReviewNotice: 'Claude Code', theme: 'light' }, reviewOptions);
+  await mockTransport(page, true, { aiReviewNotice: 'claude-subscription', theme: 'light' }, reviewOptions);
   await expect.poll(() => filesOnPage(page)).toEqual(['src/layout.ts', 'src/header.ts', 'src/nav.ts']);
   await page.getByRole('button', { name: 'More ways Claude can help' }).click();
   const menu = page.getByRole('dialog', { name: 'Claude can help' });
-  await expect(menu).toContainText('It can read this folder and change nothing.');
+  await expect(menu).toContainText('Claude Code can read this checkout during review and reading order.');
   await menu.getByRole('button', { name: /^Walk me through it/ }).click();
   // Already told about this tool: no notice.
   await expect(page.getByRole('dialog', { name: 'Claude Code reads this' })).toBeHidden();
@@ -1542,7 +1604,7 @@ test('Walk me through it reads the page in Claude’s order with a sentence on e
 });
 
 test('Stop ends a review and changes nothing; with the agent turned off in Settings the button is gone', async ({ page }) => {
-  await mockTransport(page, true, { aiReviewNotice: 'Claude Code' }, { ...reviewOptions, aiHold: true });
+  await mockTransport(page, true, { aiReviewNotice: 'claude-subscription' }, { ...reviewOptions, aiHold: true });
   await page.getByRole('button', { name: 'Ask Claude to review' }).click();
   await expect(page.locator('.ai-help .status')).toHaveText('Claude is reading 3 files…');
   await page.locator('.ai-help').getByRole('button', { name: 'Stop' }).click();
@@ -1552,8 +1614,8 @@ test('Stop ends a review and changes nothing; with the agent turned off in Setti
   await expect(margin(page).getByRole('group', { name: /^Claude flagged/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings' }).first().click();
-  const toggle = page.getByLabel('Agent writes commit messages and pull requests, and reviews when asked');
-  await expect(page.locator('.settings-page')).toContainText('may read other files in that folder, and changes nothing');
+  const toggle = page.getByLabel('AI writes commit messages and pull requests, and reviews when asked');
+  await expect(page.locator('.settings-page')).toContainText('Review may read other files in the checkout, read-only');
   await toggle.uncheck();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDrafts)).toBe('off');
   await page.getByRole('button', { name: 'Back' }).click();

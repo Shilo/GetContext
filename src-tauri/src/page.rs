@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use igc_core::git::{
-    ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status, StatusEntry,
-    WorkBase, is_generated,
+    ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status,
+    StatusEntry, WorkBase, is_generated,
 };
 use igc_core::repositories::CheckoutIdentity;
 use igc_core::store::{ReviewState, Store};
@@ -17,7 +17,7 @@ use tauri::{AppHandle, Manager};
 
 use super::catalog::{for_checkout, raw_path};
 use super::review::{
-    blocking, binary_response, path_digest, path_marked, review_baseline, state_of, string_error,
+    binary_response, blocking, path_digest, path_marked, review_baseline, state_of, string_error,
 };
 
 /// Uncommitted files that were marked before and so need their current
@@ -42,10 +42,17 @@ pub struct ReviewPage {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum PageSection {
-    Uncommitted { files: Vec<PageFile> },
-    Commit { commit: ReviewCommit, files: Vec<PageFile> },
+    Uncommitted {
+        files: Vec<PageFile>,
+    },
+    Commit {
+        commit: ReviewCommit,
+        files: Vec<PageFile>,
+    },
     /// Files from commits that are not listed: merges, or past the limit.
-    Earlier { files: Vec<PageFile> },
+    Earlier {
+        files: Vec<PageFile>,
+    },
 }
 
 impl PageSection {
@@ -106,7 +113,13 @@ pub async fn review_page(app: AppHandle, checkout_id: String) -> Result<ReviewPa
         };
         for_checkout(&app, &checkout_id, |git, checkout| {
             let status = git.status(&checkout.root).map_err(string_error)?;
-            build_page(git, checkout, &app.state::<Mutex<Store>>(), baseline, &status)
+            build_page(
+                git,
+                checkout,
+                &app.state::<Mutex<Store>>(),
+                baseline,
+                &status,
+            )
         })
     })
     .await
@@ -147,7 +160,11 @@ pub(super) fn build_page(
         truncated,
     } = git.work_base(root, baseline).map_err(string_error)?;
 
-    let lock = || store.lock().map_err(|_| "Review state is unavailable".to_owned());
+    let lock = || {
+        store
+            .lock()
+            .map_err(|_| "Review state is unavailable".to_owned())
+    };
 
     // Uncommitted, in status order.
     let mut uncommitted = Vec::new();
@@ -169,7 +186,11 @@ pub(super) fn build_page(
             }
             StatusEntry::RenamedOrCopied { change, rename } => (
                 PageSource::Base,
-                if change.worktree == ChangeCode::Deleted { "deleted" } else { "renamed" },
+                if change.worktree == ChangeCode::Deleted {
+                    "deleted"
+                } else {
+                    "renamed"
+                },
                 Some(rename.source.clone()),
             ),
         };
@@ -206,8 +227,10 @@ pub(super) fn build_page(
         });
     }
     let loose: HashSet<Vec<u8>> = uncommitted.iter().map(|file| file.path.clone()).collect();
-    let loose_sources: HashSet<Vec<u8>> =
-        uncommitted.iter().filter_map(|file| file.old_path.clone()).collect();
+    let loose_sources: HashSet<Vec<u8>> = uncommitted
+        .iter()
+        .filter_map(|file| file.old_path.clone())
+        .collect();
 
     // Committed: one diff from `before` to HEAD, each file under the newest
     // commit that touched it.

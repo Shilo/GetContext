@@ -6,8 +6,8 @@
   import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory } from '../commit-client';
   import type { Step } from '../next-step';
-  import { splitDraft } from '../next-step-client';
-  import type { Assist, GhState, NextStepClient, PullRequestMemory } from '../next-step-client';
+  import { newRequest, splitDraft, usable } from '../next-step-client';
+  import type { Assist, GhState, NextStepClient, PullRequestMemory, RouteInfo } from '../next-step-client';
   import type { ReviewPage } from '../review-client';
   import { plural } from '../review-page';
   import { inStack } from '../message-stack';
@@ -24,7 +24,7 @@
     step: Step;
     gh: GhState | undefined;
     assist: Assist | undefined;
-    /** The agent CLI the user was already told gets the diff. */
+    /** The draft route whose notice (recipient and billing) the user accepted. */
     aiNotice: string | undefined;
     commitClient: CommitClient;
     client: NextStepClient;
@@ -33,7 +33,8 @@
     onComplete: (wrote: 'commit' | 'push' | 'pullRequest') => void;
     /** Read the pull request's state again through gh. */
     onPullRequest: () => void;
-    onNotice: (tool: string) => void;
+    /** Saves the accepted notice; the request waits for it. */
+    onNotice: (route: string) => Promise<void>;
     notify: (message: string) => void;
     last?: CommitMemory;
     opened?: PullRequestMemory;
@@ -45,7 +46,10 @@
   let menuOpen = $state(false);
   let notice: HTMLDialogElement;
   let upstreamDialog: HTMLDialogElement;
-  let pendingAi = $state.raw<{ tool: string; run: () => void }>();
+  let pendingAi = $state.raw<{ route: RouteInfo; run: () => void }>();
+  /** The AI request in progress, and whether Stop was pressed for it. */
+  let request: number | undefined;
+  let stopRequested = false;
   let form: HTMLDialogElement;
   let formMode = $state<'create' | 'edit'>('create');
   let formTitle = $state('');
@@ -54,9 +58,23 @@
   let busy = $state('');
   let anchor = $state<HTMLElement>();
 
-  const commitTool = $derived(assist?.commitDraft ?? null);
-  const prTool = $derived(assist?.pullRequestDraft ?? null);
-  const why = $derived(assist?.reason ?? '');
+  const commitRoute = $derived(usable(assist?.commitDraft));
+  const prRoute = $derived(usable(assist?.pullRequestDraft));
+  const commitTool = $derived(commitRoute?.tool ?? null);
+  const prTool = $derived(prRoute?.tool ?? null);
+  const why = $derived(assist?.commitDraft?.blocked ?? assist?.reason ?? '');
+
+  function startRequest(): number {
+    request = newRequest();
+    stopRequested = false;
+    return request;
+  }
+
+  /** Stop the request in progress. Its answer, if one still arrives, is not used. */
+  function stop() {
+    stopRequested = true;
+    if (request !== undefined) void client.cancelDraft(request);
+  }
 
   function message(failure: unknown): string {
     return failure instanceof Error ? failure.message : String(failure);
@@ -77,13 +95,13 @@
     action();
   }
 
-  /** The first draft names the tool that gets the diff, once. */
-  function withNotice(tool: string, run: () => void) {
-    if (aiNotice === tool) {
+  /** The first draft through a route names who gets the input and who pays, once per route. */
+  function withNotice(route: RouteInfo, run: () => void) {
+    if (aiNotice === route.key) {
       run();
       return;
     }
-    pendingAi = { tool, run };
+    pendingAi = { route, run };
     notice.showModal();
   }
 
@@ -113,23 +131,26 @@
 
   async function commit(thenPush = false) {
     if (busy) return;
-    if (!commitTool) {
+    if (!commitRoute) {
       commitBox.start({ push: thenPush });
       return;
     }
-    withNotice(commitTool, () => void aiCommit(thenPush));
+    const route = commitRoute;
+    withNotice(route, () => void aiCommit(thenPush, route));
   }
 
   /** The agent CLI writes the message from exactly the files committed, then the app commits. */
-  async function aiCommit(thenPush: boolean) {
+  async function aiCommit(thenPush: boolean, route: RouteInfo) {
     const snapshot = status;
     const files = groupFiles(snapshot);
+    const id = startRequest();
     busy = 'Writing message…';
     try {
       const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
-      const draft = await client.draftCommit(checkoutId, preview.id);
-      if (!draft.text) {
-        commitBox.start({ push: thenPush, fallback: draft.fallback ?? undefined });
+      // A Stop during preparation reaches the draft too: the request starts cancelled.
+      const draft = await client.draftCommit(checkoutId, preview.id, route.key, id);
+      if (!draft.text || stopRequested || request !== id) {
+        commitBox.start({ push: thenPush, fallback: draft.text ? 'Stopped. Nothing was committed.' : draft.fallback ?? undefined });
         return;
       }
       busy = 'Committing…';
@@ -139,7 +160,7 @@
         onComplete('commit');
         return;
       }
-      last = { receipt: outcome.receipt, files: preview.files.length, wrote: commitTool ?? 'You', pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
+      last = { receipt: outcome.receipt, files: preview.files.length, wrote: route.tool, pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
       if (thenPush) {
         busy = 'Pushing…';
         const failed = await push(outcome.receipt.oid, snapshot.branch);
@@ -186,37 +207,69 @@
 
   function pullRequest() {
     if (busy) return;
-    if (!prTool) {
+    if (!prRoute) {
       writeYourself('create', suggestedTitle());
       return;
     }
-    withNotice(prTool, () => void aiPullRequest());
+    const route = prRoute;
+    withNotice(route, () => void aiPullRequest(route));
   }
 
-  async function aiPullRequest() {
+  /** The branch a pull request draft describes. Publishing needs it unchanged. */
+  interface Target { head: string; branch: string; base: string }
+
+  function currentTarget(): Target | undefined {
+    const { head, branch } = status;
+    return head && branch && page.base ? { head, branch, base: page.base } : undefined;
+  }
+
+  function sameTarget(a: Target | undefined, b: Target | undefined): boolean {
+    return Boolean(a && b && a.head === b.head && a.branch === b.branch && a.base === b.base);
+  }
+
+  async function aiPullRequest(route: RouteInfo) {
+    const target = currentTarget();
+    if (!target) return;
+    const id = startRequest();
     busy = 'Writing title and description…';
     try {
-      const draft = await client.draftPullRequest(checkoutId);
+      const draft = await client.draftPullRequest(checkoutId, route.key, id, target.head);
       busy = '';
+      if (stopRequested || request !== id) {
+        writeYourself('create', suggestedTitle(), '', 'Stopped. Nothing was published.');
+        return;
+      }
       if (!draft.text) {
         writeYourself('create', suggestedTitle(), '', draft.fallback ?? '');
         return;
       }
       const { title, body } = splitDraft(draft.text);
-      await create(title, body, prTool ?? 'You');
+      // The branch moved while the text was written: show it instead of publishing.
+      if (!sameTarget(target, currentTarget())) {
+        writeYourself('create', title, body, 'The branch changed while the text was written. Check it before opening the pull request.');
+        return;
+      }
+      await create(title, body, route.tool, target);
     } catch (failure) {
       busy = '';
       notify(message(failure));
     }
   }
 
-  async function draftIntoForm() {
+  async function draftIntoForm(route: RouteInfo) {
+    const target = currentTarget();
+    if (!target) return;
+    const id = startRequest();
     busy = 'Writing title and description…';
     formError = '';
     try {
-      const draft = await client.draftPullRequest(checkoutId);
+      const draft = await client.draftPullRequest(checkoutId, route.key, id, target.head);
+      if (stopRequested || request !== id) {
+        formError = 'Stopped. Your title and description are unchanged.';
+        return;
+      }
       if (!draft.text) {
-        formError = draft.fallback ?? 'Claude Code couldn’t write a draft. You can try again.';
+        formError = draft.fallback ?? `${route.tool} couldn’t write a draft. You can try again.`;
         return;
       }
       const { title, body } = splitDraft(draft.text);
@@ -229,11 +282,15 @@
     }
   }
 
-  /** Pushes the branch and runs gh pr create. There is no preview first, by the owner's decision. */
-  async function create(title: string, body: string, wrote: string): Promise<boolean> {
-    const { head, branch, upstream } = status;
-    const base = page.base;
-    if (!head || !branch || !base) return false;
+  /**
+   * Pushes the branch and runs gh pr create. There is no preview first, by the owner's decision.
+   * `pinned` is the branch an AI draft describes: nothing is published for any other.
+   */
+  async function create(title: string, body: string, wrote: string, pinned?: Target): Promise<boolean> {
+    const now = currentTarget();
+    if (!now || (pinned && !sameTarget(pinned, now))) return false;
+    const { head, branch, base } = pinned ?? now;
+    const { upstream } = status;
     formError = '';
     busy = 'Opening pull request…';
     try {
@@ -288,7 +345,7 @@
 <span class="next-step" bind:this={anchor}>
   {#if busy}
     <span class="status" role="status"><i class="pulse"></i>{busy}</span>
-    {#if busy.startsWith('Writing')}<button class="button" onclick={() => void client.cancelDraft()}>Stop</button>{/if}
+    {#if busy.startsWith('Writing')}<button class="button" onclick={stop}>Stop</button>{/if}
   {:else if step.kind === 'blocked'}
     <span class="status">{step.text}</span>
   {:else if step.kind === 'writing'}
@@ -373,11 +430,12 @@
 
 <dialog bind:this={notice} class="popover step-dialog" aria-labelledby="ai-notice-heading">
   <div class="step-form">
-    <h2 id="ai-notice-heading">{pendingAi?.tool} writes it</h2>
-    <p>The app gives {pendingAi?.tool} the selected patch for a commit or branch commit subjects for a pull request. Claude Code sends that input to its service through your Claude subscription.</p>
+    <h2 id="ai-notice-heading">{pendingAi?.route.tool} writes it</h2>
+    <p>The app gives {pendingAi?.route.tool} the selected patch for a commit, or the branch’s commit subjects for a pull request. It goes to {pendingAi?.route.recipient}{pendingAi?.route.model ? ` (${pendingAi.route.model})` : ''}. It’s paid by {pendingAi?.route.billing}.</p>
+    <p class="muted">Choose another writer, or turn this off, in Settings › AI.</p>
     <footer>
       <button class="button" onclick={() => { notice.close(); pendingAi = undefined; }}>Cancel</button>
-      <button class="button primary" onclick={() => { notice.close(); const action = pendingAi; pendingAi = undefined; if (action) { onNotice(action.tool); action.run(); } }}>Continue</button>
+      <button class="button primary" onclick={async () => { notice.close(); const action = pendingAi; pendingAi = undefined; if (action) { await onNotice(action.route.key); action.run(); } }}>Continue</button>
     </footer>
   </div>
 </dialog>
@@ -403,12 +461,12 @@
     {#if formError}<p class="warning-text" role="alert">{formError}</p>{/if}
     <footer>
       {#if busy}<span class="muted" role="status">{busy}</span>{/if}
-      {#if formMode === 'create' && prTool}
+      {#if formMode === 'create' && prRoute}
         {#if busy.startsWith('Writing')}
-          <button class="button" type="button" onclick={() => void client.cancelDraft()}>Stop</button>
+          <button class="button" type="button" onclick={stop}>Stop</button>
         {:else}
           <button class="button" type="button" disabled={Boolean(busy)}
-            onclick={() => withNotice(prTool, () => void draftIntoForm())}>Generate title and description</button>
+            onclick={() => { const route = prRoute; if (route) withNotice(route, () => void draftIntoForm(route)); }}>Generate title and description</button>
         {/if}
       {/if}
       <button class="button" type="button" disabled={Boolean(busy)} onclick={() => form.close()}>Cancel</button>

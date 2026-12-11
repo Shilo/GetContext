@@ -202,7 +202,15 @@ mod tests {
         store
             .lock()
             .unwrap()
-            .mark_seen_at(repo, &BlobReview { path: &path, oid: &oid }, reviewed, now())
+            .mark_seen_at(
+                repo,
+                &BlobReview {
+                    path: &path,
+                    oid: &oid,
+                },
+                reviewed,
+                now(),
+            )
             .unwrap();
     }
 
@@ -285,7 +293,13 @@ mod tests {
         run(&main, &["commit", "-m", "Base"]);
         run(
             &main,
-            &["worktree", "add", "-b", "t3/coupons", linked.to_str().unwrap()],
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "t3/coupons",
+                linked.to_str().unwrap(),
+            ],
         );
         fs::write(linked.join("coupon.ts"), "export const coupon = 1;\n").unwrap();
         fs::write(linked.join("package-lock.json"), "{}\n").unwrap();
@@ -336,9 +350,15 @@ mod tests {
         assert_eq!(
             titles(&work_page),
             [
-                ("Uncommitted".into(), vec!["base.txt".into(), "notes.md".into()]),
+                (
+                    "Uncommitted".into(),
+                    vec!["base.txt".into(), "notes.md".into()]
+                ),
                 ("Add a cart".into(), vec!["cart.ts".into()]),
-                ("Add coupons".into(), vec!["coupon.ts".into(), "package-lock.json".into()]),
+                (
+                    "Add coupons".into(),
+                    vec!["coupon.ts".into(), "package-lock.json".into()]
+                ),
             ]
         );
         assert!(file(&work_page, "package-lock.json").generated);
@@ -390,7 +410,10 @@ mod tests {
         mark(&store, &repo, &patch.metadata.review_identity.unwrap());
         fs::write(linked.join("notes.md"), "not committed, edited\n").unwrap();
         let notes = page(&linked_checkout);
-        assert_eq!(file(&notes, "notes.md").state, ReviewState::ChangedSinceSeen);
+        assert_eq!(
+            file(&notes, "notes.md").state,
+            ReviewState::ChangedSinceSeen
+        );
         assert_eq!(file(&notes, "notes.md").reviewed_blob, None);
 
         // Commits older than the first-run baseline never count on main.

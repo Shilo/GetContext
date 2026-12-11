@@ -9,6 +9,8 @@
   import { dismiss, findingTarget, openFindings, reviewInput, walkOrder } from '../ai-review';
   import type { AiState, Ask, Finding } from '../ai-review';
   import type { AiReviewClient } from '../ai-review-client';
+  import { newRequest } from '../next-step-client';
+  import type { RouteInfo } from '../next-step-client';
   import { menuKeys, under } from './menu';
   import { bytesOf, textOf } from '../review-client';
   import type { PageFile, ReviewClient, ReviewPage } from '../review-client';
@@ -52,19 +54,25 @@
     /** The repository, branch and folder, for the prompt. */
     about: PromptContext;
     onNotes: (notes: Note[]) => void;
-    /** Claude Code's read-only review and reading order, on a click. */
+    /** The review route's read-only review and reading order, on a click. */
     ai: AiReviewClient;
-    /** The verified agent CLI, or undefined when there is none or it is turned off. */
-    aiTool: string | undefined;
-    walkTool: string | undefined;
+    /** The review route from Settings › AI, or undefined when there is none or it is off. */
+    aiTool: RouteInfo | undefined;
+    walkTool: RouteInfo | undefined;
     /** What Claude said about this checkout, kept on screen only. */
     aiState: AiState | undefined;
-    /** The tool the user was told reads the folder, if any. */
+    /** The review route whose notice the user accepted, if any. */
     aiNoticed: string | undefined;
     /** Changes this checkout's AI state; the update sees the latest state. */
     onAi: (checkoutId: string, update: (state: AiState) => AiState) => void;
-    onAiNotice: (tool: string) => void;
+    onAiNotice: (route: string) => Promise<void>;
   } = $props();
+
+  /** The reviewer's short name for labels: "Claude" for Claude Code. */
+  const reviewer = $derived((aiTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? 'AI');
+  /** The review request in progress, so Stop reaches it even before it starts. */
+  let aiRequest: number | undefined;
+  let aiStopped = false;
 
   // A file is open until it is reviewed, a section until all of its files
   // are, generated files never. A fold the reader chose holds while what it
@@ -345,7 +353,11 @@
   /** Reads the unread files' patches and asks Claude, read-only, in this folder. */
   async function askClaude(ask: Ask) {
     const todo = unreadNow;
-    if (!todo.length || aiState?.busy) return;
+    const route = ask === 'review' ? aiTool : walkTool;
+    if (!todo.length || aiState?.busy || !route) return;
+    const id = newRequest();
+    aiRequest = id;
+    aiStopped = false;
     onAi(checkoutId, (state) => ({ ...state, busy: ask }));
     const done = (update: (state: AiState) => AiState = (state) => state) =>
       onAi(checkoutId, (state) => ({ ...update(state), busy: undefined }));
@@ -358,7 +370,7 @@
           try {
             patch = textOf((await client.patch(checkoutId, scope, bytesOf(item.path), item.file.oldPath ?? undefined)).bytes);
           } catch {
-            // Listed without its patch; Claude can read it in the folder.
+            // Listed without its patch; the reviewer can read it in the folder.
           }
         }
         const note = item.file.status === 'added' ? 'new file' : item.file.status === 'deleted' ? 'deleted'
@@ -366,11 +378,12 @@
         return { path: item.path, note, patch };
       }));
       const { input, paths, left } = reviewInput(files);
-      const help = await ai.run(checkoutId, ask, input, paths);
-      const outcome = help.outcome;
+      // A Stop while patches were read reaches the run: it starts cancelled.
+      const help = await ai.run(checkoutId, ask, input, paths, route.key, id);
+      const outcome = aiStopped || aiRequest !== id ? null : help.outcome;
       if (!outcome) {
         done();
-        notify(help.fallback ?? 'Claude Code couldn’t finish the review.');
+        notify(aiStopped ? 'Stopped. Nothing was changed.' : help.fallback ?? `${route.tool} couldn’t finish the review.`);
         return;
       }
       if (outcome.kind === 'findings') {
@@ -383,16 +396,17 @@
         await tick();
         if (scroller) scroller.scrollTop = 0;
       }
-      if (left.length) notify(`${plural(left.length, 'patch', 'patches')} omitted for size. Claude could read those files in the checkout.`);
+      if (left.length) notify(`${plural(left.length, 'patch', 'patches')} omitted for size. ${reviewer} could read those files in the checkout.`);
     } catch (error) {
       done();
-      notify(`Claude Code couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);
+      notify(`${route.tool} couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
   async function stopClaude() {
     try {
-      await ai.cancel();
+      aiStopped = true;
+      if (aiRequest !== undefined) await ai.cancel(aiRequest);
     } catch {
       // The run ends on its own deadline.
     }
@@ -525,7 +539,7 @@
       {#if walk}
         <div class="walk-head">
           <div>
-            <h2><Sparkles aria-hidden="true" /> Claude’s reading order</h2>
+            <h2><Sparkles aria-hidden="true" /> {reviewer}’s reading order</h2>
             <p>{plural(shown.guided.length, 'file')} in the order to read them, each after what it depends on. Every file is still on the page.</p>
           </div>
           <span class="grow"></span>
@@ -537,8 +551,8 @@
         {/each}
         {#if shown.rest.length}
           <p class="why rest"><b aria-hidden="true">+</b><span>{shown.rest.length === 1
-            ? 'Claude didn’t place this file. It is still part of the change.'
-            : `Claude didn’t place these ${shown.rest.length} files. They are still part of the change.`}</span></p>
+            ? `${reviewer} didn’t place this file. It is still part of the change.`
+            : `${reviewer} didn’t place these ${shown.rest.length} files. They are still part of the change.`}</span></p>
           {#each shown.rest as entry (entry.key)}
             {@render fileBlock(entry)}
           {/each}
@@ -562,7 +576,7 @@
       {/if}
     </div>
     {#if page.sections.length}
-      <NotesMargin notes={shownNotes} {findings} onKeep={(finding) => void keepFinding(finding)}
+      <NotesMargin notes={shownNotes} {findings} {reviewer} onKeep={(finding) => void keepFinding(finding)}
         onDismiss={(finding) => {
           onAi(checkoutId, (state) => dismiss(state, finding));
           // The card goes from under the pointer, so its line lets go too.

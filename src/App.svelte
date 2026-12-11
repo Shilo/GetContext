@@ -26,7 +26,8 @@
   import type { CheckoutStatus, CloneResult, Preference, Repository, RootFolder } from './client';
   import { createCommitClient } from './commit-client';
   import type { CommitMemory } from './commit-client';
-  import { createNextStepClient } from './next-step-client';
+  import AiSettings from './components/AiSettings.svelte';
+  import { createAiSettingsClient, createNextStepClient, usable } from './next-step-client';
   import type { Assist, GhState, PullRequestMemory } from './next-step-client';
   import { isWriting, nextStep, SETTLE_MS } from './next-step';
   import { STACK_ID } from './message-stack';
@@ -88,6 +89,10 @@
   let assist = $state.raw<Assist>();
   let aiNotice = $state<string>();
   let aiReviewNotice = $state<string>();
+  /** The routes chosen in Settings › AI, as keys. The backend checks each request against them. */
+  let draftRoute = $state('claude-subscription');
+  let reviewRoute = $state('claude-subscription');
+  const aiSettings = createAiSettingsClient();
   const summaries = new SvelteMap<string, WorkSummary>();
   const queuedScans = new Set<number>();
   const queuedStatus = new Set<string>();
@@ -239,8 +244,26 @@
     preferenceWrites.set(key, write);
   }
 
-  function loadAssist() {
-    nextClient.assist().then((value) => { assist = value; }, () => { assist = undefined; });
+  function loadAssist(): Promise<void> {
+    return nextClient.assist().then((value) => { assist = value; }, () => { assist = undefined; });
+  }
+
+  /** Saves a route from Settings › AI, then reads what it can do. */
+  async function setRoute(scope: 'drafts' | 'review', key: string) {
+    const preference = scope === 'drafts' ? 'aiDraftRoute' : 'aiReviewRoute';
+    if (scope === 'drafts') draftRoute = key;
+    else reviewRoute = key;
+    savePreference(preference, key);
+    await preferenceWrites.get(preference);
+    await loadAssist();
+  }
+
+  /** Records the notice the user accepted for a route, before the request that needs it. */
+  async function acceptNotice(preference: 'aiNotice' | 'aiReviewNotice', route: string) {
+    if (preference === 'aiNotice') aiNotice = route;
+    else aiReviewNotice = route;
+    savePreference(preference, route);
+    await preferenceWrites.get(preference);
   }
 
   /** The Settings switch for drafting through the agent CLI. The backend reads it too. */
@@ -248,7 +271,7 @@
     aiDrafts = on;
     savePreference('aiDrafts', on ? 'on' : 'off');
     await preferenceWrites.get('aiDrafts');
-    loadAssist();
+    await loadAssist();
   }
 
   /** A file marked viewed changes the counts of every checkout that shows it. */
@@ -340,6 +363,8 @@
       savedCheckoutId = preferences.selectedCheckout;
       aiNotice = preferences.aiNotice;
       aiReviewNotice = preferences.aiReviewNotice;
+      draftRoute = preferences.aiDraftRoute ?? draftRoute;
+      reviewRoute = preferences.aiReviewRoute ?? reviewRoute;
       aiDrafts = preferences.aiDrafts !== 'off';
       cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
@@ -933,20 +958,7 @@
         </section>
 
         {#if desktop}
-          <section class="settings-section" aria-labelledby="ai-heading">
-            <h2 id="ai-heading">AI</h2>
-            <label class="setting-row">
-              Agent writes commit messages and pull requests, and reviews when asked
-              <input type="checkbox" checked={aiDrafts} onchange={(event) => void setAiDrafts(event.currentTarget.checked)} />
-            </label>
-            <p class="muted">
-              {#if assist && (assist.commitDraft || assist.pullRequestDraft || assist.reviewFindings || assist.readingOrder)}
-                AI uses the Claude subscription signed in to Claude Code on this computer. To connect or change accounts, run <code>claude auth login</code>. Drafts use the selected changes or branch commit subjects. Review and reading order may read other files in the checkout.
-              {:else}
-                {assist?.reason ?? ''}
-              {/if}
-            </p>
-          </section>
+          <AiSettings client={aiSettings} on={aiDrafts} {assist} {draftRoute} {reviewRoute} onToggle={setAiDrafts} onRoute={setRoute} />
         {/if}
 
         {#if desktop}
@@ -1012,12 +1024,12 @@
                 about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
                 onNotes={(next) => notesBy.set(target.checkout.id, next)}
                 ai={aiClient}
-                aiTool={assist?.reviewFindings ?? undefined}
-                walkTool={assist?.readingOrder ?? undefined}
+                aiTool={usable(assist?.reviewFindings) ?? undefined}
+                walkTool={usable(assist?.readingOrder) ?? undefined}
                 aiState={aiBy.get(target.checkout.id)}
                 aiNoticed={aiReviewNotice}
                 onAi={(id, update) => aiBy.set(id, update(aiBy.get(id) ?? {}))}
-                onAiNotice={(tool) => { aiReviewNotice = tool; savePreference('aiReviewNotice', tool); }}
+                onAiNotice={(route) => acceptNotice('aiReviewNotice', route)}
               >
                 {#snippet actions()}
                   {#if displayedStatus && step}
@@ -1032,7 +1044,7 @@
                         refreshStatus(id);
                       }}
                       onPullRequest={() => void readPullRequest(id)}
-                      onNotice={(tool) => { aiNotice = tool; savePreference('aiNotice', tool); }}
+                      onNotice={(route) => acceptNotice('aiNotice', route)}
                       notify={(value) => { notice = value; }} />
                   {/if}
                 {/snippet}

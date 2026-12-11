@@ -3,24 +3,20 @@
 //! click. The pull request's state is read when a checkout is opened or
 //! fetched, never in the background. The app never merges.
 //!
-//! Drafting a commit message or a pull request's text goes through the
-//! agent-CLI path in `igc_core::ai_commit`. It is on by default when an agent
-//! CLI whose isolation was proven is installed (Claude Code; see
-//! docs/spikes/ai-commit), and the user can turn it off in Settings. Without
-//! one, or turned off, the user writes the text.
+//! Drafting a commit message or a pull request's text goes through the route
+//! chosen in Settings › AI (`super::ai`, `igc_core::ai`). It is on by
+//! default with Claude Code's subscription login, and the user can choose
+//! another tool or turn it off. Without one, or turned off, the user writes
+//! the text.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use igc_core::ai_commit::{
-    Capability, CommitMessageRequest, DiffConsent, MAX_DIFF_BYTES, ManualFallback, Provider,
-    generate_commit_message, generate_pull_request_text, proven_provider,
-};
+use igc_core::ai::{DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft};
 use igc_core::git::Git;
 use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError};
 use igc_core::repositories::CheckoutIdentity;
@@ -28,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use super::actions::sync_error;
+use super::ai;
 use super::catalog::for_checkout;
 use super::commit::pending_patch;
 use super::review::blocking;
@@ -37,19 +34,8 @@ const GH_WRITE_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_TITLE: usize = 256;
 const MAX_BODY: usize = 64 * 1024;
 
-/// The agent CLI that drafts text, when this build has verified one.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Assist {
-    commit_draft: Option<&'static str>,
-    pull_request_draft: Option<&'static str>,
-    review_findings: Option<&'static str>,
-    reading_order: Option<&'static str>,
-    reason: Option<&'static str>,
-}
-
 /// An optional build-time pin to one reviewed Claude Code binary. Without it
-/// the version range and the per-run init check apply (igc_core::ai_commit).
+/// the version range and the per-run init check apply (igc_core::ai).
 pub(super) fn reviewed_digest() -> Option<[u8; 32]> {
     let hex = option_env!("IGC_REVIEWED_CLAUDE_SHA256")?.trim();
     if hex.len() != 64 {
@@ -62,191 +48,159 @@ pub(super) fn reviewed_digest() -> Option<[u8; 32]> {
     Some(digest)
 }
 
-const GATE_OFF: &str =
-    "The app couldn’t confirm that Claude Code runs without tools here, so you write the message.";
-const NOT_INSTALLED: &str = "Automatic messages need Claude Code, the only agent CLI the app has verified, so you write the message.";
-const TURNED_OFF: &str = "Automatic messages are off in Settings, so you write the message.";
-
-/// The drafting tool, from what is installed and the user's setting.
-fn assist(turned_off: bool, installed: impl Fn(Capability) -> Option<Provider>) -> Assist {
-    let tool = |capability| {
-        if turned_off {
-            None
-        } else {
-            installed(capability).map(Provider::name)
-        }
-    };
-    let commit_draft = tool(Capability::CommitDraft);
-    let pull_request_draft = tool(Capability::PullRequestDraft);
-    let review_findings = tool(Capability::ReviewFindings);
-    let reading_order = tool(Capability::ReadingOrder);
-    Assist {
-        commit_draft,
-        pull_request_draft,
-        review_findings,
-        reading_order,
-        reason: if turned_off {
-            Some(TURNED_OFF)
-        } else if [
-            commit_draft,
-            pull_request_draft,
-            review_findings,
-            reading_order,
-        ]
-        .into_iter()
-        .all(|tool| tool.is_none())
-        {
-            Some(NOT_INSTALLED)
-        } else {
-            None
-        },
-    }
-}
-
-pub(super) fn drafts_turned_off(app: &AppHandle) -> bool {
-    app.state::<Mutex<igc_core::store::Store>>()
-        .lock()
-        .ok()
-        .and_then(|store| store.setting("aiDrafts").ok().flatten())
-        .is_some_and(|value| value == "off")
-}
-
-#[tauri::command]
-pub fn commit_assist(app: AppHandle) -> Assist {
-    assist(drafts_turned_off(&app), proven_provider)
-}
-
 /// What a draft request came back with: text, or why the user writes it.
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
     text: Option<String>,
     fallback: Option<String>,
 }
 
-#[derive(Default)]
-pub struct Drafting(Mutex<Option<Arc<AtomicBool>>>);
-
-fn fallback_text(reason: ManualFallback) -> &'static str {
-    match reason {
-        ManualFallback::Cancelled => "Stopped.",
-        ManualFallback::DiffTooLarge => "The change exceeds Claude Code’s draft limit.",
-        ManualFallback::LauncherMissing => "Install Claude Code to generate drafts.",
-        ManualFallback::AuthenticationRequired => {
-            "Run claude auth login and choose your Claude subscription, then try again."
+impl Draft {
+    fn fallback(text: impl Into<String>) -> Self {
+        Self {
+            text: None,
+            fallback: Some(text.into()),
         }
-        ManualFallback::TimedOut => "Claude Code timed out.",
-        ManualFallback::UnsupportedVersion => {
-            "This Claude Code version is older than the one the app verified (2.1.332), so you write the message."
-        }
-        ManualFallback::UnsupportedAuthentication => {
-            "Drafting requires a Claude subscription login."
-        }
-        ManualFallback::UnverifiedLauncher | ManualFallback::IsolationUnverified => GATE_OFF,
-        _ => "Claude Code couldn’t generate a draft.",
     }
 }
 
+/// Run one draft through the route the user saw, if Settings and the
+/// one-time notice still name it. `still_current` is checked after the
+/// answer: a draft for a selection or branch that moved is not returned.
 fn draft_with(
     app: &AppHandle,
+    request: u64,
+    route: &str,
     checkout: &Path,
     input: &[u8],
-    capability: Capability,
-    generate: fn(CommitMessageRequest<'_>, &AtomicBool) -> Result<String, ManualFallback>,
+    kind: DraftKind,
+    still_current: impl FnOnce() -> bool,
 ) -> Draft {
-    if drafts_turned_off(app) {
-        return Draft {
-            text: None,
-            fallback: Some(TURNED_OFF.into()),
-        };
-    }
-    let Some(provider) = proven_provider(capability) else {
-        return Draft {
-            text: None,
-            fallback: Some(NOT_INSTALLED.into()),
-        };
-    };
-    let cancelled = Arc::new(AtomicBool::new(false));
-    if let Ok(mut current) = app.state::<Drafting>().0.lock()
-        && let Some(previous) = current.replace(cancelled.clone())
-    {
-        previous.store(true, Ordering::Release);
-    }
-    let request = CommitMessageRequest {
-        provider,
-        // The click follows the one-time notice naming the tool that gets the diff.
-        consent: DiffConsent::GrantedFor(provider),
-        checkout,
-        diff: input,
-        reviewed_claude_sha256: reviewed_digest(),
-    };
-    match generate(request, &cancelled) {
-        Ok(text) => Draft {
-            text: Some(text),
-            fallback: None,
-        },
-        Err(reason) => Draft {
-            text: None,
-            fallback: Some(fallback_text(reason).into()),
-        },
-    }
+    let requests = &app.state::<ai::DraftRequests>().inner().0;
+    let cancelled = requests.start(request);
+    let result = (|| {
+        let (route, consent, secret) =
+            match ai::authorize(app, ai::Scope::Drafts, route, kind.capability()) {
+                Ok(authorized) => authorized,
+                Err(reason) => return Draft::fallback(reason),
+            };
+        let outcome = draft(
+            DraftRequest {
+                route: &route,
+                consent: &consent,
+                kind,
+                checkout,
+                input,
+                secret: secret.as_ref(),
+                reviewed_claude_sha256: reviewed_digest(),
+            },
+            &cancelled,
+        );
+        match outcome {
+            Ok(_) if cancelled.load(Ordering::Acquire) => {
+                Draft::fallback(ai::fallback_text(&route, ManualFallback::Cancelled))
+            }
+            Ok(_) if !still_current() => Draft::fallback(STALE),
+            Ok(text) => Draft {
+                text: Some(text),
+                fallback: None,
+            },
+            Err(reason) => Draft::fallback(ai::fallback_text(&route, reason)),
+        }
+    })();
+    requests.finish(request);
+    result
 }
+
+const STALE: &str = "The changes moved while the text was being written, so it wasn’t used. Write it here or try again.";
 
 #[tauri::command]
 pub async fn draft_commit_message(
     app: AppHandle,
     checkout_id: String,
     confirmation: u64,
+    route: String,
+    request: u64,
 ) -> Result<Draft, String> {
     blocking(move || {
         let patch = pending_patch(&app, &checkout_id, confirmation)
             .ok_or("This selection expired. Prepare the commit again.")?;
         let root = for_checkout(&app, &checkout_id, |_, checkout| Ok(checkout.root.clone()))?;
+        let current = || pending_patch(&app, &checkout_id, confirmation).is_some();
         Ok(draft_with(
             &app,
+            request,
+            &route,
             &root,
             &patch,
-            Capability::CommitDraft,
-            generate_commit_message,
+            DraftKind::Commit,
+            current,
         ))
     })
     .await
 }
 
+/// Drafts the pull request text for the branch at `expected_head`. If the
+/// branch is elsewhere before or after drafting, no text comes back.
 #[tauri::command]
-pub async fn draft_pull_request(app: AppHandle, checkout_id: String) -> Result<Draft, String> {
+pub async fn draft_pull_request(
+    app: AppHandle,
+    checkout_id: String,
+    route: String,
+    request: u64,
+    expected_head: String,
+) -> Result<Draft, String> {
     blocking(move || {
+        if app
+            .state::<ai::DraftRequests>()
+            .inner()
+            .0
+            .cancelled(request)
+        {
+            return Ok(Draft::fallback("Stopped. Nothing was sent after that."));
+        }
+        let head = |app: &AppHandle| {
+            for_checkout(app, &checkout_id, |git, checkout| {
+                git.sync_target(&checkout.root)
+                    .map(|target| target.head)
+                    .map_err(sync_error)
+            })
+        };
+        if head(&app)? != expected_head {
+            return Ok(Draft::fallback(STALE));
+        }
         let (root, input) = for_checkout(&app, &checkout_id, |git, checkout| {
             let work = git
                 .work_base(&checkout.root, 0)
                 .map_err(super::review::string_error)?;
             let mut input = String::from("Commits on this branch, newest first:\n");
             for commit in &work.commits {
-                input.push_str("- ");
-                input.push_str(&commit.subject);
-                input.push('\n');
+                let line = format!("- {}\n", commit.subject);
+                if input.len() + line.len() > MAX_DIFF_BYTES {
+                    break;
+                }
+                input.push_str(&line);
             }
-            input.truncate(input.floor_char_boundary(MAX_DIFF_BYTES));
             Ok((checkout.root.clone(), input.into_bytes()))
         })?;
+        let current = || head(&app).is_ok_and(|now| now == expected_head);
         Ok(draft_with(
             &app,
+            request,
+            &route,
             &root,
             &input,
-            Capability::PullRequestDraft,
-            generate_pull_request_text,
+            DraftKind::PullRequest,
+            current,
         ))
     })
     .await
 }
 
 #[tauri::command]
-pub fn cancel_draft(app: AppHandle) {
-    if let Ok(current) = app.state::<Drafting>().0.lock()
-        && let Some(flag) = current.as_ref()
-    {
-        flag.store(true, Ordering::Release);
-    }
+pub fn cancel_draft(app: AppHandle, request: u64) {
+    app.state::<ai::DraftRequests>().inner().0.cancel(request);
 }
 
 /// Pushes the checkout's branch: through its upstream, or to its push
@@ -829,24 +783,5 @@ mod tests {
         assert!(checked_text("", "").is_err());
         assert!(checked_text("Two\nlines", "").is_err());
         assert!(checked_text("Fine", "Body\nwith lines").is_ok());
-    }
-
-    #[test]
-    fn drafting_is_on_by_default_with_a_proven_tool_and_off_when_turned_off() {
-        let installed =
-            |capability| (capability == Capability::CommitDraft).then_some(Provider::ClaudeCode);
-        let on = assist(false, installed);
-        assert_eq!(on.commit_draft, Some("Claude Code"));
-        assert_eq!(on.pull_request_draft, None);
-        assert_eq!(on.review_findings, None);
-        assert_eq!(on.reading_order, None);
-        assert_eq!(on.reason, None);
-        let off = assist(true, installed);
-        assert_eq!((off.commit_draft, off.reason), (None, Some(TURNED_OFF)));
-        let none = assist(false, |_| None);
-        assert_eq!(
-            (none.commit_draft, none.reason),
-            (None, Some(NOT_INSTALLED))
-        );
     }
 }

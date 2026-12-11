@@ -1,5 +1,5 @@
-use super::{Budget, CliOutput};
-use crate::ai_commit::ManualFallback::{self, *};
+use super::ManualFallback::{self, *};
+use super::host::{Budget, CliOutput};
 use std::io::{self, Read, Write};
 use std::mem::{size_of, zeroed};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -64,7 +64,7 @@ pub(super) fn run(
     let stderr = drain(
         child.stderr.take().ok_or(CliFailed)?,
         &output_size,
-        false,
+        true,
         limit,
     )?;
     budget.check()?;
@@ -91,7 +91,7 @@ pub(super) fn run(
         .join()
         .map_err(|_| CliFailed)?
         .map_err(|_| CliFailed)?;
-    stderr
+    let stderr = stderr
         .join()
         .map_err(|_| CliFailed)?
         .map_err(|_| CliFailed)?;
@@ -101,6 +101,7 @@ pub(super) fn run(
     Ok(CliOutput {
         success: status.success(),
         stdout,
+        stderr,
     })
 }
 

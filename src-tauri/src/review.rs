@@ -126,10 +126,16 @@ pub async fn review_file(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PatchScope {
-    Local { source: LocalDiff },
-    Range { range: ReviewRange },
+    Local {
+        source: LocalDiff,
+    },
+    Range {
+        range: ReviewRange,
+    },
     /// A commit, or None for the empty tree, against the worktree.
-    Base { before: Option<String> },
+    Base {
+        before: Option<String>,
+    },
 }
 
 #[tauri::command]
@@ -149,9 +155,12 @@ pub async fn review_patch(
                 PatchScope::Range { range } => {
                     git.range_patch(&checkout.root, &range, &path, old_path.as_deref())
                 }
-                PatchScope::Base { before } => {
-                    git.base_patch(&checkout.root, before.as_deref(), &path, old_path.as_deref())
-                }
+                PatchScope::Base { before } => git.base_patch(
+                    &checkout.root,
+                    before.as_deref(),
+                    &path,
+                    old_path.as_deref(),
+                ),
             }
             .map_err(string_error)?;
             #[derive(Serialize)]

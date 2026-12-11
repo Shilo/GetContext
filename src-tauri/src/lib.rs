@@ -8,6 +8,7 @@ use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 mod actions;
+mod ai;
 mod ai_review;
 mod catalog;
 mod cleanup_view;
@@ -115,12 +116,16 @@ enum Preference {
     Sidebar,
     SelectedCheckout,
     CloneParent,
-    /// The agent CLI the user was told gets the diff when it drafts text.
+    /// The draft route whose notice (recipient and billing) the user accepted.
     AiNotice,
-    /// "off" when the user turned off drafting through the agent CLI.
+    /// "off" when the user turned off AI help.
     AiDrafts,
-    /// The agent CLI the user was told reads the folder when it reviews.
+    /// The review route whose notice the user accepted.
     AiReviewNotice,
+    /// The route that writes commit messages and pull requests.
+    AiDraftRoute,
+    /// The route that reviews and gives a reading order.
+    AiReviewRoute,
 }
 
 impl Preference {
@@ -136,6 +141,8 @@ impl Preference {
             Self::AiNotice => "aiNotice",
             Self::AiDrafts => "aiDrafts",
             Self::AiReviewNotice => "aiReviewNotice",
+            Self::AiDraftRoute => "aiDraftRoute",
+            Self::AiReviewRoute => "aiReviewRoute",
         }
     }
 
@@ -147,7 +154,10 @@ impl Preference {
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
             Self::AiDrafts => matches!(value, "on" | "off"),
-            Self::AiNotice | Self::AiReviewNotice => value.len() <= 64 && !value.contains('\0'),
+            Self::AiNotice | Self::AiReviewNotice => value.len() <= 192 && !value.contains('\0'),
+            Self::AiDraftRoute => igc_core::ai::Route::from_key(value).is_some(),
+            Self::AiReviewRoute => igc_core::ai::Route::from_key(value)
+                .is_some_and(|route| route.supports(igc_core::ai::Capability::ReviewFindings)),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -172,6 +182,8 @@ async fn get_preferences(
         Preference::AiNotice,
         Preference::AiDrafts,
         Preference::AiReviewNotice,
+        Preference::AiDraftRoute,
+        Preference::AiReviewRoute,
     ] {
         if let Some(value) = store
             .setting(key.key())
@@ -209,8 +221,8 @@ pub fn run() {
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(commit::Commits::default());
-            app.manage(next_step::Drafting::default());
-            app.manage(ai_review::Reviewing::default());
+            app.manage(ai::DraftRequests::default());
+            app.manage(ai::ReviewRequests::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -246,7 +258,12 @@ pub fn run() {
             commit::prepare_commit,
             commit::confirm_commit,
             commit::rewrite_app_commit,
-            next_step::commit_assist,
+            ai::ai_assist,
+            ai::ai_options,
+            ai::ai_route_info,
+            ai::opencode_models,
+            ai::save_ai_key,
+            ai::delete_ai_key,
             next_step::draft_commit_message,
             next_step::draft_pull_request,
             next_step::cancel_draft,

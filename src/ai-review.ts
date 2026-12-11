@@ -103,9 +103,9 @@ export function dismiss(state: AiState, finding: Finding): AiState {
 export const findingTarget = (finding: Finding, deleted = false) => ({ path: finding.path, side: findingSide(deleted), line: finding.line });
 
 /** The page bar's button once Claude has answered. */
-export function flaggedLabel(open: number, total: number): string {
-  if (open) return `Claude flagged ${open}`;
-  return total ? 'Claude flagged nothing else' : 'Claude flagged nothing';
+export function flaggedLabel(open: number, total: number, who = 'Claude'): string {
+  if (open) return `${who} flagged ${open}`;
+  return total ? `${who} flagged nothing else` : `${who} flagged nothing`;
 }
 
 /**

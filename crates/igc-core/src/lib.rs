@@ -1,6 +1,6 @@
 //! Local Git and filesystem operations shared by the desktop client and its tests.
 
-pub mod ai_commit;
+pub mod ai;
 #[cfg(windows)]
 #[path = "cleanup/remove.rs"]
 pub mod artifact_removal;

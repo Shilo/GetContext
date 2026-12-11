@@ -9,9 +9,9 @@
   import { plural } from '../review-page';
 
   let { notes, findings = [], compose, route, letter, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
-    onKeep, onDismiss }: {
+    onKeep, onDismiss, reviewer = "Claude" }: {
     notes: readonly Note[];
-    /** Claude's findings still to decide on, each with the line it sits on. */
+    /** The reviewer's findings still to decide on, each with the line it sits on. */
     findings?: readonly { finding: Finding; target: NoteTarget }[];
     /** The line a note is being written for. */
     compose: NoteTarget | undefined;
@@ -33,6 +33,8 @@
     /** Keeps a finding as an ordinary note, which the button below sends. */
     onKeep?: (finding: Finding) => void;
     onDismiss?: (finding: Finding) => void;
+    /** The reviewer's short name for live findings: "Claude", "OpenCode". */
+    reviewer?: string;
   } = $props();
 
   let box: HTMLElement;
@@ -126,7 +128,7 @@
   <div class="margin-head">
     <h2>Notes for {route.tool}</h2>
     {#if notes.length || findings.length}
-      <span class="count">{[notes.length ? plural(notes.length, 'note') : '', findings.length ? `${findings.length} flagged by Claude` : ''].filter(Boolean).join(' · ')}</span>
+      <span class="count">{[notes.length ? plural(notes.length, 'note') : '', findings.length ? `${findings.length} flagged by ${reviewer}` : ''].filter(Boolean).join(' · ')}</span>
     {/if}
     {#if !notes.length && !findings.length && !compose}
       <p>Click a line of code to leave a note for {route.tool}. Notes collect here, each with its file and line, and go to {route.tool} together.</p>
@@ -136,9 +138,9 @@
     {#each notes as note (note.id)}
       {@const at = places.get(String(note.id))}
       <div class={['note', { moved: at?.moved }]} data-card={note.id} style={style(String(note.id))} role="group"
-        aria-label={`${fromClaude(note) ? 'Note from Claude' : 'Your note'} on ${lineLabel(note)}`}
+        aria-label={`${fromClaude(note) ? 'Note from an AI review' : 'Your note'} on ${lineLabel(note)}`}
         onpointerenter={() => onLit(note)} onpointerleave={() => onLit(undefined)}>
-        <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From Claude{:else}Your note{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
+        <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From AI review{:else}Your note{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
         <p>{note.text}</p>
         <div class="row">
           <button class="button small plain" aria-label={`Remove the note on ${lineLabel(note)}`} onclick={() => onRemove(note)}>Remove</button>
@@ -148,13 +150,13 @@
     {#each findings as { finding, target }, index (`${finding.path}\0${finding.line}\0${finding.text}`)}
       {@const at = places.get(`f${index}`)}
       <div class={['note', 'ai', { moved: at?.moved }]} data-card={`f${index}`} style={style(`f${index}`)} role="group"
-        aria-label={`Claude flagged ${lineLabel(target)}`}
+        aria-label={`${reviewer} flagged ${lineLabel(target)}`}
         onpointerenter={() => onLit(target)} onpointerleave={() => onLit(undefined)}>
-        <h3><Sparkles aria-hidden="true" />Claude <span title={finding.path}>{lineLabel(target)}</span></h3>
+        <h3><Sparkles aria-hidden="true" />{reviewer} <span title={finding.path}>{lineLabel(target)}</span></h3>
         <p>{finding.text}</p>
         <div class="row">
-          <button class="button small" aria-label={`Add Claude’s finding on ${lineLabel(target)} to your notes`} onclick={() => onKeep?.(finding)}>Add to notes</button>
-          <button class="button small plain" aria-label={`Dismiss Claude’s finding on ${lineLabel(target)}`} onclick={() => onDismiss?.(finding)}>Dismiss</button>
+          <button class="button small" aria-label={`Add ${reviewer}’s finding on ${lineLabel(target)} to your notes`} onclick={() => onKeep?.(finding)}>Add to notes</button>
+          <button class="button small plain" aria-label={`Dismiss ${reviewer}’s finding on ${lineLabel(target)}`} onclick={() => onDismiss?.(finding)}>Dismiss</button>
         </div>
       </div>
     {/each}
