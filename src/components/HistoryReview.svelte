@@ -4,16 +4,14 @@
   import type { HistoryPatch } from './review-pane';
   import { textOf, type ReviewClient, type ViewedState } from '../review-client';
 
-  let { item, client, theme, colorblind, autoViewed }: {
+  let { item, client, theme, colorblind }: {
     item: HistoryPatch;
     client: ReviewClient;
     theme: 'system' | 'light' | 'dark';
     colorblind: boolean;
-    autoViewed: boolean;
   } = $props();
 
   let updated = $state<ViewedState>();
-  let requested = $state(false);
   let saving = $state(false);
   let failed = $state(false);
   let split = $state(false);
@@ -23,34 +21,26 @@
   const patch = $derived(textOf(item.patch.bytes));
   const patchState = $derived(metadata.too_large ? 'large' : metadata.binary ? 'binary' : !patch || metadata.line_endings_only ? 'empty' : 'text');
 
-  async function mark(value: boolean, manual: boolean) {
+  // Marking is explicit: opening or scrolling marks nothing.
+  async function mark(value: boolean) {
     const identity = metadata.review_identity;
     if (!identity || !client.setViewed || saving) return;
-    if (manual) requested = true;
     saving = true;
     failed = false;
     try {
       updated = await client.setViewed(item.checkoutId, identity, value);
     } catch {
-      failed = manual;
+      failed = true;
     } finally {
       saving = false;
     }
   }
-
-  $effect(() => {
-    if (!autoViewed || requested || viewed === 'seen' || patchState !== 'text' || !metadata.review_identity) return;
-    const timer = window.setTimeout(() => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) void mark(true, false);
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  });
 </script>
 
 <div class="history-patch">
   <div class="patch-actions">
     {#if metadata.review_identity && client.setViewed}
-      <button class="button" aria-pressed={viewed === 'seen'} disabled={saving} onclick={() => mark(viewed !== 'seen', true)}><Check /> Viewed</button>
+      <button class="button" aria-pressed={viewed === 'seen'} disabled={saving} onclick={() => mark(viewed !== 'seen')}><Check /> Viewed</button>
     {/if}
     {#if patchState === 'text'}
       <button class="button" aria-label="Find in diff" title="Find in diff" onclick={() => viewer?.openFind()}><Search /></button>

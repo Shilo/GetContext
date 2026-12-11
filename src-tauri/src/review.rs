@@ -5,13 +5,9 @@ use igc_core::git::{
 use igc_core::store::{BlobReview, ReviewState, Store};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{
-    AppHandle, Manager,
-    ipc::{Channel, Response},
-};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Manager, ipc::Response};
 
 use super::catalog::for_checkout;
 
@@ -76,7 +72,7 @@ pub async fn range_files(
             let mut viewed_paths = Vec::new();
             for file in &files {
                 if let Some(identity) = file.review_identity()
-                    && get_state(&store, &repo, &identity)? == ReviewState::Seen
+                    && state_of(&store, &repo, &identity)? == ReviewState::Seen
                 {
                     viewed_paths.push(file.path.clone());
                 }
@@ -132,6 +128,8 @@ pub async fn review_file(
 pub enum PatchScope {
     Local { source: LocalDiff },
     Range { range: ReviewRange },
+    /// A commit, or None for the empty tree, against the worktree.
+    Base { before: Option<String> },
 }
 
 #[tauri::command]
@@ -151,6 +149,9 @@ pub async fn review_patch(
                 PatchScope::Range { range } => {
                     git.range_patch(&checkout.root, &range, &path, old_path.as_deref())
                 }
+                PatchScope::Base { before } => {
+                    git.base_patch(&checkout.root, before.as_deref(), &path, old_path.as_deref())
+                }
             }
             .map_err(string_error)?;
             #[derive(Serialize)]
@@ -163,7 +164,7 @@ pub async fn review_patch(
                 let repo = super::catalog::raw_path(&checkout.common_dir);
                 let store = app.state::<Mutex<Store>>();
                 let store = store.lock().map_err(|_| "Review state is unavailable")?;
-                Some(get_state(&store, &repo, identity)?)
+                Some(state_of(&store, &repo, identity)?)
             } else {
                 None
             };
@@ -197,17 +198,38 @@ pub async fn set_viewed(
             let store = app.state::<Mutex<Store>>();
             let mut store = store.lock().map_err(|_| "Review state is unavailable")?;
             if viewed {
-                store.mark_seen(&repo, &[blob]).map_err(string_error)?;
+                // Remember the blob that was read, so a later version can be
+                // compared with it while Git still has it.
+                let reviewed = identity.after.as_ref().map(|side| side.oid.as_str());
+                let marked = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |elapsed| elapsed.as_millis() as i64);
+                store
+                    .mark_seen_at(&repo, &blob, reviewed, marked)
+                    .map_err(string_error)?;
             } else {
                 store.mark_unseen(&repo, &blob).map_err(string_error)?;
             }
-            get_state(&store, &repo, &identity)
+            state_of(&store, &repo, &identity)
         })
     })
     .await
 }
 
-fn get_state(store: &Store, repo: &str, identity: &ReviewIdentity) -> Result<ReviewState, String> {
+/// Whether any version of this path was ever marked in the repository.
+pub(super) fn path_marked(store: &Store, repo: &str, path: &[u8]) -> Result<bool, String> {
+    let blob = BlobReview {
+        path: &digest_hex(path),
+        oid: "",
+    };
+    Ok(store.review_state(repo, &blob).map_err(string_error)? != ReviewState::Unseen)
+}
+
+pub(super) fn state_of(
+    store: &Store,
+    repo: &str,
+    identity: &ReviewIdentity,
+) -> Result<ReviewState, String> {
     let (path, key) = seen_key(identity)?;
     store
         .review_state(
@@ -220,7 +242,7 @@ fn get_state(store: &Store, repo: &str, identity: &ReviewIdentity) -> Result<Rev
         .map_err(string_error)
 }
 
-fn seen_key(identity: &ReviewIdentity) -> Result<(String, String), String> {
+pub(super) fn seen_key(identity: &ReviewIdentity) -> Result<(String, String), String> {
     if identity.path.is_empty()
         || identity.path.len() > 32_768
         || identity.path.contains(&0)
@@ -242,6 +264,11 @@ fn seen_key(identity: &ReviewIdentity) -> Result<(String, String), String> {
     Ok((digest_hex(&identity.path), digest_hex(&serialized)))
 }
 
+/// The key a path's marks are stored under.
+pub(super) fn path_digest(path: &[u8]) -> String {
+    digest_hex(path)
+}
+
 fn digest_hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut encoded = String::with_capacity(64);
@@ -251,127 +278,21 @@ fn digest_hex(bytes: &[u8]) -> String {
     encoded
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum ActivityItem {
-    Changes {
-        #[serde(rename = "checkoutId")]
-        checkout_id: String,
-        count: usize,
-    },
-    Commit {
-        #[serde(rename = "checkoutId")]
-        checkout_id: String,
-        oid: String,
-        subject: String,
-    },
-}
-
-#[tauri::command]
-pub async fn review_activity(
-    app: AppHandle,
-    checkout_ids: Vec<String>,
-    updates: Channel<ActivityItem>,
-) -> Result<bool, String> {
-    blocking(move || {
-        let store = app.state::<Mutex<Store>>();
-        let baseline = {
-            let store = store.lock().map_err(|_| "Review state is unavailable")?;
-            if let Some(value) = store.setting("reviewBaseline").map_err(string_error)? {
-                value.parse::<i64>().map_err(string_error)?
-            } else {
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_err(string_error)?
-                    .as_secs();
-                let cutoff = now.saturating_sub(24 * 60 * 60) as i64;
-                store
-                    .set_setting("reviewBaseline", &cutoff.to_string())
-                    .map_err(string_error)?;
-                cutoff
-            }
-        };
-        let started = Instant::now();
-        let mut visited = HashSet::new();
-        let mut emitted_commits = HashSet::new();
-        let mut complete = checkout_ids.len() <= 250;
-        for checkout_id in checkout_ids.into_iter().take(250) {
-            if started.elapsed() >= Duration::from_secs(20) {
-                return Ok(false);
-            }
-            if !visited.insert(checkout_id.clone()) {
-                continue;
-            }
-            let processed = for_checkout(&app, &checkout_id, |git, checkout| {
-                let status = git.status(&checkout.root).map_err(string_error)?;
-                if !status.entries.is_empty()
-                    && updates
-                        .send(ActivityItem::Changes {
-                            checkout_id: checkout_id.clone(),
-                            count: status.entries.len(),
-                        })
-                        .is_err()
-                {
-                    return Ok(false);
-                }
-                let history = git
-                    .history(&checkout.root, b"HEAD", 0, 8)
-                    .map_err(string_error)?;
-                let repo = super::catalog::raw_path(&checkout.common_dir);
-                for commit in history
-                    .commits
-                    .into_iter()
-                    .filter(|item| item.authored_at >= baseline)
-                {
-                    if started.elapsed() >= Duration::from_secs(20) {
-                        return Ok(false);
-                    }
-                    if !emitted_commits.insert((repo.clone(), commit.oid.clone())) {
-                        continue;
-                    }
-                    let range = git
-                        .commit_range(&checkout.root, commit.oid.as_bytes())
-                        .map_err(string_error)?;
-                    let files = git
-                        .range_files(&checkout.root, &range)
-                        .map_err(string_error)?;
-                    let unseen = {
-                        let store = store.lock().map_err(|_| "Review state is unavailable")?;
-                        let mut unseen = false;
-                        for file in files {
-                            if let Some(identity) = file.review_identity()
-                                && get_state(&store, &repo, &identity)? == ReviewState::Seen
-                            {
-                                continue;
-                            }
-                            unseen = true;
-                            break;
-                        }
-                        unseen
-                    };
-                    if unseen
-                        && updates
-                            .send(ActivityItem::Commit {
-                                checkout_id: checkout_id.clone(),
-                                oid: commit.oid,
-                                subject: commit.subject,
-                            })
-                            .is_err()
-                    {
-                        return Ok(false);
-                    }
-                }
-                Ok(true)
-            });
-            match processed {
-                Ok(true) => (),
-                Ok(false) => return Ok(false),
-                Err(_) => complete = false,
-            }
-        }
-        Ok(complete)
-    })
-    .await
+/// Commits older than this count as reviewed. The first read sets it to a day
+/// before, so a new install does not open on years of unread history.
+pub(super) fn review_baseline(store: &Store) -> Result<i64, String> {
+    if let Some(value) = store.setting("reviewBaseline").map_err(string_error)? {
+        return value.parse::<i64>().map_err(string_error);
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(string_error)?
+        .as_secs();
+    let cutoff = now.saturating_sub(24 * 60 * 60) as i64;
+    store
+        .set_setting("reviewBaseline", &cutoff.to_string())
+        .map_err(string_error)?;
+    Ok(cutoff)
 }
 
 // Prefix metadata with its byte count so the payload can travel as a raw IPC

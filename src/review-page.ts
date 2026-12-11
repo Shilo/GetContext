@@ -1,0 +1,161 @@
+import type { PageFile, PageSection, PatchScope, ReviewIdentity, ReviewPage, ViewedState } from './review-client';
+import { textOf } from './review-client';
+
+/** One file where the page shows it. A path can appear once per page. */
+export interface Entry {
+  key: string;
+  section: string;
+  file: PageFile;
+  path: string;
+  name: string;
+  directory: string;
+}
+
+export interface Section {
+  key: string;
+  title: string;
+  sub: string;
+  sha?: string;
+  /** Files to read, in page order. */
+  files: Entry[];
+  /** Lockfiles and generated code: folded under one line, never counted. */
+  generated: Entry[];
+}
+
+export const sectionKey = (section: PageSection): string =>
+  section.kind === 'commit' ? section.commit.oid : section.kind;
+
+export const fileKey = (section: string, path: string): string => `${section}\0${path}`;
+
+/** A reviewed file is done. Generated files are never counted as files to read. */
+export const toRead = (file: PageFile): boolean => !file.generated && file.state !== 'seen';
+
+export function plural(count: number, word: string, many = `${word}s`): string {
+  return `${count} ${count === 1 ? word : many}`;
+}
+
+export function since(seconds: number, now = Date.now()): string {
+  const minutes = Math.max(0, Math.round((now / 1000 - seconds) / 60));
+  if (minutes < 3) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 48 * 60) return 'yesterday';
+  return `${Math.round(minutes / (24 * 60))} days ago`;
+}
+
+function entry(section: string, file: PageFile): Entry {
+  const path = textOf(file.path);
+  const slash = path.lastIndexOf('/');
+  return { key: fileKey(section, path), section, file, path, name: path.slice(slash + 1), directory: path.slice(0, slash + 1) };
+}
+
+/** The page top to bottom: Uncommitted, then each commit, newest first. */
+export function sections(page: ReviewPage, now = Date.now()): Section[] {
+  return page.sections.map((section) => {
+    const key = sectionKey(section);
+    const all = section.files.map((file) => entry(key, file));
+    const files = all.filter((item) => !item.file.generated);
+    const generated = all.filter((item) => item.file.generated);
+    if (section.kind === 'uncommitted') {
+      const counts = generated.length
+        ? `${plural(all.length, 'file')}: ${files.length} to read, ${generated.length} generated and folded below · `
+        : '';
+      return { key, title: 'Uncommitted', sub: `${counts}not committed yet`, files, generated };
+    }
+    if (section.kind === 'earlier') {
+      return { key, title: 'Earlier commits', sub: 'merged in, or older than the commits listed', files, generated };
+    }
+    return {
+      key, title: section.commit.subject || '(no subject)', sub: `committed ${since(section.commit.authored_at, now)}`,
+      sha: section.commit.oid.slice(0, 7), files, generated,
+    };
+  });
+}
+
+/** Every file a person reads, in the order the page shows them. */
+export const readingOrder = (list: Section[]): Entry[] => list.flatMap((section) => section.files);
+
+/** A section folds to one line once every file in it is reviewed. */
+export const sectionDone = (section: Section): boolean =>
+  section.files.length > 0 && section.files.every((item) => item.file.state === 'seen');
+
+/** The next file to read after `key`, wrapping to the top. */
+export function nextUnread(order: Entry[], key: string | undefined): Entry | undefined {
+  const index = order.findIndex((item) => item.key === key);
+  const after = [...order.slice(index + 1), ...order.slice(0, Math.max(index, 0))];
+  return after.find((item) => toRead(item.file));
+}
+
+/** J and K: the neighbour of `key` in page order, staying at either end. */
+export function step(order: Entry[], key: string | undefined, direction: 1 | -1): Entry | undefined {
+  if (!order.length) return undefined;
+  const index = order.findIndex((item) => item.key === key);
+  if (index < 0) return direction > 0 ? order[0] : order.at(-1);
+  return order[Math.max(0, Math.min(order.length - 1, index + direction))];
+}
+
+/** The page bar's file menu: "File 2 of 5 · cart.ts". */
+export function chipText(order: Entry[], at: string | undefined): string {
+  const todo = order.filter((item) => toRead(item.file));
+  const current = order.find((item) => item.key === at) ?? todo[0] ?? order[0];
+  if (!current) return '';
+  if (!todo.length) return `All ${plural(order.length, 'file')} reviewed`;
+  if (!toRead(current.file)) return `${current.name} · reviewed`;
+  return `File ${todo.indexOf(current) + 1} of ${todo.length} · ${current.name}`;
+}
+
+/** The count the Review tab, the file menu and Recent work all show. */
+export const unreadCount = (page: ReviewPage): number =>
+  page.sections.reduce((total, section) => total + section.files.filter(toRead).length, 0);
+
+/** The diff each file shows: its whole change against the base. */
+export function scopeOf(page: ReviewPage, file: PageFile): PatchScope | undefined {
+  if (file.source === 'untracked') return { kind: 'local', source: 'untracked' };
+  if (file.source === 'base') return { kind: 'base', before: page.before };
+  if (file.source === 'committed' && page.head) return { kind: 'range', range: { before: page.before, after: page.head } };
+  return undefined;
+}
+
+/** The page with one file's state changed in place of a fresh read. */
+export function withState(page: ReviewPage, section: string, path: number[], state: ViewedState,
+  identity?: ReviewIdentity | null): ReviewPage {
+  const same = (file: PageFile) => file.path.length === path.length && file.path.every((byte, index) => byte === path[index]);
+  const next = {
+    ...page,
+    sections: page.sections.map((item) => sectionKey(item) !== section ? item : {
+      ...item,
+      files: item.files.map((file) => same(file)
+        ? { ...file, state, identity: identity ?? file.identity, reviewedBlob: state === 'seen' ? null : file.reviewedBlob }
+        : file),
+    } as PageSection),
+  };
+  return { ...next, toReview: unreadCount(next) };
+}
+
+/** How many files differ between the page on screen and a newer read. */
+export function changedFiles(shown: ReviewPage, next: ReviewPage): number {
+  const describe = (page: ReviewPage) => new Map(page.sections.flatMap((section) => section.files.map((file) =>
+    [textOf(file.path), `${sectionKey(section)}|${file.status}|${file.source}|${file.state}|${file.identity?.after?.oid ?? ''}`] as const)));
+  const before = describe(shown);
+  let changed = 0;
+  for (const [path, value] of describe(next)) {
+    if (before.get(path) !== value) changed += 1;
+    before.delete(path);
+  }
+  return changed + before.size;
+}
+
+/** What the page says once every file is reviewed: what is left to do here. */
+export function doneMessage(page: ReviewPage, order: Entry[]): { title: string; text: string } | undefined {
+  if (!order.length || order.some((item) => toRead(item.file))) return undefined;
+  const all = order.length;
+  const title = `${all === 1 ? 'The file is' : all === 2 ? 'Both files are' : `All ${all} files are`} reviewed`;
+  const loose = page.sections.find((section) => section.kind === 'uncommitted')?.files.length ?? 0;
+  if (loose) {
+    return {
+      title,
+      text: `${plural(loose, 'file')} ${loose === 1 ? 'is' : 'are'} not committed yet. Commit at the top right commits ${loose === 1 ? 'it' : 'them'}.`,
+    };
+  }
+  return { title, text: page.base ? `The commits are ready to push or to open as a pull request on ${page.base}.` : 'Nothing is left to do here.' };
+}

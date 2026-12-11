@@ -32,6 +32,8 @@ struct Pending {
     checkout_id: String,
     created: Instant,
     snapshot: CommitSnapshot,
+    /// The reviewed patch, for drafting a message from exactly what is committed.
+    patch: Vec<u8>,
 }
 
 struct Receipt {
@@ -109,6 +111,7 @@ pub async fn prepare_commit(
             let (files, bytes) = review_snapshot(git, &checkout.root, &snapshot, files, || {
                 id == state.sequence.load(Ordering::Relaxed)
             })?;
+            let patch = bytes.clone();
             let response = binary_response(&CommitPreview { id, files }, bytes)?;
             let mut current = state
                 .current
@@ -122,11 +125,31 @@ pub async fn prepare_commit(
                 checkout_id: checkout_id.clone(),
                 created: Instant::now(),
                 snapshot,
+                patch,
             });
             Ok(response)
         })
     })
     .await
+}
+
+/// The patch of a prepared commit that is still current.
+pub(super) fn pending_patch(
+    app: &AppHandle,
+    checkout_id: &str,
+    confirmation: u64,
+) -> Option<Vec<u8>> {
+    let state = app.state::<Commits>();
+    let current = state.current.lock().ok()?;
+    current
+        .as_ref()
+        .filter(|pending| {
+            pending.id == confirmation
+                && confirmation == state.sequence.load(Ordering::Relaxed)
+                && pending.checkout_id == checkout_id
+                && pending.created.elapsed() < Duration::from_secs(600)
+        })
+        .map(|pending| pending.patch.clone())
 }
 
 fn review_snapshot(

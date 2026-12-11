@@ -5,11 +5,10 @@
   import { textOf, type CommitRow, type HistoryPage, type RangeFiles, type ReviewChange, type ReviewClient } from '../review-client';
   import './review-pane.css';
 
-  let { checkoutId, client, renderPatch, initialCommit }: {
+  let { checkoutId, client, renderPatch }: {
     checkoutId: string;
     client: ReviewClient;
     renderPatch?: Snippet<[HistoryPatch]>;
-    initialCommit?: string;
   } = $props();
 
   let historyPage = $derived(client.history(checkoutId));
@@ -61,7 +60,7 @@
       <p class="review-pane-message" role="status">Loading commits…</p>
     </section>
   {:then page}
-    {@const commit = selection?.page === page ? selection.commit : page.commits.find((item) => item.oid === initialCommit) ?? page.commits[0]}
+    {@const commit = selection?.page === page ? selection.commit : page.commits[0]}
     {@const pagination = older?.page === page ? older : undefined}
     {@const commits = pagination ? [...page.commits, ...pagination.commits] : page.commits}
     {@const next = pagination ? pagination.nextOffset : page.next_offset}

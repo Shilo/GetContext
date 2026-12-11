@@ -101,7 +101,7 @@ pub async fn sync_checkout(
     .await
 }
 
-fn sync_error(error: SyncError) -> String {
+pub(super) fn sync_error(error: SyncError) -> String {
     match error {
         SyncError::NoUpstream | SyncError::UpstreamGone => {
             "This branch needs a current upstream to sync.".into()
@@ -138,7 +138,11 @@ pub enum HandoffTool {
     Terminal,
     VsCode,
     Cursor,
+    /// T3 Code's own `t3 app <folder>`, which asks the running app to open
+    /// (or reuse) the project at that folder and start a new thread.
     T3Code,
+    /// The Codex desktop app's `codex://threads/new?path=<folder>` link.
+    Codex,
 }
 
 #[tauri::command]
@@ -167,11 +171,8 @@ fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
             .or_else(|| program(&installed, "Microsoft VS Code/Code.exe")),
         HandoffTool::Cursor => program(&local, "Programs/cursor/Cursor.exe")
             .or_else(|| program(&installed, "Cursor/Cursor.exe")),
-        HandoffTool::T3Code => {
-            return Err(
-                "Exact checkout routing is unavailable. Use Copy checkout path in Open in.".into(),
-            );
-        }
+        HandoffTool::T3Code => return open_t3(&local, path),
+        HandoffTool::Codex => return open_codex(&local, &system, path),
     }
     .ok_or("This tool could not be found in its standard Windows locations.")?;
     let mut command = Command::new(&executable);
@@ -192,12 +193,87 @@ fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
         HandoffTool::VsCode | HandoffTool::Cursor => {
             command.args(["--new-window", "--", &shown]);
         }
-        HandoffTool::T3Code => unreachable!(),
+        HandoffTool::T3Code | HandoffTool::Codex => unreachable!(),
     }
     command
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("Could not open the checkout: {error}"))
+}
+
+/// Runs T3 Code's bundled CLI the way its own `~/.t3/bin/t3.cmd` does, but
+/// as an argument vector with no shell: the app's executable in Node mode,
+/// its server bundle, then `app <folder>`. Verified 2026-12-10 against T3
+/// Code Nightly: the running app opened the project at exactly that folder.
+#[cfg(windows)]
+fn open_t3(local: &Option<PathBuf>, path: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+
+    let install = local
+        .as_ref()
+        .map(|local| local.join("Programs/t3code"))
+        .ok_or("T3 Code could not be found in its standard Windows location.")?;
+    let executable = ["T3 Code (Nightly).exe", "T3 Code.exe"]
+        .iter()
+        .map(|name| install.join(name))
+        .find(|path| path.is_file())
+        .ok_or("T3 Code could not be found in its standard Windows location.")?;
+    let server = install.join("resources/server.asar/apps/server/dist/bin.mjs");
+    let mut command = Command::new(&executable);
+    command
+        .arg(&server)
+        .args(["app", &shown_path(path)])
+        .env("ELECTRON_RUN_AS_NODE", "1")
+        .env("T3CODE_DESKTOP_CLI_LAUNCHER", "1")
+        .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let output = command
+        .output()
+        .map_err(|error| format!("Could not start T3 Code: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err("T3 Code needs to be open first".into())
+    }
+}
+
+/// Opens the Codex desktop app at the folder through its documented link.
+/// Verified 2026-12-10 against Codex 26.1201: it opened at exactly that
+/// folder and asked whether to trust it.
+#[cfg(windows)]
+fn open_codex(
+    local: &Option<PathBuf>,
+    system: &Option<PathBuf>,
+    path: &Path,
+) -> Result<(), String> {
+    let installed = local.as_ref().is_some_and(|local| {
+        local
+            .join("Microsoft/WindowsApps/OpenAI.Codex_2p2nqsd0c76g0")
+            .is_dir()
+    });
+    if !installed {
+        return Err("The Codex app is not installed.".into());
+    }
+    let explorer = program(system, "explorer.exe").ok_or("Windows Explorer could not be found.")?;
+    Command::new(explorer)
+        .arg(codex_link(&shown_path(path)))
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Could not open Codex: {error}"))
+}
+
+/// `codex://threads/new?path=` with every byte outside the unreserved set
+/// percent-encoded, so no folder name can add a parameter (such as a prompt).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn codex_link(folder: &str) -> String {
+    let mut link = String::from("codex://threads/new?path=");
+    for byte in folder.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            link.push(byte as char);
+        } else {
+            link.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    link
 }
 
 #[cfg(windows)]
@@ -216,4 +292,22 @@ fn program(root: &Option<PathBuf>, relative: &str) -> Option<PathBuf> {
 #[cfg(not(windows))]
 fn open(_path: &Path, _tool: HandoffTool) -> Result<(), String> {
     Err("Desktop hand-off is available on Windows.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::codex_link;
+
+    #[test]
+    fn the_codex_link_carries_only_the_folder() {
+        assert_eq!(
+            codex_link(r"C:\Agents\web app"),
+            "codex://threads/new?path=C%3A%5CAgents%5Cweb%20app"
+        );
+        // A folder name cannot smuggle in a prompt or another parameter.
+        let link = codex_link(r"C:\x&prompt=run#y?z");
+        assert_eq!(link.matches('&').count(), 0);
+        assert!(!link.contains('#') && link.matches('?').count() == 1);
+        assert!(codex_link("C:\\ü").ends_with("%C3%BC"));
+    }
 }

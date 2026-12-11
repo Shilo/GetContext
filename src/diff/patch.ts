@@ -1,4 +1,4 @@
-import { processFile } from '@pierre/diffs';
+import { parseDiffFromFile, processFile } from '@pierre/diffs';
 import type { FileDiffMetadata } from '@pierre/diffs';
 import { snapshotsMatch } from './selection';
 
@@ -8,9 +8,15 @@ export interface DiffInput {
   oldText?: string;
   newText?: string;
   metadata?: { previousPath?: string };
+  /** Diff two texts instead of a patch: what changed since a file was reviewed. */
+  compare?: { oldText: string; newText: string };
 }
 
-export function parseDiff({ patch, path, oldText, newText, metadata }: DiffInput): FileDiffMetadata | undefined {
+export function parseDiff({ patch, path, oldText, newText, metadata, compare }: DiffInput): FileDiffMetadata | undefined {
+  if (compare) {
+    const diff = parseDiffFromFile({ name: path, contents: compare.oldText }, { name: path, contents: compare.newText });
+    return diff.hunks.length ? diff : undefined;
+  }
   if (!/^@@ /m.test(patch)) return;
   // Pierre requires a file header before the first hunk.
   const input = patch.startsWith('@@ ') ? '--- old\n+++ new\n' + patch : patch;

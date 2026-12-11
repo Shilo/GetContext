@@ -8,12 +8,17 @@ use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 mod actions;
+mod ai_review;
 mod catalog;
 mod cleanup_view;
 mod clone;
 mod commit;
 mod live;
+mod next_step;
+mod notes;
+mod page;
 mod review;
+mod work;
 
 fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
@@ -107,9 +112,15 @@ enum Preference {
     ColorblindDiff,
     AutoViewed,
     NativeTitleBar,
-    RailExpanded,
+    Sidebar,
     SelectedCheckout,
     CloneParent,
+    /// The agent CLI the user was told gets the diff when it drafts text.
+    AiNotice,
+    /// "off" when the user turned off drafting through the agent CLI.
+    AiDrafts,
+    /// The agent CLI the user was told reads the folder when it reviews.
+    AiReviewNotice,
 }
 
 impl Preference {
@@ -119,18 +130,24 @@ impl Preference {
             Self::ColorblindDiff => "colorblindDiff",
             Self::AutoViewed => "autoViewed",
             Self::NativeTitleBar => "nativeTitleBar",
-            Self::RailExpanded => "railExpanded",
+            Self::Sidebar => "sidebar",
             Self::SelectedCheckout => "selectedCheckout",
             Self::CloneParent => "cloneParent",
+            Self::AiNotice => "aiNotice",
+            Self::AiDrafts => "aiDrafts",
+            Self::AiReviewNotice => "aiReviewNotice",
         }
     }
 
     fn accepts(self, value: &str) -> bool {
         match self {
             Self::Theme => matches!(value, "light" | "dark" | "system"),
-            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar | Self::RailExpanded => {
+            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar => {
                 matches!(value, "true" | "false")
             }
+            Self::Sidebar => matches!(value, "open" | "collapsed"),
+            Self::AiDrafts => matches!(value, "on" | "off"),
+            Self::AiNotice | Self::AiReviewNotice => value.len() <= 64 && !value.contains('\0'),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -149,9 +166,12 @@ async fn get_preferences(
         Preference::ColorblindDiff,
         Preference::AutoViewed,
         Preference::NativeTitleBar,
-        Preference::RailExpanded,
+        Preference::Sidebar,
         Preference::SelectedCheckout,
         Preference::CloneParent,
+        Preference::AiNotice,
+        Preference::AiDrafts,
+        Preference::AiReviewNotice,
     ] {
         if let Some(value) = store
             .setting(key.key())
@@ -189,6 +209,8 @@ pub fn run() {
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(commit::Commits::default());
+            app.manage(next_step::Drafting::default());
+            app.manage(ai_review::Reviewing::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -211,13 +233,30 @@ pub fn run() {
             review::review_file,
             review::review_patch,
             review::set_viewed,
-            review::review_activity,
+            work::recent_work,
+            page::review_page,
+            page::review_blob,
             actions::sync_checkout,
             actions::review_sync_target,
             actions::open_checkout,
+            notes::review_notes,
+            notes::add_review_note,
+            notes::remove_review_note,
+            notes::clear_review_notes,
             commit::prepare_commit,
             commit::confirm_commit,
             commit::rewrite_app_commit,
+            next_step::commit_assist,
+            next_step::draft_commit_message,
+            next_step::draft_pull_request,
+            next_step::cancel_draft,
+            next_step::push_branch,
+            next_step::pull_request_state,
+            next_step::create_pull_request,
+            next_step::edit_pull_request,
+            next_step::open_pull_request,
+            ai_review::ai_review,
+            ai_review::cancel_ai_review,
             cleanup_view::scan_cleanup,
             cleanup_view::cancel_cleanup,
         ])
@@ -228,4 +267,37 @@ pub fn run() {
                 live::stop(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_choice_is_saved_and_read_back_after_reopening() {
+        let path = std::env::temp_dir().join(format!(
+            "igc-preferences-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let key = Preference::Sidebar.key();
+        {
+            let store = Store::open(&path).unwrap();
+            // Nothing saved means a first run, which opens the sidebar.
+            assert_eq!(store.setting(key).unwrap(), None);
+            assert!(Preference::Sidebar.accepts("collapsed"));
+            assert!(Preference::Sidebar.accepts("open"));
+            assert!(!Preference::Sidebar.accepts("true"));
+            store.set_setting(key, "collapsed").unwrap();
+        }
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.setting(key).unwrap().as_deref(), Some("collapsed"));
+        drop(reopened);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
 }

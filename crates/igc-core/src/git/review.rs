@@ -1731,3 +1731,291 @@ fn worktree_io(error: io::Error) -> ReviewError {
     }
     .into()
 }
+
+/// Commits listed on a work page. A branch with more keeps its base, and the
+/// files of unlisted commits go under "Earlier commits".
+pub const WORK_COMMIT_LIMIT: usize = 100;
+/// On the base branch itself, recent commits are the work.
+pub const RECENT_COMMIT_LIMIT: usize = 8;
+const BASE_NAMES: [&str; 4] = ["main", "master", "trunk", "develop"];
+
+/// Where a piece of work starts: everything it changed is measured from `before`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WorkBase {
+    pub head: Option<String>,
+    /// The base branch, when the work is on a branch of its own.
+    pub base: Option<String>,
+    /// None measures from the empty tree.
+    pub before: Option<String>,
+    /// Newest first.
+    pub commits: Vec<ReviewCommit>,
+    /// More commits than are listed lie between `before` and `head`.
+    pub truncated: bool,
+}
+
+impl Git {
+    /// Finds the base branch (origin's default, else main, master, trunk or
+    /// develop) and lists the commits the work added to it. On the base
+    /// branch itself, or with no base, the work is the run of first-parent
+    /// commits authored at or after `baseline`, up to RECENT_COMMIT_LIMIT.
+    pub fn work_base(&self, cwd: &Path, baseline: i64) -> Result<WorkBase> {
+        let review = Review::new(self, cwd)?;
+        let Some(head) = review.resolve(b"HEAD")? else {
+            return Ok(WorkBase {
+                head: None,
+                base: None,
+                before: None,
+                commits: Vec::new(),
+                truncated: false,
+            });
+        };
+        let current = review.symbolic(b"HEAD")?;
+        let mut names: Vec<Vec<u8>> = Vec::new();
+        if let Some(target) = review.symbolic(b"refs/remotes/origin/HEAD")?
+            && let Some(name) = target.strip_prefix(b"refs/remotes/origin/")
+        {
+            names.push(name.to_vec());
+        }
+        for name in BASE_NAMES {
+            if !names.iter().any(|known| known == name.as_bytes()) {
+                names.push(name.as_bytes().to_vec());
+            }
+        }
+        let mut found = None;
+        'names: for name in &names {
+            for prefix in [&b"refs/heads/"[..], b"refs/remotes/origin/"] {
+                let full = [prefix, name.as_slice()].concat();
+                match review.resolve(&full) {
+                    Ok(Some(oid)) => {
+                        found = Some((name.clone(), full, oid));
+                        break 'names;
+                    }
+                    Ok(None) | Err(ReviewError::MissingRevision | ReviewError::InvalidRevision) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        if let Some((name, full, base)) = &found {
+            let local = [&b"refs/heads/"[..], name].concat();
+            let on_base = current.as_deref() == Some(full.as_slice())
+                || current.as_deref() == Some(local.as_slice());
+            if !on_base {
+                let mut command = review.command();
+                command.args(["merge-base", base, &head]);
+                let output = run_bounded(&mut command, "merge-base", review.started, 128, None)?;
+                if !no_match(&output) {
+                    let before = oid(trim_lf(&output.checked("merge-base", cwd)?))?;
+                    let exclude = format!("^{before}");
+                    let mut commits = review.log(&[&head, &exclude], WORK_COMMIT_LIMIT + 1, false)?;
+                    let truncated = commits.len() > WORK_COMMIT_LIMIT;
+                    commits.truncate(WORK_COMMIT_LIMIT);
+                    return Ok(WorkBase {
+                        head: Some(head),
+                        base: Some(display(name)),
+                        before: Some(before),
+                        commits,
+                        truncated,
+                    });
+                }
+            }
+        }
+        let mut commits = review.log(&[&head], RECENT_COMMIT_LIMIT, true)?;
+        if let Some(stale) = commits.iter().position(|commit| commit.authored_at < baseline) {
+            commits.truncate(stale);
+        }
+        let before = match commits.last() {
+            Some(oldest) => oldest.parents.first().cloned(),
+            None => Some(head.clone()),
+        };
+        Ok(WorkBase {
+            head: Some(head),
+            base: None,
+            before,
+            commits,
+            truncated: false,
+        })
+    }
+
+    /// The paths each commit changed against its first parent, renames under
+    /// their new name. Merges list nothing.
+    pub fn commit_paths(&self, cwd: &Path, commits: &[String]) -> Result<Vec<(String, Vec<Vec<u8>>)>> {
+        if commits.is_empty() {
+            return Ok(Vec::new());
+        }
+        let review = Review::new(self, cwd)?;
+        let mut input = Vec::new();
+        for commit in commits {
+            oid(commit.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
+            input.extend_from_slice(commit.as_bytes());
+            input.push(b'\n');
+        }
+        let mut command = review.command();
+        command.args(["diff-tree", "--stdin", "-r", "--root"]);
+        diff_options(&mut command);
+        let output = run_bounded(&mut command, "diff-tree --stdin", review.started, LIST_LIMIT, Some(input))?
+            .checked("diff-tree --stdin", cwd)?;
+        let mut result: Vec<(String, Vec<Vec<u8>>)> = Vec::new();
+        let mut fields = output.split(|byte| *byte == b'\0').peekable();
+        while let Some(field) = fields.next() {
+            if field.is_empty() {
+                continue;
+            }
+            if let Some(header) = field.strip_prefix(b":") {
+                let status = header.rsplit(|byte| *byte == b' ').next().unwrap_or_default();
+                let first = fields.next().ok_or(ReviewError::UnexpectedOutput("diff-tree"))?;
+                let path = if matches!(status.first(), Some(b'R' | b'C')) {
+                    fields.next().ok_or(ReviewError::UnexpectedOutput("diff-tree"))?
+                } else {
+                    first
+                };
+                let (_, paths) = result.last_mut().ok_or(ReviewError::UnexpectedOutput("diff-tree"))?;
+                paths.push(path.to_vec());
+            } else {
+                result.push((oid(trim_lf(field))?, Vec::new()));
+            }
+        }
+        Ok(result)
+    }
+
+    /// Compares `before` (None for the empty tree) with the worktree file.
+    /// The worktree side is read once and pinned, as for unstaged changes.
+    pub fn base_patch(
+        &self,
+        cwd: &Path,
+        before: Option<&str>,
+        path: &[u8],
+        old_path: Option<&[u8]>,
+    ) -> Result<ReviewPatch> {
+        validate_path(path)?;
+        let review = Review::new(self, cwd)?;
+        let root = review.worktree_root()?;
+        let review = Review {
+            cwd: &root,
+            ..review
+        };
+        let tree = match before {
+            Some(before) => {
+                oid(before.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
+                before.to_owned()
+            }
+            None => review.empty_tree()?.to_owned(),
+        };
+        let current = match open_worktree_file(&root, path) {
+            Err(ReviewError::NotFile) | Ok(None) => None,
+            Err(error) => return Err(error),
+            Ok(Some(file)) => Some((file.read()?, file)),
+        };
+        let mut command = review.command();
+        command.args(["diff-index", "--full-index"]);
+        diff_options(&mut command);
+        self.disable_status_filters(cwd, review.started, &mut command)?;
+        command.arg(&tree);
+        review.selected_patch(command, "diff-index", path, old_path, current)
+    }
+
+    /// Which of these objects the repository holds, without fetching any.
+    pub fn objects_exist(&self, cwd: &Path, objects: &[String]) -> Result<Vec<bool>> {
+        if objects.is_empty() {
+            return Ok(Vec::new());
+        }
+        let review = Review::new(self, cwd)?;
+        let mut input = Vec::new();
+        for object in objects {
+            oid(object.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
+            input.extend_from_slice(object.as_bytes());
+            input.push(b'\n');
+        }
+        let mut command = review.command();
+        command.args(["cat-file", "--batch-check=%(objectname) %(objecttype)"]);
+        let output = run_bounded(&mut command, "cat-file", review.started, LIST_LIMIT, Some(input))?
+            .checked("cat-file", cwd)?;
+        let lines: Vec<_> = trim_lf(&output).split(|byte| *byte == b'\n').collect();
+        if lines.len() != objects.len() {
+            return Err(ReviewError::UnexpectedOutput("cat-file"));
+        }
+        Ok(lines.iter().map(|line| line.ends_with(b" blob")).collect())
+    }
+}
+
+impl Review<'_> {
+    /// The full name a symbolic ref points at, or None for a detached or missing one.
+    fn symbolic(&self, name: &[u8]) -> Result<Option<Vec<u8>>> {
+        let mut command = self.command();
+        command.args(["symbolic-ref", "-q"]).arg(git_path(name)?);
+        let output = run_bounded(&mut command, "symbolic-ref", self.started, 4096, None)?;
+        if !output.status.success() {
+            return Ok(None);
+        }
+        Ok(Some(trim_lf(&output.stdout).to_vec()))
+    }
+
+    fn log(&self, revisions: &[&str], limit: usize, first_parent: bool) -> Result<Vec<ReviewCommit>> {
+        let mut args = vec![
+            "log",
+            "--no-show-signature",
+            "--no-notes",
+            "--no-decorate",
+            "--encoding=UTF-8",
+            "-z",
+            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
+        ];
+        if first_parent {
+            args.push("--first-parent");
+        }
+        let count = format!("--max-count={limit}");
+        args.push(&count);
+        args.extend_from_slice(revisions);
+        args.push("--");
+        let bytes = self.query(&args, LIST_LIMIT)?;
+        let fields = records(&bytes, b'\0', "log")?;
+        let (rows, remainder) = fields.as_chunks::<6>();
+        if !remainder.is_empty() {
+            return Err(ReviewError::UnexpectedOutput("log"));
+        }
+        rows.iter()
+            .map(|row| {
+                Ok(ReviewCommit {
+                    oid: oid(row[0])?,
+                    parents: parse_parents(row[1])?,
+                    author_name: display(row[2]),
+                    author_email: display(row[3]),
+                    authored_at: number(row[4], "log")?,
+                    subject: display(row[5]),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Lockfiles and generated code. They fold on the page and are not counted
+/// as files to read, but they are never hidden.
+pub fn is_generated(path: &[u8]) -> bool {
+    let name = path.rsplit(|byte| *byte == b'/').next().unwrap_or(path);
+    let name = String::from_utf8_lossy(name).to_ascii_lowercase();
+    const LOCKFILES: [&str; 14] = [
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "cargo.lock",
+        "gemfile.lock",
+        "poetry.lock",
+        "pipfile.lock",
+        "uv.lock",
+        "composer.lock",
+        "go.sum",
+        "flake.lock",
+    ];
+    LOCKFILES.contains(&name.as_str())
+        || [".gen.", ".generated.", "_generated.", ".g.", ".pb."]
+            .iter()
+            .any(|marker| name.contains(marker))
+        || name.ends_with(".min.js")
+        || name.ends_with(".min.css")
+        || name.ends_with(".snap")
+        || path
+            .split(|byte| *byte == b'/')
+            .any(|part| part == b"__generated__" || part == b"generated")
+}

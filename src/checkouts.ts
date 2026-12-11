@@ -59,7 +59,7 @@ export function checkoutPathQualifier(checkout: Checkout, checkouts: readonly Ch
   return peers.length ? distinctSuffix(checkout.path, peers.map((peer) => peer.path), 1) : undefined;
 }
 
-function distinctSuffix(path: string, alternatives: string[], minimum: number): string {
+export function distinctSuffix(path: string, alternatives: string[], minimum: number): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   const alternativeParts = alternatives.map((other) => other.split(/[\\/]/).filter(Boolean));
   for (let depth = minimum; depth < parts.length; depth += 1) {

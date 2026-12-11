@@ -52,7 +52,8 @@ async function openReview({ page, ipc, fixture, installProbe }) {
   assert(checkout, 'Could not discover the generated activity checkout');
   await page.reload({ timeout: 30_000 });
   await installProbe();
-  await page.locator('.checkout-trigger').click(wait);
+  await page.locator('.repo-trigger').click(wait);
+  await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click(wait);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill('activity', wait);
   await search.press('Enter', wait);

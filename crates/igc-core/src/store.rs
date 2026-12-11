@@ -78,6 +78,46 @@ pub enum ReviewState {
     ChangedSinceSeen,
 }
 
+/// Which side of a diff a note's line number counts on: the new file, or
+/// the old one for a removed line.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoteSide {
+    Additions,
+    Deletions,
+}
+
+impl NoteSide {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Additions => "additions",
+            Self::Deletions => "deletions",
+        }
+    }
+}
+
+/// Who wrote a note: the reader, or a finding from Claude's review that the
+/// reader kept.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoteFrom {
+    Claude,
+}
+
+/// A note the reader left on a line of a checkout's diff, for the agent.
+/// The file, the line, its side and the note: never the code itself.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewNote {
+    pub id: i64,
+    pub path: String,
+    pub side: NoteSide,
+    pub line: i64,
+    pub text: String,
+    /// Set when the note is a kept finding; none for the reader's own.
+    pub from: Option<NoteFrom>,
+}
+
 #[derive(Clone, Debug)]
 pub struct BlobReview<'a> {
     pub path: &'a str,
@@ -92,7 +132,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=4).contains(&version) {
+        if !(0..=7).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -156,6 +196,44 @@ impl Store {
             migration.execute_batch(
                 "ALTER TABLE roots ADD COLUMN checkout_only INTEGER NOT NULL DEFAULT 0;
                  PRAGMA user_version = 4;",
+            )?;
+        }
+        if version < 5 {
+            // The blob a review mark was made on, so a later version can be
+            // compared with it. An object ID only, never the contents.
+            migration.execute_batch(
+                "CREATE TABLE IF NOT EXISTS seen_blobs (
+                     repo TEXT NOT NULL,
+                     path TEXT NOT NULL,
+                     oid TEXT NOT NULL,
+                     PRIMARY KEY (repo, path, oid)
+                 ) WITHOUT ROWID;
+                 ALTER TABLE seen_blobs ADD COLUMN reviewed TEXT;
+                 ALTER TABLE seen_blobs ADD COLUMN marked INTEGER NOT NULL DEFAULT 0;
+                 PRAGMA user_version = 5;",
+            )?;
+        }
+        if version < 6 {
+            // Notes on lines, kept per checkout until they are sent. The
+            // file, line, side and note only: no code is stored.
+            migration.execute_batch(
+                "CREATE TABLE review_notes (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                     checkout TEXT NOT NULL,
+                     path TEXT NOT NULL,
+                     side TEXT NOT NULL CHECK (side IN ('additions', 'deletions')),
+                     line INTEGER NOT NULL CHECK (line > 0),
+                     text TEXT NOT NULL
+                 );
+                 CREATE INDEX review_notes_checkout ON review_notes (checkout);
+                 PRAGMA user_version = 6;",
+            )?;
+        }
+        if version < 7 {
+            // A note kept from Claude's review says so. Still no code.
+            migration.execute_batch(
+                "ALTER TABLE review_notes ADD COLUMN source TEXT CHECK (source IS NULL OR source = 'claude');
+                 PRAGMA user_version = 7;",
             )?;
         }
         migration.commit()?;
@@ -405,6 +483,116 @@ impl Store {
         tx.commit()
     }
 
+    /// Marks one version and remembers the blob it was read at, when that is
+    /// known. `marked` orders the marks of one path.
+    pub fn mark_seen_at(
+        &mut self,
+        repo: &str,
+        blob: &BlobReview<'_>,
+        reviewed: Option<&str>,
+        marked: i64,
+    ) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO seen_blobs (repo, path, oid, reviewed, marked) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (repo, path, oid) DO UPDATE SET reviewed = excluded.reviewed, marked = excluded.marked",
+            params![repo, blob.path, blob.oid, reviewed, marked],
+        )?;
+        Ok(())
+    }
+
+    /// The blob of the path's most recent review mark, if one was recorded.
+    pub fn reviewed_blob(&self, repo: &str, path: &str) -> Result<Option<String>> {
+        self.db
+            .query_row(
+                "SELECT reviewed FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND reviewed IS NOT NULL
+                 ORDER BY marked DESC LIMIT 1",
+                params![repo, path],
+                |row| row.get(0),
+            )
+            .optional()
+    }
+
+    /// A checkout's notes, oldest first.
+    pub fn notes(&self, checkout: &str) -> Result<Vec<ReviewNote>> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT id, path, side, line, text, source FROM review_notes WHERE checkout = ?1 ORDER BY id",
+        )?;
+        stmt.query_map([checkout], |row| {
+            Ok(ReviewNote {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                side: if row.get::<_, String>(2)? == "deletions" {
+                    NoteSide::Deletions
+                } else {
+                    NoteSide::Additions
+                },
+                line: row.get(3)?,
+                text: row.get(4)?,
+                from: (row.get::<_, Option<String>>(5)?.as_deref() == Some("claude"))
+                    .then_some(NoteFrom::Claude),
+            })
+        })?
+        .collect()
+    }
+
+    pub fn add_note(
+        &self,
+        checkout: &str,
+        path: &str,
+        side: NoteSide,
+        line: i64,
+        text: &str,
+    ) -> Result<ReviewNote> {
+        self.add_note_from(checkout, path, side, line, text, None)
+    }
+
+    /// A note, or a finding the reader kept, which remembers it came from Claude.
+    pub fn add_note_from(
+        &self,
+        checkout: &str,
+        path: &str,
+        side: NoteSide,
+        line: i64,
+        text: &str,
+        from: Option<NoteFrom>,
+    ) -> Result<ReviewNote> {
+        self.db.execute(
+            "INSERT INTO review_notes (checkout, path, side, line, text, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![checkout, path, side.as_str(), line, text, from.map(|_| "claude")],
+        )?;
+        Ok(ReviewNote {
+            id: self.db.last_insert_rowid(),
+            path: path.into(),
+            side,
+            line,
+            text: text.into(),
+            from,
+        })
+    }
+
+    pub fn remove_note(&self, checkout: &str, id: i64) -> Result<bool> {
+        let changed = self.db.execute(
+            "DELETE FROM review_notes WHERE checkout = ?1 AND id = ?2",
+            params![checkout, id],
+        )?;
+        Ok(changed != 0)
+    }
+
+    /// Removes the notes that were sent. A note added while sending stays.
+    pub fn clear_notes(&mut self, checkout: &str, ids: &[i64]) -> Result<usize> {
+        let tx = self.db.transaction()?;
+        let mut removed = 0;
+        {
+            let mut stmt =
+                tx.prepare_cached("DELETE FROM review_notes WHERE checkout = ?1 AND id = ?2")?;
+            for id in ids {
+                removed += stmt.execute(params![checkout, id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(removed)
+    }
+
     pub fn mark_unseen(&self, repo: &str, blob: &BlobReview<'_>) -> Result<()> {
         self.db.execute(
             "DELETE FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND oid = ?3",
@@ -473,6 +661,74 @@ mod tests {
         );
         store.mark_unseen("repo", &reviewed)?;
         assert_eq!(store.review_state("repo", &reviewed)?, ReviewState::Unseen);
+        Ok(())
+    }
+
+    #[test]
+    fn the_latest_reviewed_blob_is_remembered() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&temp.path().join("state.db")).unwrap();
+        let first = BlobReview {
+            path: "p",
+            oid: "one",
+        };
+        let second = BlobReview {
+            path: "p",
+            oid: "two",
+        };
+        assert_eq!(store.reviewed_blob("repo", "p")?, None);
+        store.mark_seen_at("repo", &first, Some("aaaa"), 1)?;
+        store.mark_seen_at("repo", &second, None, 2)?;
+        assert_eq!(store.reviewed_blob("repo", "p")?.as_deref(), Some("aaaa"));
+        store.mark_seen_at("repo", &second, Some("bbbb"), 3)?;
+        assert_eq!(store.reviewed_blob("repo", "p")?.as_deref(), Some("bbbb"));
+        assert_eq!(store.review_state("repo", &first)?, ReviewState::Seen);
+        assert_eq!(store.reviewed_blob("other", "p")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn notes_belong_to_their_checkout_and_survive_reopen() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.db");
+        let store = Store::open(&path).unwrap();
+        let first = store.add_note("one", "src/a.ts", NoteSide::Additions, 12, "Rename this")?;
+        let second = store.add_note("one", "src/b.ts", NoteSide::Deletions, 3, "Keep it")?;
+        let other = store.add_note("two", "src/a.ts", NoteSide::Additions, 12, "Elsewhere")?;
+        drop(store);
+
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.notes("one")?, vec![first.clone(), second.clone()]);
+        assert_eq!(store.notes("two")?, vec![other.clone()]);
+        // A note is removed only from its own checkout.
+        assert!(!store.remove_note("two", first.id)?);
+        assert!(store.remove_note("one", first.id)?);
+        // Sending clears the sent notes, not one added meanwhile.
+        let late = store.add_note("one", "src/c.ts", NoteSide::Additions, 1, "Later")?;
+        assert_eq!(store.clear_notes("one", &[second.id, other.id])?, 1);
+        assert_eq!(store.notes("one")?, vec![late]);
+        assert_eq!(store.notes("two")?, vec![other]);
+        // Only the file, line, side and note are stored.
+        let columns: Vec<String> = store
+            .db
+            .prepare("SELECT name FROM pragma_table_info('review_notes')")?
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_>>()?;
+        assert_eq!(
+            columns,
+            ["id", "checkout", "path", "side", "line", "text", "source"]
+        );
+        // A kept finding says it came from Claude, and reads back that way.
+        let kept = store.add_note_from(
+            "one",
+            "src/d.ts",
+            NoteSide::Additions,
+            4,
+            "Off by one",
+            Some(NoteFrom::Claude),
+        )?;
+        assert_eq!(store.notes("one")?.last(), Some(&kept));
+        assert_eq!(kept.from, Some(NoteFrom::Claude));
         Ok(())
     }
 

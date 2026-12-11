@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -122,12 +122,67 @@ async function localPort() {
   }
 }
 
-function appEnvironment(fixture, appData, profile, port) {
+/**
+ * A fake GitHub CLI for the pull request walk: it answers the few commands the app runs and records them.
+ * It never reaches GitHub. The app finds it first on its PATH as gh.cmd.
+ */
+const fakeGhScript = String.raw`
+import { readFileSync, writeFileSync } from 'node:fs';
+const file = new URL('./state.json', import.meta.url);
+const state = JSON.parse(readFileSync(file, 'utf8'));
+const args = process.argv.slice(2);
+state.calls.push(args);
+const save = () => writeFileSync(file, JSON.stringify(state));
+const option = (name) => args[args.indexOf(name) + 1];
+const input = () => readFileSync(0, 'utf8');
+const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [] });
+save();
+if (args[0] === 'auth') {
+  if (!state.signedIn) { process.stderr.write('You are not logged into any GitHub hosts.\n'); process.exit(1); }
+} else if (args[0] === 'pr' && args[1] === 'view' && args.includes('--web')) {
+  // Records the call; nothing opens.
+} else if (args[0] === 'pr' && args[1] === 'view') {
+  if (!state.pullRequest) { process.stderr.write('no pull requests found for branch "' + args[2] + '"\n'); process.exit(1); }
+  process.stdout.write(JSON.stringify(json()));
+} else if (args[0] === 'pr' && args[1] === 'create') {
+  const number = 7;
+  state.pullRequest = { number, title: option('--title'), body: input(), url: 'https://github.invalid/fixture/pull/' + number,
+    head: option('--head'), base: option('--base') };
+  save();
+  process.stdout.write(state.pullRequest.url + '\n');
+} else if (args[0] === 'pr' && args[1] === 'edit') {
+  state.pullRequest = { ...state.pullRequest, title: option('--title'), body: input() };
+  save();
+} else {
+  process.stderr.write('fake gh: unsupported command\n');
+  process.exit(2);
+}
+`;
+
+async function fakeGh(appData) {
+  const dir = path.join(appData, 'fake-gh');
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, 'gh.mjs'), fakeGhScript);
+  await writeFile(path.join(dir, 'gh.cmd'), `@"${process.execPath}" "%~dp0gh.mjs" %*\r\n`);
+  const file = path.join(dir, 'state.json');
+  const write = (state) => writeFile(file, JSON.stringify(state));
+  await write({ signedIn: false, pullRequest: null, calls: [] });
+  return {
+    dir,
+    read: async () => JSON.parse(await readFile(file, 'utf8')),
+    signIn: async () => write({ ...JSON.parse(await readFile(file, 'utf8')), signedIn: true }),
+  };
+}
+
+function appEnvironment(fixture, appData, profile, port, ghDir) {
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$)/i.test(key)));
+    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$|PATH$)/i.test(key)));
   const gitControl = path.join(fixture.world, 'git-control');
+  const searchPath = Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   return {
     ...env,
+    // The fake gh comes first, so the app never runs a real gh against GitHub.
+    PATH: `${ghDir}${path.delimiter}${searchPath}`,
     IGC_TEST_APP_DATA: appData,
     IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
     WEBVIEW2_USER_DATA_FOLDER: profile,
@@ -271,49 +326,102 @@ async function watchCheckout(ipc, fixture, checkout) {
   }
 }
 
-async function checkShell(page, screenshotDir) {
+/** The title of the header's branch button: the folder it speaks for. */
+const folderTitle = (folder) => `The branch of this folder · ${folder}`;
+
+/** Opens the search of every checkout from the header's repository menu. */
+async function openSearch(page, wait) {
+  await page.locator('.repo-trigger').click(wait);
+  await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click(wait);
+}
+
+/** What a Recent work row says: files to review and uncommitted files. */
+async function rowCounts(row) {
+  const [, review = '0'] = /(\d+) to review/.exec(await row.innerText()) ?? [];
+  const [, uncommitted = '0'] = /(\d+) uncommitted/.exec(await row.innerText()) ?? [];
+  return { review: Number(review), uncommitted: Number(uncommitted) };
+}
+
+async function checkShell(page, fixture, screenshotDir) {
   if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
   const capture = async (name) => {
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
   };
   // Reload to exercise startup from the catalog persisted by the IPC smoke.
   await page.reload({ timeout: timeout.launch });
-  const views = page.getByRole('tablist', { name: 'Review views' });
+  const views = page.getByRole('tablist', { name: 'Review views' }).first();
   const wait = { timeout: timeout.launch };
-  await expect(views.getByRole('tab', { name: 'Changes' })).toHaveAttribute('aria-selected', 'true', wait);
-  await page.locator('.checkout-trigger').click(wait);
+  await expect(views.getByRole('tab', { name: /Review/ })).toHaveAttribute('aria-selected', 'true', wait);
+  // Recent work is open on first run and lists the fixture's dirty T3 worktree.
+  const side = page.getByRole('complementary', { name: 'Recent work' });
+  const dirty = fixture.worktrees.dirty.path;
+  const row = side.locator('.work-list .work').filter({ has: page.locator('.tool.t') })
+    .and(side.locator(`[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`));
+  await expect(row, 'Recent work should list the dirty T3 worktree').toBeVisible(wait);
+  await expect(row.locator('.name')).toHaveText('dirty', wait);
+  await expect(side.locator('.side-head .count')).toHaveText(/^[1-9]\d* to review$/, wait);
+  await row.click(wait);
+  const folderOf = page.locator('.branch-trigger');
+  await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
+  await expect(folderOf.locator('.branch')).toHaveText('t3/dirty', wait);
+  await expect(folderOf.locator('.tool')).toHaveText('T', wait);
+  await expect(row).toHaveAttribute('aria-current', 'true', wait);
+  // Review is one page: the sidebar and the page, with no file-list column.
+  const panel = page.getByRole('tabpanel');
+  const probe = panel.getByRole('region', { name: watchFile, exact: true });
+  await expect(probe, 'The Review page should show the file unique to the external T3 worktree').toBeVisible(wait);
+  const commitButton = page.locator('.page-bar .commit-button');
+  const uncommitted = async () => Number(/Commit (\d+) file/.exec(await commitButton.innerText())?.[1] ?? 0);
+  await expect.poll(uncommitted, wait).toBeGreaterThan(0);
+  const dirtyFiles = await uncommitted();
+  await expect.poll(async () => (await rowCounts(row)).uncommitted,
+    { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
+  await expect.poll(async () => Number(/(\d+)/.exec(await views.getByRole('tab', { name: /Review/ }).innerText())?.[1] ?? 0),
+    { ...wait, message: 'The Review tab and the row should count the same files' }).toBe((await rowCounts(row)).review);
+
+  // The repository heading opens the main folder, and the row brings the worktree back.
+  const heading = row.locator('xpath=preceding-sibling::button[contains(@class,"group")][1]');
+  const mainFolder = (await heading.getAttribute('title', wait)).replace('Open the main folder · ', '');
+  await heading.click(wait);
+  await expect(folderOf).toHaveAttribute('title', folderTitle(mainFolder), wait);
+  await expect(page.locator('.where')).toHaveText('Main folder', wait);
+  await openSearch(page, wait);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
-  await expect(page.locator('.checkout-trigger')).toContainText('T3 Code', wait);
-  const changes = page.getByRole('region', { name: 'Review navigation' });
-  await expect(changes.getByRole('button', { name: `Untracked ${watchFile}` }),
-    'The Changes tab should show the file unique to the external T3 worktree').toBeVisible(wait);
-  const defaultControls = await page.locator('.toolbar button:not(.window-controls button), .rail button, .review-tabs button, .commit-button').count();
-  assert(defaultControls <= 11, 'The dirty Changes view without an upstream exceeded 11 persistent controls');
-  const panel = page.getByRole('tabpanel');
+  await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
+  // Rows of the list and file blocks are content. Count the page's own controls; the next step's split button is one.
+  const defaultControls = await page.locator(
+    '.toolbar button:not(.window-controls button), .rail button, .side-head button, .side-foot button, .fold-row, .page-bar .tabs button, .file-chip, .next-step .go, .next-step > button',
+  ).count();
+  assert(defaultControls <= 12, `The dirty Review page without an upstream has ${defaultControls} persistent controls, over 12`);
   await views.getByRole('tab', { name: 'Files' }).click(wait);
   await expect(panel.getByRole('button', { name: /README\.md/ })).toBeVisible(wait);
   await capture('files');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
-  await page.getByLabel('Mark diffs viewed after opening them').uncheck(wait);
   await page.getByLabel('Theme').selectOption('dark', wait);
   await capture('settings-dark');
   await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-  await views.getByRole('tab', { name: 'Changes' }).click(wait);
-  await changes.getByRole('button', { name: `Untracked ${watchFile}` }).click(wait);
-  const viewed = panel.getByRole('button', { name: 'Viewed' });
-  await expect(viewed).toBeVisible(wait);
-  await expect(viewed).toHaveAttribute('aria-pressed', 'false', wait);
-  await viewed.click(wait);
-  await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
+  await page.getByRole('tab', { name: /Review/ }).click(wait);
+  const markProbe = page.getByRole('button', { name: `Mark ${watchFile} reviewed`, exact: true });
+  await expect(markProbe).toBeVisible(wait);
+  // Opening and scrolling mark nothing. Let earlier reads land, so the count before the click is settled.
+  await pause(3_000);
+  const before = (await rowCounts(row)).review;
+  await expect(markProbe, 'Nothing is marked without a click').toBeVisible(wait);
+  await markProbe.click(wait);
+  const reviewedProbe = page.getByRole('button', { name: `${watchFile} is reviewed. Mark as not reviewed`, exact: true });
+  await expect(reviewedProbe).toBeVisible(wait);
+  await expect(probe.locator('.fold')).toHaveAttribute('aria-expanded', 'false', wait);
+  await expect.poll(async () => (await rowCounts(row)).review,
+    { ...wait, message: 'Marking a file reviewed should take it off the row’s count' }).toBe(before - 1);
   if (screenshotDir) {
     await page.mouse.move(1, 1);
-    await page.locator('.checkout-trigger').focus();
+    await page.locator('.repo-trigger').focus();
   }
-  await capture('changes-dark');
+  await capture('review-dark');
 
-  await changes.getByRole('button', { name: 'Commit 2 files' }).click(wait);
+  await commitButton.click(wait);
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await commit.getByText('Choose files', { exact: false }).click(wait);
   await commit.getByLabel('README.md', { exact: true }).uncheck(wait);
@@ -321,15 +429,27 @@ async function checkShell(page, screenshotDir) {
   await expect(commit.getByRole('region', { name: `Patch for ${watchFile}` })).toContainText('+Native watcher probe', wait);
   await capture('commit-dark');
   await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
-  await expect(changes.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
+  await expect.poll(async () => (await rowCounts(row)).uncommitted, wait).toBe(dirtyFiles - 1);
+  // A file read before it was committed stays reviewed under its commit, folded to one line.
+  const pill = page.locator('.refresh-button');
+  const committed = panel.locator('h2.sec', { hasText: 'Commit native acceptance marker' });
+  await expect.poll(async () => {
+    if (await pill.isVisible()) await pill.click();
+    return committed.innerText().catch(() => '');
+  }, { ...wait, message: 'The commit should list the reviewed file as reviewed' }).toContain('1 file reviewed');
+  await capture('review-committed-dark');
 
   await views.getByRole('tab', { name: 'History' }).click(wait);
   await expect(panel.getByRole('heading', { name: 'Commit native acceptance marker' })).toBeVisible(wait);
-  await expect(viewed).toHaveAttribute('aria-pressed', 'true', wait);
   await capture('history-dark');
-  await views.getByRole('tab', { name: 'Changes' }).click(wait);
-  await changes.getByRole('button', { name: 'Undo', exact: true }).click(wait);
-  await expect(changes.getByRole('button', { name: new RegExp(watchFile) })).toBeVisible(wait);
+  await page.getByRole('tab', { name: /Review/ }).click(wait);
+  await page.getByRole('region', { name: 'Last commit' }).getByRole('button', { name: 'Undo', exact: true }).click(wait);
+  await expect.poll(async () => {
+    if (await pill.isVisible()) await pill.click();
+    return probe.isVisible();
+  }, { ...wait, message: 'Undo should bring the file back to Uncommitted' }).toBe(true);
+  await expect(reviewedProbe, 'The undone file keeps its review mark').toBeVisible(wait);
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
   await page.getByRole('button', { name: 'Free up space' }).click(wait);
@@ -347,32 +467,199 @@ async function checkShell(page, screenshotDir) {
     await expect(page.getByRole('heading', { name: /in build-folder candidates/ })).toBeVisible(wait);
     await capture('cleanup-light');
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.getByLabel('Colorblind diff colors').uncheck(wait);
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-    await changes.getByRole('button', { name: new RegExp(watchFile) }).click(wait);
-    await expect(panel.getByText('Reading diff…', { exact: true })).toBeHidden(wait);
-    await expect(panel.getByRole('region', { name: `Diff for ${watchFile}` }).locator('.viewport:not(.waiting)')).toBeVisible(wait);
+    await expect(probe.locator('.fold'), 'A reviewed file stays folded').toHaveAttribute('aria-expanded', 'false', wait);
     await page.mouse.move(1, 1);
-    await page.locator('.checkout-trigger').focus();
-    await capture('changes-light-colorblind');
+    await page.locator('.repo-trigger').focus();
+    await capture('review-light');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('dark', wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+  } else {
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+  }
+
+  // The sidebar comes back as it was left, and the header menus work beside the rail.
+  await side.getByRole('button', { name: 'Hide sidebar' }).click(wait);
+  const rail = page.getByRole('navigation', { name: 'Workspace' });
+  await expect(rail.getByRole('button', { name: /^Show recent work, \d+ to review$/ })).toContainText('Work', wait);
+  await expect(rail.getByRole('button', { name: 'Settings', exact: true })).toBeVisible(wait);
+  assert.equal(Math.round((await rail.boundingBox()).width), 64);
+  await expect.poll(() => page.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_preferences')).then(({ sidebar }) => sidebar), wait)
+    .toBe('collapsed');
+  await page.reload({ timeout: timeout.launch });
+  await expect(rail).toBeVisible(wait);
+  await expect(side).toBeHidden(wait);
+  await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
+  await page.locator('.repo-trigger').click(wait);
+  const menu = page.getByRole('dialog', { name: 'Recent work' });
+  await expect(menu.locator(`.work[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`)).toHaveAttribute('aria-current', 'true', wait);
+  await capture('work-menu-dark');
+  await page.keyboard.press('Escape');
+  await folderOf.click(wait);
+  const folderMenu = page.getByRole('dialog', { name: 'Branch of this folder' });
+  await expect(folderMenu).toContainText(dirty, wait);
+  await expect(folderMenu).toContainText('Only this folder would change.', wait);
+  await capture('branch-menu-dark');
+  await page.keyboard.press('Escape');
+  await capture('rail-dark');
+  await rail.getByRole('button', { name: /^Show recent work/ }).click(wait);
+  await expect(side).toBeVisible(wait);
+  await capture('recent-work-dark');
+
+  // An agent writing in the folder holds the next step, the row says so, and Commit anyway overrides it once.
+  put(fixture.world, path.join(dirty, 'settle-probe.txt'), 'Written by an agent\n');
+  const pageBar = page.locator('.page-bar .next-step');
+  await expect(pageBar).toContainText('T3 Code is still writing', { timeout: timeout.watch * 2 });
+  await expect(commitButton).toBeHidden(wait);
+  // While it writes, the row's title says so too, so find the row by its folder.
+  const writingRow = side.locator(`.work-list .work[title$="${dirty.replaceAll('\\', '\\\\')}"]`);
+  await expect(writingRow).toHaveAttribute('title', /writing here now/, wait);
+  await expect(writingRow.locator('.when.now')).toHaveText('writing now', wait);
+  await folderOf.click(wait);
+  await expect(page.getByRole('dialog', { name: 'Branch of this folder' })).toContainText('T3 Code is still writing in this folder', wait);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(1, 1);
+  await capture('settle-gate-dark');
+  await pageBar.getByRole('button', { name: 'Commit anyway' }).click(wait);
+  await expect(commitButton).toHaveText(/Commit \d+ files?/, wait);
+  if (screenshotDir) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('light', wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
+    await page.mouse.move(1, 1);
+    await capture('recent-work-light');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
+    await page.getByLabel('Theme').selectOption('dark', wait);
+    await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
   }
 }
 
 async function checkSync(page, fixture) {
   const wait = { timeout: timeout.ipc };
-  const trigger = page.locator('.checkout-trigger');
+  const trigger = page.locator('.branch-trigger');
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
-    [fixture.sync.ahead, /^Push \d+$/, 'Commits pushed.'],
+    [fixture.sync.ahead, /^Push 1 commit$/, 'Pushed 1 commit.'],
     [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
   ]) {
-    await trigger.click(wait);
+    await openSearch(page, wait);
     await search.fill(path, wait);
     await search.press('Enter', wait);
-    await expect(trigger).toHaveAttribute('title', path, wait);
-    await toolbar.getByRole('button', { name: label }).click(wait);
+    await expect(trigger).toHaveAttribute('title', folderTitle(path), wait);
+    const step = page.locator('.page-bar .next-step');
+    await (path === fixture.sync.ahead ? step : toolbar).getByRole('button', { name: label }).click(wait);
     await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
     await expect(toolbar.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
+  }
+}
+
+/** The next step on an agent's branch: commit, Push while gh is signed out, then a pull request once it is signed in. */
+async function checkNextStep(page, fixture, gh, screenshotDir) {
+  const wait = { timeout: timeout.ipc };
+  const capture = async (name) => {
+    if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
+  };
+  const folder = fixture.sync.feature;
+  await openSearch(page, wait);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill(folder, wait);
+  await search.press('Enter', wait);
+  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
+  const step = page.locator('.page-bar .next-step');
+  // The gate is off in this build: the button says so by leaving out the sparkle, and opens the form.
+  await step.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
+  const commit = page.getByRole('dialog', { name: 'Commit changes' });
+  await commit.getByLabel('Summary').fill('Add the feature', wait);
+  await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('You wrote the message.', wait);
+  // Signed out of gh, the step after a commit is Push, and its menu says how to enable pull requests.
+  await expect(step.getByRole('button', { name: 'Push 1 commit' })).toBeVisible(wait);
+  await step.getByRole('button', { name: 'About pull requests' }).click(wait);
+  await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('gh auth login', wait);
+  await page.keyboard.press('Escape');
+  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
+  await expect(page.getByText('Pushed 1 commit.', { exact: true })).toBeVisible(wait);
+  const remoteHead = spawnSync('git', ['--git-dir', fixture.sync.remote, 'rev-parse', 'refs/heads/claude/feature'], { encoding: 'utf8' });
+  assert.equal(remoteHead.status, 0, 'The push should publish the branch to the fixture remote');
+  // Signed in, a fetch reads gh again and the step becomes Open pull request.
+  await gh.signIn();
+  await page.locator('.toolbar').getByRole('button', { name: 'Fetch', exact: true }).click(wait);
+  await step.getByRole('button', { name: 'Open pull request' }).click(wait);
+  const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
+  await expect(form.getByLabel('Title')).toHaveValue('Add the feature', wait);
+  await form.getByLabel('Description').fill('Adds the feature file.', wait);
+  await form.getByRole('button', { name: 'Open pull request' }).click(wait);
+  await expect(page.getByRole('region', { name: 'Pull request' })).toContainText('Opened pull request #7', wait);
+  await expect(step.locator('.pr-status')).toHaveText(/PR #7 · No checks/, wait);
+  await page.mouse.move(1, 1);
+  await capture('pull-request-dark');
+  await step.getByRole('button', { name: 'Open on GitHub' }).click(wait);
+  await expect.poll(async () => (await gh.read()).calls.some((args) => args.includes('--web')), wait).toBe(true);
+  const { pullRequest, calls } = await gh.read();
+  assert.deepEqual([pullRequest.head, pullRequest.base, pullRequest.title, pullRequest.body.trim()],
+    ['claude/feature', 'main', 'Add the feature', 'Adds the feature file.']);
+  assert(!calls.some((args) => args.includes('merge')), 'The app never merges');
+}
+
+/** The Windows clipboard's text, or undefined when it holds none. */
+function clipboardText() {
+  const read = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-Clipboard -Raw'], { encoding: 'utf8' });
+  return read.status === 0 ? read.stdout.replace(/\r?\n$/, '') : undefined;
+}
+
+function setClipboardText(text) {
+  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -Value ([Console]::In.ReadToEnd())'], { input: text, encoding: 'utf8' });
+}
+
+/** A note on a line of the feature commit: stored without code, kept across a reload, previewed and sent. */
+async function checkNotes(page, appData, screenshotDir) {
+  const wait = { timeout: timeout.ipc };
+  const { DatabaseSync } = await import('node:sqlite');
+  const rows = () => {
+    const db = new DatabaseSync(path.join(appData, 'state.db'), { readOnly: true });
+    try {
+      return { columns: db.prepare("SELECT name FROM pragma_table_info('review_notes')").all().map((row) => row.name),
+        notes: db.prepare('SELECT path, side, line, text FROM review_notes').all().map((row) => ({ ...row })) };
+    } finally {
+      db.close();
+    }
+  };
+  const margin = page.getByRole('complementary', { name: /^Notes for / });
+  await expect(margin).toBeVisible(wait);
+  const line = page.locator('.review-page .viewport:not(.waiting) [data-line-type="change-addition"]').first();
+  await line.click(wait);
+  const field = margin.getByRole('textbox');
+  await field.fill('Say what the feature does.', wait);
+  await field.press('Enter', wait);
+  const card = margin.getByRole('group', { name: /^Your note on / });
+  await expect(card).toHaveCount(1, wait);
+  await expect(line).toHaveAttribute('data-igc-note', 'note', wait);
+  // The app's SQLite store holds the file, line, side and note: no code.
+  await expect.poll(() => rows().notes.length, wait).toBe(1);
+  const stored = rows();
+  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text']);
+  assert.equal(stored.notes[0].text, 'Say what the feature does.');
+  assert.equal(stored.notes[0].side, 'additions');
+  // Notes outlive the window's page.
+  await page.reload(wait);
+  await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);
+  await margin.getByRole('button', { name: 'See the prompt' }).click(wait);
+  const dialog = page.getByRole('dialog', { name: /^What .+ will get$/ });
+  const prompt = (await dialog.locator('pre').textContent(wait)) ?? '';
+  assert.match(prompt, /^Review notes for .+:\n\n\S+:\d+\n {4}\S.*\nSay what the feature does\.$/);
+  if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'notes-prompt-native.png'), animations: 'disabled' });
+  const before = clipboardText();
+  try {
+    await dialog.getByRole('button', { name: /^Copy 1 note/ }).click(wait);
+    await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(0, wait);
+    await expect.poll(() => rows().notes.length, wait).toBe(0);
+    await expect.poll(() => clipboardText()?.replace(/\r\n/g, '\n'), wait).toBe(prompt);
+  } finally {
+    if (before !== undefined) setClipboardText(before);
   }
 }
 
@@ -381,7 +668,7 @@ async function checkClone(page, fixture) {
   const external = path.join(fixture.world, 'clones with spaces');
   await mkdir(external);
   const remote = pathToFileURL(fixture.sync.remote).href;
-  const trigger = page.locator('.checkout-trigger');
+  const trigger = page.locator('.branch-trigger');
   const dialog = page.getByRole('dialog', { name: 'Clone repository' });
   const name = dialog.getByLabel('Repository folder name');
 
@@ -399,8 +686,8 @@ async function checkClone(page, fixture) {
     await name.press('Enter', wait);
     await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing checkout…)$/, wait);
     await expect(page.locator('.clone-notice strong')).toHaveText('Repository cloned', wait);
-    await expect(trigger).toHaveAttribute('title', destination, wait);
-    await expect(page.getByRole('heading', { name: 'No local changes' })).toBeVisible(wait);
+    await expect(trigger).toHaveAttribute('title', folderTitle(destination), wait);
+    await expect(page.getByRole('heading', { name: /^(Nothing new here|No changes against .+)$/ })).toBeVisible(wait);
     assert(existsSync(path.join(destination, '.git', 'config')));
   }
 
@@ -410,14 +697,14 @@ async function checkClone(page, fixture) {
   assert(!roots.some((root) => nativePath(root.path) === nativePath(external)),
     'Cloning should register the checkout without adding its parent');
   await page.reload(wait);
-  await expect(trigger).toHaveAttribute('title', path.join(fixture.roots[0], 'review copy'), wait);
-  await trigger.click(wait);
+  await expect(trigger).toHaveAttribute('title', folderTitle(path.join(fixture.roots[0], 'review copy')), wait);
+  await openSearch(page, wait);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill('review copy', wait);
   await expect(page.getByRole('option')).toHaveCount(2, wait);
   await search.fill(path.join(external, 'review copy'), wait);
   await search.press('Enter', wait);
-  await expect(trigger).toHaveAttribute('title', path.join(external, 'review copy'), wait);
+  await expect(trigger).toHaveAttribute('title', folderTitle(path.join(external, 'review copy')), wait);
 }
 
 async function checkWindowControls(page, processId, executable) {
@@ -506,7 +793,8 @@ async function run(args) {
     const endpoint = `http://127.0.0.1:${port}`;
 
     stage = 'launch Windows app and attach to WebView2';
-    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port), windowsHide: true, stdio: 'ignore' });
+    const gh = await fakeGh(appData);
+    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port, gh.dir), windowsHide: true, stdio: 'ignore' });
     appExit = exitOf(app);
     const exited = appExit.then((code) => { throw new Error(`App exited before the IPC test completed (${code ?? 'terminated'})`); });
     // It can exit between phases. Mark the failure handled until the next race observes it.
@@ -561,9 +849,15 @@ async function run(args) {
 
       if (ui) {
         stage = 'open the production shell review tabs';
-        await checkShell(page, screenshots);
+        await checkShell(page, fixture, screenshots);
         stage = 'push and fast-forward against the local fixture remote';
         await checkSync(page, fixture);
+        stage = 'walk the next step: commit, push, pull request with a fake gh';
+        await checkNextStep(page, fixture, gh, screenshots);
+        summary.nextStep = true;
+        stage = 'leave a note on a line and send it to the clipboard';
+        await checkNotes(page, appData, screenshots);
+        summary.notes = true;
         stage = 'clone the fixture remote inside and outside watched folders';
         await checkClone(page, fixture);
         summary.clone = true;

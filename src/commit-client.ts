@@ -29,6 +29,45 @@ export interface CommitSelection {
   stagedVersion?: FileChange;
 }
 
+/** The last commit in a folder, kept so its message and Undo outlive a tab switch or an empty page. */
+export interface CommitMemory {
+  receipt?: CommitReceipt;
+  canUndo: boolean;
+  notice: string;
+  files: number;
+  /** Who wrote the message: "You", or the agent CLI that drafted it. */
+  wrote: string;
+  /** Pushed since: its message can no longer change. */
+  pushed: boolean;
+  /** Why the push after it did not happen. */
+  pushError?: string;
+  dismissed?: boolean;
+}
+
+/** A path's staged and working versions, as a commit chooses between them. */
+export interface CommitFile { path: string; staged?: FileChange; working?: FileChange }
+
+export function groupFiles(snapshot: CheckoutStatus): CommitFile[] {
+  const byPath = new Map<string, CommitFile>();
+  for (const file of snapshot.files) {
+    if (file.kind === 'conflict') continue;
+    const entry = byPath.get(file.path) ?? { path: file.path };
+    if (file.kind !== 'untracked' && file.index) entry.staged = file;
+    if (file.kind === 'untracked' || file.worktree) entry.working = file;
+    byPath.set(file.path, entry);
+  }
+  return [...byPath.values()];
+}
+
+/** What a commit takes: the staged version where there is one, unless a path asks for its working file. */
+export function selectionOf(files: CommitFile[], included: readonly string[], workingFiles: readonly string[] = []): CommitSelection[] {
+  const keep = new Set(included);
+  return files.filter(({ path }) => keep.has(path)).flatMap<CommitSelection>(({ path, staged, working }) => {
+    if (staged && !workingFiles.includes(path)) return [{ file: staged, staged: true, stagedVersion: staged }];
+    return working ? [{ file: working, staged: false, stagedVersion: staged }] : [];
+  });
+}
+
 export interface CommitClient {
   prepare(checkoutId: string, files: CommitSelection[], status: CheckoutStatus): Promise<CommitPreview>;
   confirm(checkoutId: string, confirmation: number, message: string): Promise<CommitOutcome>;

@@ -1,0 +1,139 @@
+/* The work-first redesign, step 1: header, Recent work sidebar, rail and their menus.
+   Palette, type and spacing are those of docs/design/redesign/ui/app.css. */
+.shell {
+  --ui: Bahnschrift, "DIN Alternate", "Segoe UI Variable", system-ui, sans-serif;
+  --code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  --board: light-dark(#eceff4, #0b0e14);
+  --float: light-dark(#ffffff, #161c29);
+  --rule: light-dark(#d9dee7, #232a39);
+  --ink: light-dark(#131722, #eef1f6);
+  --ink2: light-dark(#566076, #9aa4b8);
+  --row-hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --row-selected: light-dark(#ffffff, #1e2636);
+  --row-selected-rule: light-dark(#cfd6e2, transparent);
+  --chip: light-dark(#e1e6ee, #1a2130);
+  --chip-hover: light-dark(#d5dbe6, #222b3d);
+  --focus: light-dark(#2456d6, #5b8cff);
+  --tool-t: light-dark(#2456d6, #5b8cff);
+  --tool-c: light-dark(#c2500f, #f0803c);
+  --tool-x: light-dark(#7447d1, #b18cff);
+  --tool-none: light-dark(#6b7488, #8b93a6);
+  --on-letter: light-dark(#ffffff, #0b0e14);
+  --float-shadow: 0 18px 44px light-dark(rgb(19 23 34 / .18), rgb(2 4 10 / .55)), 0 2px 8px light-dark(rgb(19 23 34 / .1), rgb(2 4 10 / .35));
+  --toolbar-height: 44px;
+  --side: 304px;
+}
+.shell.side-collapsed { --side: 64px; }
+
+/* The parts built so far read the redesign's palette through the names the
+   existing controls inside them already use. */
+.toolbar, .side, .rail, .work-pop {
+  --rail: var(--board);
+  --line: var(--rule);
+  --hover: var(--row-hover);
+  --label: var(--ink);
+  --muted: var(--ink2);
+  --accent: var(--focus);
+  color: var(--ink);
+  font: 14px/20px var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.toolbar b, .side b, .work-pop b, .side h2, .work-pop h2 { font-weight: 600; }
+.toolbar svg, .side svg, .rail svg, .work-pop svg { width: 16px; height: 16px; flex: none; stroke-width: 1.75; }
+
+/* A tool is one coloured letter everywhere it appears. No letter: no agent tool made this. */
+.tool { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 600 11px/1 var(--ui); color: var(--on-letter); flex: none; }
+.tool.t { background: var(--tool-t); }
+.tool.c { background: var(--tool-c); }
+.tool.x { background: var(--tool-x); }
+.tool.n { box-shadow: inset 0 0 0 1.5px var(--tool-none); }
+
+/* ── header ── */
+.toolbar { gap: 8px; }
+.toolbar .button { min-height: 30px; gap: 8px; padding: 4px 12px; }
+.toolbar .button.outlined { border-color: var(--rule); }
+.toolbar kbd { font: 11px var(--code); color: var(--ink2); border-color: var(--rule); padding: 1px 5px; }
+.crumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; min-width: 0; padding: 4px 10px; border: 0; border-radius: 6px; background: var(--chip); font-size: 14px; white-space: nowrap; }
+.chip:hover { background: var(--chip-hover); }
+.chip > svg { width: 14px; height: 14px; color: var(--ink2); }
+.chip b, .chip .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip .qual { font-weight: 400; color: var(--ink2); }
+.chip .prefix { color: var(--ink2); }
+.repo-trigger { flex: 0 1 auto; }
+.branch-trigger { flex: 0 2 auto; }
+.where { color: var(--ink2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
+
+/* ── recent work ── */
+.side { grid-area: rail; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--board); border-right: 1px solid var(--rule); }
+.side-head { display: flex; align-items: baseline; gap: 8px; padding: 10px 8px 2px 16px; }
+.side-head h2 { font-size: 14px; line-height: 20px; }
+.side-head .count { color: var(--ink2); font-size: 13px; }
+.side-head .grow { flex: 1; }
+.side-head .icon { align-self: center; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--ink2); }
+.side-head .icon:hover { background: var(--row-hover); color: var(--ink); }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink2) 50%, transparent) transparent; }
+.side-note { padding: 14px 8px; color: var(--ink2); font-size: 13px; line-height: 18px; }
+.work-list { padding-bottom: 14px; }
+.work-list button, .folds button { border: 0; border-radius: 6px; background: none; text-align: left; }
+.work-list .group { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 14px; padding: 6px 8px; }
+.group .repo { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group .qual { font-weight: 400; color: var(--ink2); }
+.group .main { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 50%; color: var(--ink2); font-size: 12px; }
+.group .main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group .main svg { width: 12px; height: 12px; }
+.group:hover:enabled .repo { text-decoration: underline; text-underline-offset: 3px; }
+.group[aria-current="true"], .work[aria-current="true"] { background: var(--row-selected); box-shadow: 0 0 0 1px var(--row-selected-rule); }
+.group[aria-current="true"] .main { color: var(--ink); font-weight: 600; }
+.work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 6px 8px; }
+.work:hover:enabled { background: var(--row-hover); }
+.work .name { font-stretch: 87%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work.unread .name { font-weight: 600; }
+.work .when { color: var(--ink2); font-size: 13px; }
+.work .sub { grid-column: 2 / -1; color: var(--ink2); font-size: 13px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work.plain > svg { color: var(--ink2); justify-self: center; }
+.work-list .more { width: 100%; padding: 4px 8px 4px 36px; color: var(--ink2); font-size: 13px; }
+.work-list .more:hover { color: var(--ink); }
+.folds { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--rule); }
+.fold-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; color: var(--ink2); }
+.fold-row:hover { background: var(--row-hover); color: var(--ink); }
+.fold-row .n { margin-left: auto; }
+.side-foot { display: flex; align-items: center; padding: 6px 8px; border-top: 1px solid var(--rule); }
+.side-foot .button { min-height: 30px; gap: 8px; padding: 4px 12px; }
+.side-foot .button[aria-current="page"] { background: var(--row-selected); box-shadow: 0 0 0 1px var(--row-selected-rule); }
+
+.rail { grid-area: rail; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: var(--board); border-right: 1px solid var(--rule); }
+.rail .grow { flex: 1; }
+.rail-button { position: relative; width: 100%; display: grid; justify-items: center; gap: 3px; padding: 8px 0 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; line-height: 14px; color: var(--ink2); }
+.rail-button:hover, .rail-button[aria-current="page"] { background: var(--row-hover); color: var(--ink); }
+.badge { position: absolute; top: 2px; right: 8px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--chip-hover); color: var(--ink); font: 600 10px/16px var(--ui); text-align: center; }
+
+/* ── menus under the header ── */
+.work-pop { position: fixed; inset: auto; margin: 0; padding: 0; width: 300px; max-width: calc(100vw - 16px); max-height: calc(100vh - 110px); overflow: visible; border: 1px solid var(--rule); border-radius: 10px; background: var(--float); box-shadow: var(--float-shadow); }
+.work-pop::backdrop { background: transparent; }
+.work-pop.mid { width: 430px; }
+.work-pop.wide { width: 460px; }
+.pop-content { display: flex; flex-direction: column; max-height: inherit; padding: 6px; }
+.work-pop h2 { font-size: 12px; line-height: 20px; font-weight: 500; color: var(--ink2); padding: 8px 10px 4px; }
+.work-pop .hint { color: var(--ink2); font-size: 13px; line-height: 18px; padding: 6px 10px; overflow-wrap: anywhere; }
+.work-pop .mono { font-family: var(--code); }
+.work-pop .scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.work-pop .work-list { padding: 0 0 6px; }
+.work-pop .work-list .group:first-child { margin-top: 4px; }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
+button.menu-item:hover { background: var(--row-hover); }
+.menu-item > svg { color: var(--ink2); }
+.menu-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.side :focus-visible, .rail :focus-visible, .work-pop :focus-visible, .crumb :focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+@media (max-width: 1100px) { .where { display: none; } }
+@media (max-width: 720px) { .chip .qual { display: none; } }
+@media (max-width: 560px) {
+  .shell.side-collapsed { --side: 52px; }
+  .rail-button { font-size: 11px; }
+  .badge { right: 2px; }
+  .crumb { gap: 4px; }
+  .chip { gap: 5px; padding-inline: 7px; }
+  .toolbar .button { padding-inline: 7px; }
+}

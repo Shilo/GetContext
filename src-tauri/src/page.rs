@@ -1,0 +1,325 @@
+//! The one-page Review: everything a piece of work changed against its base
+//! branch, grouped as Uncommitted and then each commit, newest first. Recent
+//! work counts the same files, so the two always agree. Nothing here writes
+//! to a repository.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+
+use igc_core::git::{
+    ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status, StatusEntry,
+    WorkBase, is_generated,
+};
+use igc_core::repositories::CheckoutIdentity;
+use igc_core::store::{ReviewState, Store};
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+
+use super::catalog::{for_checkout, raw_path};
+use super::review::{
+    blocking, binary_response, path_digest, path_marked, review_baseline, state_of, string_error,
+};
+
+/// Uncommitted files that were marked before and so need their current
+/// contents compared with the mark. Unmarked files need no Git read.
+pub(super) const COMPARED_FILES: usize = 40;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewPage {
+    pub head: Option<String>,
+    /// The base branch, or None when the page lists the recent commits of the
+    /// base branch itself.
+    pub base: Option<String>,
+    /// What uncommitted files are compared with. None is the empty tree.
+    pub before: Option<String>,
+    pub sections: Vec<PageSection>,
+    /// Files to read: not generated and not reviewed. Recent work shows this.
+    pub to_review: usize,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum PageSection {
+    Uncommitted { files: Vec<PageFile> },
+    Commit { commit: ReviewCommit, files: Vec<PageFile> },
+    /// Files from commits that are not listed: merges, or past the limit.
+    Earlier { files: Vec<PageFile> },
+}
+
+impl PageSection {
+    pub fn files(&self) -> &[PageFile] {
+        match self {
+            Self::Uncommitted { files } | Self::Commit { files, .. } | Self::Earlier { files } => {
+                files
+            }
+        }
+    }
+
+    fn files_mut(&mut self) -> &mut Vec<PageFile> {
+        match self {
+            Self::Uncommitted { files } | Self::Commit { files, .. } | Self::Earlier { files } => {
+                files
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageSource {
+    /// `before` against the worktree.
+    Base,
+    Untracked,
+    /// `before` against HEAD.
+    Committed,
+    Conflict,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageFile {
+    pub path: Vec<u8>,
+    pub old_path: Option<Vec<u8>>,
+    pub status: &'static str,
+    pub source: PageSource,
+    /// Known without a read for committed files. Uncommitted files get it
+    /// from their patch.
+    pub identity: Option<ReviewIdentity>,
+    pub state: ReviewState,
+    pub generated: bool,
+    /// Counted as reviewed because its commit is older than the review baseline.
+    pub before_baseline: bool,
+    /// For a file changed since it was reviewed: the reviewed version, when
+    /// Git still has it, so the page can show only what is new.
+    pub reviewed_blob: Option<String>,
+}
+
+#[tauri::command]
+pub async fn review_page(app: AppHandle, checkout_id: String) -> Result<ReviewPage, String> {
+    blocking(move || {
+        let baseline = {
+            let store = app.state::<Mutex<Store>>();
+            let store = store.lock().map_err(|_| "Review state is unavailable")?;
+            review_baseline(&store)?
+        };
+        for_checkout(&app, &checkout_id, |git, checkout| {
+            let status = git.status(&checkout.root).map_err(string_error)?;
+            build_page(git, checkout, &app.state::<Mutex<Store>>(), baseline, &status)
+        })
+    })
+    .await
+}
+
+/// Reads a blob by its object ID, for the reviewed side of "Show only what is new".
+#[tauri::command]
+pub async fn review_blob(
+    app: AppHandle,
+    checkout_id: String,
+    object: String,
+) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        for_checkout(&app, &checkout_id, |git, checkout| {
+            let file = git
+                .read_review_blob(&checkout.root, &object)
+                .map_err(string_error)?;
+            binary_response(&file.metadata, file.bytes)
+        })
+    })
+    .await
+}
+
+pub(super) fn build_page(
+    git: &Git,
+    checkout: &CheckoutIdentity,
+    store: &Mutex<Store>,
+    baseline: i64,
+    status: &Status,
+) -> Result<ReviewPage, String> {
+    let root = &checkout.root;
+    let repo = raw_path(&checkout.common_dir);
+    let WorkBase {
+        head,
+        base,
+        before,
+        commits,
+        truncated,
+    } = git.work_base(root, baseline).map_err(string_error)?;
+
+    let lock = || store.lock().map_err(|_| "Review state is unavailable".to_owned());
+
+    // Uncommitted, in status order.
+    let mut uncommitted = Vec::new();
+    let mut compared = 0;
+    for entry in &status.entries {
+        let (source, status_name, old_path) = match entry {
+            StatusEntry::Ignored { .. } => continue,
+            StatusEntry::Untracked { .. } => (PageSource::Untracked, "added", None),
+            StatusEntry::Unmerged { .. } => (PageSource::Conflict, "conflict", None),
+            StatusEntry::Ordinary { change } => {
+                let name = if [change.index, change.worktree].contains(&ChangeCode::Deleted) {
+                    "deleted"
+                } else if change.index == ChangeCode::Added {
+                    "added"
+                } else {
+                    "modified"
+                };
+                (PageSource::Base, name, None)
+            }
+            StatusEntry::RenamedOrCopied { change, rename } => (
+                PageSource::Base,
+                if change.worktree == ChangeCode::Deleted { "deleted" } else { "renamed" },
+                Some(rename.source.clone()),
+            ),
+        };
+        let path = entry.path().to_vec();
+        let marked = path_marked(&*lock()?, &repo, &path)?;
+        let mut identity = None;
+        if marked && source != PageSource::Conflict && compared < COMPARED_FILES {
+            compared += 1;
+            let patch = match source {
+                PageSource::Untracked => git.local_patch(root, LocalDiff::Untracked, &path, None),
+                _ => git.base_patch(root, before.as_deref(), &path, old_path.as_deref()),
+            };
+            identity = patch.ok().and_then(|patch| patch.metadata.review_identity);
+        }
+        let state = match &identity {
+            Some(identity) => state_of(&*lock()?, &repo, identity)?,
+            // A marked path whose version could not be compared has changed
+            // as far as the page can tell.
+            None if marked => ReviewState::ChangedSinceSeen,
+            None => ReviewState::Unseen,
+        };
+        uncommitted.push(PageFile {
+            generated: is_generated(&path),
+            path,
+            old_path,
+            status: status_name,
+            source,
+            // The page asks for the patch to mark an uncommitted file, so the
+            // mark is always made on the version the reader saw.
+            identity: None,
+            state,
+            before_baseline: false,
+            reviewed_blob: None,
+        });
+    }
+    let loose: HashSet<Vec<u8>> = uncommitted.iter().map(|file| file.path.clone()).collect();
+    let loose_sources: HashSet<Vec<u8>> =
+        uncommitted.iter().filter_map(|file| file.old_path.clone()).collect();
+
+    // Committed: one diff from `before` to HEAD, each file under the newest
+    // commit that touched it.
+    let mut sections = Vec::new();
+    if !uncommitted.is_empty() {
+        sections.push(PageSection::Uncommitted { files: uncommitted });
+    }
+    if let Some(head) = &head
+        && before.as_deref() != Some(head.as_str())
+    {
+        let range = igc_core::git::ReviewRange {
+            before: before.clone(),
+            after: head.clone(),
+        };
+        let changes = git.range_files(root, &range).map_err(string_error)?;
+        let oids: Vec<String> = commits.iter().map(|commit| commit.oid.clone()).collect();
+        let mut owner = HashMap::<Vec<u8>, usize>::new();
+        for (oid, paths) in git.commit_paths(root, &oids).map_err(string_error)? {
+            let Some(index) = commits.iter().position(|commit| commit.oid == oid) else {
+                continue;
+            };
+            for path in paths {
+                // Newest first, so the first claim stands.
+                owner.entry(path).or_insert(index);
+            }
+        }
+        let mut grouped: Vec<Vec<PageFile>> = vec![Vec::new(); commits.len()];
+        let mut earlier = Vec::new();
+        for change in changes {
+            if loose.contains(&change.path) || loose_sources.contains(&change.path) {
+                continue;
+            }
+            let identity = change.review_identity();
+            let commit = owner.get(&change.path).copied();
+            let old = commit.is_none_or(|index| commits[index].authored_at < baseline);
+            let mut state = match &identity {
+                Some(identity) => state_of(&*lock()?, &repo, identity)?,
+                None => ReviewState::Unseen,
+            };
+            let before_baseline = old && state == ReviewState::Unseen && base.is_some();
+            if before_baseline {
+                state = ReviewState::Seen;
+            }
+            let file = PageFile {
+                generated: is_generated(&change.path),
+                status: match change.kind {
+                    ReviewChangeKind::Added => "added",
+                    ReviewChangeKind::Deleted => "deleted",
+                    ReviewChangeKind::Renamed => "renamed",
+                    ReviewChangeKind::Copied => "copied",
+                    ReviewChangeKind::Unmerged => "conflict",
+                    ReviewChangeKind::Modified | ReviewChangeKind::TypeChanged => "modified",
+                },
+                path: change.path,
+                old_path: change.old_path,
+                source: PageSource::Committed,
+                identity,
+                state,
+                before_baseline,
+                reviewed_blob: None,
+            };
+            match commit {
+                Some(index) => grouped[index].push(file),
+                None => earlier.push(file),
+            }
+        }
+        for (commit, files) in commits.into_iter().zip(grouped) {
+            if !files.is_empty() {
+                sections.push(PageSection::Commit { commit, files });
+            }
+        }
+        if !earlier.is_empty() {
+            sections.push(PageSection::Earlier { files: earlier });
+        }
+    }
+
+    // A changed file can show only what is new when Git still holds the
+    // version that was reviewed. The app never writes it there.
+    let mut wanted = Vec::new();
+    {
+        let store = lock()?;
+        for (index, section) in sections.iter().enumerate() {
+            for (position, file) in section.files().iter().enumerate() {
+                if file.state == ReviewState::ChangedSinceSeen
+                    && let Some(blob) = store
+                        .reviewed_blob(&repo, &path_digest(&file.path))
+                        .map_err(string_error)?
+                {
+                    wanted.push((index, position, blob));
+                }
+            }
+        }
+    }
+    let objects: Vec<String> = wanted.iter().map(|(_, _, blob)| blob.clone()).collect();
+    let present = git.objects_exist(root, &objects).unwrap_or_default();
+    for ((index, position, blob), present) in wanted.into_iter().zip(present) {
+        if present {
+            sections[index].files_mut()[position].reviewed_blob = Some(blob);
+        }
+    }
+
+    let to_review = sections
+        .iter()
+        .flat_map(PageSection::files)
+        .filter(|file| !file.generated && file.state != ReviewState::Seen)
+        .count();
+    Ok(ReviewPage {
+        head,
+        base,
+        before,
+        sections,
+        to_review,
+        truncated,
+    })
+}

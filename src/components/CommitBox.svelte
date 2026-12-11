@@ -1,18 +1,27 @@
 <script lang="ts">
-  import { GitCommitHorizontal, X } from '@lucide/svelte';
-  import type { CheckoutStatus, FileChange } from '../client';
-  import type { CommitClient, CommitPreview, CommitReceipt, CommitSelection } from '../commit-client';
+  import { X } from '@lucide/svelte';
+  import type { CheckoutStatus } from '../client';
+  import { groupFiles, selectionOf } from '../commit-client';
+  import type { CommitClient, CommitMemory, CommitPreview } from '../commit-client';
   import { textOf } from '../review-client';
+  import { plural } from '../review-page';
+  import { inStack } from '../message-stack';
 
-  let { checkoutId, status, client, onComplete }: {
+  /** The manual commit: the message form, file choices, Edit message, and the message after a commit. */
+  let { checkoutId, status, client, onComplete, onPush, last = $bindable() }: {
     checkoutId: string;
     status: CheckoutStatus;
     client: CommitClient;
     onComplete: () => void;
+    /** Pushes after a commit; resolves to why it could not. */
+    onPush: () => Promise<string | undefined>;
+    last?: CommitMemory;
   } = $props();
 
   let dialog = $state<HTMLDialogElement>();
   let editing = $state(false);
+  let thenPush = $state(false);
+  let chooseOpen = $state(false);
   let draftSubject = $state('');
   let draftBody = $state('');
   let draftMessage = $state('');
@@ -21,45 +30,46 @@
   let busy = $state(false);
   let preparing = $state(false);
   let error = $state('');
-  let publicationNotice = $state('');
   let prepared = $state.raw<CommitPreview>();
-  let receipt = $state.raw<CommitReceipt>();
-  let canUndo = $state(false);
+  const receipt = $derived(last?.receipt);
   let frozen = $state.raw<CheckoutStatus>();
   let request = 0;
   const files = $derived(groupFiles(status));
   const frozenFiles = $derived(frozen ? groupFiles(frozen) : []);
   const writingAllowed = $derived(Boolean(status.branch && !status.operation && !status.files.some((file) => file.kind === 'conflict')));
-  const canRewrite = $derived(Boolean(receipt && !status.hasRemote));
+  // Its message changes, and it undoes, only while it is HEAD and not pushed.
+  const canRewrite = $derived(Boolean(receipt && !last?.pushed && status.head === receipt.oid));
+  const canUndo = $derived(canRewrite && Boolean(last?.canUndo));
+  const shown = $derived(Boolean(last && !last.dismissed && (last.receipt || last.notice)));
+
+  function remember(change: Partial<CommitMemory>) {
+    last = { canUndo: false, notice: '', files: 0, wrote: 'You', pushed: false, ...last, ...change };
+  }
 
   function message(failure: unknown): string {
     return failure instanceof Error ? failure.message : String(failure);
   }
 
-  function groupFiles(snapshot: CheckoutStatus) {
-    const byPath = new Map<string, { path: string; staged?: FileChange; working?: FileChange }>();
-    for (const file of snapshot.files) {
-      if (file.kind === 'conflict') continue;
-      const entry = byPath.get(file.path) ?? { path: file.path };
-      if (file.kind !== 'untracked' && file.index) entry.staged = file;
-      if (file.kind === 'untracked' || file.worktree) entry.working = file;
-      byPath.set(file.path, entry);
-    }
-    return [...byPath.values()];
+  /** Opens the message form. "Choose which files" opens it with the file list showing. */
+  export function start(options: { choose?: boolean; push?: boolean } = {}) {
+    if (busy || !writingAllowed || !files.length) return;
+    editing = false;
+    thenPush = Boolean(options.push);
+    chooseOpen = Boolean(options.choose);
+    error = '';
+    frozen = status;
+    included = files.map((file) => file.path);
+    workingFiles = [];
+    void prepare();
+    dialog?.showModal();
   }
 
-  function open(edit: boolean) {
-    if (busy || (edit ? !receipt : !writingAllowed)) return;
-    editing = edit;
+  /** Opens the last commit's message for editing, while it can still change. */
+  export function editMessage() {
+    if (busy || !receipt || !canRewrite) return;
+    editing = true;
     error = '';
-    if (edit) {
-      draftMessage = receipt?.message ?? '';
-    } else {
-      frozen = status;
-      included = files.map((file) => file.path);
-      workingFiles = [];
-      void prepare();
-    }
+    draftMessage = receipt.message;
     dialog?.showModal();
   }
 
@@ -70,15 +80,10 @@
       preparing = false;
       return;
     }
-    const keep = new Set(included);
-    const selection = frozenFiles.filter(({ path }) => keep.has(path)).flatMap<CommitSelection>(({ path, staged, working }) => {
-      if (staged && !workingFiles.includes(path)) return [{ file: staged, staged: true, stagedVersion: staged }];
-      return working ? [{ file: working, staged: false, stagedVersion: staged }] : [];
-    });
     preparing = true;
     error = '';
     try {
-      const review = await client.prepare(checkoutId, selection, frozen);
+      const review = await client.prepare(checkoutId, selectionOf(frozenFiles, included, workingFiles), frozen);
       if (id === request) prepared = review;
     } catch (failure) {
       if (id === request) error = message(failure);
@@ -105,20 +110,28 @@
     error = '';
     try {
       if (editing && previous) {
-        receipt = await client.rewrite(checkoutId, previous.oid, draftMessage) ?? undefined;
+        const changed = await client.rewrite(checkoutId, previous.oid, draftMessage);
+        remember({ receipt: changed ?? undefined, wrote: 'You', dismissed: false });
       } else if (target) {
         const text = draftBody ? `${draftSubject.trim()}\n\n${draftBody}` : draftSubject.trim();
         const outcome = await client.confirm(checkoutId, target.id, text);
         if (outcome.state === 'complete') {
-          receipt = outcome.receipt;
-          canUndo = Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path));
-          publicationNotice = '';
+          last = {
+            receipt: outcome.receipt, files: target.files.length, wrote: 'You', pushed: false, notice: '',
+            canUndo: Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path)),
+          };
+          if (thenPush) {
+            const failed = await onPush();
+            remember(failed ? { pushError: failed } : { pushed: true });
+          }
         } else {
-          receipt = undefined;
           const oid = outcome.oid.slice(0, 8);
-          publicationNotice = outcome.state === 'indexNeedsReview'
-            ? `Commit ${oid} was published. Review staged changes before committing again.`
-            : `Confirm whether ${oid} appears in History and check staged changes before retrying.`;
+          last = {
+            canUndo: false, files: 0, wrote: 'You', pushed: false,
+            notice: outcome.state === 'indexNeedsReview'
+              ? `Commit ${oid} was published. Review staged changes before committing again.`
+              : `Confirm whether ${oid} appears in History and check staged changes before retrying.`,
+          };
         }
       }
       draftSubject = '';
@@ -142,12 +155,12 @@
   }
 
   async function undo() {
-    if (busy || !receipt) return;
+    if (busy || !receipt || !canUndo) return;
     busy = true;
     error = '';
     try {
       await client.rewrite(checkoutId, receipt.oid);
-      receipt = undefined;
+      remember({ receipt: undefined, dismissed: true });
       onComplete();
     } catch (failure) {
       error = message(failure);
@@ -157,28 +170,26 @@
   }
 </script>
 
-<div class="commit-box">
-  {#if publicationNotice}<p class="warning-text" role="alert">{publicationNotice}</p>{/if}
-  {#if receipt}
-    <section class="commit-receipt" aria-label="Last commit">
-      <span class="muted" role="status">Committed {receipt.oid.slice(0, 8)}</span>
-      <strong title={receipt.subject}>{receipt.subject}</strong>
-      {#each receipt.hookWarnings as warning (warning)}<p>{warning}</p>{/each}
-      {#if canRewrite}
-        <div class="receipt-actions">
-          <button class="button" disabled={busy} onclick={() => open(true)}>Edit</button>
-          {#if canUndo}<button class="button" disabled={busy} onclick={undo}>Undo</button>{/if}
-        </div>
-      {/if}
-      {#if error && !dialog?.open}<p role="status">{error}</p>{/if}
-    </section>
-  {/if}
-  {#if files.length && writingAllowed}
-    <button class="button bordered commit-button" onclick={() => open(false)}>
-      <GitCommitHorizontal /> Commit {files.length} {files.length === 1 ? 'file' : 'files'}
-    </button>
-  {/if}
-</div>
+{#if shown && last}
+  <section class="step-message" aria-label="Last commit" {@attach inStack}>
+    {#if last.notice}<p class="warning-text" role="alert">{last.notice}</p>{/if}
+    {#if receipt}
+      <p role="status">
+        Committed {plural(last.files || 1, 'file')}: “<b title={receipt.oid}>{receipt.subject}</b>”.
+        {last.wrote === 'You' ? 'You wrote the message.' : `${last.wrote} wrote the message.`}
+        {#if last.pushed}{' '}Pushed.{/if}
+        {#if last.pushError}{' '}<span class="warning-text">Not pushed: {last.pushError}</span>{/if}
+      </p>
+      {#each receipt.hookWarnings as warning (warning)}<p class="muted">{warning}</p>{/each}
+    {/if}
+    <span class="message-actions">
+      {#if canRewrite}<button class="text-action" disabled={busy} onclick={editMessage}>Edit message</button>{/if}
+      {#if canUndo}<button class="text-action" disabled={busy} onclick={undo}>Undo</button>{/if}
+      <button class="icon-button" aria-label="Dismiss the commit message" onclick={() => remember({ dismissed: true })}><X /></button>
+    </span>
+    {#if error && !dialog?.open}<p class="warning-text" role="status">{error}</p>{/if}
+  </section>
+{/if}
 
 <dialog class="popover commit-dialog" bind:this={dialog} aria-labelledby="commit-heading"
   onclose={closeReview} oncancel={(event) => { if (busy) event.preventDefault(); }}>
@@ -188,11 +199,12 @@
       <button class="button" type="button" aria-label="Close commit" onclick={() => dialog?.close()} disabled={busy}><X /></button>
     </header>
     {#if editing}
+      <p class="muted">The commit has not been pushed, so changing its message is safe.</p>
       <label>Commit message <textarea bind:value={draftMessage} rows="8"></textarea></label>
     {:else}
       <label>Summary <input bind:value={draftSubject} maxlength="200" /></label>
       <label>Description <textarea bind:value={draftBody} rows="3"></textarea></label>
-      <details class="file-options">
+      <details class="file-options" open={chooseOpen}>
         <summary>Choose files · {included.length} selected</summary>
         {#each frozenFiles as file (file.path)}
           <div class="file-option">
@@ -238,20 +250,15 @@
       {#if preparing}<span class="muted" role="status">Reading selected changes…</span>{/if}
       <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
       <button class="button primary" type="button" onclick={submit} disabled={busy || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
-        {busy ? 'Saving…' : editing ? 'Save message' : 'Commit'}
+        {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : 'Commit'}
       </button>
     </footer>
   </div>
 </dialog>
 
 <style>
-  .commit-box { margin-top: auto; flex: none; padding: 10px; }
-  .commit-box:empty { padding: 0; }
-  .commit-button { width: 100%; justify-content: center; }
   .file-option { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .commit-receipt { border-top: 1px solid var(--line); padding: 8px 2px; display: grid; gap: 3px; }
-  .commit-receipt strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .receipt-actions, footer, header { display: flex; gap: 8px; align-items: center; }
+  footer, header { display: flex; gap: 8px; align-items: center; }
   .commit-dialog {
     inset: 0;
     margin: auto;
