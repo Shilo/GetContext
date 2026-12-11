@@ -1,4 +1,5 @@
 use super::ManualFallback::{self, *};
+use super::review::{self, ReviewKind, ReviewOutcome};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::env;
@@ -80,6 +81,54 @@ macro_rules! generate_args {
 const GENERATE_ARGS: &[&str] = generate_args!(PROMPT);
 const PULL_REQUEST_ARGS: &[&str] = generate_args!(PULL_REQUEST_PROMPT);
 
+/// Reading around the change takes longer than a draft.
+const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
+/// The read-only command proven in docs/spikes/ai-commit: Read, Grep and Glob
+/// only, in the checkout, with every other tool refused by name as well.
+macro_rules! review_args {
+    ($prompt:expr) => {
+        &[
+            "-p",
+            "--no-session-persistence",
+            "--disable-slash-commands",
+            "--tools",
+            "Read,Grep,Glob",
+            "--strict-mcp-config",
+            "--mcp-config",
+            r#"{"mcpServers":{}}"#,
+            "--disallowedTools",
+            "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*",
+            "--permission-mode",
+            "dontAsk",
+            "--permission-prompts",
+            "none",
+            "--no-chrome",
+            "--settings",
+            r#"{"disableAllHooks":true}"#,
+            "--max-turns",
+            "8",
+            "--input-format",
+            "text",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--system-prompt-snapshot",
+            "off",
+            "--system-prompt",
+            $prompt,
+        ]
+    };
+}
+const REVIEW_ARGS: &[&str] = review_args!(review::REVIEW_PROMPT);
+const ORDER_ARGS: &[&str] = review_args!(review::ORDER_PROMPT);
+
+fn review_args(kind: ReviewKind) -> &'static [&'static str] {
+    match kind {
+        ReviewKind::Findings => REVIEW_ARGS,
+        ReviewKind::ReadingOrder => ORDER_ARGS,
+    }
+}
+
 /// What the agent CLI is asked to write.
 #[derive(Clone, Copy)]
 pub(super) enum Draft {
@@ -149,9 +198,51 @@ pub(super) fn generate(
             return Err(IsolationUnverified);
         }
         let command = paths.command(&launcher, cwd.path(), scratch.path(), args);
-        runner::run(command, input, &budget)
+        runner::run(command, input, &budget, runner::OUTPUT_LIMIT)
     };
     generate_using_cli(&mut invoke, draft.args(), diff, &budget)
+}
+
+/// Run the read-only command with the checkout as its working folder. Its
+/// scratch files go to a temp folder outside the checkout and outside Git.
+pub(super) fn review(
+    checkout: &Path,
+    digest: Option<[u8; 32]>,
+    kind: ReviewKind,
+    input: &str,
+    paths_sent: &[String],
+    cancelled: &AtomicBool,
+) -> Result<ReviewOutcome, ManualFallback> {
+    let budget = Budget {
+        deadline: Instant::now() + REVIEW_TIMEOUT,
+        cancelled,
+    };
+    let paths = HostPaths::discover()?;
+    let checkout = local_canonical(checkout).map_err(|_| IsolationUnverified)?;
+    if !checkout.is_dir() {
+        return Err(IsolationUnverified);
+    }
+    let launcher = discover_launcher(&paths.home, &checkout)?;
+    let _verified_file = verify_executable(&launcher, digest, &budget)?;
+    paths.check_policy()?;
+    let temp = local_canonical(&env::temp_dir()).map_err(|_| IsolationUnverified)?;
+    if temp.starts_with(&checkout) || !outside_git(&temp) {
+        return Err(IsolationUnverified);
+    }
+    let scratch = tempfile::Builder::new()
+        .prefix("igc-ai-review-")
+        .tempdir_in(&temp)
+        .map_err(|_| IsolationUnverified)?;
+    let folder = checkout.to_string_lossy().into_owned();
+    let mut invoke = |args: &[&str], input: &[u8]| {
+        paths.check_policy()?;
+        let command = paths.command(&launcher, &checkout, scratch.path(), args);
+        runner::run(command, input, &budget, review::OUTPUT_LIMIT)
+    };
+    run_cli(&mut invoke, review_args(kind), input, &budget, |stdout| {
+        let answer = review::check_stream(stdout, Some(&folder))?;
+        review::parse_answer(kind, &answer, paths_sent)
+    })
 }
 
 fn discover_launcher(home: &Path, checkout: &Path) -> Result<PathBuf, ManualFallback> {
@@ -329,6 +420,8 @@ impl HostPaths {
             .env("DISABLE_AUTOUPDATER", "1")
             .env("DISABLE_ERROR_REPORTING", "1")
             .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
+            // Anything the CLI asks of Git in a checkout takes no optional lock.
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .env("TEMP", scratch)
             .env("TMP", scratch);
         command
@@ -353,6 +446,18 @@ fn generate_using_cli(
     diff: &str,
     budget: &Budget<'_>,
 ) -> Result<String, ManualFallback> {
+    run_cli(invoke, args, diff, budget, parse_draft)
+}
+
+/// Version and sign-in first, then the one request with `input` on stdin,
+/// whose output `parse` checks. Nothing is sent before both checks pass.
+fn run_cli<T>(
+    invoke: &mut impl FnMut(&[&str], &[u8]) -> Result<CliOutput, ManualFallback>,
+    args: &[&str],
+    input: &str,
+    budget: &Budget<'_>,
+    parse: impl FnOnce(&[u8]) -> Result<T, ManualFallback>,
+) -> Result<T, ManualFallback> {
     budget.check()?;
     let version = invoke(&["--version"], b"")?;
     if !version.success || !supported_version(&version.stdout) {
@@ -362,14 +467,14 @@ fn generate_using_cli(
     let auth = invoke(&["auth", "status", "--json"], b"")?;
     verify_auth(auth)?;
     budget.check()?;
-    let output = invoke(args, diff.as_bytes())?;
+    let output = invoke(args, input.as_bytes())?;
     budget.check()?;
     if !output.success {
         return Err(CliFailed);
     }
-    let draft = parse_draft(&output.stdout)?;
+    let parsed = parse(&output.stdout)?;
     budget.check()?;
-    Ok(draft)
+    Ok(parsed)
 }
 
 #[derive(Deserialize)]

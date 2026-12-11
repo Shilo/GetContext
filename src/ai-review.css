@@ -1,0 +1,31 @@
+/* The work-first redesign, step 5: AI review and the reading order. Sizes
+   and colours follow docs/design/redesign/ui/app.css (.split, .note.ai,
+   .line.flagged, .walk-head, .why). Plain ink only: amber stays "changed"
+   and "still writing", and the next step stays the only inverse button. */
+.shell {
+  --flag: light-dark(color-mix(in srgb, #131722 7%, transparent), color-mix(in srgb, #eef1f6 9%, transparent));
+}
+
+.ai-help { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-family: var(--ui); }
+.ai-help .status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-help .button svg { width: 15px; height: 15px; }
+.ai-split { display: inline-flex; }
+.ai-split .button { min-height: 30px; gap: 7px; font-size: 14px; color: var(--ink); }
+.ai-split .button:first-child { border-radius: 6px 0 0 6px; }
+.ai-split .button + .button { border-radius: 0 6px 6px 0; padding-inline: 7px; }
+.ai-split .button:disabled { color: var(--ink2); }
+.ai-split .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ai-menu .menu-item svg { flex: none; width: 15px; height: 15px; }
+
+.note.ai { background: var(--ground); border-color: var(--rule); }
+.note.ai::before { border-color: var(--ink2); }
+.note h3 svg { flex: none; width: 14px; height: 14px; }
+
+.walk-head { display: flex; align-items: center; gap: 12px; padding: 18px 16px 6px; }
+.walk-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
+.walk-head h2 svg { width: 16px; height: 16px; }
+.walk-head p { margin: 4px 0 0; color: var(--ink2); font-size: 13px; }
+.walk-head .grow { flex: 1; }
+.why { display: flex; gap: 12px; align-items: baseline; margin: 0; padding: 14px 16px 10px; max-width: 78ch; font: 14px/20px var(--ui); color: var(--ink); }
+.why b { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--rule); border-radius: 50%; font-size: 12px; font-weight: 600; }
+.why.rest { color: var(--ink2); }

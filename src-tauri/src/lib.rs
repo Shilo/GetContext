@@ -8,6 +8,7 @@ use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 mod actions;
+mod ai_review;
 mod catalog;
 mod cleanup_view;
 mod clone;
@@ -118,6 +119,8 @@ enum Preference {
     AiNotice,
     /// "off" when the user turned off drafting through the agent CLI.
     AiDrafts,
+    /// The agent CLI the user was told reads the folder when it reviews.
+    AiReviewNotice,
 }
 
 impl Preference {
@@ -132,6 +135,7 @@ impl Preference {
             Self::CloneParent => "cloneParent",
             Self::AiNotice => "aiNotice",
             Self::AiDrafts => "aiDrafts",
+            Self::AiReviewNotice => "aiReviewNotice",
         }
     }
 
@@ -143,7 +147,7 @@ impl Preference {
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
             Self::AiDrafts => matches!(value, "on" | "off"),
-            Self::AiNotice => value.len() <= 64 && !value.contains('\0'),
+            Self::AiNotice | Self::AiReviewNotice => value.len() <= 64 && !value.contains('\0'),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -167,6 +171,7 @@ async fn get_preferences(
         Preference::CloneParent,
         Preference::AiNotice,
         Preference::AiDrafts,
+        Preference::AiReviewNotice,
     ] {
         if let Some(value) = store
             .setting(key.key())
@@ -205,6 +210,7 @@ pub fn run() {
             app.manage(catalog::Catalog::default());
             app.manage(commit::Commits::default());
             app.manage(next_step::Drafting::default());
+            app.manage(ai_review::Reviewing::default());
             live::start(app.handle())?;
             Ok(())
         })
@@ -249,6 +255,8 @@ pub fn run() {
             next_step::create_pull_request,
             next_step::edit_pull_request,
             next_step::open_pull_request,
+            ai_review::ai_review,
+            ai_review::cancel_ai_review,
             cleanup_view::scan_cleanup,
             cleanup_view::cancel_cleanup,
         ])

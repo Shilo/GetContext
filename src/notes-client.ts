@@ -4,7 +4,8 @@ import type { Note, NoteTarget } from './notes';
 /** Notes on lines, kept in the app's store per checkout until they are sent. */
 export interface NotesClient {
   list(checkoutId: string): Promise<Note[]>;
-  add(checkoutId: string, target: NoteTarget, text: string): Promise<Note>;
+  /** `from` marks a finding kept from Claude's review. */
+  add(checkoutId: string, target: NoteTarget, text: string, from?: 'claude'): Promise<Note>;
   remove(checkoutId: string, id: number): Promise<void>;
   /** Removes the notes that were sent. */
   clear(checkoutId: string, ids: number[]): Promise<void>;
@@ -19,7 +20,9 @@ export function createNotesClient(): NotesClient {
   if (!isTauri()) return memoryNotes();
   return {
     list: (checkoutId) => invoke('review_notes', { checkoutId }),
-    add: (checkoutId, target, text) => invoke('add_review_note', { checkoutId, path: target.path, side: target.side, line: target.line, text }),
+    add: (checkoutId, target, text, from) => invoke('add_review_note', {
+      checkoutId, path: target.path, side: target.side, line: target.line, text, from: from ?? null,
+    }),
     remove: (checkoutId, id) => invoke('remove_review_note', { checkoutId, id }),
     clear: (checkoutId, ids) => invoke('clear_review_notes', { checkoutId, ids }),
   };
@@ -31,8 +34,8 @@ export function memoryNotes(): NotesClient {
   let next = 1;
   return {
     list: async (checkoutId) => [...notes.get(checkoutId) ?? []],
-    add: async (checkoutId, target, text) => {
-      const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim() };
+    add: async (checkoutId, target, text, from) => {
+      const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim(), from: from ?? null };
       notes.set(checkoutId, [...notes.get(checkoutId) ?? [], note]);
       return note;
     },

@@ -4,6 +4,7 @@ import type { CheckoutStatus, CloneResult, FileChange, Invalidation, Repository,
 import type { CommitReceipt } from '../../src/commit-client';
 import type { GhState, PullRequest } from '../../src/next-step-client';
 import type { Note } from '../../src/notes';
+import type { Ask } from '../../src/ai-review';
 
 const root = { id: 1, path: 'C:\\Projects' };
 const firstRepo: Repository = {
@@ -65,6 +66,8 @@ type MockControls = {
   clipboard: string | undefined;
   /** Open in calls: checkout and tool. */
   opens: [string, string][];
+  /** What the fake Claude was asked, in order, and "cancel". */
+  aiCalls: ({ checkoutId: string; ask: Ask; input: string; paths: string[] } | 'cancel')[];
 };
 
 declare global {
@@ -103,6 +106,10 @@ interface MockOptions {
   notes?: boolean;
   /** The tool that made the agent checkout, instead of T3 Code. */
   tool?: Repository['checkouts'][number]['tool'];
+  /** A fake Claude Code for AI review: findings on two lines, or a reading order of two of the files. */
+  ai?: boolean;
+  /** The fake Claude reads until Stop. */
+  aiHold?: boolean;
 }
 
 async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}, options: MockOptions = {}) {
@@ -172,8 +179,8 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       let next = 1;
       window.__IGC_TEST_NOTES__ = {
         list: async (checkoutId) => stored.filter((row) => row.checkoutId === checkoutId).map(({ checkoutId: _, ...note }) => note),
-        add: async (checkoutId, target, text) => {
-          const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim() };
+        add: async (checkoutId, target, text, from) => {
+          const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim(), ...from ? { from } : {} };
           stored.push({ checkoutId, ...note });
           return note;
         },
@@ -189,6 +196,26 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         },
       };
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { clipboard = text; } } });
+    }
+    const aiCalls: MockControls['aiCalls'] = [];
+    let stopAi = () => {};
+    if (options.ai) {
+      window.__IGC_TEST_AI__ = {
+        run: (checkoutId, ask, input, paths) => {
+          aiCalls.push({ checkoutId, ask, input, paths });
+          if (options.aiHold) return new Promise((resolve) => { stopAi = () => resolve({ outcome: null, fallback: 'Stopped. Nothing was changed.' }); });
+          return Promise.resolve(ask === 'review'
+            ? { outcome: { kind: 'findings' as const, findings: [
+              { path: 'src/layout.ts', line: 2, text: 'This label is never used outside the function.' },
+              { path: 'src/nav.ts', line: 3, text: 'Returning the label drops the old fallback.' },
+            ] }, fallback: null }
+            : { outcome: { kind: 'readingOrder' as const, order: [
+              { path: 'src/nav.ts', why: 'Start here: the navigation the header uses.' },
+              { path: 'src/layout.ts', why: 'The layout now names its label.' },
+            ] }, fallback: null });
+        },
+        cancel: async () => { aiCalls.push('cancel'); stopAi(); },
+      };
     }
     let blobReads = 0;
     let releaseWork = () => {};
@@ -366,6 +393,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       stored,
       get clipboard() { return clipboard; },
       opens,
+      aiCalls,
     };
   }, { root, firstRepo, duplicateRepo, status, cached, saved, options });
   await page.goto('/');
@@ -1327,4 +1355,123 @@ test('messages at the foot of the window stack instead of overlapping', async ({
   // None covers the notes margin's foot or the window's right edge.
   const right = Math.max(...boxes.map((box) => box.x + box.width));
   expect(right).toBeLessThan(1280 - 16);
+});
+
+const aiCalls = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify(window.mock.aiCalls)) as MockControls['aiCalls']);
+const filesOnPage = (page: Page) => page.locator('.page [data-wrap]').evaluateAll((elements) =>
+  elements.map((element) => (element as HTMLElement).dataset.wrap?.split('\0')[1]));
+const reviewOptions = { notes: true, unreadCommit: true, extraFile: true, assist: 'Claude Code', ai: true } as const;
+
+test('Ask Claude to review puts findings beside their lines; one kept as a note, one dismissed, nothing committed', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTransport(page, true, {}, reviewOptions);
+  await page.getByRole('button', { name: 'Ask Claude to review' }).click();
+  // The first run names the tool and what it may read, once.
+  const notice = page.getByRole('dialog', { name: 'Claude Code reads this' });
+  await expect(notice).toContainText('may also read other files in this folder, never outside it');
+  await notice.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiReviewNotice)).toBe('Claude Code');
+
+  // Claude got the three unread files in page order, with their patches; not the generated lockfile.
+  await expect.poll(async () => (await aiCalls(page)).length).toBe(1);
+  const [sent] = await aiCalls(page);
+  if (sent === 'cancel') throw new Error('unexpected cancel');
+  expect(sent.ask).toBe('review');
+  expect(sent.paths).toEqual(['src/layout.ts', 'src/header.ts', 'src/nav.ts']);
+  expect(sent.input).toContain('Files to review (3):\n- src/layout.ts\n- src/header.ts (new file)\n- src/nav.ts\n');
+  expect(sent.input).toContain('diff --git a/src/nav.ts');
+  expect(sent.input).not.toContain('package-lock.json');
+
+  const side = margin(page);
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Claude read 3 files and flagged 2 lines.');
+  await expect(side.locator('.margin-head')).toContainText('2 flagged by Claude');
+  const first = side.getByRole('group', { name: 'Claude flagged layout.ts:2' });
+  await expect(first).toContainText('This label is never used outside the function.');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'flag');
+  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'flag');
+  await expect(page.locator('.page-bar').getByRole('button', { name: 'Claude flagged 2' })).toBeEnabled();
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: shot(info, 'ai-findings-dark.png') });
+
+  // Kept: an ordinary note that says where it came from.
+  await first.getByRole('button', { name: 'Add Claude’s finding on layout.ts:2 to your notes' }).click();
+  const kept = side.getByRole('group', { name: 'Note from Claude on layout.ts:2' });
+  await expect(kept.locator('h3')).toContainText('From Claude');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'kept');
+  expect(await page.evaluate(() => window.mock.stored)).toEqual([
+    { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'This label is never used outside the function.', from: 'claude' },
+  ]);
+  // Dismissed: gone.
+  await side.getByRole('button', { name: 'Dismiss Claude’s finding on nav.ts:3' }).click();
+  await expect(side.getByRole('group', { name: 'Claude flagged nav.ts:3' })).toHaveCount(0);
+  await expect(codeLine(page, 'src/nav.ts', 3)).not.toHaveAttribute('data-igc-note');
+  await expect(page.locator('.page-bar').getByRole('button', { name: 'Claude flagged nothing else' })).toBeDisabled();
+
+  // The kept finding goes to the agent with the other notes, saying whose it was.
+  await side.getByRole('button', { name: 'See the prompt' }).click();
+  await expect(page.getByRole('dialog', { name: 'What T3 Code will get' }).locator('pre')).toHaveText([
+    'Review notes for web-app, t3/nav-polish, in C:\\Agents\\web-app\\agent:',
+    '',
+    'src/layout.ts:2',
+    '    const label = \'layout\';',
+    'From Claude’s review: This label is never used outside the function.',
+  ].join('\n'));
+  await page.keyboard.press('Escape');
+  // Review never commits, pushes or opens anything.
+  expect(await calls(page)).toEqual([]);
+  expect(await page.evaluate(() => window.mock.opens)).toEqual([]);
+});
+
+test('Walk me through it reads the page in Claude’s order with a sentence on each file, and hides none', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTransport(page, true, { aiReviewNotice: 'Claude Code', theme: 'light' }, reviewOptions);
+  await expect.poll(() => filesOnPage(page)).toEqual(['src/layout.ts', 'src/header.ts', 'src/nav.ts']);
+  await page.getByRole('button', { name: 'More ways Claude can help' }).click();
+  const menu = page.getByRole('dialog', { name: 'Claude can help' });
+  await expect(menu).toContainText('It can read this folder and change nothing.');
+  await menu.getByRole('button', { name: /^Walk me through it/ }).click();
+  // Already told about this tool: no notice.
+  await expect(page.getByRole('dialog', { name: 'Claude Code reads this' })).toBeHidden();
+
+  await expect(page.getByRole('heading', { name: 'Claude’s reading order' })).toBeVisible();
+  await expect(page.locator('.walk-head')).toContainText('2 files in the order to read them');
+  await expect(page.locator('.why:not(.rest)')).toHaveText(['1Start here: the navigation the header uses.', '2The layout now names its label.']);
+  // The file Claude did not place still follows, without an invented sentence.
+  await expect(page.locator('.why.rest')).toHaveText('+Claude didn’t place this file. It is still part of the change.');
+  await expect.poll(() => filesOnPage(page)).toEqual(['src/nav.ts', 'src/layout.ts', 'src/header.ts']);
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Claude put 2 files in a reading order, with a sentence on each. 1 file it didn’t place follows them. Every file is still on the page.');
+  const [sent] = await aiCalls(page);
+  expect(sent !== 'cancel' && sent.ask).toBe('walk');
+  await page.mouse.move(1, 1);
+  await page.screenshot({ path: shot(info, 'ai-reading-order-light.png') });
+
+  // J steps through the files in that order.
+  await page.locator('.page-scroll').focus();
+  await page.keyboard.press('j');
+  await expect(page.locator('.file-chip')).toContainText('nav.ts');
+
+  await page.getByRole('button', { name: 'Back to commit order' }).click();
+  await expect(page.getByRole('heading', { name: 'Claude’s reading order' })).toHaveCount(0);
+  await expect.poll(() => filesOnPage(page)).toEqual(['src/layout.ts', 'src/header.ts', 'src/nav.ts']);
+  expect(await calls(page)).toEqual([]);
+});
+
+test('Stop ends a review and changes nothing; with the agent turned off in Settings the button is gone', async ({ page }) => {
+  await mockTransport(page, true, { aiReviewNotice: 'Claude Code' }, { ...reviewOptions, aiHold: true });
+  await page.getByRole('button', { name: 'Ask Claude to review' }).click();
+  await expect(page.locator('.ai-help .status')).toHaveText('Claude is reading 3 files…');
+  await page.locator('.ai-help').getByRole('button', { name: 'Stop' }).click();
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Stopped. Nothing was changed.');
+  await expect(page.getByRole('button', { name: 'Ask Claude to review' })).toBeVisible();
+  expect((await aiCalls(page)).at(-1)).toBe('cancel');
+  await expect(margin(page).getByRole('group', { name: /^Claude flagged/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const toggle = page.getByLabel('Agent writes commit messages and pull requests, and reviews when asked');
+  await expect(page.locator('.settings-page')).toContainText('may read other files in that folder, and changes nothing');
+  await toggle.uncheck();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDrafts)).toBe('off');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('button', { name: 'Ask Claude to review' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'More ways Claude can help' })).toHaveCount(0);
 });

@@ -129,5 +129,63 @@ fn generate(
     Err(ManualFallback::UnsupportedPlatform)
 }
 
+/// AI review or a reading order over a checkout's unread changes.
+pub struct ReviewRequest<'a> {
+    pub provider: Provider,
+    pub consent: DiffConsent,
+    pub kind: ReviewKind,
+    /// The checkout under review. It is the CLI's working folder, and the
+    /// only folder its read-only tools may read.
+    pub checkout: &'a Path,
+    /// The list of unread files and their patch, supplied by the caller.
+    pub input: &'a [u8],
+    /// The unread files' paths, as the page names them. An answer about any
+    /// other path is dropped.
+    pub paths: &'a [String],
+    pub reviewed_claude_sha256: Option<[u8; 32]>,
+}
+
+/// Run Claude Code read-only in the checkout (Read, Grep and Glob) over the
+/// unread changes. Nothing is written; the answer is untrusted text, checked
+/// and bounded before it is returned.
+pub fn review_changes(
+    request: ReviewRequest<'_>,
+    cancelled: &AtomicBool,
+) -> Result<ReviewOutcome, ManualFallback> {
+    if cancelled.load(Ordering::Acquire) {
+        return Err(ManualFallback::Cancelled);
+    }
+    if request.consent != DiffConsent::GrantedFor(request.provider) {
+        return Err(ManualFallback::ConsentRequired);
+    }
+    if request.provider != Provider::ClaudeCode {
+        return Err(ManualFallback::UnsupportedProvider);
+    }
+    if request.input.len() > MAX_DIFF_BYTES {
+        return Err(ManualFallback::DiffTooLarge);
+    }
+    review::checked_paths(request.paths)?;
+    let input = std::str::from_utf8(request.input).map_err(|_| ManualFallback::InvalidDiff)?;
+    if input.trim().is_empty() || input.contains('\0') {
+        return Err(ManualFallback::InvalidDiff);
+    }
+    #[cfg(windows)]
+    {
+        windows::review(
+            request.checkout,
+            request.reviewed_claude_sha256,
+            request.kind,
+            input,
+            request.paths,
+            cancelled,
+        )
+    }
+    #[cfg(not(windows))]
+    Err(ManualFallback::UnsupportedPlatform)
+}
+
+mod review;
+pub use review::{Finding, MAX_FINDINGS, ReviewKind, ReviewOutcome, Step};
+
 #[cfg(windows)]
 mod windows;

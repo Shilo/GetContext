@@ -17,8 +17,11 @@ export interface ViewerLine {
   line: number;
 }
 
-/** How a line is marked for notes: it has one, one is being written, or its card is pointed at. */
-export type LineMark = 'note' | 'picked' | 'lit';
+/**
+ * How a line is marked for notes: it has one, one kept from Claude's review,
+ * one is being written, its card is pointed at, or Claude flagged it.
+ */
+export type LineMark = 'note' | 'kept' | 'picked' | 'lit' | 'flag';
 
 /** Notes on lines. Without them the viewer takes no clicks on its lines. */
 export interface LineNotes {
@@ -64,6 +67,9 @@ const noteCSS = `
 [data-line]::after { display: inline-block; vertical-align: top; margin-left: 14px; padding: 0 9px; border-radius: 9px; font: 12px/18px var(--ui, system-ui); }
 [data-line]:hover:not([data-igc-note])::after { content: "Add note"; color: var(--ink2); }
 [data-line][data-igc-note="note"]::after, [data-line][data-igc-note="lit"]::after { content: "Your note"; margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
+[data-line][data-igc-note="kept"]::after { content: "From Claude"; margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
+[data-line][data-igc-note="flag"], [data-column-number][data-igc-note="flag"] { box-shadow: inset 0 0 0 999px var(--flag); }
+[data-line][data-igc-note="flag"]::after { content: "✦ Claude"; margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
 `;
 
 function highlightLanguage(diff: FileDiffMetadata): SupportedLanguages {

@@ -47,7 +47,7 @@ pub struct Assist {
 
 /// An optional build-time pin to one reviewed Claude Code binary. Without it
 /// the version range and the per-run init check apply (igc_core::ai_commit).
-fn reviewed_digest() -> Option<[u8; 32]> {
+pub(super) fn reviewed_digest() -> Option<[u8; 32]> {
     let hex = option_env!("IGC_REVIEWED_CLAUDE_SHA256")?.trim();
     if hex.len() != 64 {
         return None;
@@ -82,7 +82,7 @@ fn assist(installed: Option<Provider>, setting: Option<&str>) -> Assist {
     }
 }
 
-fn drafts_turned_off(app: &AppHandle) -> bool {
+pub(super) fn drafts_turned_off(app: &AppHandle) -> bool {
     app.state::<Mutex<igc_core::store::Store>>()
         .lock()
         .ok()

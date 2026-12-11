@@ -96,6 +96,14 @@ impl NoteSide {
     }
 }
 
+/// Who wrote a note: the reader, or a finding from Claude's review that the
+/// reader kept.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoteFrom {
+    Claude,
+}
+
 /// A note the reader left on a line of a checkout's diff, for the agent.
 /// The file, the line, its side and the note: never the code itself.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -106,6 +114,8 @@ pub struct ReviewNote {
     pub side: NoteSide,
     pub line: i64,
     pub text: String,
+    /// Set when the note is a kept finding; none for the reader's own.
+    pub from: Option<NoteFrom>,
 }
 
 #[derive(Clone, Debug)]
@@ -122,7 +132,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=6).contains(&version) {
+        if !(0..=7).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -217,6 +227,13 @@ impl Store {
                  );
                  CREATE INDEX review_notes_checkout ON review_notes (checkout);
                  PRAGMA user_version = 6;",
+            )?;
+        }
+        if version < 7 {
+            // A note kept from Claude's review says so. Still no code.
+            migration.execute_batch(
+                "ALTER TABLE review_notes ADD COLUMN source TEXT CHECK (source IS NULL OR source = 'claude');
+                 PRAGMA user_version = 7;",
             )?;
         }
         migration.commit()?;
@@ -498,7 +515,7 @@ impl Store {
     /// A checkout's notes, oldest first.
     pub fn notes(&self, checkout: &str) -> Result<Vec<ReviewNote>> {
         let mut stmt = self.db.prepare_cached(
-            "SELECT id, path, side, line, text FROM review_notes WHERE checkout = ?1 ORDER BY id",
+            "SELECT id, path, side, line, text, source FROM review_notes WHERE checkout = ?1 ORDER BY id",
         )?;
         stmt.query_map([checkout], |row| {
             Ok(ReviewNote {
@@ -511,6 +528,8 @@ impl Store {
                 },
                 line: row.get(3)?,
                 text: row.get(4)?,
+                from: (row.get::<_, Option<String>>(5)?.as_deref() == Some("claude"))
+                    .then_some(NoteFrom::Claude),
             })
         })?
         .collect()
@@ -524,9 +543,22 @@ impl Store {
         line: i64,
         text: &str,
     ) -> Result<ReviewNote> {
+        self.add_note_from(checkout, path, side, line, text, None)
+    }
+
+    /// A note, or a finding the reader kept, which remembers it came from Claude.
+    pub fn add_note_from(
+        &self,
+        checkout: &str,
+        path: &str,
+        side: NoteSide,
+        line: i64,
+        text: &str,
+        from: Option<NoteFrom>,
+    ) -> Result<ReviewNote> {
         self.db.execute(
-            "INSERT INTO review_notes (checkout, path, side, line, text) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![checkout, path, side.as_str(), line, text],
+            "INSERT INTO review_notes (checkout, path, side, line, text, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![checkout, path, side.as_str(), line, text, from.map(|_| "claude")],
         )?;
         Ok(ReviewNote {
             id: self.db.last_insert_rowid(),
@@ -534,6 +566,7 @@ impl Store {
             side,
             line,
             text: text.into(),
+            from,
         })
     }
 
@@ -681,7 +714,21 @@ mod tests {
             .prepare("SELECT name FROM pragma_table_info('review_notes')")?
             .query_map([], |row| row.get(0))?
             .collect::<Result<_>>()?;
-        assert_eq!(columns, ["id", "checkout", "path", "side", "line", "text"]);
+        assert_eq!(
+            columns,
+            ["id", "checkout", "path", "side", "line", "text", "source"]
+        );
+        // A kept finding says it came from Claude, and reads back that way.
+        let kept = store.add_note_from(
+            "one",
+            "src/d.ts",
+            NoteSide::Additions,
+            4,
+            "Off by one",
+            Some(NoteFrom::Claude),
+        )?;
+        assert_eq!(store.notes("one")?.last(), Some(&kept));
+        assert_eq!(kept.from, Some(NoteFrom::Claude));
         Ok(())
     }
 

@@ -1,17 +1,21 @@
 <script lang="ts">
-  import { Check, ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
+  import AiHelp from './AiHelp.svelte';
   import FileBlock from './FileBlock.svelte';
   import NotesMargin from './NotesMargin.svelte';
+  import { dismiss, findingTarget, openFindings, reviewInput, reviewedMessage, walkOrder } from '../ai-review';
+  import type { AiState, Ask, Finding } from '../ai-review';
+  import type { AiReviewClient } from '../ai-review-client';
   import { menuKeys, under } from './menu';
   import { bytesOf, textOf } from '../review-client';
-  import type { ReviewClient, ReviewPage } from '../review-client';
+  import type { PageFile, ReviewClient, ReviewPage } from '../review-client';
   import type { AgentTool } from '../client';
   import { lineKey } from '../diff/viewer';
   import type { LineMark, ViewerLine } from '../diff/viewer';
-  import { lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
+  import { fromClaude, lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
   import type { Note, NoteTarget, PromptContext } from '../notes';
   import type { NotesClient } from '../notes-client';
   import { toolLetter } from '../recent-work';
@@ -21,9 +25,10 @@
   import type { Entry, Section } from '../review-page';
   import '../review-page.css';
   import '../notes.css';
+  import '../ai-review.css';
 
   let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions,
-    notes, notesClient, agent, about, onNotes }: {
+    notes, notesClient, agent, about, onNotes, ai, aiTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
     page: ReviewPage;
     /** Changes when a newer read of the page is shown. */
@@ -47,6 +52,17 @@
     /** The repository, branch and folder, for the prompt. */
     about: PromptContext;
     onNotes: (notes: Note[]) => void;
+    /** Claude Code's read-only review and reading order, on a click. */
+    ai: AiReviewClient;
+    /** The verified agent CLI, or undefined when there is none or it is turned off. */
+    aiTool: string | undefined;
+    /** What Claude said about this checkout, kept on screen only. */
+    aiState: AiState | undefined;
+    /** The tool the user was told reads the folder, if any. */
+    aiNoticed: string | undefined;
+    /** Changes this checkout's AI state; the update sees the latest state. */
+    onAi: (checkoutId: string, update: (state: AiState) => AiState) => void;
+    onAiNotice: (tool: string) => void;
   } = $props();
 
   // A file is open until it is reviewed, a section until all of its files
@@ -85,14 +101,38 @@
       byPath.set(target.path, lines);
       lines.set(lineKey(target), mark);
     };
-    for (const note of shownNotes) put(note, 'note');
+    for (const { target } of findings) put(target, 'flag');
+    for (const note of shownNotes) put(note, fromClaude(note) ? 'kept' : 'note');
     if (lit) put(lit, 'lit');
     if (compose) put(compose, 'picked');
     return byPath;
   });
 
   const list = $derived(sections(page));
-  const order = $derived(readingOrder(list));
+  const walk = $derived(aiState?.walk);
+  /** The page in Claude's order while it guides, else as delivered. */
+  function layoutOf(sectioned: Section[]) {
+    const plain = readingOrder(sectioned);
+    if (!walk) return { guided: [], rest: [], others: sectioned, order: plain };
+    const { guided, rest: unnamed } = walkOrder(plain, walk);
+    const rest = unnamed.filter((item) => toRead(item.file));
+    const placed = new Set([...guided.map(({ entry }) => entry.key), ...rest.map((item) => item.key)]);
+    const others = sectioned.map((section) => ({ ...section, files: section.files.filter((item) => !placed.has(item.key)) }))
+      .filter((section) => section.files.length || section.generated.length);
+    return { guided, rest, others, order: [...guided.map(({ entry }) => entry), ...rest, ...readingOrder(others)] };
+  }
+  const shown = $derived(layoutOf(list));
+  const order = $derived(shown.order);
+  /** A file's version on the page: a finding is about the version Claude read. */
+  const versionOf = (file: PageFile) => `${file.source}|${file.status}|${file.identity?.after?.oid ?? ''}`;
+  const versions = $derived(new Map(list.flatMap((section) => [...section.files, ...section.generated])
+    .map((item) => [item.path, versionOf(item.file)] as const)));
+  const deletedPaths = $derived(new Set(list.flatMap((section) => section.files)
+    .filter((item) => item.file.status === 'deleted').map((item) => item.path)));
+  const findings = $derived(openFindings(aiState, shownNotes, versions)
+    .map((finding) => ({ finding, target: findingTarget(finding, deletedPaths.has(finding.path)) })));
+  const unreadNow = $derived(order.filter((item) => toRead(item.file)));
+  let findingAt = -1;
   const done = $derived(doneMessage(page, order));
   const chipLabel = $derived(chipText(order, at));
   const isOpen = (key: string, byDefault: boolean, on: string) => {
@@ -144,7 +184,7 @@
       const next = withState(page, item.section, item.file.path, state, identity);
       onPage(next);
       if (state !== 'seen') return;
-      const following = nextUnread(readingOrder(sections(next)), item.key);
+      const following = nextUnread(layoutOf(sections(next)).order, item.key);
       at = following?.key ?? item.key;
       await tick();
       // A file read from inside folds to its header, kept at the top.
@@ -300,6 +340,92 @@
     return () => observer.disconnect();
   });
 
+  /** Reads the unread files' patches and asks Claude, read-only, in this folder. */
+  async function askClaude(ask: Ask) {
+    const todo = unreadNow;
+    if (!todo.length || aiState?.busy) return;
+    onAi(checkoutId, (state) => ({ ...state, busy: ask }));
+    const done = (update: (state: AiState) => AiState = (state) => state) =>
+      onAi(checkoutId, (state) => ({ ...update(state), busy: undefined }));
+    try {
+      const read = versions;
+      const files = await Promise.all(todo.map(async (item) => {
+        const scope = scopeOf(page, item.file);
+        let patch = '';
+        if (scope) {
+          try {
+            patch = textOf((await client.patch(checkoutId, scope, bytesOf(item.path), item.file.oldPath ?? undefined)).bytes);
+          } catch {
+            // Listed without its patch; Claude can read it in the folder.
+          }
+        }
+        const note = item.file.status === 'added' ? 'new file' : item.file.status === 'deleted' ? 'deleted'
+          : item.file.oldPath ? `renamed from ${textOf(item.file.oldPath)}` : undefined;
+        return { path: item.path, note, patch };
+      }));
+      const { input, paths, left } = reviewInput(files);
+      const help = await ai.run(checkoutId, ask, input, paths);
+      const outcome = help.outcome;
+      if (!outcome) {
+        done();
+        notify(help.fallback ?? 'Claude Code couldn’t answer this time. Nothing was changed.');
+        return;
+      }
+      if (outcome.kind === 'findings') {
+        done((state) => ({ ...state, findings: outcome.findings, dismissed: [], readOn: Object.fromEntries(read) }));
+        findingAt = -1;
+        notify(reviewedMessage(paths.length, outcome.findings.length, left.length));
+        await tick();
+        if (outcome.findings.length) await nextFinding();
+      } else {
+        done((state) => ({ ...state, walk: outcome.order }));
+        const named = outcome.order.length;
+        notify(`Claude put ${plural(named, 'file')} in a reading order, with a sentence on each.${named < paths.length
+          ? ` ${plural(paths.length - named, 'file')} it didn’t place ${paths.length - named === 1 ? 'follows' : 'follow'} them.` : ''} Every file is still on the page.`);
+        await tick();
+        if (scroller) scroller.scrollTop = 0;
+      }
+    } catch (error) {
+      done();
+      notify(`Claude Code couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  async function stopClaude() {
+    try {
+      await ai.cancel();
+    } catch {
+      // The run ends on its own deadline.
+    }
+  }
+
+  /** "Claude flagged N": the next finding's line, near the top of the page. */
+  async function nextFinding() {
+    if (!findings.length) return;
+    findingAt = (findingAt + 1) % findings.length;
+    const { target } = findings[findingAt];
+    const item = order.find((entry) => entry.path === target.path);
+    if (item) await jump(item.key);
+    await tick();
+    const y = anchor(target);
+    if (y !== undefined && scroller) {
+      quietUntil = performance.now() + 250;
+      scroller.scrollTop += y - scroller.getBoundingClientRect().top - 140;
+    }
+  }
+
+  /** A kept finding becomes an ordinary note, which the button under the notes sends. */
+  async function keepFinding(finding: Finding) {
+    try {
+      const target = findingTarget(finding, deletedPaths.has(finding.path));
+      const note = await notesClient.add(checkoutId, target, finding.text, 'claude');
+      onNotes([...shownNotes, note]);
+      if (lit && sameTarget(lit, target)) lit = undefined;
+    } catch (error) {
+      notify(`Couldn’t add it to your notes. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   function showMenu() {
     if (!chip) return;
     menuPlace = under(chip, 460);
@@ -326,6 +452,12 @@
       </button>
     {/if}
     <span class="grow"></span>
+    {#if aiTool && (unreadNow.length || aiState?.busy)}
+      <AiHelp tool={aiTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
+        total={aiState?.findings?.length ?? 0} reviewed={aiState?.findings !== undefined} walking={Boolean(walk)}
+        noticed={aiNoticed} onAsk={(ask) => void askClaude(ask)} onStop={() => void stopClaude()}
+        onNext={() => void nextFinding()} onNotice={onAiNotice} />
+    {/if}
     {@render actions?.()}
   </div>
 
@@ -348,7 +480,13 @@
           {/if}
         </div>
       {/if}
-      {#each list as section (section.key)}
+      {#snippet fileBlock(item: Entry)}
+        <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
+          {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
+          onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
+          onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
+      {/snippet}
+      {#snippet sectionBlock(section: Section)}
         {@const open = sectionOpen(section)}
         {@const complete = sectionDone(section)}
         <h2 class={['sec', { done: complete }]}>
@@ -361,10 +499,7 @@
         </h2>
         {#if open}
           {#each section.files as item (item.key)}
-            <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
-              {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
-              onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
-              onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
+            {@render fileBlock(item)}
           {/each}
           {#if section.generated.length}
             {@const genKey = `gen\0${section.key}`}
@@ -387,7 +522,36 @@
             </div>
           {/if}
         {/if}
-      {/each}
+      {/snippet}
+      {#if walk}
+        <div class="walk-head">
+          <div>
+            <h2><Sparkles aria-hidden="true" /> Claude’s reading order</h2>
+            <p>{plural(shown.guided.length, 'file')} in the order to read them, each after what it depends on. Every file is still on the page.</p>
+          </div>
+          <span class="grow"></span>
+          <button class="button bordered" onclick={() => onAi(checkoutId, (state) => ({ ...state, walk: undefined }))}>Back to commit order</button>
+        </div>
+        {#each shown.guided as { entry, why, index } (entry.key)}
+          <p class="why"><b>{index}</b><span>{why}</span></p>
+          {@render fileBlock(entry)}
+        {/each}
+        {#if shown.rest.length}
+          <p class="why rest"><b aria-hidden="true">+</b><span>{shown.rest.length === 1
+            ? 'Claude didn’t place this file. It is still part of the change.'
+            : `Claude didn’t place these ${shown.rest.length} files. They are still part of the change.`}</span></p>
+          {#each shown.rest as entry (entry.key)}
+            {@render fileBlock(entry)}
+          {/each}
+        {/if}
+        {#each shown.others as section (section.key)}
+          {@render sectionBlock(section)}
+        {/each}
+      {:else}
+        {#each list as section (section.key)}
+          {@render sectionBlock(section)}
+        {/each}
+      {/if}
       {#if page.truncated}
         <p class="page-note">Only the newest commits are listed. Files from older ones are under “Earlier commits”.</p>
       {/if}
@@ -399,7 +563,12 @@
       {/if}
     </div>
     {#if page.sections.length}
-      <NotesMargin notes={shownNotes} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
+      <NotesMargin notes={shownNotes} {findings} onKeep={(finding) => void keepFinding(finding)}
+        onDismiss={(finding) => {
+          onAi(checkoutId, (state) => dismiss(state, finding));
+          // The card goes from under the pointer, so its line lets go too.
+          if (lit && sameTarget(lit, findingTarget(finding, deletedPaths.has(finding.path)))) lit = undefined;
+        }} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
         onAdd={addNote} onCancel={() => { const target = compose; compose = undefined; if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
         onRemove={removeNote} onSend={sendNotes} prompt={() => prompt()} onLit={(target) => { lit = target; }} />
     {/if}

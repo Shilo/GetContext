@@ -409,7 +409,13 @@ fn runner_delivers_utf8_and_caps_both_output_streams() {
     let digest = Some(Sha256::digest(fs::read(&executable).unwrap()).into());
     let deadline = budget(&cancelled, 3000);
     let verified = verify_executable(&executable, digest, &deadline).unwrap();
-    let echo = runner::run(fixture(cwd.path(), "echo"), DIFF.as_bytes(), &deadline).unwrap();
+    let echo = runner::run(
+        fixture(cwd.path(), "echo"),
+        DIFF.as_bytes(),
+        &deadline,
+        runner::OUTPUT_LIMIT,
+    )
+    .unwrap();
     drop(verified);
     assert!(echo.success);
     assert!(String::from_utf8(echo.stdout).unwrap().contains(DIFF));
@@ -417,7 +423,8 @@ fn runner_delivers_utf8_and_caps_both_output_streams() {
         runner::run(
             fixture(cwd.path(), "overflow"),
             b"",
-            &budget(&cancelled, 3000)
+            &budget(&cancelled, 3000),
+            runner::OUTPUT_LIMIT,
         ),
         Err(OutputTooLarge)
     ));
@@ -432,6 +439,7 @@ fn runner_times_out_with_blocked_stdin() {
             fixture(cwd.path(), "stalled"),
             &[b'a'; 64 * 1024],
             &budget(&AtomicBool::new(false), 150),
+            runner::OUTPUT_LIMIT,
         ),
         Err(TimedOut)
     ));
@@ -444,7 +452,14 @@ fn runner_cancels_job_and_descendant() {
     let cancelled = AtomicBool::new(false);
     let deadline = budget(&cancelled, 3000);
     thread::scope(|threads| {
-        let runner = threads.spawn(|| runner::run(fixture(cwd.path(), "parent"), b"", &deadline));
+        let runner = threads.spawn(|| {
+            runner::run(
+                fixture(cwd.path(), "parent"),
+                b"",
+                &deadline,
+                runner::OUTPUT_LIMIT,
+            )
+        });
         while !cwd.path().join("descendant-started").exists() && !runner.is_finished() {
             thread::sleep(Duration::from_millis(10));
         }
@@ -480,4 +495,126 @@ fn git_detection_matches_git_and_ignores_an_empty_dot_git() {
     fs::write(bare.join("HEAD"), b"ref: refs/heads/main\n").unwrap();
     fs::create_dir(bare.join("objects")).unwrap();
     assert!(!outside_git(&bare.join(".")));
+}
+
+#[test]
+fn review_argv_is_read_only_and_names_every_other_tool_refused() {
+    for kind in [ReviewKind::Findings, ReviewKind::ReadingOrder] {
+        let args = review_args(kind);
+        for pair in [
+            ["--tools", "Read,Grep,Glob"],
+            ["--mcp-config", r#"{"mcpServers":{}}"#],
+            [
+                "--disallowedTools",
+                "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*",
+            ],
+            ["--permission-mode", "dontAsk"],
+            ["--permission-prompts", "none"],
+            ["--settings", r#"{"disableAllHooks":true}"#],
+            ["--max-turns", "8"],
+            ["--output-format", "stream-json"],
+        ] {
+            assert!(args.windows(2).any(|window| window == pair), "{pair:?}");
+        }
+        for flag in [
+            "--strict-mcp-config",
+            "--no-session-persistence",
+            "--no-chrome",
+            "--disable-slash-commands",
+        ] {
+            assert!(args.contains(&flag));
+        }
+        let prompt = match kind {
+            ReviewKind::Findings => review::REVIEW_PROMPT,
+            ReviewKind::ReadingOrder => review::ORDER_PROMPT,
+        };
+        assert_eq!(args.last(), Some(&prompt));
+    }
+    // The checkout is the working folder, Git takes no optional locks, and
+    // the CLI's scratch goes elsewhere.
+    let root = tempfile::tempdir().unwrap();
+    let paths = HostPaths {
+        home: root.path().to_owned(),
+        system_root: root.path().to_owned(),
+        env: Vec::new(),
+        policy_dirs: Vec::new(),
+    };
+    let checkout = root.path().join("checkout");
+    let scratch = root.path().join("scratch");
+    let command = paths.command(
+        &root.path().join("claude.exe"),
+        &checkout,
+        &scratch,
+        REVIEW_ARGS,
+    );
+    assert_eq!(command.get_current_dir(), Some(checkout.as_path()));
+    let value = |key: &str| {
+        command
+            .get_envs()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_owned())
+    };
+    assert_eq!(value("GIT_OPTIONAL_LOCKS"), Some("0".into()));
+    assert_eq!(value("TEMP"), Some(scratch.into_os_string()));
+}
+
+#[test]
+fn mock_cli_reviews_after_the_same_preflight_and_drops_unknown_paths() {
+    let sent = vec!["src/cart.ts".to_owned()];
+    let read_only = r#"{"type":"system","subtype":"init","tools":["Glob","Grep","Read"],"mcp_servers":[],"permissionMode":"dontAsk","cwd":"C:\\Work\\shop"}"#;
+    let answer = r#"{"findings":[{"path":"src/cart.ts","line":7,"text":"Assigns instead of comparing."},{"path":"src/other.ts","line":1,"text":"Not sent."}]}"#;
+    let mut calls = 0;
+    let mut mock = |args: &[&str], stdin: &[u8]| {
+        calls += 1;
+        match calls {
+            1 => Ok(success(VERSION)),
+            2 => Ok(success(PERSONAL_AUTH)),
+            3 => {
+                assert_eq!(args, REVIEW_ARGS);
+                assert_eq!(stdin, b"Files to review (1):\n- src/cart.ts\n");
+                let read = json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "name": "Grep", "input": {} }] } });
+                let mut out = format!("{read_only}\n{read}\n").into_bytes();
+                out.extend(serde_json::to_vec(&json!({ "type": "result", "subtype": "success", "is_error": false, "num_turns": 2, "result": answer })).unwrap());
+                Ok(success(out))
+            }
+            _ => panic!("unexpected invocation"),
+        }
+    };
+    let cancelled = AtomicBool::new(false);
+    let outcome = run_cli(
+        &mut mock,
+        REVIEW_ARGS,
+        "Files to review (1):\n- src/cart.ts\n",
+        &budget(&cancelled, 500),
+        |stdout| {
+            let text = review::check_stream(stdout, Some(r"\\?\C:\Work\shop"))?;
+            review::parse_answer(ReviewKind::Findings, &text, &sent)
+        },
+    );
+    assert_eq!(
+        outcome,
+        Ok(ReviewOutcome::Findings {
+            findings: vec![super::super::Finding {
+                path: "src/cart.ts".into(),
+                line: 7,
+                text: "Assigns instead of comparing.".into()
+            }]
+        })
+    );
+    // An old CLI never gets the change.
+    let mut old = |args: &[&str], _: &[u8]| {
+        assert_eq!(args, ["--version"]);
+        Ok(success("2.1.300 (Claude Code)"))
+    };
+    assert_eq!(
+        run_cli(
+            &mut old,
+            REVIEW_ARGS,
+            "x",
+            &budget(&cancelled, 500),
+            |_| Ok(())
+        ),
+        Err(UnsupportedVersion)
+    );
 }

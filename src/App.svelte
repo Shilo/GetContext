@@ -31,6 +31,8 @@
   import { isWriting, nextStep, SETTLE_MS } from './next-step';
   import { STACK_ID } from './message-stack';
   import { createNotesClient } from './notes-client';
+  import { createAiReviewClient } from './ai-review-client';
+  import type { AiState } from './ai-review';
   import type { Note } from './notes';
   import { plural } from './review-page';
   import { createReviewClient } from './review-client';
@@ -62,6 +64,9 @@
   const notesClient = createNotesClient();
   /** Each checkout's notes on lines, read from the store when it is first shown. */
   const notesBy = new SvelteMap<string, Note[]>();
+  const aiClient = createAiReviewClient();
+  /** What Claude said about each checkout: on screen only, never stored. */
+  const aiBy = new SvelteMap<string, AiState>();
   const notesRead = new Set<string>();
   const scans = new SvelteMap<number, ScanState>();
   const reviews = new SvelteMap<string, ReviewState>();
@@ -83,6 +88,7 @@
   let settleClock = $state(Date.now());
   let assist = $state.raw<Assist>();
   let aiNotice = $state<string>();
+  let aiReviewNotice = $state<string>();
   const summaries = new SvelteMap<string, WorkSummary>();
   const queuedScans = new Set<number>();
   const queuedStatus = new Set<string>();
@@ -334,6 +340,7 @@
       const preferences = preferenceResult.value;
       savedCheckoutId = preferences.selectedCheckout;
       aiNotice = preferences.aiNotice;
+      aiReviewNotice = preferences.aiReviewNotice;
       aiDrafts = preferences.aiDrafts !== 'off';
       cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
@@ -933,12 +940,12 @@
           <section class="settings-section" aria-labelledby="ai-heading">
             <h2 id="ai-heading">AI</h2>
             <label class="setting-row">
-              Agent writes commit messages and pull requests
+              Agent writes commit messages and pull requests, and reviews when asked
               <input type="checkbox" checked={aiDrafts} onchange={(event) => void setAiDrafts(event.currentTarget.checked)} />
             </label>
             <p class="muted">
               {#if assist?.tool}
-                {assist.tool} on this computer writes them when you click, from the diff the app sends it. The app keeps no key and calls no model itself.
+                {assist.tool} on this computer writes them when you click, from the diff the app sends it. When you ask it to review, it reads the changes and may read other files in that folder, and changes nothing. The app keeps no key and calls no model itself.
               {:else}
                 {assist?.reason ?? ''}
               {/if}
@@ -1008,6 +1015,12 @@
                 agent={target.checkout.tool}
                 about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
                 onNotes={(next) => notesBy.set(target.checkout.id, next)}
+                ai={aiClient}
+                aiTool={assist?.tool ?? undefined}
+                aiState={aiBy.get(target.checkout.id)}
+                aiNoticed={aiReviewNotice}
+                onAi={(id, update) => aiBy.set(id, update(aiBy.get(id) ?? {}))}
+                onAiNotice={(tool) => { aiReviewNotice = tool; savePreference('aiReviewNotice', tool); }}
               >
                 {#snippet actions()}
                   {#if displayedStatus && step}

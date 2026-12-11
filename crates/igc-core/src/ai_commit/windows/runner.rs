@@ -24,13 +24,14 @@ use windows_sys::Win32::System::Threading::{
     THREAD_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME,
 };
 
-const OUTPUT_LIMIT: usize = 128 * 1024;
+pub(super) const OUTPUT_LIMIT: usize = 128 * 1024;
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 pub(super) fn run(
     mut command: Command,
     input: &[u8],
     budget: &Budget<'_>,
+    limit: usize,
 ) -> Result<CliOutput, ManualFallback> {
     budget.check()?;
     let job = kill_on_close_job()?;
@@ -54,13 +55,23 @@ pub(super) fn run(
         .spawn(move || stdin.write_all(&input))
         .map_err(|_| CliFailed)?;
     let output_size = Arc::new(AtomicUsize::new(0));
-    let stdout = drain(child.stdout.take().ok_or(CliFailed)?, &output_size, true)?;
-    let stderr = drain(child.stderr.take().ok_or(CliFailed)?, &output_size, false)?;
+    let stdout = drain(
+        child.stdout.take().ok_or(CliFailed)?,
+        &output_size,
+        true,
+        limit,
+    )?;
+    let stderr = drain(
+        child.stderr.take().ok_or(CliFailed)?,
+        &output_size,
+        false,
+        limit,
+    )?;
     budget.check()?;
     resume_initial_thread(&child)?;
 
     let status = loop {
-        check_limits(budget, &output_size)?;
+        check_limits(budget, &output_size, limit)?;
         if let Some(status) = child.try_wait().map_err(|_| CliFailed)? {
             break status;
         }
@@ -70,10 +81,10 @@ pub(super) fn run(
     // job on errors, and no cancellation or timeout path joins blocked I/O.
     drop(job);
     while !(writer.is_finished() && stdout.is_finished() && stderr.is_finished()) {
-        check_limits(budget, &output_size)?;
+        check_limits(budget, &output_size, limit)?;
         thread::sleep(POLL_INTERVAL);
     }
-    check_limits(budget, &output_size)?;
+    check_limits(budget, &output_size, limit)?;
 
     let input_result = writer.join().map_err(|_| CliFailed)?;
     let stdout = stdout
@@ -93,9 +104,13 @@ pub(super) fn run(
     })
 }
 
-fn check_limits(budget: &Budget<'_>, size: &AtomicUsize) -> Result<(), ManualFallback> {
+fn check_limits(
+    budget: &Budget<'_>,
+    size: &AtomicUsize,
+    limit: usize,
+) -> Result<(), ManualFallback> {
     budget.check()?;
-    if size.load(Ordering::Relaxed) > OUTPUT_LIMIT {
+    if size.load(Ordering::Relaxed) > limit {
         return Err(OutputTooLarge);
     }
     Ok(())
@@ -105,6 +120,7 @@ fn drain(
     mut pipe: impl Read + Send + 'static,
     output_size: &Arc<AtomicUsize>,
     keep: bool,
+    limit: usize,
 ) -> Result<JoinHandle<io::Result<Vec<u8>>>, ManualFallback> {
     let output_size = Arc::clone(output_size);
     thread::Builder::new()
@@ -116,7 +132,7 @@ fn drain(
                 if count == 0 {
                     break;
                 }
-                if output_size.fetch_add(count, Ordering::Relaxed) + count > OUTPUT_LIMIT {
+                if output_size.fetch_add(count, Ordering::Relaxed) + count > limit {
                     break;
                 }
                 if keep {

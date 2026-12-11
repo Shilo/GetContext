@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use igc_core::store::{NoteSide, ReviewNote, Store};
+use igc_core::store::{NoteFrom, NoteSide, ReviewNote, Store};
 use tauri::State;
 
 use super::review::string_error;
@@ -55,12 +55,14 @@ pub fn add_review_note(
     side: NoteSide,
     line: i64,
     text: String,
+    // Set when the reader keeps a finding from Claude's review.
+    from: Option<NoteFrom>,
 ) -> Result<ReviewNote, String> {
     checked_checkout(&checkout_id)?;
     let text = checked_note(&path, line, &text)?;
     let store = store.lock().map_err(|_| "App state is unavailable")?;
     store
-        .add_note(&checkout_id, &path, side, line, &text)
+        .add_note_from(&checkout_id, &path, side, line, &text, from)
         .map_err(string_error)
 }
 
