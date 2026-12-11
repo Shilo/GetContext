@@ -3,14 +3,20 @@ import { lineText, placeCards, promptText, routeFor, sendHint, sendLabel, sentMe
 import type { Note } from './notes';
 
 describe('the send button says what will really happen', () => {
-  it('copies for T3 Code, Claude and Codex, which have no proven folder or message route', () => {
-    for (const [tool, name] of [['t3', 'T3 Code'], ['claude', 'Claude'], ['codex', 'Codex']] as const) {
+  it('copies and opens T3 Code and Codex at the folder, proven on 2026-12-10', () => {
+    for (const [tool, name, open] of [['t3', 'T3 Code', 't3_code'], ['codex', 'Codex', 'codex']] as const) {
       const route = routeFor(tool);
-      expect(route).toEqual({ tool: name, open: null });
-      expect(sendLabel(route, 2)).toBe(`Copy 2 notes for ${name}`);
-      expect(sendHint(route, 2)).toBe(`Copies the notes with file and line. Paste into ${name}’s chat for this folder.`);
+      expect(route).toEqual({ tool: name, open });
+      expect(sendLabel(route, 2)).toBe(`Copy 2 notes, open ${name}`);
+      expect(sendHint(route, 2)).toBe(`Copies the notes with file and line, then opens ${name} in this folder. Paste into its chat.`);
     }
-    expect(sendLabel(routeFor('t3'), 1)).toBe('Copy 1 note for T3 Code');
+  });
+
+  it('only copies for Claude, whose link opens a worktree at the main checkout', () => {
+    const route = routeFor('claude');
+    expect(route).toEqual({ tool: 'Claude', open: null });
+    expect(sendLabel(route, 1)).toBe('Copy 1 note for Claude');
+    expect(sendHint(route, 2)).toBe('Copies the notes with file and line. Paste into Claude’s chat for this folder.');
   });
 
   it('copies and opens where the Open in path already opens the tool at the folder', () => {

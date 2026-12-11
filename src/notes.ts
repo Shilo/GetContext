@@ -26,10 +26,12 @@ export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 /**
  * What the send button can really do for the tool that made the work. The
- * notes always go to the clipboard: no tool has a proven route for a
- * prefilled message. `open` is set only where the app's own Open in path
- * already opens that tool at the folder; T3 Code, Claude and Codex have no
- * proven folder route yet (STATUS, Hand-off), so their button only copies.
+ * notes always go to the clipboard: no prefilled-message route was seen
+ * working, so none is used. `open` is set only where the app opens that tool
+ * at exactly the folder, as verified on 2026-12-10
+ * (docs/spikes/ai-commit/HANDOFF.md): Cursor, T3 Code and Codex. Claude stays
+ * copy-only: its link opened a `.claude/worktrees` folder at the main
+ * checkout, the wrong folder for a Claude worktree.
  */
 export interface Route {
   /** The tool's name, or "your agent" when the folder's tool is unknown. */
@@ -37,7 +39,7 @@ export interface Route {
   open: HandoffTool | null;
 }
 
-const opensAtFolder: Partial<Record<AgentTool, HandoffTool>> = { cursor: 'cursor' };
+const opensAtFolder: Partial<Record<AgentTool, HandoffTool>> = { cursor: 'cursor', t3: 't3_code', codex: 'codex' };
 
 export function routeFor(tool: AgentTool | null | undefined): Route {
   return { tool: tool ? toolNames[tool] : 'your agent', open: tool ? opensAtFolder[tool] ?? null : null };

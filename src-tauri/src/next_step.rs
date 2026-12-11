@@ -4,9 +4,10 @@
 //! fetched, never in the background. The app never merges.
 //!
 //! Drafting a commit message or a pull request's text goes through the
-//! gated agent-CLI path in `igc_core::ai_commit`. It is off unless the build
-//! names a reviewed agent CLI, so the normal build drafts nothing and the
-//! user writes the text.
+//! agent-CLI path in `igc_core::ai_commit`. It is on by default when an agent
+//! CLI whose isolation was proven is installed (Claude Code; see
+//! docs/spikes/ai-commit), and the user can turn it off in Settings. Without
+//! one, or turned off, the user writes the text.
 
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
@@ -18,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use igc_core::ai_commit::{
     CommitMessageRequest, DiffConsent, MAX_DIFF_BYTES, ManualFallback, Provider,
-    generate_commit_message, generate_pull_request_text,
+    generate_commit_message, generate_pull_request_text, proven_provider,
 };
 use igc_core::git::Git;
 use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError};
@@ -44,6 +45,8 @@ pub struct Assist {
     reason: Option<&'static str>,
 }
 
+/// An optional build-time pin to one reviewed Claude Code binary. Without it
+/// the version range and the per-run init check apply (igc_core::ai_commit).
 fn reviewed_digest() -> Option<[u8; 32]> {
     let hex = option_env!("IGC_REVIEWED_CLAUDE_SHA256")?.trim();
     if hex.len() != 64 {
@@ -56,21 +59,41 @@ fn reviewed_digest() -> Option<[u8; 32]> {
     Some(digest)
 }
 
-const GATE_OFF: &str = "Automatic messages are off in this build until the agent CLI’s isolation is verified, so you write the message.";
+const GATE_OFF: &str =
+    "The app couldn’t confirm that Claude Code runs without tools here, so you write the message.";
+const NOT_INSTALLED: &str = "Automatic messages need Claude Code, the only agent CLI the app has verified, so you write the message.";
+const TURNED_OFF: &str = "Automatic messages are off in Settings, so you write the message.";
 
-#[tauri::command]
-pub fn commit_assist() -> Assist {
-    if reviewed_digest().is_some() {
-        Assist {
+/// The drafting tool, from what is installed and the user's setting.
+fn assist(installed: Option<Provider>, setting: Option<&str>) -> Assist {
+    match (installed, setting) {
+        (_, Some("off")) => Assist {
+            tool: None,
+            reason: Some(TURNED_OFF),
+        },
+        (Some(Provider::ClaudeCode), _) => Assist {
             tool: Some("Claude Code"),
             reason: None,
-        }
-    } else {
-        Assist {
+        },
+        _ => Assist {
             tool: None,
-            reason: Some(GATE_OFF),
-        }
+            reason: Some(NOT_INSTALLED),
+        },
     }
+}
+
+fn drafts_turned_off(app: &AppHandle) -> bool {
+    app.state::<Mutex<igc_core::store::Store>>()
+        .lock()
+        .ok()
+        .and_then(|store| store.setting("aiDrafts").ok().flatten())
+        .is_some_and(|value| value == "off")
+}
+
+#[tauri::command]
+pub fn commit_assist(app: AppHandle) -> Assist {
+    let setting = drafts_turned_off(&app).then_some("off");
+    assist(proven_provider(), setting)
 }
 
 /// What a draft request came back with: text, or why the user writes it.
@@ -97,6 +120,12 @@ fn fallback_text(reason: ManualFallback) -> &'static str {
             "Claude Code isn’t signed in, so you write the message."
         }
         ManualFallback::TimedOut => "Claude Code took too long, so you write the message.",
+        ManualFallback::UnsupportedVersion => {
+            "This Claude Code version is older than the one the app verified (2.1.332), so you write the message."
+        }
+        ManualFallback::UnsupportedAuthentication => {
+            "Claude Code is signed in another way than a Claude subscription, so you write the message."
+        }
         ManualFallback::UnverifiedLauncher | ManualFallback::IsolationUnverified => GATE_OFF,
         _ => "Claude Code couldn’t write it, so you write the message.",
     }
@@ -108,12 +137,12 @@ fn draft_with(
     input: &[u8],
     generate: fn(CommitMessageRequest<'_>, &AtomicBool) -> Result<String, ManualFallback>,
 ) -> Draft {
-    let Some(digest) = reviewed_digest() else {
+    if drafts_turned_off(app) {
         return Draft {
             text: None,
-            fallback: Some(GATE_OFF.into()),
+            fallback: Some(TURNED_OFF.into()),
         };
-    };
+    }
     let cancelled = Arc::new(AtomicBool::new(false));
     if let Ok(mut current) = app.state::<Drafting>().0.lock()
         && let Some(previous) = current.replace(cancelled.clone())
@@ -126,7 +155,7 @@ fn draft_with(
         consent: DiffConsent::GrantedFor(Provider::ClaudeCode),
         checkout,
         diff: input,
-        reviewed_claude_sha256: Some(digest),
+        reviewed_claude_sha256: reviewed_digest(),
     };
     match generate(request, &cancelled) {
         Ok(text) => Draft {
@@ -745,5 +774,20 @@ mod tests {
         assert!(checked_text("", "").is_err());
         assert!(checked_text("Two\nlines", "").is_err());
         assert!(checked_text("Fine", "Body\nwith lines").is_ok());
+    }
+
+    #[test]
+    fn drafting_is_on_by_default_with_a_proven_tool_and_off_when_turned_off() {
+        let on = assist(Some(Provider::ClaudeCode), None);
+        assert_eq!((on.tool, on.reason), (Some("Claude Code"), None));
+        let on = assist(Some(Provider::ClaudeCode), Some("on"));
+        assert_eq!(on.tool, Some("Claude Code"));
+        let off = assist(Some(Provider::ClaudeCode), Some("off"));
+        assert_eq!((off.tool, off.reason), (None, Some(TURNED_OFF)));
+        // No proven tool installed, or only an unproven one: the user writes it.
+        for installed in [None, Some(Provider::Codex)] {
+            let none = assist(installed, None);
+            assert_eq!((none.tool, none.reason), (None, Some(NOT_INSTALLED)));
+        }
     }
 }

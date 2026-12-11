@@ -116,6 +116,8 @@ enum Preference {
     CloneParent,
     /// The agent CLI the user was told gets the diff when it drafts text.
     AiNotice,
+    /// "off" when the user turned off drafting through the agent CLI.
+    AiDrafts,
 }
 
 impl Preference {
@@ -129,6 +131,7 @@ impl Preference {
             Self::SelectedCheckout => "selectedCheckout",
             Self::CloneParent => "cloneParent",
             Self::AiNotice => "aiNotice",
+            Self::AiDrafts => "aiDrafts",
         }
     }
 
@@ -139,6 +142,7 @@ impl Preference {
                 matches!(value, "true" | "false")
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
+            Self::AiDrafts => matches!(value, "on" | "off"),
             Self::AiNotice => value.len() <= 64 && !value.contains('\0'),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
@@ -162,6 +166,7 @@ async fn get_preferences(
         Preference::SelectedCheckout,
         Preference::CloneParent,
         Preference::AiNotice,
+        Preference::AiDrafts,
     ] {
         if let Some(value) = store
             .setting(key.key())

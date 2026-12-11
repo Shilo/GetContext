@@ -120,6 +120,8 @@
   let tab = $state<ReviewTab>('Review');
   let theme = $state<Theme>('system');
   let colorblind = $state(false);
+  /** Whether the agent CLI may draft commit messages and pull requests. On unless turned off. */
+  let aiDrafts = $state(true);
   let nativeTitleBar = $state(false);
   let changingTitleBar = $state(false);
   let sidebar = $state<Sidebar>('open');
@@ -232,6 +234,18 @@
     preferenceWrites.set(key, write);
   }
 
+  function loadAssist() {
+    nextClient.assist().then((value) => { assist = value; }, () => { assist = { tool: null, reason: null }; });
+  }
+
+  /** The Settings switch for drafting through the agent CLI. The backend reads it too. */
+  async function setAiDrafts(on: boolean) {
+    aiDrafts = on;
+    savePreference('aiDrafts', on ? 'on' : 'off');
+    await preferenceWrites.get('aiDrafts');
+    loadAssist();
+  }
+
   /** A file marked viewed changes the counts of every checkout that shows it. */
   function countingViewed(inner: ReviewClient): ReviewClient {
     const { setViewed } = inner;
@@ -320,6 +334,7 @@
       const preferences = preferenceResult.value;
       savedCheckoutId = preferences.selectedCheckout;
       aiNotice = preferences.aiNotice;
+      aiDrafts = preferences.aiDrafts !== 'off';
       cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
@@ -331,7 +346,7 @@
     if (failure?.status === 'rejected') startupError = `Couldn’t load the saved workspace. ${message(failure.reason)}`;
     initializing = false;
     loadTarget();
-    nextClient.assist().then((value) => { assist = value; }, () => { assist = { tool: null, reason: null }; });
+    loadAssist();
     workChecked = Date.now();
     roots.forEach((root) => void scan(root.id));
   }
@@ -913,6 +928,23 @@
             </label>
           {/if}
         </section>
+
+        {#if desktop}
+          <section class="settings-section" aria-labelledby="ai-heading">
+            <h2 id="ai-heading">AI</h2>
+            <label class="setting-row">
+              Agent writes commit messages and pull requests
+              <input type="checkbox" checked={aiDrafts} onchange={(event) => void setAiDrafts(event.currentTarget.checked)} />
+            </label>
+            <p class="muted">
+              {#if assist?.tool}
+                {assist.tool} on this computer writes them when you click, from the diff the app sends it. The app keeps no key and calls no model itself.
+              {:else}
+                {assist?.reason ?? ''}
+              {/if}
+            </p>
+          </section>
+        {/if}
 
         {#if desktop}
           <section class="settings-section" aria-labelledby="folder-heading">

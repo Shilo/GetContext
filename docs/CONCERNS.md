@@ -191,8 +191,8 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | **Privacy** | The diff is sent to the agent vendor's service | It's the same vendor the user already sends code to. Show a one-time disclosure naming the tool. Exclude untracked or ignored files the user didn't select. |
 | **Large diffs** | Token limits, cost | Send `--stat` plus truncated hunks above a size cap. Summarize per file. |
 | **Message quality and conventions** | Should match repo style | Pass the last ~10 commit subjects plus any convention notes in `AGENTS.md`/`CLAUDE.md` (Conventional Commits, etc.). |
-| **Agent CLI side effects** | An agent CLI could try to edit files or run tools | Pipe the diff on stdin and run in a no-tools / print-only mode. **Verify the exact flags** (`claude -p …`, `codex exec …`). |
-| **No CLI installed** | Some users have neither | Fall back to the manual message fields as the default. Detect at startup. |
+| **Agent CLI side effects** | An agent CLI could try to edit files or run tools | **Verified 2026-12-10 for Claude Code 2.1.345** ([spike](spikes/ai-commit/README.md)): with the app's flags the model gets no tools, and a fake model's forced write, delete, shell, fetch, outside-read and MCP calls were all refused. Every run also checks Claude's init event for no tools and discards the draft otherwise. **Codex is not proven**: its tool list depends on the model (`gpt-5.5` still gets `apply_patch`, stopped only by the read-only sandbox), so it stays off. |
+| **No CLI installed** | Some users have neither | Built: on by default when Claude Code is installed; otherwise, or when turned off in Settings › AI, the button opens the manual form and its menu says why. |
 | **Commit hooks** | `commit-msg` hooks may rewrite or reject the message | Run hooks normally; show the hook output on failure. |
 | **Partial commits** | The user may untick some files | Generate the message only from included files. |
 | **Trust** | Auto-committing a wrong summary | Optional setting "Review message before committing" (off by default, per the user's preference). The result toast always shows the message with **Edit** and **Undo commit**. |
@@ -209,13 +209,13 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | **Pull request has no Undo** | A commit can be undone; a published pull request cannot. In two test rounds participants wanted to see the AI-written title first | One click stays the default, as the owner approved. The message that follows offers "Edit title and description". **Open:** a one-line preview, or opening as a draft (`gh pr create --draft`) |
 | **Pull requests need `gh`** | Installed, signed in, and online, in an app that is otherwise local. GitHub only | Without it the step after a commit is Push, and the menu says how to enable pull requests. Not yet prototyped |
 | **When pull request state is read** | Showing checks needs a network call | When a checkout is opened or fetched. No background polling. Cloud-agent pull requests, which need polling, are later and opt-in |
-| **AI review must read around the diff** | A useful review reads other files, so it cannot run with tools off as the commit message does | Read-only tools, in that folder, never writes. **The flags are unverified** for `claude -p`, `codex exec` and `codex review`. Until isolation is verified for a tool, do not offer AI review with it |
+| **AI review must read around the diff** | A useful review reads other files, so it cannot run with tools off as the commit message does | Read-only tools, in that folder, never writes. **Claude Code: proven 2026-12-10** with `--tools Read,Grep,Glob`, `dontAsk` and writes disallowed (reads inside the folder worked; outside reads, writes, shell and fetch were refused) ([spike](spikes/ai-commit/README.md)). **Codex: no route**: its read-only sandbox blocked every command, reads included. Offer AI review with Claude Code only |
 | **AI review cost and latency** | It uses the user's subscription and takes tens of seconds | On a click only, with progress and Stop. Never in the background |
 | **Wrong or noisy findings** | A model can flag things that are fine, or miss things | Findings are suggestions beside the code. The user adds them to the notes or dismisses them. They never block a commit |
 | **A reading order could hide code** | "Walk me through it" reorders the files | Every file stays on the page; the guide only orders and annotates. A file the guide does not mention goes at the end |
 | **"Show only what is new" needs the old version** | A review mark is a blob ID. If the reviewed version was committed, Git has it. If it was reviewed uncommitted and then edited again, Git never stored it, and the rules forbid writing it into the repo or keeping a copy | **Open; needs a spike.** Default until then: offer the button only when Git has the reviewed version, and otherwise show the amber mark with the whole change |
 | **"Still writing" is a guess** | Git cannot say an agent is done. A build or a formatter can look like an agent | Inferred from recent file events, with "Commit anyway" always offered. Session state from the tools' own CLIs would make it exact; that is optional and later |
-| **The hand-off still needs a paste for T3 Code** | No tool lets another app send a message. T3 Code, the most-used tool here, gets the clipboard | The button says so: "Copy 2 notes, open T3 Code". An agent pulling the notes itself through a small CLI is worth a spike ([REDESIGN §8](design/REDESIGN.md)) |
+| **The hand-off still needs a paste** | No prefilled message was seen working, so every tool gets the clipboard | Verified 2026-12-10 ([HANDOFF](spikes/ai-commit/HANDOFF.md)): the button reads "Copy 2 notes, open T3 Code" or "…, open Codex" and opens that tool at the folder. Claude stays copy-only because its link opened a Claude worktree at the main checkout. Claude's `q=` and Codex's `prompt=` link parameters are documented as prefilling without sending; verify them with the window in view before using them. An agent pulling the notes itself through a small CLI is still worth a spike ([REDESIGN §8](design/REDESIGN.md)) |
 | **The 3-day window** | Work older than that leaves Recent work | It fits the measured load (about 25 checkouts of 269). One constant to tune. Unread uncommitted work stays reachable under "Older uncommitted work" |
 | **Only AI participants** | Every first-use run used AI agents, and the fixes after the last run are untested | Run the tasks with people before release ([§6](#6-to-do-backlog)) |
 
@@ -225,14 +225,10 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 - T3 Code is the **most-used agent tool on this machine** (67 of 91 worktrees; 99 `t3/*` branches). It must be first-class alongside Claude and Codex in detection, labels and "Open in…".
 - **Detection is already designed:** `~/.t3/worktrees/<repo>/t3-*`, `<repo>/.t3-worktrees/*`, `t3/` branches, and the `T3-Head-Moved-At:` trailer (its meaning is unverified).
-- **"Open in T3 Code" launch mechanism is unverified.**
-  - On this machine, T3 Code (Nightly) is installed at `%LOCALAPPDATA%\Programs\t3code\` and registers a **`t3code://` URL protocol**.
-  - Whether that protocol (or launching the exe with a folder argument) can open or focus a specific project or worktree is **not documented**.
-  - A `t3code .` CLI is reported as planned, not shipped [Better Stack guide].
-  - Options to test:
-    1. `t3code://…` with a path;
-    2. `"T3 Code (Nightly).exe" <path>`;
-    3. fall back to focusing T3 Code and copying the path or prompt to the clipboard.
+- **Opening T3 Code at a folder is verified (2026-12-10).** T3 Code Nightly ships its own CLI, `%USERPROFILE%\.t3\bin\t3.cmd` (not on PATH). `t3 app <folder>` asks the running app, over a named pipe, to open or reuse the project at that folder and start a new thread; the test opened exactly the throwaway folder. The app runs the same bundled CLI as an argument vector, without the `.cmd` shell. It needs T3 Code to be running. Details: [HANDOFF](spikes/ai-commit/HANDOFF.md).
+  - A folder passed to the exe is ignored, and `t3code://` links route only `new`, `threads` and `pair`.
+  - `t3code://new?prompt=…` drafts a prompt without sending it, but it targets a GitHub repository, not a local folder, so the notes still go through the clipboard.
+  - Open: whether `t3 app` on a folder that is already a project creates a duplicate, and whether the new thread persists when nothing is typed.
 - **Session awareness for T3** (which T3 thread owns a worktree, busy or idle) needs research into T3's local state. Same opt-in, read-only, cwd/status/title-only rules as Claude and Codex.
 - T3 Code is fast-moving (Nightly channel). Keep its signatures in the data-driven signature table.
 

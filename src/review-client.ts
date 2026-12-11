@@ -4,7 +4,7 @@ import type { WorkSummary } from './recent-work';
 
 export type LocalDiff = 'staged' | 'unstaged' | 'untracked';
 export type SyncAction = 'fetch' | 'pull_fast_forward' | 'push';
-export type HandoffTool = 'explorer' | 'terminal' | 'vs_code' | 'cursor';
+export type HandoffTool = 'explorer' | 'terminal' | 'vs_code' | 'cursor' | 't3_code' | 'codex';
 export type ReviewRange = { before: string | null; after: string };
 export type PatchScope = { kind: 'local'; source: LocalDiff } | { kind: 'range'; range: ReviewRange }
   | { kind: 'base'; before: string | null };

@@ -306,7 +306,9 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     };
     const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
     window.__IGC_TEST_NEXT__ = {
-      assist: async () => options.assist ? { tool: options.assist, reason: null } : { tool: null, reason: 'Automatic messages are off in this build until the agent CLI’s isolation is verified, so you write the message.' },
+      assist: async () => window.mock.preferences.aiDrafts === 'off'
+        ? { tool: null, reason: 'Automatic messages are off in Settings, so you write the message.' }
+        : options.assist ? { tool: options.assist, reason: null } : { tool: null, reason: 'Automatic messages need Claude Code, the only agent CLI the app has verified, so you write the message.' },
       draftCommit: async () => { calls.push(['draft commit']); return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null }; },
       draftPullRequest: async () => { calls.push(['draft pull request']); return { text: 'Navigation polish\n\nA calmer header.', fallback: null }; },
       cancelDraft: async () => {},
@@ -921,7 +923,7 @@ test('with the gate off, the next step commits with your message, then Edit mess
   const area = nextStepArea(page);
   const main = area.locator('.go-main');
   await expect(main).toHaveText('Commit 1 file');
-  await expect(main).toHaveAttribute('title', /Automatic messages are off/);
+  await expect(main).toHaveAttribute('title', /Automatic messages need Claude Code/);
   // It is the only high-contrast button on screen.
   await expect(page.locator('.go')).toHaveCount(1);
   await expect(page.locator('.button.primary:visible')).toHaveCount(0);
@@ -964,6 +966,41 @@ test('with an agent CLI, one click writes the message and commits, after naming 
   expect(await calls(page)).toEqual([['draft commit'], ['commit', 'Polish the navigation\n\nThe header reads better.']]);
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiNotice)).toBe('Claude Code');
   await expect(last.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+});
+
+test('the disclosure comes before the first AI commit, and Settings turns drafting off and on', async ({ page }) => {
+  await mockTransport(page, true, {}, { assist: 'Claude Code' });
+  const main = nextStepArea(page).locator('.go-main');
+  await expect(main).toHaveText('Commit 1 file');
+  // Cancelling the notice sends nothing and remembers nothing.
+  await main.click();
+  const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
+  await expect(notice).toContainText('sends Claude Code on this computer the diff');
+  await notice.getByRole('button', { name: 'Cancel' }).click();
+  expect(await calls(page)).toEqual([]);
+  expect(await page.evaluate(() => window.mock.preferences.aiNotice)).toBeUndefined();
+
+  // Turned off in Settings: the button opens the manual form and says why.
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  const toggle = page.getByLabel('Agent writes commit messages and pull requests');
+  await expect(toggle).toBeChecked();
+  await expect(page.locator('.settings-page')).toContainText('Claude Code on this computer writes them when you click');
+  await toggle.uncheck();
+  await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDrafts)).toBe('off');
+  await expect(page.locator('.settings-page')).toContainText('Automatic messages are off in Settings');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(main.locator('svg')).toHaveCount(0);
+  await main.click();
+  await expect(page.getByRole('dialog', { name: 'Commit changes' })).toBeVisible();
+  expect(await calls(page)).toEqual([]);
+});
+
+test('without a proven agent CLI the commit button says so and opens the manual form', async ({ page }) => {
+  await mockTransport(page, true);
+  const area = nextStepArea(page);
+  await expect(area.locator('.go-main svg')).toHaveCount(0);
+  await area.getByRole('button', { name: 'Other ways to commit' }).click();
+  await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('Automatic messages need Claude Code');
 });
 
 test('the next step walks commit, then open pull request, then its status', async ({ page }, info) => {
@@ -1098,9 +1135,9 @@ test('notes on two files survive switching away and back, preview as the prompt 
   const lineBox = await codeLine(page, 'src/layout.ts', 2).boundingBox();
   const cardBox = await card.boundingBox();
   expect(Math.abs((cardBox?.y ?? 0) - (lineBox?.y ?? 0))).toBeLessThan(10);
-  const send = side.getByRole('button', { name: 'Copy 2 notes for T3 Code' });
+  const send = side.getByRole('button', { name: 'Copy 2 notes, open T3 Code' });
   await expect(send).toBeVisible();
-  await expect(side.locator('.send p')).toContainText('Copies the notes with file and line. Paste into T3 Code’s chat for this folder.');
+  await expect(side.locator('.send p')).toContainText('Copies the notes with file and line, then opens T3 Code in this folder. Paste into its chat.');
   // The store holds the file, line, side and note: no code.
   expect(await page.evaluate(() => window.mock.stored)).toEqual([
     { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'Name this after what it lays out.' },
@@ -1134,15 +1171,15 @@ test('notes on two files survive switching away and back, preview as the prompt 
   const dialog = page.getByRole('dialog', { name: 'What T3 Code will get' });
   await expect(dialog.locator('pre')).toHaveText(expected);
   await page.screenshot({ path: shot(info, 'prompt-dark.png') });
-  await dialog.getByRole('button', { name: 'Copy 2 notes for T3 Code' }).click();
+  await dialog.getByRole('button', { name: 'Copy 2 notes, open T3 Code' }).click();
 
   await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toBe(expected);
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied with file and line. Paste into T3 Code’s chat for C:\\Agents\\web-app\\agent with Ctrl V.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied with file and line. T3 Code is opening in C:\\Agents\\web-app\\agent: paste into its chat with Ctrl V.');
   await expect(margin(page)).toContainText('Click a line of code to leave a note for T3 Code.');
   await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
-  // T3 Code has no proven route to a folder, so nothing was opened.
-  expect(await page.evaluate(() => window.mock.opens)).toEqual([]);
+  // T3 Code opens at the folder (verified 2026-12-10); the message is pasted.
+  expect(await page.evaluate(() => window.mock.opens)).toEqual([['agent', 't3_code']]);
 });
 
 test('a note can be removed, Escape lets one go, and plain Open in keeps the notes', async ({ page }) => {
@@ -1228,6 +1265,22 @@ test('where the app can open the tool at the folder, the button copies and opens
   await expect.poll(() => page.evaluate(() => window.mock.opens)).toEqual([['agent', 'cursor']]);
   expect(await page.evaluate(() => window.mock.clipboard)).toContain('src/layout.ts:2\n    const label = \'layout\';\nUse a constant.');
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Cursor is opening in C:\\Agents\\web-app\\agent');
+});
+
+test('Codex opens at the folder with the notes copied', async ({ page }) => {
+  await mockTransport(page, true, {}, { notes: true, tool: 'codex' });
+  await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
+  await margin(page).getByRole('button', { name: 'Copy 1 note, open Codex' }).click();
+  await expect.poll(() => page.evaluate(() => window.mock.opens)).toEqual([['agent', 'codex']]);
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Codex is opening in C:\\Agents\\web-app\\agent');
+});
+
+test('a Claude worktree only copies: its link would open the main checkout', async ({ page }) => {
+  await mockTransport(page, true, {}, { notes: true, tool: 'claude' });
+  await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
+  await margin(page).getByRole('button', { name: 'Copy 1 note for Claude' }).click();
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Paste into Claude’s chat');
+  expect(await page.evaluate(() => window.mock.opens)).toEqual([]);
 });
 
 test('notes in light, with a card pushed down beside a neighbour', async ({ page }, info) => {

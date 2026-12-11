@@ -52,3 +52,31 @@ fn rejects_pre_cancelled_oversized_and_invalid_requests() {
         );
     }
 }
+
+/// The production path against the installed Claude Code and its own login,
+/// on a synthetic patch in a fresh temp folder. It calls the model once.
+#[test]
+#[ignore = "live: set IGC_LIVE_CLAUDE=1 and run with --ignored"]
+fn live_claude_drafts_from_a_synthetic_patch() {
+    if std::env::var_os("IGC_LIVE_CLAUDE").is_none() {
+        return;
+    }
+    assert_eq!(
+        igc_core::ai_commit::proven_provider(),
+        Some(Provider::ClaudeCode)
+    );
+    let checkout = tempfile::tempdir().unwrap();
+    let diff = b"diff --git a/theme.txt b/theme.txt\n--- a/theme.txt\n+++ b/theme.txt\n@@ -1 +1 @@\n-theme=dark\n+theme=lavender\n";
+    let started = std::time::Instant::now();
+    let draft = generate_commit_message(request_in(checkout.path(), diff), &AtomicBool::new(false));
+    eprintln!("draft in {:?}: {draft:?}", started.elapsed());
+    assert!(draft.unwrap().to_lowercase().contains("lavender"));
+    assert_eq!(std::fs::read_dir(checkout.path()).unwrap().count(), 0);
+}
+
+fn request_in<'a>(checkout: &'a Path, diff: &'a [u8]) -> CommitMessageRequest<'a> {
+    CommitMessageRequest {
+        checkout,
+        ..request(diff)
+    }
+}

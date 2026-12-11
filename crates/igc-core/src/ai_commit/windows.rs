@@ -21,7 +21,10 @@ use windows_sys::w;
 
 mod runner;
 
-const VERSION: &str = "2.1.332 (Claude Code)";
+/// The oldest Claude Code whose isolation was proven (docs/spikes/ai-commit).
+/// Later 2.x releases are accepted because every run also checks the CLI's
+/// own init event for an empty tool list before the draft is used.
+const OLDEST: (u32, u32, u32) = (2, 1, 332);
 const MAX_EXE_BYTES: u64 = 512 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(30);
 const SAFE_ARGS: &[&str] = &["--safe-mode", "--setting-sources", ""];
@@ -65,7 +68,8 @@ macro_rules! generate_args {
             "--input-format",
             "text",
             "--output-format",
-            "json",
+            "stream-json",
+            "--verbose",
             "--system-prompt-snapshot",
             "off",
             "--system-prompt",
@@ -123,7 +127,7 @@ pub(super) fn generate(
     let paths = HostPaths::discover()?;
     let checkout = local_canonical(checkout).map_err(|_| IsolationUnverified)?;
     let launcher = discover_launcher(&paths.home, &checkout)?;
-    let _verified_file = verify_executable(&launcher, digest.ok_or(UnverifiedLauncher)?, &budget)?;
+    let _verified_file = verify_executable(&launcher, digest, &budget)?;
     paths.check_policy()?;
     let temp = local_canonical(&env::temp_dir()).map_err(|_| IsolationUnverified)?;
     if temp.starts_with(&checkout) || !outside_git(&temp) {
@@ -131,14 +135,20 @@ pub(super) fn generate(
     }
     let cwd = tempfile::Builder::new()
         .prefix("igc-ai-commit-")
-        .tempdir_in(temp)
+        .tempdir_in(&temp)
+        .map_err(|_| IsolationUnverified)?;
+    // The CLI writes its own scratch files under TEMP (a file-watch probe
+    // since 2.1.34x), so TEMP is a sibling and the working folder stays empty.
+    let scratch = tempfile::Builder::new()
+        .prefix("igc-ai-temp-")
+        .tempdir_in(&temp)
         .map_err(|_| IsolationUnverified)?;
     let mut invoke = |args: &[&str], input: &[u8]| {
         paths.check_policy()?;
         if !fs::read_dir(cwd.path()).is_ok_and(|mut entries| entries.next().is_none()) {
             return Err(IsolationUnverified);
         }
-        let command = paths.command(&launcher, cwd.path(), args);
+        let command = paths.command(&launcher, cwd.path(), scratch.path(), args);
         runner::run(command, input, &budget)
     };
     generate_using_cli(&mut invoke, draft.args(), diff, &budget)
@@ -165,7 +175,7 @@ fn discover_launcher(home: &Path, checkout: &Path) -> Result<PathBuf, ManualFall
 
 fn verify_executable(
     launcher: &Path,
-    digest: [u8; 32],
+    digest: Option<[u8; 32]>,
     budget: &Budget<'_>,
 ) -> Result<File, ManualFallback> {
     // Pin the reviewed file across both probes and generation. Allow the OS
@@ -179,6 +189,11 @@ fn verify_executable(
     if !metadata.is_file() || metadata.len() > MAX_EXE_BYTES {
         return Err(UnverifiedLauncher);
     }
+    // A build may pin one reviewed binary. Without a pin, the version range
+    // and the per-run init check carry the proof (docs/spikes/ai-commit).
+    let Some(digest) = digest else {
+        return Ok(file);
+    };
     let mut hash = Sha256::new();
     let mut buffer = [0; 64 * 1024];
     loop {
@@ -218,9 +233,16 @@ fn absent(path: &Path) -> bool {
     matches!(path.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
 }
 
+/// Whether no folder from `path` up is a Git repository, as Git itself
+/// decides: a `.git` file (a worktree or submodule link), or a `.git` folder
+/// or bare folder holding `HEAD` and `objects`. An empty or broken `.git`
+/// folder, which Git ignores, does not count.
 fn outside_git(path: &Path) -> bool {
+    let repository = |dir: &Path| dir.join("HEAD").is_file() && dir.join("objects").is_dir();
     path.ancestors().filter(|dir| dir.has_root()).all(|dir| {
-        absent(&dir.join(".git")) && !(dir.join("HEAD").is_file() && dir.join("objects").is_dir())
+        let dot_git = dir.join(".git");
+        let link = dot_git.symlink_metadata().is_ok_and(|meta| !meta.is_dir());
+        !link && !repository(&dot_git) && !repository(dir)
     })
 }
 
@@ -293,7 +315,7 @@ impl HostPaths {
         Ok(())
     }
 
-    fn command(&self, launcher: &Path, cwd: &Path, args: &[&str]) -> Command {
+    fn command(&self, launcher: &Path, cwd: &Path, scratch: &Path, args: &[&str]) -> Command {
         let mut command = Command::new(launcher);
         let system = self.system_root.join("System32");
         command
@@ -307,8 +329,8 @@ impl HostPaths {
             .env("DISABLE_AUTOUPDATER", "1")
             .env("DISABLE_ERROR_REPORTING", "1")
             .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
-            .env("TEMP", cwd)
-            .env("TMP", cwd);
+            .env("TEMP", scratch)
+            .env("TMP", scratch);
         command
     }
 }
@@ -333,7 +355,7 @@ fn generate_using_cli(
 ) -> Result<String, ManualFallback> {
     budget.check()?;
     let version = invoke(&["--version"], b"")?;
-    if !version.success || std::str::from_utf8(&version.stdout).map(str::trim) != Ok(VERSION) {
+    if !version.success || !supported_version(&version.stdout) {
         return Err(UnsupportedVersion);
     }
     budget.check()?;
@@ -378,6 +400,32 @@ fn verify_auth(output: CliOutput) -> Result<(), ManualFallback> {
     Ok(())
 }
 
+/// `2.1.345 (Claude Code)` at or after [`OLDEST`] within major version 2.
+fn supported_version(stdout: &[u8]) -> bool {
+    let Some(number) = std::str::from_utf8(stdout)
+        .ok()
+        .and_then(|text| text.trim().strip_suffix(" (Claude Code)"))
+    else {
+        return false;
+    };
+    let parts: Vec<u32> = match number.split('.').map(str::parse).collect() {
+        Ok(parts) => parts,
+        Err(_) => return false,
+    };
+    let [major, minor, patch] = parts[..] else {
+        return false;
+    };
+    major == OLDEST.0 && (minor, patch) >= (OLDEST.1, OLDEST.2)
+}
+
+/// Whether Claude Code is where the app runs it from. A cheap check for
+/// offering the button; generation repeats every check.
+pub(super) fn installed() -> bool {
+    env::var_os("USERPROFILE")
+        .map(|home| Path::new(&home).join(r".local\bin\claude.exe"))
+        .is_some_and(|path| path.is_file())
+}
+
 #[derive(Deserialize)]
 struct ClaudeResult {
     #[serde(rename = "type")]
@@ -388,7 +436,61 @@ struct ClaudeResult {
     result: String,
 }
 
+#[derive(Deserialize)]
+struct ClaudeInit {
+    tools: Vec<serde_json::Value>,
+    mcp_servers: Vec<serde_json::Value>,
+    #[serde(rename = "permissionMode")]
+    permission_mode: String,
+}
+
+/// Read the `stream-json` events. The CLI's own init event must report no
+/// tools, no MCP servers and `dontAsk`, no assistant turn may request a tool,
+/// and exactly one result must follow. Anything else discards the draft.
 fn parse_draft(stdout: &[u8]) -> Result<String, ManualFallback> {
+    let text = std::str::from_utf8(stdout).map_err(|_| InvalidResponse)?;
+    let mut init = None;
+    let mut result = None;
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let event: serde_json::Value = serde_json::from_str(line).map_err(|_| InvalidResponse)?;
+        match event["type"].as_str() {
+            Some("system") if event["subtype"] == "init" => {
+                if init.is_some() {
+                    return Err(IsolationUnverified);
+                }
+                let fields: ClaudeInit =
+                    serde_json::from_value(event).map_err(|_| IsolationUnverified)?;
+                init = Some(fields);
+            }
+            Some("assistant") => {
+                let blocks = event["message"]["content"].as_array();
+                let uses_tool = |block: &serde_json::Value| {
+                    block["type"]
+                        .as_str()
+                        .is_none_or(|kind| kind.ends_with("tool_use"))
+                };
+                if blocks.is_some_and(|blocks| blocks.iter().any(uses_tool)) {
+                    return Err(IsolationUnverified);
+                }
+            }
+            Some("user") => return Err(IsolationUnverified),
+            Some("result") => {
+                if result.is_some() {
+                    return Err(InvalidResponse);
+                }
+                result = Some(line);
+            }
+            _ => {}
+        }
+    }
+    let init = init.ok_or(IsolationUnverified)?;
+    if !init.tools.is_empty() || !init.mcp_servers.is_empty() || init.permission_mode != "dontAsk" {
+        return Err(IsolationUnverified);
+    }
+    parse_result(result.ok_or(InvalidResponse)?.as_bytes())
+}
+
+fn parse_result(stdout: &[u8]) -> Result<String, ManualFallback> {
     let envelope: ClaudeResult = serde_json::from_slice(stdout).map_err(|_| InvalidResponse)?;
     if envelope.event_type != "result"
         || envelope.subtype != "success"

@@ -31,9 +31,10 @@ pub struct CommitMessageRequest<'a> {
     pub checkout: &'a Path,
     /// Complete UTF-8 patch for the included changes, supplied by the caller.
     pub diff: &'a [u8],
-    /// Digest of an independently verified, approved Claude Code 2.1.332 binary.
-    /// Supply this from trusted application configuration, never from a checkout
-    /// or by accepting the digest of whatever executable discovery finds.
+    /// Optional digest pinning one reviewed Claude Code binary. Supply it from
+    /// trusted build configuration, never from a checkout. Without it, any
+    /// Claude Code from 2.1.332 within major version 2 is used, and each run
+    /// still checks the CLI's init event for an empty tool list.
     pub reviewed_claude_sha256: Option<[u8; 32]>,
 }
 
@@ -56,6 +57,15 @@ pub enum ManualFallback {
     OutputTooLarge,
     InvalidResponse,
     CliFailed,
+}
+
+/// Whether a provider whose isolation was proven is installed where the app
+/// runs it from. Only Claude Code is proven (docs/spikes/ai-commit).
+pub fn proven_provider() -> Option<Provider> {
+    #[cfg(windows)]
+    return windows::installed().then_some(Provider::ClaudeCode);
+    #[cfg(not(windows))]
+    None
 }
 
 /// Return a validated plain-text draft or a category suitable for manual entry.
