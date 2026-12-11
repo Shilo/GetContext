@@ -27,7 +27,7 @@
   import { createCommitClient } from './commit-client';
   import type { CommitMemory } from './commit-client';
   import AiSettings from './components/AiSettings.svelte';
-  import { createAiSettingsClient, createNextStepClient, usable } from './next-step-client';
+  import { createAiSettingsClient, createNextStepClient, usable, withNotice } from './next-step-client';
   import type { Assist, GhState, PullRequestMemory } from './next-step-client';
   import { isWriting, nextStep, SETTLE_MS } from './next-step';
   import { STACK_ID } from './message-stack';
@@ -260,9 +260,10 @@
 
   /** Records the notice the user accepted for a route, before the request that needs it. */
   async function acceptNotice(preference: 'aiNotice' | 'aiReviewNotice', route: string) {
-    if (preference === 'aiNotice') aiNotice = route;
-    else aiReviewNotice = route;
-    savePreference(preference, route);
+    const list = withNotice(preference === 'aiNotice' ? aiNotice : aiReviewNotice, route);
+    if (preference === 'aiNotice') aiNotice = list;
+    else aiReviewNotice = list;
+    savePreference(preference, list);
     await preferenceWrites.get(preference);
   }
 

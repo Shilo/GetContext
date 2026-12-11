@@ -8,6 +8,7 @@
   import type { Ask } from '../ai-review';
   import { plural } from '../review-page';
   import { menuKeys, under } from './menu';
+  import { noticed as accepted } from '../next-step-client';
   import type { RouteInfo } from '../next-step-client';
 
   let { reviewTool, walkTool, toRead, busy, flagged, total, reviewed, walking, noticed, onAsk, onStop, onNext, onNotice }: {
@@ -45,7 +46,7 @@
     if (menuOpen) menu.close();
     const route = what === 'review' ? reviewTool : walkTool;
     if (!route) return;
-    if (noticed === route.key) {
+    if (accepted(noticed, route.key)) {
       onAsk(what);
       return;
     }

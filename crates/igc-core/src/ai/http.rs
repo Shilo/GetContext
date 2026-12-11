@@ -5,11 +5,15 @@
 //! route drafts and never reviews.
 //!
 //! The request runs on its own thread; the caller polls cancellation and
-//! the deadline and abandons it the moment either fires. An abandoned
-//! request ends at the same deadline and its answer is dropped.
+//! the deadline and abandons it the moment either fires. The request body
+//! (the input) is released to the connection only while the request is
+//! still wanted, so a Stop during DNS, connect or TLS sends no input. An
+//! abandoned request ends at the same deadline and its answer is dropped.
 
 use super::ManualFallback::{self, *};
 use super::{DraftKind, Secret, Service, draft};
+use std::io::{Cursor, Read};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -38,35 +42,42 @@ pub(super) fn generate(
     let endpoint = service.endpoint();
     let authorization = format!("Bearer {}", key.expose());
     let deadline = Instant::now() + TIMEOUT;
-    let reply = run_abandonable(cancelled, deadline, move || {
-        post(endpoint, &authorization, &body, deadline)
+    let reply = run_abandonable(cancelled, deadline, move |abandoned| {
+        post(endpoint, &authorization, body, abandoned, deadline)
     })?;
     parse(&reply)
 }
 
 /// Run `work` on a thread and return its result, or stop waiting when the
-/// request is cancelled or the deadline passes.
+/// request is cancelled or the deadline passes. `work` gets a flag that is
+/// set the moment the caller stops waiting.
 pub(super) fn run_abandonable<T: Send + 'static>(
     cancelled: &AtomicBool,
     deadline: Instant,
-    work: impl FnOnce() -> Result<T, ManualFallback> + Send + 'static,
+    work: impl FnOnce(Arc<AtomicBool>) -> Result<T, ManualFallback> + Send + 'static,
 ) -> Result<T, ManualFallback> {
     if cancelled.load(Ordering::Acquire) {
         return Err(Cancelled);
     }
+    let abandoned = Arc::new(AtomicBool::new(false));
+    let flag = abandoned.clone();
     let (send, receive) = mpsc::channel();
     std::thread::Builder::new()
         .name("igc-ai-http".into())
         .spawn(move || {
-            let _ = send.send(work());
+            let _ = send.send(work(flag));
         })
         .map_err(|_| ProviderFailed)?;
+    let abandon = |reason| {
+        abandoned.store(true, Ordering::Release);
+        Err(reason)
+    };
     loop {
         if cancelled.load(Ordering::Acquire) {
-            return Err(Cancelled);
+            return abandon(Cancelled);
         }
         if Instant::now() >= deadline {
-            return Err(TimedOut);
+            return abandon(TimedOut);
         }
         match receive.recv_timeout(POLL) {
             Ok(result) => {
@@ -101,10 +112,26 @@ fn request_body(service: Service, model: &str, prompt: &str, input: &str) -> Vec
     serde_json::to_vec(&body).unwrap_or_default()
 }
 
+/// The request body, released only while the request is still wanted.
+struct Gated {
+    body: Cursor<Vec<u8>>,
+    abandoned: Arc<AtomicBool>,
+}
+
+impl Read for Gated {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.abandoned.load(Ordering::Acquire) {
+            return Err(std::io::Error::other("request abandoned"));
+        }
+        self.body.read(buf)
+    }
+}
+
 fn post(
     endpoint: &str,
     authorization: &str,
-    body: &[u8],
+    body: Vec<u8>,
+    abandoned: Arc<AtomicBool>,
     deadline: Instant,
 ) -> Result<Reply, ManualFallback> {
     let remaining = deadline.saturating_duration_since(Instant::now());
@@ -127,7 +154,10 @@ fn post(
         .post(endpoint)
         .header("Authorization", authorization)
         .header("Content-Type", "application/json")
-        .send(body)
+        .send(ureq::SendBody::from_owned_reader(Gated {
+            body: Cursor::new(body),
+            abandoned,
+        }))
         .map_err(|error| match error {
             ureq::Error::Timeout(_) => TimedOut,
             _ => NetworkFailed,
@@ -245,7 +275,7 @@ mod tests {
     #[test]
     fn abandons_on_cancel_and_deadline_without_waiting_for_the_request() {
         let cancelled = AtomicBool::new(false);
-        let slow = || {
+        let slow = |_| {
             std::thread::sleep(Duration::from_secs(5));
             Ok(())
         };
@@ -267,5 +297,38 @@ mod tests {
             Err(Cancelled)
         );
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn an_abandoned_request_releases_no_body() {
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let mut gate = Gated {
+            body: Cursor::new(b"diff".to_vec()),
+            abandoned: abandoned.clone(),
+        };
+        let mut buf = [0; 16];
+        assert_eq!(gate.read(&mut buf).unwrap(), 4);
+        abandoned.store(true, Ordering::Release);
+        assert!(gate.read(&mut buf).is_err());
+
+        // The worker learns it was abandoned as soon as the caller stops.
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let setter = cancelled.clone();
+        let (tell, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            setter.store(true, Ordering::Release);
+        });
+        let result = run_abandonable(
+            &cancelled,
+            Instant::now() + Duration::from_secs(5),
+            move |flag| {
+                std::thread::sleep(Duration::from_millis(150));
+                let _ = tell.send(flag.load(Ordering::Acquire));
+                Ok(())
+            },
+        );
+        assert_eq!(result, Err(Cancelled));
+        assert_eq!(heard.recv_timeout(Duration::from_secs(2)), Ok(true));
     }
 }

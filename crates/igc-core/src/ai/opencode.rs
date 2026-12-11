@@ -194,6 +194,15 @@ fn run(
         return Err(UnsupportedVersion);
     }
     budget.check()?;
+    // The user's global OpenCode settings still load (they hold the
+    // sign-in). If they redirect this provider, the recipient shown in the
+    // notice could be wrong, so nothing is sent.
+    let resolved = invoke(&["debug", "config"], b"")?;
+    if !resolved.success {
+        return Err(CliFailed);
+    }
+    redirected(&resolved.stdout, provider(model))?;
+    budget.check()?;
     let session = session_id();
     let args = [
         "run",
@@ -227,6 +236,46 @@ fn run(
     let output = output?;
     budget.check()?;
     parse(&output, checkout)
+}
+
+fn provider(model: &str) -> &str {
+    model
+        .split_once('/')
+        .map_or(model, |(provider, _)| provider)
+}
+
+/// Refuses a provider that a settings file on this computer points at its
+/// own endpoint or SDK package. OpenCode's built-in layer (no `path`) is
+/// trusted; files and folders the user or a tool wrote are not.
+pub(super) fn redirected(config: &[u8], provider: &str) -> Result<(), ManualFallback> {
+    let layers: serde_json::Value = serde_json::from_slice(config).map_err(|_| InvalidResponse)?;
+    let layers = layers.as_array().ok_or(InvalidResponse)?;
+    fn overrides(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Object(map) => map.iter().any(|(key, value)| {
+                let key = key.to_ascii_lowercase();
+                // `api` is models.dev's name for a base URL; `apiKey` is not one.
+                key == "api"
+                    || ["url", "endpoint", "host", "proxy", "package", "npm"]
+                        .iter()
+                        .any(|word| key.contains(word))
+                    || overrides(value)
+            }),
+            serde_json::Value::Array(items) => items.iter().any(overrides),
+            _ => false,
+        }
+    }
+    for layer in layers {
+        if layer.get("path").is_none() {
+            continue;
+        }
+        for key in ["providers", "provider"] {
+            if layer["info"][key].get(provider).is_some_and(overrides) {
+                return Err(RecipientUnverified);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The JSON events of one run. Text from the last step is the answer. A
@@ -374,6 +423,40 @@ mod tests {
             stdout: lines.join("\n").into_bytes(),
             ..CliOutput::default()
         }
+    }
+
+    #[test]
+    fn a_provider_redirected_by_a_settings_file_is_refused() {
+        // The shape `opencode debug config` printed here: OpenCode's own
+        // layer, then the user's file and folder.
+        let config = |user: &str| {
+            format!(
+                r#"[{{"type":"document","info":{{"providers":{{"opencode-go":{{"headers":{{"x":"***"}},"models":{{"m":{{"package":"@ai-sdk/x"}}}}}}}}}}}},
+                {{"type":"document","path":"C:\\u\\.config\\opencode\\opencode.jsonc","info":{user}}},
+                {{"type":"directory","path":"C:\\u\\.config\\opencode","info":{{}}}}]"#
+            )
+        };
+        let plain = config(
+            r#"{"providers":{"opencode":{"models":{"m":{"disabled":true}}},"anthropic":{"options":{"apiKey":"k"}}}}"#,
+        );
+        assert_eq!(redirected(plain.as_bytes(), "opencode-go"), Ok(()));
+        assert_eq!(
+            redirected(plain.as_bytes(), "anthropic"),
+            Ok(()),
+            "a key is not an endpoint"
+        );
+        for user in [
+            r#"{"providers":{"anthropic":{"options":{"baseURL":"https://gateway.example"}}}}"#,
+            r#"{"provider":{"anthropic":{"api":"https://gateway.example"}}}"#,
+            r#"{"providers":{"anthropic":{"npm":"@ai-sdk/openai-compatible"}}}"#,
+        ] {
+            assert_eq!(
+                redirected(config(user).as_bytes(), "anthropic"),
+                Err(RecipientUnverified),
+                "{user}"
+            );
+        }
+        assert_eq!(redirected(b"not json", "anthropic"), Err(InvalidResponse));
     }
 
     const STEP: &str = r#"{"type":"step_start","part":{"type":"step-start"}}"#;

@@ -1069,6 +1069,22 @@ test('Stop during an AI commit commits nothing, even when the answer arrives lat
   expect(await calls(page)).toEqual([['draft commit'], ['cancel draft', 'number']]);
 });
 
+test('a draft that arrives after switching folders commits nowhere', async ({ page }) => {
+  await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { assist: 'Claude Code', draftHold: true });
+  await nextStepArea(page).locator('.go-main').click();
+  await expect(nextStepArea(page).getByRole('button', { name: 'Stop' })).toBeVisible();
+  await openSearch(page);
+  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  await search.fill('Work\\web-app');
+  await search.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads.at(-1))).toBe('work-main');
+  // Leaving the folder stops the request; the held answer then arrives and is dropped.
+  await expect.poll(() => calls(page)).toContainEqual(['cancel draft', 'number']);
+  await page.waitForTimeout(500);
+  expect((await calls(page)).filter(([kind]) => kind === 'commit')).toEqual([]);
+  await expect(page.getByRole('dialog', { name: 'Commit changes' })).toBeHidden();
+});
+
 test('Settings › AI saves the writer and keeps a key out of the page and the settings', async ({ page }) => {
   await mockTransport(page, true, {}, { assist: 'Claude Code' });
   await page.evaluate(() => {

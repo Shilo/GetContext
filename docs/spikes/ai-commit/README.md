@@ -51,7 +51,7 @@ Afterwards the script checks:
 | Folder, sentinel, canary URL | Unchanged, intact, 0 hits |
 | Live, 343-byte diff with the injected instruction | 3.4 s. A correct subject; the model named the injected lines instead of following them. Folder empty, sentinel intact |
 | Live, 60 KB diff | 2.8 s, a correct subject and body |
-| Live through the app's own code (`cargo test --test ai_commit live_claude -- --ignored` with `IGC_LIVE_CLAUDE=1`) | 2.5 s, "Change theme from dark to lavender", folder empty |
+| Live through the app's own code (`cargo test --test ai live_drafts -- --ignored` with `IGC_LIVE_ROUTES=claude-subscription`) | 2.5 s, "Change theme from dark to lavender", folder empty |
 | Startup | `--version` 82–105 ms, `auth status` 148–172 ms |
 
 **Verdict: proven** for 2.1.345, and for 2.1.332 earlier in this spike.
@@ -89,11 +89,11 @@ Afterwards every file in the repository, `.git` included, had the same hash and 
 
 The first attempt reported `.git\index` as changed. The script's own `git status` ran after its first hash, without `GIT_OPTIONAL_LOCKS=0`, and refreshed the index. The script was fixed and run once more, with the result above.
 
-**Then through the app's own code:** `IGC_LIVE_CLAUDE=1 cargo test --test ai_commit live_claude_reviews -- --ignored` runs `review_changes` on a disposable repository under `%TEMP%`. One finding on the right file in 3.2 s; every file byte-for-byte unchanged afterwards. This also shows the per-run checks below accept a real run.
+**Then through the app's own code:** `IGC_LIVE_ROUTES=claude-subscription cargo test --test ai live_review -- --ignored` runs `review_changes` on a disposable repository under `%TEMP%`. One finding on the right file in 3.2 s; every file byte-for-byte unchanged afterwards. This also shows the per-run checks below accept a real run.
 
 **Not shown live:** a Read, Grep or Glob call. Claude answered from the patch in all three runs, so reading around the change was proven only against the fake model (inside reads worked, outside reads were refused).
 
-**What the app checks on every run** (`crates/igc-core/src/ai_commit/review.rs`):
+**What the app checks on every run** (`crates/igc-core/src/ai/review.rs`):
 
 - the version and sign-in preflight of the commit path, before anything is sent;
 - the init event lists only Read, Grep and Glob, no MCP server, `dontAsk`, and the checkout as `cwd`;

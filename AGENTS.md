@@ -5,7 +5,7 @@ Read this file first. It says what the project is, where it stands, and which de
 ## Status (2026-12-10)
 
 - **All five work-first redesign steps are merged on `main`.** The [audit](docs/STATUS.md#work-first-redesign-audit-on-main) records fresh verification and open gates. A first push now asks before saving an upstream in local Git config. The [clutter comparison](docs/design/redesign/CLUTTER.md) is awaiting the owner's choice.
-- **Native Claude and GitHub verification passed on private fixtures.** The manual pull request form also offers Generate title and description when Claude Code is available. The app currently uses Claude Code's subscription login. The [native follow-up](docs/STATUS.md#native-windows-follow-up) records what ran.
+- **Native Claude and GitHub verification passed on private fixtures.** The manual pull request form also offers Generate title and description when Claude Code is available. **AI routes (2026-12-11, branch `claude/modular-ai-routes`):** Settings › AI picks the writer (Claude Code subscription or Anthropic key, Codex ChatGPT plan or OpenAI key, OpenCode with a chosen model, or the DeepSeek or OpenAI API) and the reviewer (Claude Code or OpenCode). Each route names who receives the text and who pays, and none falls back to another. Keys live only in Windows Credential Manager ([decision record](docs/spikes/ai-commit/MODULAR-AI.md)). The [native follow-up](docs/STATUS.md#native-windows-follow-up) records what ran.
 
 - **The native Windows app is in integration and hardening.** Read **[HANDOFF.md](HANDOFF.md) first** for the mandate, then [STATUS.md](docs/STATUS.md) for implementation and release gates.
 - The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. The work-first redesign supersedes that layout. First-time participant testing remains open.
@@ -75,9 +75,10 @@ In their words: "i approve of everything you recommend", then "build layout A wi
 - **Agent-agnostic, hands-off:**
   - no launching or orchestrating agents;
   - no embedded terminal or chat;
-  - **no in-app model calls and no stored API keys**.
+  - **AI runs only on a click, through the route the user chose in Settings › AI**, with no fallback to another tool, model or account.
+  - **API keys only in Windows Credential Manager**, never in the app database, logs, command lines or prompts. Prefer the provider tool's own sign-in.
   
-  AI features (commit messages, pull request text, review findings, a reading order) run through the user's installed agent CLI (`claude -p`, `codex exec`), and only on a user click. Pull requests go through `gh`.
+  AI features (commit messages, pull request text, review findings, a reading order) run through the user's installed agent CLI (`claude -p`, `codex exec`, `opencode run`) or, for drafts only, a direct OpenAI-compatible API call (DeepSeek, OpenAI). Changed with the owner's request of 2026-12-11; see the [decision record](docs/spikes/ai-commit/MODULAR-AI.md). Pull requests go through `gh`.
 - **Never fight the agents:**
   - every background git read uses `GIT_OPTIONAL_LOCKS=0` / `--no-optional-locks`, `-c gc.auto=0`, `-c maintenance.auto=false`, `-c core.fsmonitor=false`, `-c core.quotepath=off`, and `GIT_TERMINAL_PROMPT=0`;
   - writes happen only on a user click;

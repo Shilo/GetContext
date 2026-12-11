@@ -75,6 +75,17 @@ export function createAiSettingsClient(): AiSettingsClient {
   };
 }
 
+/** Whether the user accepted the notice for `route`: the setting lists accepted routes, one per line. */
+export function noticed(accepted: string | undefined, route: string): boolean {
+  return (accepted ?? '').split('\n').includes(route);
+}
+
+/** The accepted list with `route` added, newest last, at most eight. */
+export function withNotice(accepted: string | undefined, route: string): string {
+  const kept = (accepted ?? '').split('\n').filter((key) => key && key !== route);
+  return [...kept, route].slice(-8).join('\n');
+}
+
 let requests = 0;
 /** A number naming one AI request, so Stop reaches it even before it starts. */
 export function newRequest(): number {

@@ -30,6 +30,25 @@ The `--read-only-root` mode switches off the fixture write scenarios and uses is
 - `--live-repo owner/igc-native-verification-ID` requires approval, a private fixture repository with an initialized default branch, an existing Claude Code subscription login, and a signed-in GitHub CLI. The app reviews the generated defect, commits it with Claude's message, publishes the branch and opens one pull request. Local fixture data is removed after the run. The private repository and pull request remain for inspection.
 - `--live-handoff` requires approval and the installed T3 Code and Codex desktop apps. It creates and copies one synthetic note for each, then invokes the native hand-off. The receiving tools may retain a project or open an unsent draft.
 
+## AI routes in the native app
+
+```powershell
+node tests/e2e/native-ai.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe
+# Fewer routes: --routes claude-subscription,api:deepseek:deepseek-flash --reviewers claude-subscription
+```
+
+This test sends disposable fixture text to real services, and needs approval for that. It uses a temporary repository and app state. It drives these checks:
+
+- a commit draft and a pull request draft for each route;
+- a request naming a route other than the chosen one;
+- Stop;
+- a checkout change while drafting;
+- an invalid DeepSeek key;
+- an unknown model;
+- a review whose bug is only visible against an unchanged file.
+
+It needs signed-in Claude Code, Codex and OpenCode. It also needs `DEEPSEEK_API_KEY`, which it saves to Windows Credential Manager for the run and removes afterwards, unless a key was already saved. Malformed answers are covered by the adapters' unit tests, because real services can't be made to send them.
+
 ## Full-app performance budgets on Windows
 
 Use the same interactive Windows session and `npm ci` prerequisites as the native acceptance smoke. Build the NSIS distribution normally. Build the benchmark executable separately with the `fixture-profile` Cargo feature, which enables the same temp-only state guard as the debug app. Keep the two build outputs separate.

@@ -154,7 +154,8 @@ impl Preference {
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
             Self::AiDrafts => matches!(value, "on" | "off"),
-            Self::AiNotice | Self::AiReviewNotice => value.len() <= 192 && !value.contains('\0'),
+            // The routes whose notice was accepted, one per line.
+            Self::AiNotice | Self::AiReviewNotice => value.len() <= 2048 && !value.contains('\0'),
             Self::AiDraftRoute => igc_core::ai::Route::from_key(value).is_some(),
             Self::AiReviewRoute => igc_core::ai::Route::from_key(value)
                 .is_some_and(|route| route.supports(igc_core::ai::Capability::ReviewFindings)),

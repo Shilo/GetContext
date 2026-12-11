@@ -403,7 +403,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await page.getByLabel('Theme').selectOption('dark', wait);
   // Claude Code may be installed here, which turns AI drafting on. This run checks the manual commit
   // form and must never call a real model, so it turns drafting off the way a user would.
-  await page.getByLabel(/^Agent writes commit messages/).uncheck(wait);
+  await page.getByLabel(/^AI writes commit messages/).uncheck(wait);
   await expect.poll(() => page.evaluate(() => window.__TAURI_INTERNALS__.invoke('get_preferences'))
     .then(({ aiDrafts }) => aiDrafts), wait).toBe('off');
   await capture('settings-dark');

@@ -70,7 +70,7 @@ Branch create. Free up space Step 2 (dependencies-only removal, Idle tier, squas
 `igc` CLI and `igc://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
 
 ### Explicitly out (or much later)
-Launching or orchestrating agents · embedded terminal · built-in LLM / API keys · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
+Launching or orchestrating agents · embedded terminal · API keys outside Windows Credential Manager · AI fallback between routes · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
 
 ---
 
@@ -351,3 +351,4 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 | Layout | Checkout picker and collapsed rail, 12 controls → **layout A, "One page"**: sidebar, one page, notes margin | Owner's choice between two layouts shown side by side ([REDESIGN §11](design/REDESIGN.md)). It costs more on screen: 38 controls open, 21 collapsed |
 | Fonts | Segoe UI Variable and bundled JetBrains Mono → **Bahnschrift and Cascadia Code**, both part of Windows 11 | Part of the chosen UI; nothing to bundle |
 | Session titles on rows | Open → **later, optional** | The design works on what Git knows |
+| AI routes (2026-12-11) | Claude Code subscription only, "no stored key" → **a chosen route per task: Claude Code, Codex, OpenCode, or the DeepSeek or OpenAI API for drafts; Claude Code or OpenCode for review. Keys only in Windows Credential Manager; no fallback between routes** | The owner asked for working Claude, Codex, OpenCode and DeepSeek paths in subscription and key modes. [Decision record](spikes/ai-commit/MODULAR-AI.md) |

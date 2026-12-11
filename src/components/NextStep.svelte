@@ -1,12 +1,13 @@
 <script lang="ts">
   import { ArrowUp, Check, ChevronDown, ExternalLink, Sparkles, X } from '@lucide/svelte';
+  import { onDestroy } from 'svelte';
   import CommitBox from './CommitBox.svelte';
   import { menuKeys } from './menu';
   import type { CheckoutStatus } from '../client';
   import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory } from '../commit-client';
   import type { Step } from '../next-step';
-  import { newRequest, splitDraft, usable } from '../next-step-client';
+  import { newRequest, noticed, splitDraft, usable } from '../next-step-client';
   import type { Assist, GhState, NextStepClient, PullRequestMemory, RouteInfo } from '../next-step-client';
   import type { ReviewPage } from '../review-client';
   import { plural } from '../review-page';
@@ -76,6 +77,19 @@
     if (request !== undefined) void client.cancelDraft(request);
   }
 
+  /**
+   * Set when the user leaves this folder: a draft that arrives later is
+   * dropped, so it can never commit or publish in a folder no longer shown.
+   */
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
+    stop();
+  });
+
+  /** Whether a draft for request `id` in `folder` may still be used. */
+  const wanted = (id: number, folder: string) => !gone && !stopRequested && request === id && checkoutId === folder;
+
   function message(failure: unknown): string {
     return failure instanceof Error ? failure.message : String(failure);
   }
@@ -97,7 +111,7 @@
 
   /** The first draft through a route names who gets the input and who pays, once per route. */
   function withNotice(route: RouteInfo, run: () => void) {
-    if (aiNotice === route.key) {
+    if (noticed(aiNotice, route.key)) {
       run();
       return;
     }
@@ -144,12 +158,14 @@
     const snapshot = status;
     const files = groupFiles(snapshot);
     const id = startRequest();
+    const folder = checkoutId;
     busy = 'Writing message…';
     try {
       const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
       // A Stop during preparation reaches the draft too: the request starts cancelled.
-      const draft = await client.draftCommit(checkoutId, preview.id, route.key, id);
-      if (!draft.text || stopRequested || request !== id) {
+      const draft = await client.draftCommit(folder, preview.id, route.key, id);
+      if (gone || checkoutId !== folder) return;
+      if (!draft.text || !wanted(id, folder)) {
         commitBox.start({ push: thenPush, fallback: draft.text ? 'Stopped. Nothing was committed.' : draft.fallback ?? undefined });
         return;
       }
@@ -231,11 +247,13 @@
     const target = currentTarget();
     if (!target) return;
     const id = startRequest();
+    const folder = checkoutId;
     busy = 'Writing title and description…';
     try {
-      const draft = await client.draftPullRequest(checkoutId, route.key, id, target.head);
+      const draft = await client.draftPullRequest(folder, route.key, id, target.head);
+      if (gone || checkoutId !== folder) return;
       busy = '';
-      if (stopRequested || request !== id) {
+      if (!wanted(id, folder)) {
         writeYourself('create', suggestedTitle(), '', 'Stopped. Nothing was published.');
         return;
       }
@@ -260,11 +278,13 @@
     const target = currentTarget();
     if (!target) return;
     const id = startRequest();
+    const folder = checkoutId;
     busy = 'Writing title and description…';
     formError = '';
     try {
-      const draft = await client.draftPullRequest(checkoutId, route.key, id, target.head);
-      if (stopRequested || request !== id) {
+      const draft = await client.draftPullRequest(folder, route.key, id, target.head);
+      if (gone || checkoutId !== folder) return;
+      if (!wanted(id, folder)) {
         formError = 'Stopped. Your title and description are unchanged.';
         return;
       }

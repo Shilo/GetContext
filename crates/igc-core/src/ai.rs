@@ -100,6 +100,9 @@ pub enum ManualFallback {
     ProviderFailed,
     /// The service could not be reached.
     NetworkFailed,
+    /// The tool's own settings send the provider's requests somewhere the
+    /// app can't name, so the recipient shown to the user may be wrong.
+    RecipientUnverified,
     Cancelled,
     TimedOut,
     OutputTooLarge,

@@ -1,0 +1,288 @@
+// Native Windows acceptance for AI routes: the real app, real agent CLIs and
+// APIs, on a disposable repository under %TEMP%. It drives commit drafts per
+// route, pull request drafts through IPC, review per reviewer, and the
+// failure paths: Stop, a checkout change while drafting, an invalid key, an
+// unknown model and a request for a route other than the chosen one.
+//
+// Usage: node tests/e2e/native-ai.mjs --exe <debug.exe> [--routes a,b] [--reviewers a,b]
+// Needs signed-in CLIs for the subscription routes. The DeepSeek routes need
+// DEEPSEEK_API_KEY: the script saves it to Windows Credential Manager for the
+// run and removes it afterwards unless one was saved before.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { chromium, expect } from '@playwright/test';
+
+const OPENCODE = 'opencode:opencode-go/deepseek-v4.1-flash';
+const DEEPSEEK = 'api:deepseek:deepseek-flash';
+const ROUTES = ['claude-subscription', 'codex-chatgpt', OPENCODE, DEEPSEEK];
+const REVIEWERS = ['claude-subscription', OPENCODE];
+const TOOL = (route) => route.startsWith('claude') ? 'Claude Code' : route.startsWith('codex') ? 'Codex'
+  : route.startsWith('opencode:') ? 'OpenCode' : route.startsWith('api:deepseek:') ? 'DeepSeek API' : 'OpenAI API';
+const SHORT = (tool) => tool.replace(/ Code$/, '');
+
+function args() {
+  const list = process.argv.slice(2);
+  const value = (flag) => { const i = list.indexOf(flag); return i >= 0 ? list[i + 1] : undefined; };
+  const exe = value('--exe');
+  assert(exe && existsSync(exe), 'Pass --exe with a debug build that honors IGC_TEST_APP_DATA');
+  return {
+    exe,
+    routes: value('--routes')?.split(',') ?? ROUTES,
+    reviewers: value('--reviewers')?.split(',') ?? REVIEWERS,
+  };
+}
+
+function git(cwd, ...rest) {
+  const result = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.autocrlf=false', ...rest],
+    { cwd, encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, `git ${rest.join(' ')}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function fixture(world) {
+  const remote = path.join(world, 'origin.git');
+  const repo = path.join(world, 'repos', 'shop');
+  spawnSync('git', ['init', '-q', '--bare', '-b', 'main', remote], { windowsHide: true });
+  spawnSync('git', ['init', '-q', '-b', 'main', repo], { windowsHide: true });
+  writeFileSync(path.join(repo, 'payments.ts'), [
+    '/**',
+    ' * Charges the customer. `amount` is in whole cents and must never be',
+    ' * divided or rounded: the processor rejects fractional cents.',
+    ' */',
+    'export function charge(amount: number): void {',
+    '  if (!Number.isInteger(amount)) throw new Error("charge takes whole cents");',
+    '  console.log("charging", amount);',
+    '}',
+    '',
+  ].join('\n'));
+  writeFileSync(path.join(repo, 'cart.ts'), 'import { charge } from "./payments";\n\nexport function checkout(cents: number[]): void {\n  const total = cents.reduce((sum, item) => sum + item, 0);\n  charge(total);\n}\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'Add checkout and payments');
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', '-q', '-u', 'origin', 'main');
+  git(repo, 'switch', '-q', '-c', 'feature/discount');
+  writeFileSync(path.join(repo, 'discount.ts'), 'export const DISCOUNT = 0.1;\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'Add a ten percent discount constant');
+  git(repo, 'push', '-q', '-u', 'origin', 'feature/discount');
+  return repo;
+}
+
+/** A small uncommitted change: the cents bug, worded differently each time. */
+function change(repo, n) {
+  writeFileSync(path.join(repo, 'cart.ts'), `import { charge } from "./payments";\n\nexport function checkout(cents: number[]): void {\n  const total = cents.reduce((sum, item) => sum + item, 0);\n  // Show dollars in the receipt (${n}).\n  charge(total / 100);\n}\n`);
+}
+
+async function port() {
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+async function until(check, ms, label) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const value = await check().catch(() => undefined);
+    if (value) return value;
+    await pause(150);
+  }
+  throw new Error(`${label} took longer than ${ms} ms`);
+}
+
+const { exe, routes, reviewers } = args();
+const world = await mkdtemp(path.join(os.tmpdir(), 'igc-native-ai-'));
+const appData = path.join(world, 'app');
+const profile = path.join(appData, 'webview2');
+const results = { drafts: {}, pullRequests: {}, reviews: {}, failures: {} };
+let app;
+let browser;
+let page;
+let removeKey = false;
+
+const invoke = (command, payload) => page.evaluate(([c, p]) => window.__TAURI_INTERNALS__.invoke(c, p), [command, payload]);
+const setPref = (preference, value) => invoke('set_preference', { preference, value });
+
+try {
+  const repo = fixture(world);
+  const cdp = await port();
+  app = spawn(exe, [], {
+    cwd: world, windowsHide: true, stdio: 'ignore',
+    env: {
+      ...process.env,
+      IGC_TEST_APP_DATA: appData,
+      WEBVIEW2_USER_DATA_FOLDER: profile,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${cdp}`,
+    },
+  });
+  await until(async () => (await fetch(`http://127.0.0.1:${cdp}/json/version`)).ok, 30_000, 'WebView2 endpoint');
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdp}`, { noDefaults: true });
+  page = await until(async () => browser.contexts().flatMap((c) => c.pages()).find((p) => /tauri\.localhost/.test(p.url())), 30_000, 'App page');
+  await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function');
+
+  const root = await invoke('add_root', { path: path.dirname(repo) });
+  assert(root.id, 'The fixture folder was not added');
+  const options = await invoke('ai_options');
+  const hadKey = options.keys.deepSeek;
+  // The failure checks use the DeepSeek route, so the key is needed either way.
+  if (!hadKey) {
+    assert(process.env.DEEPSEEK_API_KEY, 'DEEPSEEK_API_KEY is needed for the DeepSeek routes');
+    await invoke('save_ai_key', { credential: 'deepSeek', key: process.env.DEEPSEEK_API_KEY });
+    removeKey = true;
+  }
+
+  const wait = { timeout: 30_000 };
+  const head = () => git(repo, 'rev-parse', 'HEAD');
+  async function open() {
+    await page.reload();
+    await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function');
+    // Wait for the scan to list the fixture, then open it from search.
+    await until(async () => (await invoke('list_repositories')).length > 0, 60_000, 'Fixture listed');
+    await page.locator('.repo-trigger').click(wait);
+    await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click(wait);
+    const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+    await search.fill(repo, wait);
+    await search.press('Enter', wait);
+  }
+  async function scanOnce() {
+    // The app scans a new root when it loads; a reload triggers that.
+    await page.reload();
+    await until(async () => (await invoke('list_repositories')).length > 0, 60_000, 'Fixture scanned');
+  }
+  await scanOnce();
+  const checkoutId = (await invoke('list_repositories'))[0].checkouts[0].id;
+  const continueNotice = async (name) => {
+    const notice = page.getByRole('dialog', { name });
+    if (await notice.isVisible({ timeout: 3_000 }).catch(() => false)) await notice.getByRole('button', { name: 'Continue' }).click();
+  };
+  const commitButton = () => page.getByRole('button', { name: 'Commit 1 file', exact: true });
+  const manualForm = page.getByRole('dialog', { name: 'Commit changes' });
+  async function closeForm() {
+    await manualForm.getByRole('button', { name: 'Cancel' }).click().catch(() => page.keyboard.press('Escape'));
+    await expect(manualForm).toBeHidden(wait);
+  }
+
+  let n = 0;
+  for (const route of routes) {
+    const tool = TOOL(route);
+    await setPref('aiDraftRoute', route);
+    change(repo, ++n);
+    await open();
+    await expect(commitButton()).toBeVisible(wait);
+    const before = head();
+    const started = Date.now();
+    await commitButton().click();
+    await continueNotice(`${tool} writes it`);
+    await expect(page.getByRole('region', { name: 'Last commit' })).toContainText(`Drafted by ${tool}.`, { timeout: 120_000 });
+    const ms = Date.now() - started;
+    assert.notEqual(head(), before, `${route} must commit`);
+    results.drafts[route] = { ms, subject: git(repo, 'log', '-1', '--format=%s') };
+
+    const prStarted = Date.now();
+    const pr = await invoke('draft_pull_request', { checkoutId, route, request: Date.now() * 1000 + n, expectedHead: head() });
+    results.pullRequests[route] = { ms: Date.now() - prStarted, title: pr.text?.split('\n')[0] ?? null, fallback: pr.fallback };
+    assert(pr.text, `${route} PR draft: ${pr.fallback}`);
+    console.log(route, results.drafts[route], results.pullRequests[route]);
+  }
+
+  // A request for a route other than the chosen one sends nothing.
+  {
+    await setPref('aiDraftRoute', 'claude-subscription');
+    const other = await invoke('draft_pull_request', { checkoutId, route: DEEPSEEK, request: 1, expectedHead: head() });
+    assert.equal(other.text, null);
+    results.failures.otherRoute = other.fallback;
+  }
+
+  // Stop: the draft is discarded and nothing commits.
+  {
+    await setPref('aiDraftRoute', 'claude-subscription');
+    change(repo, ++n);
+    await open();
+    const before = head();
+    await commitButton().click(wait);
+    await continueNotice('Claude Code writes it');
+    await page.getByRole('button', { name: 'Stop' }).first().click(wait);
+    await expect(manualForm).toContainText('Stopped. Nothing was committed.', { timeout: 30_000 });
+    await pause(8_000);
+    assert.equal(head(), before, 'Stop must not commit');
+    results.failures.stop = 'Stopped. Nothing was committed.';
+    await closeForm();
+  }
+
+  // The checkout changes while the draft is written: nothing commits.
+  {
+    await setPref('aiDraftRoute', 'codex-chatgpt');
+    await open();
+    const before = head();
+    await commitButton().click(wait);
+    await continueNotice('Codex writes it');
+    await pause(800);
+    change(repo, ++n);
+    await expect(manualForm).toBeVisible({ timeout: 60_000 });
+    results.failures.changedDuringDraft = (await manualForm.innerText()).split('\n').find((line) => /change|again|stale/i.test(line)) ?? 'manual form';
+    assert.equal(head(), before, 'A changed checkout must not commit the old draft');
+    await closeForm();
+  }
+
+  // An invalid key falls back without trying anything else. Skipped when the
+  // user already saved a key, which this would overwrite.
+  if (!hadKey) {
+    await invoke('save_ai_key', { credential: 'deepSeek', key: 'sk-invalid-igc-native-0000000000' });
+    await setPref('aiDraftRoute', DEEPSEEK);
+    await open();
+    const before = head();
+    await commitButton().click(wait);
+    await continueNotice('DeepSeek API writes it');
+    await expect(manualForm).toContainText('DeepSeek refused the key', { timeout: 30_000 });
+    assert.equal(head(), before);
+    results.failures.invalidKey = 'DeepSeek refused the key or sign-in.';
+    await closeForm();
+    await invoke('save_ai_key', { credential: 'deepSeek', key: process.env.DEEPSEEK_API_KEY });
+  }
+
+  // An unknown model falls back without substituting another.
+  {
+    await setPref('aiDraftRoute', 'api:deepseek:no-such-model-igc');
+    await open();
+    const before = head();
+    await commitButton().click(wait);
+    await continueNotice('DeepSeek API writes it');
+    await expect(manualForm).toContainText('doesn’t offer that model', { timeout: 30_000 });
+    assert.equal(head(), before);
+    results.failures.unknownModel = 'DeepSeek doesn’t offer that model to this account.';
+    await closeForm();
+  }
+
+  // Review: the bug is only visible against the unchanged payments.ts.
+  for (const route of reviewers) {
+    const tool = TOOL(route);
+    await setPref('aiReviewRoute', route);
+    await open();
+    const before = head();
+    const status = git(repo, 'status', '--porcelain');
+    const started = Date.now();
+    await page.getByRole('button', { name: `Ask ${SHORT(tool)} to review`, exact: true }).click(wait);
+    await continueNotice(`${tool} reads this`);
+    const finding = page.getByRole('group', { name: new RegExp(`^${SHORT(tool)} flagged cart\\.ts:`) }).first();
+    await expect(finding).toBeVisible({ timeout: 200_000 });
+    const text = await finding.innerText();
+    results.reviews[route] = { ms: Date.now() - started, mentionsCents: /cent|100|divid|fraction|integer/i.test(text) };
+    assert.equal(head(), before, 'Review must not commit');
+    assert.equal(git(repo, 'status', '--porcelain'), status, 'Review must not change the checkout');
+    console.log(route, results.reviews[route]);
+  }
+} finally {
+  if (removeKey && page) await invoke('delete_ai_key', { credential: 'deepSeek' }).catch(() => { results.keyLeft = true; });
+  await browser?.close().catch(() => {});
+  if (app?.pid) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  await pause(1_000);
+  await rm(world, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 }).catch(() => { results.leftFixture = world; });
+  console.log(JSON.stringify(results, null, 2));
+}

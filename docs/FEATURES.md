@@ -16,7 +16,7 @@ What that means in practice:
 |---|---|
 | Understand how agents use git (worktrees, branches, trailers) | Launch, run, schedule or orchestrate agents |
 | Show agent output clearly, live, across all repos | Host a terminal, chat panel or task queue |
-| Hand context back to the agent in one click (notes, prompts, "Open in…") | Make its own model calls or store API keys. AI help (commit messages, pull request text, review findings, a reading order) runs through the user's installed agent CLI, and only on a click |
+| Hand context back to the agent in one click (notes, prompts, "Open in…") | Run AI without a click, or switch the tool, model or account on its own. AI help (commit messages, pull request text, review findings, a reading order) runs through the route chosen in Settings › AI: the user's agent CLI or, for drafts, a direct API call with a key kept in Windows Credential Manager |
 | Stay out of the agents' way (lock-free reads, no repo writes) | Change agent config, hooks or repo settings on its own |
 | Work with *any* agent tool | Tie itself to one vendor |
 
@@ -98,8 +98,8 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Nothing commits, pushes or opens a pull request without a click.** A first push also asks before setting the branch's upstream in local Git config. This includes Commit and push and pull requests for branches without an upstream.
 - **Progressive disclosure for manual work:** "Write the message myself" expands the classic summary and description fields, and "Choose which files" shows the file checkboxes. A setting, "Review message before committing", shows the generated message for approval first (off by default).
 - **Fallback:** if no agent CLI is detected, the manual fields are the default and the ✦ button explains how to enable it. If `gh` is missing or signed out, the step after a commit is Push, and the menu says how to enable pull requests (proposed; [CONCERNS §2b](CONCERNS.md)).
-- **Rules:** the app makes no model calls of its own and stores no API keys. Claude Code drafting runs non-interactively with no tools and a one-time disclosure. A draft over the input limit falls back to manual entry. AI review shares the Settings › AI switch and uses Read, Grep and Glob.
-- **Authentication:** the built-in Claude Code route currently uses the CLI's existing first-party Claude subscription login. CLI-managed API credentials and Codex authentication are proposed follow-up work. The Git client would still keep no key.
+- **Rules:** drafting runs non-interactively with no tools, after a one-time disclosure per route that names the recipient and who pays. A draft over the input limit, or any failure, falls back to manual entry and never to another route. AI review shares the Settings › AI switch and is read-only inside the checkout.
+- **Routes (2026-12-11):** drafts through Claude Code (subscription or Anthropic key), Codex (ChatGPT plan or OpenAI key), OpenCode with a chosen model, or the DeepSeek or OpenAI API. Review through Claude Code or OpenCode. API keys live only in Windows Credential Manager. Evidence and the routes left out (Vercel AI SDK and Gateway, OpenRouter) are in the [decision record](spikes/ai-commit/MODULAR-AI.md).
 - Concerns and open questions: [CONCERNS §2](CONCERNS.md) and [§2b](CONCERNS.md).
 
 ### 1.6 Agent recognition: **v1** (labels only)
@@ -150,7 +150,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Pull requests from cloud agents** that have no folder on this computer, listed in Recent work: later and opt-in, because they need network calls in the background. Creating a pull request and showing its status for the open checkout moved to [§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request).
 
 ### 1.10 Deliberately **out**
-Launching or orchestrating agents · built-in chat or terminal · in-app model calls or stored API keys · any AI run the user did not click for (background review, automatic diff summaries, risk scores) · committing, pushing or opening a pull request without a click · issues and team features · transcript or checkpoint viewers · injecting messages into running agent sessions · auto-deleting worktrees · MCP server in v1. An MCP endpoint that lets an agent *pull the human's review notes* is the one idea worth revisiting later, and it fits the hand-off philosophy.
+Launching or orchestrating agents · built-in chat or terminal · API keys anywhere but Windows Credential Manager · switching AI routes on the user's behalf · any AI run the user did not click for (background review, automatic diff summaries, risk scores) · committing, pushing or opening a pull request without a click · issues and team features · transcript or checkpoint viewers · injecting messages into running agent sessions · auto-deleting worktrees · MCP server in v1. An MCP endpoint that lets an agent *pull the human's review notes* is the one idea worth revisiting later, and it fits the hand-off philosophy.
 
 The sanctioned AI features are commit messages, pull request titles and descriptions, review findings and a reading order. Each runs through the user's CLI on a click. AI review was on this list until 2026-12-10, when the owner approved it on those terms ([REDESIGN §9](design/REDESIGN.md)).
 
@@ -222,6 +222,6 @@ Ask, in order:
 1. **Does it help the human see, understand or accept what an agent did?** → candidate.
 2. **Does it hand control back to the agent with better context?** → strong candidate.
 3. **Does it make the app a place where work happens** (running agents, chatting, editing code, terminals)? → **out**.
-4. **Does it need an in-app model call or API key, or run AI without a click?** → out. Delegate to the user's installed agent CLI on a click instead, as AI commit does.
+4. **Does it run AI without a click, or outside the route the user chose?** → out. Use the chosen route on a click instead, as AI commit does.
 5. **Would a GitHub Desktop user understand it without a tutorial?** If not, hide it behind the palette.
 6. **Does it add another always-visible control?** → justify it against the visual-clutter and cognitive-load criteria ([CONCERNS §1](CONCERNS.md)), or put it in tier 2 (hover/selection) or tier 3 (menus/palette).

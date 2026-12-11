@@ -294,8 +294,9 @@ pub fn authorize(
     if !route.supports(capability) {
         return Err("The chosen tool doesn’t do this. Choose another in Settings › AI.");
     }
+    // The routes whose notice the user accepted, one per line.
     let noticed = setting(app, scope.notice_key()).ok().flatten();
-    if noticed.as_deref() != Some(requested) {
+    if !noticed.is_some_and(|accepted| accepted.lines().any(|key| key == requested)) {
         return Err("Confirm where the text goes before the app sends it.");
     }
     let secret = match route.credential() {
@@ -340,6 +341,9 @@ pub fn fallback_text(route: &Route, reason: ManualFallback) -> String {
         ManualFallback::ModelUnavailable => format!("{} doesn’t offer that model to this account. Choose another in Settings › AI.", route.recipient()),
         ManualFallback::RateLimited => format!("{} says a usage, rate or balance limit was reached.", route.recipient()),
         ManualFallback::NetworkFailed => format!("The app couldn’t reach {}.", route.recipient()),
+        ManualFallback::RecipientUnverified => format!(
+            "Your {tool} settings send this provider’s requests to their own endpoint, so the app can’t say who would receive the text, and sent nothing. Choose another model in Settings › AI."
+        ),
         ManualFallback::TimedOut => format!("{tool} took too long, so the app stopped it."),
         ManualFallback::UnsupportedVersion => format!("This {tool} version is older than the one the app verified."),
         ManualFallback::UnverifiedLauncher | ManualFallback::IsolationUnverified => {
@@ -351,9 +355,13 @@ pub fn fallback_text(route: &Route, reason: ManualFallback) -> String {
 }
 
 /// Cancellation flags by request. A Stop that arrives before its request
-/// registers is kept, so the request starts already cancelled.
+/// registers is kept, so the request starts already cancelled. Entries are
+/// pruned by age, never by count, so an early Stop is not forgotten.
 #[derive(Default)]
-pub struct Requests(Mutex<HashMap<u64, Arc<AtomicBool>>>);
+pub struct Requests(Mutex<HashMap<u64, (Arc<AtomicBool>, std::time::Instant)>>);
+
+/// Longer than any request's deadline, so a pruned entry can't be waited on.
+const KEEP: std::time::Duration = std::time::Duration::from_secs(600);
 
 impl Requests {
     fn flag(&self, id: u64) -> Arc<AtomicBool> {
@@ -361,22 +369,34 @@ impl Requests {
             .0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if flags.len() > 64 {
-            flags.retain(|_, flag| !flag.load(Ordering::Acquire));
-        }
-        flags.entry(id).or_default().clone()
+        let now = std::time::Instant::now();
+        flags.retain(|_, (_, at)| now.duration_since(*at) < KEEP);
+        flags
+            .entry(id)
+            .or_insert_with(|| (Arc::default(), now))
+            .0
+            .clone()
     }
 
-    /// The flag for a new request. Starting one stops any other: one AI
-    /// request runs at a time per kind.
+    /// The flag for a new request. Starting one stops any earlier one: one
+    /// AI request runs at a time per kind. A request that was stopped before
+    /// it started stops nothing else, and never one that started after it.
     pub fn start(&self, id: u64) -> Arc<AtomicBool> {
         let flag = self.flag(id);
+        if flag.load(Ordering::Acquire) {
+            return flag;
+        }
         let flags = self
             .0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        for (other, flag) in flags.iter() {
-            if *other != id {
+        // A newer request exists, so the user has moved on from this one.
+        if flags.keys().any(|other| *other > id) {
+            flag.store(true, Ordering::Release);
+            return flag;
+        }
+        for (other, (flag, _)) in flags.iter() {
+            if *other < id {
                 flag.store(true, Ordering::Release);
             }
         }
@@ -466,6 +486,31 @@ mod tests {
         assert!(!second.load(Ordering::Acquire));
         requests.finish(9);
         assert!(!requests.cancelled(9));
+    }
+
+    #[test]
+    fn many_stops_never_forget_an_early_one_and_a_late_stopped_request_stops_nothing() {
+        let requests = Requests::default();
+        requests.cancel(1);
+        for id in 100..300 {
+            requests.cancel(id);
+        }
+        assert!(
+            requests.start(1).load(Ordering::Acquire),
+            "a Stop before registering survives many others"
+        );
+        let newer = requests.start(500);
+        // An older request, stopped before it registered, arrives late.
+        requests.cancel(400);
+        assert!(requests.start(400).load(Ordering::Acquire));
+        assert!(
+            !newer.load(Ordering::Acquire),
+            "the late, stopped request must not stop the newer one"
+        );
+        // A late older request that wasn't stopped starts cancelled and
+        // leaves the newer one running.
+        assert!(requests.start(450).load(Ordering::Acquire));
+        assert!(!newer.load(Ordering::Acquire));
     }
 
     #[test]

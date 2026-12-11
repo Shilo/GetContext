@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CheckoutStatus, FileChange } from './client';
 import { ENABLE_PULL_REQUESTS, isWriting, nextStep, SETTLE_MS } from './next-step';
 import type { StepInput } from './next-step';
-import { splitDraft } from './next-step-client';
+import { noticed, splitDraft, withNotice } from './next-step-client';
 import type { PullRequest } from './next-step-client';
 
 const file = (path: string, kind: FileChange['kind'] = 'ordinary'): FileChange => ({ path, index: '', worktree: 'M', kind });
@@ -73,5 +73,20 @@ describe('the next step', () => {
   it('splits a draft into a title and a body', () => {
     expect(splitDraft('Add login\r\n\r\nWhy:\nUsers asked.\n')).toEqual({ title: 'Add login', body: 'Why:\nUsers asked.' });
     expect(splitDraft('Only a title')).toEqual({ title: 'Only a title', body: '' });
+  });
+});
+
+describe('accepted notices', () => {
+  it('remember each route separately, newest last, and match keys exactly', () => {
+    let list = withNotice(undefined, 'claude-subscription');
+    list = withNotice(list, 'codex-chatgpt');
+    list = withNotice(list, 'claude-subscription');
+    expect(list).toBe('codex-chatgpt\nclaude-subscription');
+    expect(noticed(list, 'codex-chatgpt')).toBe(true);
+    expect(noticed(list, 'codex')).toBe(false);
+    expect(noticed('Claude Code', 'claude-subscription')).toBe(false);
+    for (let i = 0; i < 12; i += 1) list = withNotice(list, `api:openai:m${i}`);
+    expect(list.split('\n')).toHaveLength(8);
+    expect(noticed(list, 'api:openai:m11')).toBe(true);
   });
 });
