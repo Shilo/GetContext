@@ -2,6 +2,8 @@
 
 Updated 2026-12-11. This is the one list of what is left. Details live in the linked docs: [STATUS](docs/STATUS.md) says what is verified, [CONCERNS](docs/CONCERNS.md) explains each concern, and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
 
+**Paused (2026-12-11):** the owner paused new tasks after the AI routes merged on `main` (`53470a5`). Don't start anything from this list until they resume work; the "Needs the owner" items come first.
+
 ## Needs the owner
 
 - [ ] **Your OpenCode sessions.** About 100 of your OpenCode sessions were hidden during testing on 2026-12-11, before the "delete only the IDs I created" rule. A copy taken beforehand is at `C:\Users\shilo\opencode-recovery-2026-12-11`. Decide whether to restore them.
