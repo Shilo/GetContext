@@ -83,6 +83,20 @@ The same run covered the failure paths:
 
 None of them committed. The run saved the DeepSeek key to Credential Manager and removed it afterwards; `cmdkey /list` showed no app entry.
 
+**Footprint** (`tests/e2e/performance.mjs`, optimized `fixture-profile` builds of base `7d1dcba` and this branch, run back to back on the same machine, five warm launches each):
+
+| Measure | Base `7d1dcba` | This branch | Change |
+| --- | ---: | ---: | ---: |
+| Release executable | 8,543,232 B | 8,897,536 B | +354 KB (+4.1%) |
+| Unsigned NSIS installer | 4,904,418 B | 5,033,647 B | +129 KB (+2.6%) |
+| Initial frontend, gzip | 254,908 B | 258,306 B | +3.4 KB (+1.3%) |
+| First run, fresh profile | 726 ms | 755 ms | within noise |
+| Warm launch to sidebar, p50 | 972 ms | 696 ms | within noise (runs ranged 618–1094 ms) |
+| Hot checkout status, p50 | 155.9 ms | 149.1 ms | within noise |
+| Idle private working set over the blank shell | 103.1 MB | 103.9 MB | +0.8 MB (+0.8%) |
+
+Both builds miss the same three budgets they missed before: initial frontend (150 kB), hot status (100 ms), and idle memory against the VS Code reference. AI routes add no startup work. Drafts run only on a click, and each draft's latency is in the tables above. On this machine, WebView2 158 kept the fixture's debug-port browser alive after the benchmark killed the app, for both builds. The drain step now ends those processes after 25 s, only when their command line names the disposable fixture profile, and reports it.
+
 **Isolation probes:**
 
 - **Claude.** With `ANTHROPIC_API_KEY` set, `auth status` reports `api_key` from `ANTHROPIC_API_KEY`, overriding the subscription. That is why the subscription route strips the variable and verifies the source. Reads outside the cwd are denied in `dontAsk`.

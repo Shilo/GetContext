@@ -13,12 +13,20 @@ function Test-ProfileProcess($Process) {
 
 if ($Mode -eq 'Drain') {
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    while (@(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
-        Where-Object { Test-ProfileProcess $_ }).Count) {
-        if ($timer.Elapsed.TotalSeconds -ge 25) { throw 'The fixture WebView2 profile did not drain' }
+    $orphaned = 0
+    while (($left = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
+        Where-Object { Test-ProfileProcess $_ })).Count) {
+        if ($timer.Elapsed.TotalSeconds -ge 25) {
+            # WebView2 158 can keep its debug-port browser alive after the killed host exits.
+            # End once, and only processes whose command line names this disposable fixture profile.
+            if ($orphaned) { throw 'The fixture WebView2 profile did not drain' }
+            $orphaned = $left.Count
+            $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            $timer.Restart()
+        }
         Start-Sleep -Milliseconds 200
     }
-    @{ elapsedMs = $timer.ElapsedMilliseconds } | ConvertTo-Json -Compress
+    @{ elapsedMs = $timer.ElapsedMilliseconds; orphaned = $orphaned } | ConvertTo-Json -Compress
     return
 }
 

@@ -18,7 +18,7 @@ Branch `claude/modular-ai-routes`. Settings › AI chooses the writer and the re
 - **Native app** (`tests/e2e/native-ai.mjs`, debug build): commit drafts through all four routes. PR drafts and review through Claude Code and OpenCode on a disposable repository. Failure paths: another route, Stop, a file changed while drafting, an invalid key and an unknown model all opened the manual form and committed nothing. The run found the new AI commands missing from the Tauri allowlist; a Rust test now guards it.
 - **Independent review:** GPT-6.2 Sol, two rounds. Every verified finding is fixed ([list](spikes/ai-commit/MODULAR-AI.md#independent-review)).
 - **Not verified:** Claude Code and Codex with a valid API key, and OpenAI direct; no key was available.
-- **Measurements:** see [Windows measurements](#windows-measurements).
+- **Footprint against base `7d1dcba`** (optimized builds, back to back): executable +354 KB (+4.1%), installer +129 KB (+2.6%), initial frontend +3.4 kB gzip, idle memory +0.8 MB. Startup and hot status changed by less than run-to-run noise. Both builds miss the same frontend, hot status and VS Code memory budgets as before ([table](spikes/ai-commit/MODULAR-AI.md#evidence-this-machine-2026-12-11)).
 
 ## Native Windows follow-up
 

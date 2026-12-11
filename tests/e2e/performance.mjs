@@ -117,7 +117,10 @@ async function launch(exe, fixture, appData, profile, ready, inspect) {
       await exited.catch(() => {});
     } finally {
       await browser?.close().catch(() => {});
-      if (existsSync(profile)) await windowsProbe('Drain', profile);
+      if (existsSync(profile)) {
+        const drained = await windowsProbe('Drain', profile);
+        if (drained.orphaned) console.error(`Ended ${drained.orphaned} orphaned fixture WebView2 processes after 25 s`);
+      }
     }
   }
 }
