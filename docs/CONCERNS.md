@@ -221,14 +221,16 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 ---
 
-## 2c. Repositories on remote machines (SSH, T3 Code environments) **(open, owner to answer)**
+## 2c. Repositories on remote machines (SSH, T3 Code environments) **(deferred indefinitely, owner decision 2026-12-10)**
 
-*Research: [11](research/11-remote-environments.md), 2026-12-10. Not in FEATURES or PROPOSAL until the owner decides.*
+*Research: [11](research/11-remote-environments.md), 2026-12-10. The owner deferred this indefinitely after reading the research. It is not in FEATURES or PROPOSAL. To revive it, follow [11 §9](research/11-remote-environments.md#9-if-this-is-ever-revived).*
+
+- **The short answer:** yes, it is possible. Run read-only `git` on the other computer over the user's own SSH, and show the output here. About 2 weeks for status, 3–4 more for diffs and history. Other Git clients lack it mainly because they read `.git` from disk directly; this app runs the `git` command, so that obstacle does not apply.
 
 - **The need:** with a T3 Code environment on a developer machine over SSH, it is hard to tell whether its repositories have been updated. The repositories, T3 worktrees and git state live only on that machine. T3, Claude Desktop and Codex all keep remote work remote, and no Git GUI supports repositories on a remote host.
-- **Recommendation:** nothing built yet. Rely on agents pushing and on Fetch. If the owner confirms that unpushed remote work is what they miss, and a 1-day read-only spike on the machine passes, build "Remote folders, status only" in v1.1 (~2 weeks), after the redesign's Recent work and Review. It uses plain `ssh` running read-only `git`, installs nothing, stores no secret, and adds no always-visible control. A read-only remote Review (3–4 weeks) comes only if that stage is used.
+- **Plan if revived:** nothing built yet. Rely on agents pushing and on Fetch. If the owner confirms that unpushed remote work is what they miss, and a 1-day read-only spike on the machine passes, build "Remote folders, status only" in v1.1 (~2 weeks), after the redesign's Recent work and Review. It uses plain `ssh` running read-only `git`, installs nothing, stores no secret, and adds no always-visible control. A read-only remote Review (3–4 weeks) comes only if that stage is used.
 - **Rejected:** SSHFS or network shares, reading T3's internal API or MCP (stored token, one-tool coupling), a remote server like VS Code's, and commit or push on the remote from this app.
-- **Open:** the owner's questions in [11 §8](research/11-remote-environments.md#8-questions-only-the-owner-can-answer), above all whether remote work often sits unpushed and what T3's own view fails to show.
+- **Open for a revival:** the owner's questions in [11 §8](research/11-remote-environments.md#8-questions-only-the-owner-can-answer), above all whether remote work often sits unpushed and what T3's own view fails to show.
 
 ---
 

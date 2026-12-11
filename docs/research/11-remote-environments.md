@@ -1,8 +1,24 @@
 # 11 — Repositories on remote machines (SSH, T3 Code environments)
 
-*2026-12-10. Research and a recommendation only. No app code. Written for the owner's question: "It is hard to tell whether the repository, or several repositories, on that machine have been updated." **Status: open** ([CONCERNS §2c](../CONCERNS.md)). FEATURES and PROPOSAL are unchanged until the owner decides.*
+*2026-12-10. Research and a possible future plan. No app code. Written for the owner's question: "It is hard to tell whether the repository, or several repositories, on that machine have been updated." **Status: deferred indefinitely by the owner on 2026-12-10** ([CONCERNS §2c](../CONCERNS.md)). Nothing here is planned or scheduled, and FEATURES and PROPOSAL do not include it. [§9](#9-if-this-is-ever-revived) says what to re-check before reviving it.*
 
 Two research agents read the primary sources for §2 and §3. A third agent argued against the recommendation and against doing this at all (§6). The local checks in §2.1 were read-only. Nothing connected to a remote machine, and no host, user name or path went into a web search.
+
+## The plain answer
+
+**Question:** can the app, running on this PC, show the status of a Git repository that lives on a different computer?
+
+**Yes.** The way that works, and the way every product that does it works, is to **run `git` on the other computer over SSH and show the output here**. The app already runs the real `git` command for local repositories, so the remote version is the same commands sent through `ssh <host> git …`:
+
+1. The user adds a remote repository by choosing an SSH host from their existing `~/.ssh/config` and typing a folder path on that computer.
+2. The app runs read-only commands there (`git status`, `git log`, `git diff`) and shows the results like a local repository.
+3. Nothing is installed on the other computer. It needs only `git`, and the user's existing SSH key signs in.
+
+**Effort:** about 2 weeks to show status. Full diffs and history for remote repositories would take about 3–4 weeks more.
+
+**What does not work:** mounting the remote folder as a drive (SSHFS or a network share). Every Git client that users tried this with reports it slow or broken.
+
+**Why most Git clients don't have it:** see [§3.4](#34-why-other-git-clients-have-not-added-it). In short: little demand until AI agents began running on remote machines, and those clients read `.git` files from disk directly, so it would mean replacing their core. This app runs the `git` command instead, so that obstacle does not apply here.
 
 ## Summary
 
@@ -10,7 +26,8 @@ Two research agents read the primary sources for §2 and §3. A third agent argu
 - **Nobody mirrors remote work to this PC.** T3 Code, Claude Desktop and Codex all run git on the remote and keep files and git state there. A local, lock-free `git` read cannot see it. ([§2](#2-how-the-users-tools-handle-remote-work))
 - **No Git GUI supports this.** Users have asked GitKraken, Fork, Sublime Merge, SourceTree and GitButler since 2013. The products that do it (VS Code, JetBrains, Zed, Codex, Emdash, GitKraken Kepler) all **run git on the remote**. Mounting the files (SSHFS, SMB) is reported broken or slow everywhere. ([§3](#3-how-other-products-do-it))
 - **Recommendation: build nothing yet; answer two questions and run a one-day spike, then "Remote folders, status only".** Today, Fetch on a local clone shows whatever the remote agents pushed. If the owner confirms that unpushed work on the remote is what they miss, the first build is a status-only stage: they name an SSH host alias and a folder, and remote checkouts appear in Recent work with what changed, read by plain `ssh` running read-only `git`. Nothing is installed on the remote and no secret is stored. A read-only Review of remote work comes later, and only if the status stage is used. Commit, push and pull requests stay with the agent on that machine. ([§7](#7-recommendation))
-- **Effort and place:** a 1-day spike, then about 2 weeks for the status stage, in v1.1 after the redesign's Recent work and Review pass their tests. A read-only remote Review would be another 3–4 weeks. ([§7](#7-recommendation))
+- **Effort and place, if revived:** a 1-day spike, then about 2 weeks for the status stage, no earlier than after the redesign's Recent work and Review pass their tests. A read-only remote Review would be another 3–4 weeks. ([§7](#7-recommendation))
+- **Decision: deferred indefinitely** (owner, 2026-12-10). Nothing is scheduled. [§9](#9-if-this-is-ever-revived) lists what to re-check, because several findings here will go stale.
 
 ---
 
@@ -123,6 +140,25 @@ Source: code.claude.com docs (undated pages; the desktop page names Desktop v18.
 - **Two ssh clients, two agents.** Git for Windows uses its bundled ssh unless `core.sshCommand` points at `System32\OpenSSH\ssh.exe`. Microsoft ships the `ssh-agent` service disabled (it is enabled on this PC). [gitforwindows.org/using-an-external-openssh-client; learn.microsoft.com openssh_keymanagement, 2026-04-21]
 - **SSHFS-Win** has had no stable release since 2020-12-22. `git status` over SSHFS has been seen taking 10 s, and SMB shares trip git's dubious-ownership check even with `safe.directory '*'`. [github.com/winfsp/sshfs-win/releases]
 - **Cheap reads exist.** `git --no-optional-locks status --porcelain=v2 --branch -z`, `for-each-ref`, `worktree list --porcelain -z`, `diff --name-status -z` and `log -z` all produce plain text that travels well over one channel. [git-scm.com]
+
+### 3.4 Why other Git clients have not added it
+
+**What their developers said:**
+
+- **Fork** (request open since 2020-03-05): the developer called the workflow "very rare" and suggested cloning locally. In 2023 he explained that Fork reads `.git` files directly, some of them memory-mapped, so even a wrapper that sends git commands over SSH cannot intercept everything. [fork-dev/Tracker #929]
+- **GitButler** (2024-02-13): the maintainer said it is "non-trivial" and not coming soon. In 2025 a collaborator said remote targets are not supported in Tauri out of the box. [gitbutler discussions #2628]
+- **Sublime Merge** (since 2019) and **SourceTree** (since 2013): requests with no real staff answer. Sublime Merge reads repository state through its own Git library, which is why SSHFS is so slow for it.
+
+**Why, in this doc's reading (inference, not quoted):**
+
+1. **Little demand until recently.** Code lived on the developer's own computer. When it did not, they cloned it. A repository you look at but never clone was a niche.
+2. **Their architecture reads the disk.** Most of these clients read `.git` directly or through a library (libgit2, their own code) for speed. Getting the same data from another machine means replacing the core, not adding a feature.
+3. **VS Code already covered the niche.** People working on remote servers use VS Code Remote-SSH, or run a terminal UI such as lazygit on the server.
+4. **SSH is expensive to support:** keys and passphrases, host-key prompts, slow or dropped connections, and remote machines with different shells and Git versions. A small team avoids that for a rare request.
+
+**What changed in 2026:** AI agents increasingly run on remote developer machines, so "the code changed on another computer" is becoming normal. Fork's request got an agent-workflow comment in August 2026, and Codex, Claude Desktop, T3 Code, Emdash and GitKraken Kepler all added SSH hosts in 2026.
+
+**Why the main obstacle does not apply to this app:** it runs the real `git` command for every read ([PROPOSAL §4](../PROPOSAL.md)), behind a `GitRead` seam. Running the same command through `ssh` is a second runner behind that seam, not a rewrite. Obstacles 1 and 4 still apply, which is part of why the owner deferred it.
 
 ---
 
@@ -240,6 +276,8 @@ A separate agent was given the evidence, the rules and the leading option, and a
 
 ## 7. Recommendation
 
+> **Deferred indefinitely (owner, 2026-12-10).** This section is the plan to start from if the feature is revived, not a commitment. Revive it only through [§9](#9-if-this-is-ever-revived).
+
 **Support remote machines, eventually, as "Remote folders, status only": read-only, over the user's own SSH, with nothing installed there. Build nothing until two gates pass.**
 
 1. **Now (no code).** Keep option A: Fetch on a local clone shows what remote agents pushed. If the owner's agents do not push routinely, asking them to push their branch at the end of a task is a one-line instruction in the project's agent file, and makes A cover most of N1 today.
@@ -266,6 +304,39 @@ A separate agent was given the evidence, the rules and the leading option, and a
 7. **Q7. Beyond status.** If the status stage works, do you want to read remote diffs in this app (stage C), or is Open T3 Code enough? Would you ever want to commit there from this app? (This recommendation says no.)
 8. **Q8. WSL.** Do you use WSL environments in T3 Code? The same runner would cover them, faster than today's "slow repo" mode.
 9. **Q9. Priority.** Against the redesign build, where does this rank: after phase 1b as proposed, or sooner?
+
+These were asked on 2026-12-10. The owner answered by deferring the feature indefinitely, so they stay open for a revival.
+
+---
+
+## 9. If this is ever revived
+
+**Signals that would justify reviving it:**
+
+- The owner, or users, regularly work with agents on remote machines and keep switching to T3 Code or VS Code Remote-SSH only to see whether something changed.
+- Remote agents often leave work uncommitted or unpushed that the owner wants to see before it is pushed (§8, Q1).
+- A competing Git client ships remote repositories and people pick it for that.
+- The redesign's v1 has shipped and its first-use tests pass, so there is room in the roadmap.
+
+**Findings that will go stale; re-check them first:**
+
+| Finding (2026-12-10) | Why it may change | Where to look |
+|---|---|---|
+| Windows OpenSSH has no `ControlMaster` | A proposed implementation was linked in July 2026. If it ships, one connection can carry many commands, and stage C gets simpler | Win32-OpenSSH issue #405 and its releases |
+| T3 Code's MCP gives branch and path, but no git status | If T3 adds status or diffs to a documented, local, no-token interface, reading T3 might replace SSH for T3 environments | The T3 Code repo: docs/user/outside-agents.md, cli.md, the MCP worktree tools |
+| No mainstream Git client supports remote repositories | If one ships it, copy what works and avoid its mistakes | Fork #929, GitButler #2628, GitKraken feedback, Sublime Merge forum |
+| Codex's app server exposes diffs only experimentally | A stable version would be a second tool-specific source | The `codex-rs/app-server-protocol` README |
+| The app's SSH askpass is disabled ([STATUS.md](../STATUS.md)) | If it is fixed, passphrase prompts could be supported instead of requiring ssh-agent | STATUS.md, the credential plumbing |
+| The redesign's Recent work and Review are not built | Stage B adds rows to Recent work and stage C reuses Review | [PROPOSAL §7](../PROPOSAL.md) |
+
+**Steps to revive:**
+
+1. Ask the owner §8 Q1, Q2 and Q7 again.
+2. Re-check the table above.
+3. Run the 1-day read-only spike in §5 against a real remote machine, with the owner's consent.
+4. If it passes, write the feature into FEATURES and PROPOSAL (scope, roadmap and decision log) and add its error states to the PROPOSAL §5 table, then build stage B as in §5 and §7.
+
+**Already decided, not to be relitigated without new evidence:** no SSHFS or network shares; nothing installed on the remote without opt-in; no stored passwords, passphrases or tokens; read-only first; commit, push and pull requests stay with the agent on that machine.
 
 ---
 
