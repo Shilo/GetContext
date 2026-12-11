@@ -15,6 +15,8 @@ All five steps were present at `f820ea9`. The audit passed the frontend type che
 Branch `claude/modular-ai-routes`. Settings › AI chooses the writer and the reviewer, and each route shows who receives the text and who pays. The [decision record](spikes/ai-commit/MODULAR-AI.md) has the route table, isolation probes, live timings, the T3 Code trace and the options left out.
 
 - **Live on disposable repositories:** commit and PR drafts through Claude Code (subscription), Codex (ChatGPT), OpenCode (`opencode-go/deepseek-v4.1-flash`) and the DeepSeek API. Cancellation at 300 ms on all four. Invalid keys and unknown models fall back with no substitute. Review through Claude Code and OpenCode found a bug that needed an unchanged file, left the repository unchanged and did not read a canary outside it.
+- **Native app** (`tests/e2e/native-ai.mjs`, debug build): commit drafts through all four routes. PR drafts and review through Claude Code and OpenCode on a disposable repository. Failure paths: another route, Stop, a file changed while drafting, an invalid key and an unknown model all opened the manual form and committed nothing. The run found the new AI commands missing from the Tauri allowlist; a Rust test now guards it.
+- **Independent review:** GPT-6.2 Sol, two rounds. Every verified finding is fixed ([list](spikes/ai-commit/MODULAR-AI.md#independent-review)).
 - **Not verified:** Claude Code and Codex with a valid API key, and OpenAI direct; no key was available.
 - **Measurements:** see [Windows measurements](#windows-measurements).
 

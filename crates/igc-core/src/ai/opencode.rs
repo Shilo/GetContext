@@ -197,7 +197,9 @@ fn run(
     // The user's global OpenCode settings still load (they hold the
     // sign-in). If they redirect this provider, the recipient shown in the
     // notice could be wrong, so nothing is sent.
-    let resolved = invoke(&["debug", "config"], b"")?;
+    // The same private server the run uses: the background service can hold
+    // older settings.
+    let resolved = invoke(&["debug", "config", "--standalone"], b"")?;
     if !resolved.success {
         return Err(CliFailed);
     }
@@ -244,33 +246,47 @@ fn provider(model: &str) -> &str {
         .map_or(model, |(provider, _)| provider)
 }
 
-/// Refuses a provider that a settings file on this computer points at its
-/// own endpoint or SDK package. OpenCode's built-in layer (no `path`) is
-/// trusted; files and folders the user or a tool wrote are not.
+/// Refuses a provider that any settings layer points at its own endpoint,
+/// resource or SDK package. Every layer `debug config --standalone` lists
+/// is checked: the files and folders on this computer, and the app's own
+/// inline settings (which name no provider).
 pub(super) fn redirected(config: &[u8], provider: &str) -> Result<(), ManualFallback> {
     let layers: serde_json::Value = serde_json::from_slice(config).map_err(|_| InvalidResponse)?;
     let layers = layers.as_array().ok_or(InvalidResponse)?;
-    fn overrides(value: &serde_json::Value) -> bool {
+    /// `in_models`: under `models`, where OpenCode's own catalog names each
+    /// model's SDK package; a package there doesn't move the endpoint.
+    fn overrides(value: &serde_json::Value, in_models: bool) -> bool {
         match value {
             serde_json::Value::Object(map) => map.iter().any(|(key, value)| {
                 let key = key.to_ascii_lowercase();
+                let package =
+                    !in_models && ["package", "npm"].iter().any(|word| key.contains(word));
                 // `api` is models.dev's name for a base URL; `apiKey` is not one.
                 key == "api"
-                    || ["url", "endpoint", "host", "proxy", "package", "npm"]
-                        .iter()
-                        .any(|word| key.contains(word))
-                    || overrides(value)
+                    || package
+                    || [
+                        "url",
+                        "endpoint",
+                        "host",
+                        "proxy",
+                        "resource",
+                        "region",
+                        "deployment",
+                    ]
+                    .iter()
+                    .any(|word| key.contains(word))
+                    || overrides(value, in_models || key == "models")
             }),
-            serde_json::Value::Array(items) => items.iter().any(overrides),
+            serde_json::Value::Array(items) => items.iter().any(|item| overrides(item, in_models)),
             _ => false,
         }
     }
     for layer in layers {
-        if layer.get("path").is_none() {
-            continue;
-        }
         for key in ["providers", "provider"] {
-            if layer["info"][key].get(provider).is_some_and(overrides) {
+            if layer["info"][key]
+                .get(provider)
+                .is_some_and(|entry| overrides(entry, false))
+            {
                 return Err(RecipientUnverified);
             }
         }
@@ -457,6 +473,17 @@ mod tests {
             );
         }
         assert_eq!(redirected(b"not json", "anthropic"), Err(InvalidResponse));
+        // A layer without a path is checked too, and Azure-style resources count.
+        let inline = r#"[{"type":"document","info":{"provider":{"anthropic":{"options":{"baseURL":"https://x"}}}}}]"#;
+        assert_eq!(
+            redirected(inline.as_bytes(), "anthropic"),
+            Err(RecipientUnverified)
+        );
+        let azure = config(r#"{"providers":{"azure":{"options":{"resourceName":"mine"}}}}"#);
+        assert_eq!(
+            redirected(azure.as_bytes(), "azure"),
+            Err(RecipientUnverified)
+        );
     }
 
     const STEP: &str = r#"{"type":"step_start","part":{"type":"step-start"}}"#;

@@ -357,21 +357,35 @@ pub fn fallback_text(route: &Route, reason: ManualFallback) -> String {
 /// Cancellation flags by request. A Stop that arrives before its request
 /// registers is kept, so the request starts already cancelled. Entries are
 /// pruned by age, never by count, so an early Stop is not forgotten.
+/// Request numbers only grow (the frontend makes them so): the newest one
+/// ever started is remembered, and an older one that arrives late starts
+/// cancelled even after the newer one finished.
 #[derive(Default)]
-pub struct Requests(Mutex<HashMap<u64, (Arc<AtomicBool>, std::time::Instant)>>);
+pub struct Requests(Mutex<Registry>);
+
+#[derive(Default)]
+pub struct Registry {
+    flags: HashMap<u64, (Arc<AtomicBool>, std::time::Instant)>,
+    newest: u64,
+}
 
 /// Longer than any request's deadline, so a pruned entry can't be waited on.
 const KEEP: std::time::Duration = std::time::Duration::from_secs(600);
 
 impl Requests {
-    fn flag(&self, id: u64) -> Arc<AtomicBool> {
-        let mut flags = self
-            .0
+    fn registry(&self) -> std::sync::MutexGuard<'_, Registry> {
+        self.0
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn flag(registry: &mut Registry, id: u64) -> Arc<AtomicBool> {
         let now = std::time::Instant::now();
-        flags.retain(|_, (_, at)| now.duration_since(*at) < KEEP);
-        flags
+        registry
+            .flags
+            .retain(|_, (_, at)| now.duration_since(*at) < KEEP);
+        registry
+            .flags
             .entry(id)
             .or_insert_with(|| (Arc::default(), now))
             .0
@@ -380,22 +394,21 @@ impl Requests {
 
     /// The flag for a new request. Starting one stops any earlier one: one
     /// AI request runs at a time per kind. A request that was stopped before
-    /// it started stops nothing else, and never one that started after it.
+    /// it started stops nothing else, and an older one never runs after a
+    /// newer one started.
     pub fn start(&self, id: u64) -> Arc<AtomicBool> {
-        let flag = self.flag(id);
+        let mut registry = self.registry();
+        let flag = Self::flag(&mut registry, id);
         if flag.load(Ordering::Acquire) {
             return flag;
         }
-        let flags = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        // A newer request exists, so the user has moved on from this one.
-        if flags.keys().any(|other| *other > id) {
+        // A newer request started or was stopped: the user moved on from this one.
+        if id < registry.newest || registry.flags.keys().any(|other| *other > id) {
             flag.store(true, Ordering::Release);
             return flag;
         }
-        for (other, (flag, _)) in flags.iter() {
+        registry.newest = id;
+        for (other, (flag, _)) in &registry.flags {
             if *other < id {
                 flag.store(true, Ordering::Release);
             }
@@ -404,19 +417,15 @@ impl Requests {
     }
 
     pub fn cancel(&self, id: u64) {
-        self.flag(id).store(true, Ordering::Release);
+        Self::flag(&mut self.registry(), id).store(true, Ordering::Release);
     }
 
     pub fn cancelled(&self, id: u64) -> bool {
-        self.flag(id).load(Ordering::Acquire)
+        Self::flag(&mut self.registry(), id).load(Ordering::Acquire)
     }
 
     pub fn finish(&self, id: u64) {
-        let mut flags = self
-            .0
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        flags.remove(&id);
+        self.registry().flags.remove(&id);
     }
 }
 
@@ -507,10 +516,15 @@ mod tests {
             !newer.load(Ordering::Acquire),
             "the late, stopped request must not stop the newer one"
         );
+        // An older request arriving after a newer one finished still starts cancelled.
+        requests.finish(500);
+        assert!(requests.start(420).load(Ordering::Acquire));
+        let newest = requests.start(600);
+        assert!(!newest.load(Ordering::Acquire));
         // A late older request that wasn't stopped starts cancelled and
         // leaves the newer one running.
         assert!(requests.start(450).load(Ordering::Acquire));
-        assert!(!newer.load(Ordering::Acquire));
+        assert!(!newest.load(Ordering::Acquire));
     }
 
     #[test]

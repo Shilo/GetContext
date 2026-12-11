@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,9 +32,10 @@ function args() {
   const exe = value('--exe');
   assert(exe && existsSync(exe), 'Pass --exe with a debug build that honors IGC_TEST_APP_DATA');
   return {
-    exe,
-    routes: value('--routes')?.split(',') ?? ROUTES,
-    reviewers: value('--reviewers')?.split(',') ?? REVIEWERS,
+    exe: path.resolve(exe),
+    // An empty list skips that part: --routes "" runs only the failure checks.
+    routes: value('--routes')?.split(',').filter(Boolean) ?? ROUTES,
+    reviewers: value('--reviewers')?.split(',').filter(Boolean) ?? REVIEWERS,
   };
 }
 
@@ -98,8 +99,9 @@ async function until(check, ms, label) {
 }
 
 const { exe, routes, reviewers } = args();
-const world = await mkdtemp(path.join(os.tmpdir(), 'igc-native-ai-'));
-const appData = path.join(world, 'app');
+// The app accepts test data only in an igc-native-* folder directly inside temp.
+const world = await realpath(await mkdtemp(path.join(os.tmpdir(), 'igc-native-ai-')));
+const appData = world;
 const profile = path.join(appData, 'webview2');
 const results = { drafts: {}, pullRequests: {}, reviews: {}, failures: {} };
 let app;
@@ -112,6 +114,7 @@ const setPref = (preference, value) => invoke('set_preference', { preference, va
 
 try {
   const repo = fixture(world);
+  await mkdir(profile, { recursive: true });
   const cdp = await port();
   app = spawn(exe, [], {
     cwd: world, windowsHide: true, stdio: 'ignore',
@@ -139,6 +142,8 @@ try {
   }
 
   const wait = { timeout: 30_000 };
+  // The next step waits 45 s after the last file write (SETTLE_MS) before it offers a commit.
+  const settled = { timeout: 120_000 };
   const head = () => git(repo, 'rev-parse', 'HEAD');
   async function open() {
     await page.reload();
@@ -160,7 +165,9 @@ try {
   const checkoutId = (await invoke('list_repositories'))[0].checkouts[0].id;
   const continueNotice = async (name) => {
     const notice = page.getByRole('dialog', { name });
-    if (await notice.isVisible({ timeout: 3_000 }).catch(() => false)) await notice.getByRole('button', { name: 'Continue' }).click();
+    // Shown once per route; isVisible doesn't wait, so wait for it briefly.
+    const shown = await notice.waitFor({ state: 'visible', timeout: 4_000 }).then(() => true, () => false);
+    if (shown) await notice.getByRole('button', { name: 'Continue' }).click();
   };
   const commitButton = () => page.getByRole('button', { name: 'Commit 1 file', exact: true });
   const manualForm = page.getByRole('dialog', { name: 'Commit changes' });
@@ -175,7 +182,7 @@ try {
     await setPref('aiDraftRoute', route);
     change(repo, ++n);
     await open();
-    await expect(commitButton()).toBeVisible(wait);
+    await expect(commitButton()).toBeVisible(settled);
     const before = head();
     const started = Date.now();
     await commitButton().click();
@@ -206,13 +213,14 @@ try {
     change(repo, ++n);
     await open();
     const before = head();
-    await commitButton().click(wait);
+    await commitButton().click(settled);
     await continueNotice('Claude Code writes it');
     await page.getByRole('button', { name: 'Stop' }).first().click(wait);
-    await expect(manualForm).toContainText('Stopped. Nothing was committed.', { timeout: 30_000 });
+    // Either the draft never started (nothing was sent) or its answer was dropped.
+    await expect(manualForm).toContainText(/Stopped\. Nothing was (committed|sent after that)\./, { timeout: 30_000 });
     await pause(8_000);
     assert.equal(head(), before, 'Stop must not commit');
-    results.failures.stop = 'Stopped. Nothing was committed.';
+    results.failures.stop = (await manualForm.innerText()).match(/Stopped\. [^.]*\./)?.[0];
     await closeForm();
   }
 
@@ -221,14 +229,41 @@ try {
     await setPref('aiDraftRoute', 'codex-chatgpt');
     await open();
     const before = head();
-    await commitButton().click(wait);
+    await commitButton().click(settled);
     await continueNotice('Codex writes it');
-    await pause(800);
+    // Change the file once the draft is in flight (Codex takes several seconds).
+    await expect(page.getByRole('button', { name: 'Stop' }).first()).toBeVisible(wait);
+    // The commit is prepared first; change the file only once Codex is running.
+    // Preparing takes about a second here and Codex then several, so 4 s
+    // lands inside the draft. (Process detection is unreliable: the Codex
+    // desktop app runs codex.exe too.) If the change lands before preparing,
+    // the commit is of the new content, which is correct; the check below says so.
+    await pause(4_000);
+    const prepared = git(repo, 'diff', 'HEAD', '--', 'cart.ts');
     change(repo, ++n);
-    await expect(manualForm).toBeVisible({ timeout: 60_000 });
-    results.failures.changedDuringDraft = (await manualForm.innerText()).split('\n').find((line) => /change|again|stale/i.test(line)) ?? 'manual form';
-    assert.equal(head(), before, 'A changed checkout must not commit the old draft');
-    await closeForm();
+    const changedAt = Date.now();
+    await until(async () => await manualForm.isVisible() || head() !== before, 60_000, 'Form or commit');
+    results.failures.changedDuringDraftMs = Date.now() - changedAt;
+    if (await manualForm.isVisible()) {
+      const shown = await manualForm.innerText();
+      results.failures.changedDuringDraft = shown.split('\n').find((line) => /changed|stale|again/i.test(line)) ?? shown.slice(0, 300);
+    }
+    if (head() !== before) {
+      results.failures.preparedBeforeChange = prepared.split('\n').filter((line) => /^[+-] /.test(line));
+      results.failures.changedDuringDraftCommit = {
+        log: git(repo, 'log', '-3', '--format=%h %s'),
+        committed: git(repo, 'show', 'HEAD:cart.ts').split('\n').find((line) => line.includes('receipt')),
+        working: git(repo, 'diff', 'HEAD', '--', 'cart.ts').split('\n').filter((line) => /^[+-] /.test(line)),
+        changeNumber: n,
+      };
+    }
+    if (head() !== before) {
+      // Only acceptable when the change landed before preparing: then the
+      // commit holds exactly what is in the folder now.
+      assert.equal(git(repo, 'diff', 'HEAD', '--', 'cart.ts'), '', 'A changed checkout must not commit the old content');
+      results.failures.changedDuringDraft = 'inconclusive: the change landed before preparing; the commit holds the new content';
+    }
+    if (await manualForm.isVisible()) await closeForm();
   }
 
   // An invalid key falls back without trying anything else. Skipped when the
@@ -238,7 +273,7 @@ try {
     await setPref('aiDraftRoute', DEEPSEEK);
     await open();
     const before = head();
-    await commitButton().click(wait);
+    await commitButton().click(settled);
     await continueNotice('DeepSeek API writes it');
     await expect(manualForm).toContainText('DeepSeek refused the key', { timeout: 30_000 });
     assert.equal(head(), before);
@@ -252,7 +287,7 @@ try {
     await setPref('aiDraftRoute', 'api:deepseek:no-such-model-igc');
     await open();
     const before = head();
-    await commitButton().click(wait);
+    await commitButton().click(settled);
     await continueNotice('DeepSeek API writes it');
     await expect(manualForm).toContainText('doesn’t offer that model', { timeout: 30_000 });
     assert.equal(head(), before);

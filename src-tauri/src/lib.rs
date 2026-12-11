@@ -291,6 +291,34 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    /// A command in the handler but missing from the build allowlist or the
+    /// window's capability is refused at runtime ("not allowed").
+    #[test]
+    fn every_handled_command_is_allowed_for_the_window() {
+        let source = include_str!("lib.rs");
+        let start = source.find("generate_handler![").unwrap();
+        let end = start + source[start..].find("])").unwrap();
+        let handled: Vec<&str> = source[start + "generate_handler![".len()..end]
+            .split(',')
+            .map(|name| name.trim().rsplit("::").next().unwrap())
+            .filter(|name| !name.is_empty())
+            .collect();
+        assert!(handled.len() > 40);
+        let build = include_str!("../build.rs");
+        let capability = include_str!("../capabilities/main.json");
+        for name in handled {
+            assert!(
+                build.contains(&format!("\"{name}\"")),
+                "{name} is missing from build.rs"
+            );
+            let permission = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(
+                capability.contains(&permission),
+                "{permission} is missing from capabilities/main.json"
+            );
+        }
+    }
+
     #[test]
     fn sidebar_choice_is_saved_and_read_back_after_reopening() {
         let path = std::env::temp_dir().join(format!(

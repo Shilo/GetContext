@@ -155,6 +155,8 @@
 
   /** The agent CLI writes the message from exactly the files committed, then the app commits. */
   async function aiCommit(thenPush: boolean, route: RouteInfo) {
+    // The notice can close after the user left this folder: send nothing.
+    if (gone) return;
     const snapshot = status;
     const files = groupFiles(snapshot);
     const id = startRequest();
@@ -184,8 +186,13 @@
       }
       onComplete('commit');
     } catch (failure) {
-      notify(message(failure));
       onComplete('commit');
+      // Preparing or committing failed (the files changed, say). Nothing was
+      // committed, so the form opens on what is there now.
+      if (!gone) {
+        busy = '';
+        commitBox.start({ push: thenPush, fallback: `${message(failure)} Nothing was committed.` });
+      }
     } finally {
       busy = '';
     }
@@ -245,7 +252,7 @@
 
   async function aiPullRequest(route: RouteInfo) {
     const target = currentTarget();
-    if (!target) return;
+    if (gone || !target) return;
     const id = startRequest();
     const folder = checkoutId;
     busy = 'Writing title and description…';
@@ -276,7 +283,7 @@
 
   async function draftIntoForm(route: RouteInfo) {
     const target = currentTarget();
-    if (!target) return;
+    if (gone || !target) return;
     const id = startRequest();
     const folder = checkoutId;
     busy = 'Writing title and description…';
@@ -290,6 +297,11 @@
       }
       if (!draft.text) {
         formError = draft.fallback ?? `${route.tool} couldn’t write a draft. You can try again.`;
+        return;
+      }
+      // Another branch or base now: this text describes the old one.
+      if (!sameTarget(target, currentTarget())) {
+        formError = 'The branch changed while the text was written. Your title and description are unchanged.';
         return;
       }
       const { title, body } = splitDraft(draft.text);

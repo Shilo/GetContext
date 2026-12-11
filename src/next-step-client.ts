@@ -86,11 +86,15 @@ export function withNotice(accepted: string | undefined, route: string): string 
   return [...kept, route].slice(-8).join('\n');
 }
 
-let requests = 0;
-/** A number naming one AI request, so Stop reaches it even before it starts. */
+let lastRequest = 0;
+/**
+ * A number naming one AI request, so Stop reaches it even before it starts.
+ * Always larger than the last, even if the clock goes back: the app treats a
+ * smaller number as an older request.
+ */
 export function newRequest(): number {
-  requests += 1;
-  return Date.now() * 1000 + (requests % 1000);
+  lastRequest = Math.max(lastRequest + 1, Date.now() * 1000);
+  return lastRequest;
 }
 
 /** A draft from the agent CLI, or why the user writes the text. */

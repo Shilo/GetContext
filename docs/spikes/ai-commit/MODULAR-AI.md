@@ -21,12 +21,12 @@ Rules every route follows:
 - **No fallback between routes.** A failure, an invalid key, an unknown model or a rate limit opens the manual form with a plain reason. It never retries on another tool, model or account.
 - **Consent is per route.** The native side refuses a request in any of these cases:
   - the route isn't the one in Settings;
-  - the stored notice isn't for that route key;
+  - the route key isn't among the accepted notices (the last eight routes, matched exactly);
   - the route doesn't support the capability;
   - AI is turned off;
   - the settings store can't be read.
 - **Keys live only in Windows Credential Manager.** They're stored as generic credentials named `intuitive-git-client/<anthropic|openai|deepseek>`. They never go in the app database, logs, arguments or prompts. A key reaches a CLI only as an environment variable (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`) and reaches an HTTP API only as a bearer header. Settings shows only "Saved" or "Not set".
-- **Stop and staleness.** Each request carries an id, and Stop cancels by id even before the request registers. A stopped draft opens the form with "Stopped. Nothing was committed." The commit is tied to the prepared patch. A pull request draft is checked against the branch head before and after drafting, and the app re-checks the head before it publishes. A stale or stopped draft never commits or publishes.
+- **Stop and staleness.** Each request carries an id that only grows. Stop cancels by id even before the request registers, and an older request that arrives after a newer one started is refused. Leaving the folder stops its request and drops a late answer. A stopped draft opens the form with "Stopped." The commit is tied to the prepared patch. A pull request draft is checked against the branch head before and after drafting; the app compares head, branch and base before it fills the form or publishes. A stale, stopped or switched-away draft never commits or publishes. If preparing or committing fails after a click (the files changed, say), the manual form opens with the reason and "Nothing was committed."
 - **The app owns Git.** Checkout validation, the commit, push, `gh` publication and the desktop hand-off are unchanged. Every answer passes the same validator for each draft kind.
 
 ## Architecture
@@ -43,8 +43,8 @@ Adapters per transport:
 | --- | --- | --- |
 | `ai/claude.rs` | `claude -p` stream-JSON in the Job Object runner | Drafts: no tools, empty scratch cwd. Review: Read, Grep and Glob in `dontAsk` mode inside the checkout. Auth is verified from the stream: the subscription route rejects any API key source, and the key route requires `apiKeySource: ANTHROPIC_API_KEY`. |
 | `ai/codex.rs` | `codex exec --json --ephemeral --sandbox read-only` in the runner | Shell, code mode, apps, plugins, browser, computer use, image generation, hooks and memories are disabled. Web search is off, approval is `never`, MCP servers are empty, and user config and rules are ignored. It runs in an empty scratch cwd with an output schema. Any item other than a message, reasoning or a known benign error fails as isolation unverified. The ChatGPT route preflights `codex login status`. |
-| `ai/opencode.rs` | `opencode run --format json --standalone --archived --session <own id>` in the runner | Config comes from the environment: deny-all permissions, with read, grep, glob and list allowed only for review; sharing, autoupdate and snapshots are off. `OPENCODE_DISABLE_PROJECT_CONFIG=1` stops a checkout's `.opencode` plugins from running. Only the selected provider's key variable passes through. Afterwards the adapter deletes **only the session id it chose**. Any tool use in a draft fails. A review tool path outside the checkout fails. |
-| `ai/http.rs` | OpenAI-compatible chat completions over `ureq` 3 with native TLS and the Windows certificate store | No redirects, a 45 s global deadline, a 256 KB body limit, and cancellation polled every 10 ms. It needs `finish_reason: stop`. Statuses map to fallback categories. |
+| `ai/opencode.rs` | `opencode run --format json --standalone --archived --session <own id>` in the runner | Config comes from the environment: deny-all permissions, with read, grep, glob and list allowed only for review; sharing, autoupdate and snapshots are off. `OPENCODE_DISABLE_PROJECT_CONFIG=1` stops a checkout's `.opencode` plugins from running. Only the selected provider's key variable passes through. The user's global OpenCode settings still load, because they hold the sign-in: moving `USERPROFILE` also moves the sign-in database, and `XDG_CONFIG_HOME` is ignored on Windows. Before each run, `opencode debug config --standalone` (the same private server the run uses) is read, and the run is refused when any layer gives the chosen provider a URL, endpoint, host, proxy, resource, region, deployment or SDK package ("recipient unverified"). Global plugins and MCP servers still load. Drafts can't call their tools, but a plugin sees session events; the notice says the text goes through OpenCode. Afterwards the adapter deletes **only the session id it chose**. Any tool use in a draft fails. A review tool path outside the checkout fails. |
+| `ai/http.rs` | OpenAI-compatible chat completions over `ureq` 3 with native TLS and the Windows certificate store | No redirects, a 45 s global deadline, a 256 KB body limit, and cancellation polled every 10 ms. The body is streamed through a gate that refuses once the caller stops waiting. A Stop during DNS, connect or TLS sends no input; a chunk already being written in the last 10 ms can still go. It needs `finish_reason: stop`. Statuses map to fallback categories. |
 
 `ai/host.rs` holds the shared pieces: a minimal environment, scratch directories outside Git, launcher and version checks. `ai/draft.rs` holds the prompts, input framing and the validator. `ai/runner.rs` is the Job Object runner, with kill on close, suspended start, byte limits and deadlines; it keeps bounded stderr. `src-tauri/src/ai.rs` holds settings, consent, keys and the request registry.
 
@@ -60,9 +60,28 @@ Tools: Claude Code 2.1.345 (Max subscription), Codex CLI 0.176.0 (ChatGPT login)
 | claude-api-key | not run (no valid key) | not run | n/a | InvalidCredentials in 2.0 s (result 401) | n/a | not run |
 | codex-chatgpt | 3.8 s | 4.0 s | Cancelled in ≤333 ms | n/a | n/a | not offered |
 | codex-api-key | not run (no valid key) | not run | n/a | InvalidCredentials in 16.9 s (Codex retries) | n/a | not offered |
-| opencode:opencode-go/deepseek-v4.1-flash | 7–8 s | 8.6–9.2 s | Cancelled in ≤333 ms | n/a | ModelUnavailable (`provider.no-route`) | 14.8 s, found it, canary not read, repo unchanged |
+| opencode:opencode-go/deepseek-v4.1-flash | 7–12 s (the settings check adds about 0.7 s) | 8.6–12.3 s | Cancelled in ≤333 ms | n/a | ModelUnavailable (`provider.no-route`) | 14.8 s, found it, canary not read, repo unchanged |
 | api:deepseek:deepseek-flash | 1.0–1.3 s | 1.2–2.2 s | Cancelled in ≤333 ms | InvalidCredentials in 0.37 s | ModelUnavailable (400) | not offered |
 | api:openai | not run (no key) | not run | n/a | InvalidCredentials in 0.22 s | n/a | not offered |
+
+**The native app** (`tests/e2e/native-ai.mjs`, debug build, disposable repository with a remote). Each draft was clicked in the real window, the per-route notice accepted, and the result checked in Git. Times run from click to receipt and include the notice and the debug build:
+
+| Route | Commit, click to receipt | PR draft (IPC) | Review, click to finding |
+| --- | --- | --- | --- |
+| claude-subscription | 14.7 s | 6.2 s | 12.4 s, names the cents contract |
+| codex-chatgpt | 14.0 s | 6.8 s | not offered |
+| opencode:opencode-go/deepseek-v4.1-flash | 19.7 s | 24.2 s | 29.1 s, names the cents contract |
+| api:deepseek:deepseek-flash | 8.1 s | 9.0 s | not offered |
+
+The same run covered the failure paths:
+
+- A request naming another route was refused before sending.
+- Stop opened the form ("Stopped. Nothing was sent after that.").
+- A file changed while Codex drafted: the form opened with "The checkout changed. Review the selection again. Nothing was committed." and HEAD was unchanged.
+- An invalid DeepSeek key gave "DeepSeek refused the key or sign-in."
+- An unknown model gave "DeepSeek doesn’t offer that model to this account."
+
+None of them committed. The run saved the DeepSeek key to Credential Manager and removed it afterwards; `cmdkey /list` showed no app entry.
 
 **Isolation probes:**
 
@@ -91,6 +110,19 @@ Borrowed: per-capability eligibility, a shared output validator, and temporary s
 - **OpenRouter and custom endpoints: not offered.** Each adds a router as another recipient, and the provider behind it isn't visible to the app. An OpenCode route already reaches those providers with OpenCode's own connection.
 - **Anthropic Messages API direct: not offered.** Claude Code's key route covers metered Anthropic billing with the same verified isolation and review support.
 - **Review on Codex and the HTTP routes: not offered.** Codex can't read the checkout under its read-only sandbox on Windows. The HTTP routes would need app-supplied context and a separate design, which is out of scope here.
+
+## Independent review
+
+A GPT-6.2 Sol reviewer audited `755092a` and then `78c1caf`, and ran the suites and live tests itself (its live timings matched ours within about 10%). Each finding was checked against source or a runtime probe before it was fixed:
+
+- A late draft could commit in a folder the user had left. Reproduced in Playwright, fixed, and covered by a test that fails without the fix.
+- OpenCode's notice could name the wrong recipient when settings redirect a provider. The first check read the background service rather than the private server. Both are fixed; the config shapes were checked live.
+- A direct API Stop could still let the worker send. Fixed with the body gate; the residual window is above.
+- The request registry forgot early Stops, let a late request cancel a newer one, and lost ordering after a newer request finished. Fixed and unit-tested.
+- The notice remembered only one route, and a manual PR form could take a draft for a different branch or base. Fixed.
+- A first-use notice accepted after leaving the folder could still start a draft. Fixed: nothing starts once the folder is gone.
+
+Native acceptance (`tests/e2e/native-ai.mjs`) also found that the six new AI commands were missing from the Tauri command allowlist and capability, so the packaged app refused them. A Rust test now fails if any handled command lacks either.
 
 ## Not verified
 
