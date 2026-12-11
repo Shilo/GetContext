@@ -45,6 +45,9 @@ type MockControls = {
   publish: (repo: Repository) => void;
   updateStatus: (files: FileChange[]) => void;
   statusReads: string[];
+  /** Request IDs the drafts started with, and the IDs Stop cancelled. */
+  draftRequests: number[];
+  cancelledRequests: number[];
   workReads: string[][];
   patchReads: number;
   preferences: Record<string, string>;
@@ -121,6 +124,8 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
     const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark', ...saved } : {};
     const statusReads: string[] = [];
+    const draftRequests: number[] = [];
+    const cancelledRequests: number[] = [];
     const workReads: string[][] = [];
     let patchReads = 0;
     let files = options.committed ? [] : options.extraFile ? [...status.files, { path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' as const }] : status.files;
@@ -364,13 +369,14 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
           reason: off ? 'AI help is off in Settings › AI, so you write the text.' : null,
         };
       },
-      draftCommit: async () => {
+      draftCommit: async (_id, _confirmation, _route, request) => {
         calls.push(['draft commit']);
+        draftRequests.push(request);
         if (options.draftHold) await new Promise<void>((resolve) => { releaseDraft = resolve; });
         return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null };
       },
       draftPullRequest: async () => { calls.push(['draft pull request']); return { text: 'Navigation polish\n\nA calmer header.', fallback: null }; },
-      cancelDraft: async (request) => { calls.push(['cancel draft', typeof request]); releaseDraft(); },
+      cancelDraft: async (request) => { calls.push(['cancel draft', typeof request]); cancelledRequests.push(request); releaseDraft(); },
       push: async (_id, pushedHead, branch, setUpstream) => {
         if (pushedHead !== head || (!upstream && !setUpstream)) throw new Error('Push needs the current head and upstream confirmation.');
         calls.push(['push', branch, pushedHead]);
@@ -397,6 +403,8 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       openPullRequest: async (_id, number) => { calls.push(['open', number]); },
     };
     window.mock = {
+      draftRequests,
+      cancelledRequests,
       write: () => invalidate({ checkoutIds: ['agent'], rootIds: [], writingIds: ['agent'] }),
       calls,
       get gh() { return gh; },
@@ -1067,6 +1075,10 @@ test('Stop during an AI commit commits nothing, even when the answer arrives lat
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await expect(commit).toContainText('Stopped. Nothing was committed.');
   expect(await calls(page)).toEqual([['draft commit'], ['cancel draft', 'number']]);
+  // Stop cancels the very request that started, not some other ID.
+  const ids = await page.evaluate(() => [window.mock.draftRequests, window.mock.cancelledRequests]);
+  expect(ids[1]).toEqual(ids[0]);
+  expect(ids[0]).toHaveLength(1);
 });
 
 test('a draft that arrives after switching folders commits nowhere', async ({ page }) => {
@@ -1225,6 +1237,17 @@ test('the manual pull request form can generate both fields without publishing',
   await expect(form.getByLabel('Title')).toHaveValue('Navigation polish');
   await expect(form.getByLabel('Description')).toHaveValue('A calmer header.');
   expect((await calls(page)).filter(([action]) => action !== 'read')).toEqual([['draft pull request']]);
+});
+
+test('a rejected automatic pull request draft opens the manual form', async ({ page }) => {
+  await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { gh: 'ready', committed: true, assist: 'Claude Code' });
+  await page.evaluate(() => {
+    window.__IGC_TEST_NEXT__!.draftPullRequest = async () => { throw new Error('The checkout changed.'); };
+  });
+  await nextStepArea(page).getByRole('button', { name: 'Open pull request', exact: true }).click();
+  const form = page.getByRole('dialog', { name: /^Open a pull request/ });
+  await expect(form).toBeVisible({ timeout: 2500 });
+  await expect(form).toContainText('The checkout changed.');
 });
 
 test('without gh the next step after a commit is Push, and its menu says how to enable pull requests', async ({ page }) => {
@@ -1637,4 +1660,13 @@ test('Stop ends a review and changes nothing; with the agent turned off in Setti
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByRole('button', { name: 'Ask Claude to review' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'More ways Claude can help' })).toHaveCount(0);
+});
+
+test('leaving Review cancels an in-flight reviewer', async ({ page }) => {
+  await mockTransport(page, true, { aiReviewNotice: 'claude-subscription' }, { ...reviewOptions, aiHold: true });
+  await page.getByRole('button', { name: 'Ask Claude to review' }).click();
+  await expect.poll(() => aiCalls(page)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Settings' }).first().click();
+  await expect(page.getByLabel('AI writes commit messages and pull requests, and reviews when asked')).toBeVisible();
+  await expect.poll(() => aiCalls(page), { timeout: 2500 }).toContain('cancel');
 });

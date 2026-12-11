@@ -8,11 +8,12 @@ $ErrorActionPreference = 'Stop'
 
 function Test-ProfileProcess($Process) {
     $Process.Name -eq 'msedgewebview2.exe' -and $Process.CommandLine -and
-        $Process.CommandLine.IndexOf($ProfilePath, [StringComparison]::OrdinalIgnoreCase) -ge 0
+        $Process.CommandLine.IndexOf($ProfilePath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -ge 0
 }
 
 if ($Mode -eq 'Drain') {
     $timer = [Diagnostics.Stopwatch]::StartNew()
+    $total = [Diagnostics.Stopwatch]::StartNew()
     $orphaned = 0
     while (($left = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
         Where-Object { Test-ProfileProcess $_ })).Count) {
@@ -26,7 +27,7 @@ if ($Mode -eq 'Drain') {
         }
         Start-Sleep -Milliseconds 200
     }
-    @{ elapsedMs = $timer.ElapsedMilliseconds; orphaned = $orphaned } | ConvertTo-Json -Compress
+    @{ elapsedMs = $total.ElapsedMilliseconds; orphaned = $orphaned } | ConvertTo-Json -Compress
     return
 }
 

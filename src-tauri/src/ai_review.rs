@@ -90,6 +90,9 @@ pub async fn ai_review(
                 Ok(_) if cancelled.load(Ordering::Acquire) => {
                     Help::fallback(&ai::fallback_text(&route, ManualFallback::Cancelled))
                 }
+                Ok(_) if !ai::still_chosen(&app, ai::Scope::Review, &route.key()) => {
+                    Help::fallback(ai::SETTINGS_CHANGED)
+                }
                 Ok(outcome) => Help {
                     outcome: Some(outcome),
                     fallback: None,

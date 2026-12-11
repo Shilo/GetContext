@@ -86,9 +86,31 @@ pub(super) fn validate(kind: DraftKind, text: &str) -> Result<String, ManualFall
         return Err(InvalidResponse);
     }
 
+    // Layout is normalised, not rejected: models sometimes indent a wrapped
+    // line, or leave out the blank line after a pull request title (Codex did,
+    // live). A commit commits on the click, so its missing blank line still
+    // fails: the second line could be another subject, not a body.
+    let pull_request = matches!(kind, DraftKind::PullRequest);
+    // Every content check below still applies to each trimmed line.
+    let lines: Vec<&str> = message
+        .trim_end_matches('\n')
+        .lines()
+        .map(str::trim)
+        .collect();
+    let message = match lines.as_slice() {
+        [subject, next, rest @ ..] if pull_request && !next.is_empty() => {
+            format!(
+                "{subject}\n\n{next}{}",
+                rest.iter()
+                    .map(|line| format!("\n{line}"))
+                    .collect::<String>()
+            )
+        }
+        _ => lines.join("\n"),
+    };
     // Formatting checks catch common model failures. The draft is still
     // untrusted text, even when it conforms to this format.
-    let message = message.trim_end_matches('\n');
+    let message = message.as_str();
     let (subject, body) = match message.split_once('\n') {
         Some((subject, rest)) => {
             let body = rest.strip_prefix('\n').ok_or(InvalidResponse)?;
@@ -155,6 +177,38 @@ fn reject_line(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_is_normalised_but_content_checks_still_apply() {
+        // The shape Codex returned live on 2026-12-11: no blank line after
+        // the title, and a wrapped line indented by one space.
+        let codex = "Charge checkout totals in dollars\nConvert checkout totals from cents to dollars so charges use\n the expected unit.  ";
+        assert_eq!(
+            validate(DraftKind::PullRequest, codex),
+            Ok("Charge checkout totals in dollars\n\nConvert checkout totals from cents to dollars so charges use\nthe expected unit.".into())
+        );
+        assert_eq!(
+            validate(DraftKind::Commit, "  Fix the total  \n\n  Divide by 100.  "),
+            Ok("Fix the total\n\nDivide by 100.".into())
+        );
+        // Indenting doesn't hide a rejected line.
+        for body in [
+            "    ```sh",
+            "  # Heading",
+            "   git commit -m x",
+            "\t> quote",
+        ] {
+            assert_eq!(
+                validate(DraftKind::PullRequest, &format!("Fix the total\n\n{body}")),
+                Err(InvalidResponse),
+                "{body}"
+            );
+        }
+        assert_eq!(
+            validate(DraftKind::Commit, "Fix the total\n\n\nDivide by 100."),
+            Err(InvalidResponse)
+        );
+    }
 
     #[test]
     fn unwraps_a_fenced_message_or_a_backticked_subject_only() {

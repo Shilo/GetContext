@@ -181,9 +181,14 @@ impl Route {
     /// Which account pays, as plainly as the route lets the app know it.
     pub fn billing(&self) -> String {
         match self {
-            Self::ClaudeSubscription => "your Claude subscription".into(),
+            Self::ClaudeSubscription => {
+                "your Claude subscription, plus extra usage at API rates if you turned that on"
+                    .into()
+            }
             Self::ClaudeApiKey => "your Anthropic API key, billed per request".into(),
-            Self::CodexChatGpt => "your ChatGPT plan".into(),
+            Self::CodexChatGpt => {
+                "your ChatGPT plan, plus any credits you added for extra usage".into()
+            }
             Self::CodexApiKey => "your OpenAI API key, billed per request".into(),
             Self::OpenCode { model } => opencode_billing(model),
             Self::Api { service, .. } => {

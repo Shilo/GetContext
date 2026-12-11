@@ -103,6 +103,8 @@ pub enum ManualFallback {
     /// The tool's own settings send the provider's requests somewhere the
     /// app can't name, so the recipient shown to the user may be wrong.
     RecipientUnverified,
+    /// The user's own settings for the tool turn this model or provider off.
+    TurnedOffInTool,
     Cancelled,
     TimedOut,
     OutputTooLarge,

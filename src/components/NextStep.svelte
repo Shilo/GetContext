@@ -277,7 +277,8 @@
       await create(title, body, route.tool, target);
     } catch (failure) {
       busy = '';
-      notify(message(failure));
+      if (gone || checkoutId !== folder) return;
+      writeYourself('create', suggestedTitle(), '', `${message(failure)} Nothing was published.`);
     }
   }
 
@@ -321,14 +322,24 @@
   async function create(title: string, body: string, wrote: string, pinned?: Target): Promise<boolean> {
     const now = currentTarget();
     if (!now || (pinned && !sameTarget(pinned, now))) return false;
-    const { head, branch, base } = pinned ?? now;
+    const intended = pinned ?? now;
+    const { head, branch, base } = intended;
+    const folder = checkoutId;
     const { upstream } = status;
     formError = '';
     busy = 'Opening pull request…';
     try {
       const setUpstream = !upstream && await approveUpstream(branch);
       if (!upstream && !setUpstream) return false;
-      const made = await client.createPullRequest(checkoutId, head, branch, base, title, body, setUpstream);
+      // The upstream question waits on the user: check again that nothing moved meanwhile.
+      if (gone || checkoutId !== folder) return false;
+      if (!sameTarget(intended, currentTarget())) {
+        const changed = 'The branch or base changed before publishing. Nothing was published.';
+        if (form.open) formError = changed;
+        else writeYourself('create', title, body, changed);
+        return false;
+      }
+      const made = await client.createPullRequest(folder, head, branch, base, title, body, setUpstream);
       opened = { pullRequest: made, wrote };
       if (last?.receipt) last = { ...last, pushed: true };
       onComplete('pullRequest');

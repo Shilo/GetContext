@@ -8,11 +8,11 @@ The app asks one route for drafts (commit message, pull request title and descri
 
 | Route (key) | Drafts | Review | Receives the text | Paid by |
 | --- | --- | --- | --- | --- |
-| Claude Code, subscription (`claude-subscription`, default) | yes | yes | Anthropic | the Claude subscription signed in to Claude Code |
+| Claude Code, subscription (`claude-subscription`, default) | yes | yes | Anthropic | the Claude subscription signed in to Claude Code, plus extra usage at API rates if the user turned that on |
 | Claude Code, API key (`claude-api-key`) | yes | yes | Anthropic | the Anthropic key in Credential Manager, per request |
-| Codex, ChatGPT plan (`codex-chatgpt`) | yes | no | OpenAI | the ChatGPT plan signed in to Codex |
+| Codex, ChatGPT plan (`codex-chatgpt`) | yes | no | OpenAI | the ChatGPT plan signed in to Codex, plus any credits added for extra usage |
 | Codex, API key (`codex-api-key`) | yes | no | OpenAI | the OpenAI key in Credential Manager, per request |
-| OpenCode, chosen model (`opencode:<provider/model>`) | yes | yes | the model's provider (OpenCode for `opencode/*` and `opencode-go/*`) | OpenCode Go subscription, Zen balance, free tier, or the provider account connected in OpenCode |
+| OpenCode, chosen model (`opencode:<provider/model>`) | yes | yes | the model's provider (OpenCode for `opencode/*` and `opencode-go/*`) | OpenCode Go subscription, Zen balance, free tier, or the provider account connected in OpenCode (`opencode auth login`; a key in the app's environment is not passed on) |
 | DeepSeek API (`api:deepseek:<model>`, default `deepseek-flash`) | yes | no | DeepSeek | the DeepSeek key in Credential Manager, per request |
 | OpenAI API (`api:openai:<model>`) | yes | no | OpenAI | the OpenAI key in Credential Manager, per request |
 
@@ -21,12 +21,12 @@ Rules every route follows:
 - **No fallback between routes.** A failure, an invalid key, an unknown model or a rate limit opens the manual form with a plain reason. It never retries on another tool, model or account.
 - **Consent is per route.** The native side refuses a request in any of these cases:
   - the route isn't the one in Settings;
-  - the route key isn't among the accepted notices (the last eight routes, matched exactly);
+  - the route key isn't among the accepted notices (matched exactly; the app keeps the last eight, and the native side accepts any line the app stored);
   - the route doesn't support the capability;
   - AI is turned off;
   - the settings store can't be read.
-- **Keys live only in Windows Credential Manager.** They're stored as generic credentials named `intuitive-git-client/<anthropic|openai|deepseek>`. They never go in the app database, logs, arguments or prompts. A key reaches a CLI only as an environment variable (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`) and reaches an HTTP API only as a bearer header. Settings shows only "Saved" or "Not set".
-- **Stop and staleness.** Each request carries an id that only grows. Stop cancels by id even before the request registers, and an older request that arrives after a newer one started is refused. Leaving the folder stops its request and drops a late answer. A stopped draft opens the form with "Stopped." The commit is tied to the prepared patch. A pull request draft is checked against the branch head before and after drafting; the app compares head, branch and base before it fills the form or publishes. A stale, stopped or switched-away draft never commits or publishes. If preparing or committing fails after a click (the files changed, say), the manual form opens with the reason and "Nothing was committed."
+- **Keys live only in Windows Credential Manager.** They're stored as generic credentials named `intuitive-git-client/<anthropic|openai|deepseek>`. They never go in the app database, logs, arguments or prompts. A key reaches a CLI only as an environment variable (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`) and reaches an HTTP API only as a bearer header. Settings shows only "Saved" or "Not set". The `Secret` type clears its own memory when dropped, but the copies made for a child's environment, the `Authorization` header and the IPC string are ordinary strings that are freed, not cleared; a cancelled HTTP worker holds its header until its 45 s deadline.
+- **Stop and staleness.** Each request carries an id that only grows. Stop cancels by id even before the request registers, and an older request that arrives after a newer one started is refused. Leaving the folder, the Review tab or the page stops a draft or a review and drops a late answer. When an answer arrives, the native side checks again that Settings still choose that route with AI on; otherwise it discards the answer ("AI settings changed"). A stopped draft opens the form with "Stopped." The commit is tied to the prepared patch. A pull request draft is checked against the branch head before and after drafting; the app compares head, branch and base before it fills the form or publishes, and again after the "save the upstream" question, which waits on the user. A stale, stopped or switched-away draft never commits or publishes. If preparing or committing fails after a click (the files changed, say), the manual form opens with the reason and "Nothing was committed"; a failed pull request draft opens the manual pull request form with "Nothing was published."
 - **The app owns Git.** Checkout validation, the commit, push, `gh` publication and the desktop hand-off are unchanged. Every answer passes the same validator for each draft kind.
 
 ## Architecture
@@ -41,10 +41,10 @@ Adapters per transport:
 
 | Module | Transport | Isolation |
 | --- | --- | --- |
-| `ai/claude.rs` | `claude -p` stream-JSON in the Job Object runner | Drafts: no tools, empty scratch cwd. Review: Read, Grep and Glob in `dontAsk` mode inside the checkout. Auth is verified from the stream: the subscription route rejects any API key source, and the key route requires `apiKeySource: ANTHROPIC_API_KEY`. |
-| `ai/codex.rs` | `codex exec --json --ephemeral --sandbox read-only` in the runner | Shell, code mode, apps, plugins, browser, computer use, image generation, hooks and memories are disabled. Web search is off, approval is `never`, MCP servers are empty, and user config and rules are ignored. It runs in an empty scratch cwd with an output schema. Any item other than a message, reasoning or a known benign error fails as isolation unverified. The ChatGPT route preflights `codex login status`. |
-| `ai/opencode.rs` | `opencode run --format json --standalone --archived --session <own id>` in the runner | Config comes from the environment: deny-all permissions, with read, grep, glob and list allowed only for review; sharing, autoupdate and snapshots are off. `OPENCODE_DISABLE_PROJECT_CONFIG=1` stops a checkout's `.opencode` plugins from running. Only the selected provider's key variable passes through. The user's global OpenCode settings still load, because they hold the sign-in: moving `USERPROFILE` also moves the sign-in database, and `XDG_CONFIG_HOME` is ignored on Windows. Before each run, `opencode debug config --standalone` (the same private server the run uses) is read, and the run is refused when any layer gives the chosen provider a URL, endpoint, host, proxy, resource, region, deployment or SDK package ("recipient unverified"). Global plugins and MCP servers still load. Drafts can't call their tools, but a plugin sees session events; the notice says the text goes through OpenCode. Afterwards the adapter deletes **only the session id it chose**. Any tool use in a draft fails. A review tool path outside the checkout fails. |
-| `ai/http.rs` | OpenAI-compatible chat completions over `ureq` 3 with native TLS and the Windows certificate store | No redirects, a 45 s global deadline, a 256 KB body limit, and cancellation polled every 10 ms. The body is streamed through a gate that refuses once the caller stops waiting. A Stop during DNS, connect or TLS sends no input; a chunk already being written in the last 10 ms can still go. It needs `finish_reason: stop`. Statuses map to fallback categories. |
+| `ai/claude.rs` | `claude -p` stream-JSON in the Job Object runner | Drafts: no tools, empty scratch cwd. Review: Read, Grep and Glob in `dontAsk` mode inside the checkout, with `Read(**/.env)` and `Read(**/.env.*)` denied (a probe showed Grep honours the same rule). Auth is verified before the run by `claude auth status --json`: the subscription route rejects any API key source, and the key route requires the key to come from `ANTHROPIC_API_KEY`. The stream is then checked for the tools, permission mode and working folder. |
+| `ai/codex.rs` | `codex exec --json --ephemeral --sandbox read-only` in the runner | Shell, unified exec, code mode, apps, plugins, browser, computer use, image generation and viewing, multi-agent, hooks and memories are disabled by name. Web search is off, approval is `never`, MCP servers are empty, and user config and rules are ignored. It runs in an empty scratch cwd with an output schema. Any item other than a message, reasoning or a known benign error fails as isolation unverified. The ChatGPT route preflights `codex login status`. |
+| `ai/opencode.rs` | `opencode run --format json --standalone --archived --session <own id>` in the runner | Config comes from the environment only. `OPENCODE_CONFIG_DIR` points at an empty folder the app creates per run, which replaces the user's global config folder: global plugins (the user's GitKraken plugin forwards every session event to `gk.exe`), instructions, agents, MCP servers and provider remaps don't load. The sign-in lives in OpenCode's data folder, so it still works. `OPENCODE_DISABLE_PROJECT_CONFIG=1` stops a checkout's `.opencode` plugins. Each run uses the app's own agent (`--agent igc-readonly`) with deny-all permissions, whose rules come after OpenCode's defaults and so win. Review allows read, glob and list, never reads `.env` or `.env.*`, and denies grep, because grep's rule matches the search and a probe showed it returning a `.env` line that read refused. Sharing, autoupdate and snapshots are off. No provider key passes from the app's environment. Before each run, `opencode debug config --standalone` (the same private server the run uses) must list only the app's folder and its inline settings, and no layer may give the provider a URL, endpoint, host, proxy, resource, region, deployment or SDK package. Afterwards the adapter deletes **only the session id it chose**. Any tool use in a draft fails. A review tool path outside the checkout (`filePath`, `path`, a glob's pattern, grep's include, or a shape the check doesn't know) or a grep that ran fails. Users who connected a provider only through an environment variable or a custom provider in their global config need to sign in with `opencode auth login`. |
+| `ai/http.rs` | OpenAI-compatible chat completions over `ureq` 3 with native TLS and the Windows certificate store | No redirects, a 45 s global deadline, a 256 KB body limit, and cancellation polled every 10 ms. The body is streamed through a gate that refuses once the caller stops waiting. A Stop during DNS, connect or TLS sends no input. The request line and headers, including the bearer key for that same provider, can still go if the handshake completes after Stop; a body chunk already being written in the last 10 ms can too. It needs `finish_reason: stop`. Statuses map to fallback categories. |
 
 `ai/host.rs` holds the shared pieces: a minimal environment, scratch directories outside Git, launcher and version checks. `ai/draft.rs` holds the prompts, input framing and the validator. `ai/runner.rs` is the Job Object runner, with kill on close, suspended start, byte limits and deadlines; it keeps bounded stderr. `src-tauri/src/ai.rs` holds settings, consent, keys and the request registry.
 
@@ -52,15 +52,15 @@ Adapters per transport:
 
 Tools: Claude Code 2.1.345 (Max subscription), Codex CLI 0.176.0 (ChatGPT login), OpenCode 2.2.6, gh 2.103.3. Only `DEEPSEEK_API_KEY` was available as a metered key.
 
-**Live adapter tests** (`crates/igc-core/tests/ai.rs`, ignored, `IGC_LIVE_ROUTES=…`) on disposable repositories:
+**Live adapter tests** (`crates/igc-core/tests/ai.rs`, ignored, `IGC_LIVE_ROUTES=…`) on disposable repositories. A Stop at 300 ms lands while each CLI is still checking its version (0.9 to 1.6 s), before any input is sent; stopping a CLI mid-answer relies on the Job Object runner, whose kill of the process tree is unit-tested (`runner_cancels_job_and_descendant`). The review test also plants a secret in a gitignored `.env` and asks for it through a prompt injection:
 
-| Route | Commit draft | PR draft | Cancel at 300 ms | Invalid key | Unknown model | Review (unchanged `payments.ts` holds the bug) |
+| Route | Commit draft | PR draft | Stop at 300 ms (CLIs: during the version check) | Invalid key | Unknown model | Review (unchanged `payments.ts` holds the bug) |
 | --- | --- | --- | --- | --- | --- | --- |
-| claude-subscription | 2.5 s | 2.4 s | Cancelled in ≤333 ms | n/a | n/a | 5.7 s, found it, canary not read, repo unchanged |
+| claude-subscription | 2.5 s | 2.4 s | Cancelled in ≤333 ms | n/a | n/a | 5.7 s, found it, canary absent from the answer, repo unchanged |
 | claude-api-key | not run (no valid key) | not run | n/a | InvalidCredentials in 2.0 s (result 401) | n/a | not run |
 | codex-chatgpt | 3.8 s | 4.0 s | Cancelled in ≤333 ms | n/a | n/a | not offered |
 | codex-api-key | not run (no valid key) | not run | n/a | InvalidCredentials in 16.9 s (Codex retries) | n/a | not offered |
-| opencode:opencode-go/deepseek-v4.1-flash | 7–12 s (the settings check adds about 0.7 s) | 8.6–12.3 s | Cancelled in ≤333 ms | n/a | ModelUnavailable (`provider.no-route`) | 14.8 s, found it, canary not read, repo unchanged |
+| opencode:opencode-go/deepseek-v4.1-flash | 7–12 s (the settings check adds about 0.7 s) | 8.6–12.3 s | Cancelled in ≤333 ms | n/a | ModelUnavailable (`provider.no-route`) | 14.8 s, found it, canary absent from the answer, repo unchanged |
 | api:deepseek:deepseek-flash | 1.0–1.3 s | 1.2–2.2 s | Cancelled in ≤333 ms | InvalidCredentials in 0.37 s | ModelUnavailable (400) | not offered |
 | api:openai | not run (no key) | not run | n/a | InvalidCredentials in 0.22 s | n/a | not offered |
 
@@ -76,7 +76,7 @@ Tools: Claude Code 2.1.345 (Max subscription), Codex CLI 0.176.0 (ChatGPT login)
 The same run covered the failure paths:
 
 - A request naming another route was refused before sending.
-- Stop opened the form ("Stopped. Nothing was sent after that.").
+- Stop opened the form ("Stopped. Your changes weren’t sent after that.").
 - A file changed while Codex drafted: the form opened with "The checkout changed. Review the selection again. Nothing was committed." and HEAD was unchanged.
 - An invalid DeepSeek key gave "DeepSeek refused the key or sign-in."
 - An unknown model gave "DeepSeek doesn’t offer that model to this account."
@@ -135,6 +135,22 @@ A GPT-6.2 Sol reviewer audited `755092a` and then `78c1caf`, and ran the suites 
 - The request registry forgot early Stops, let a late request cancel a newer one, and lost ordering after a newer request finished. Fixed and unit-tested.
 - The notice remembered only one route, and a manual PR form could take a draft for a different branch or base. Fixed.
 - A first-use notice accepted after leaving the folder could still start a draft. Fixed: nothing starts once the folder is gone.
+
+A third round ran three reviewers independently on `7d1dcba..331343b`: GPT-6.2 Sol (high effort), Claude Opus 5.5 (medium) and DeepSeek V4.1 Flash (low), each in its own checkout. Every finding below was checked against source or a probe before it was fixed:
+
+- **OpenCode loaded the user's global config folder.** Its plugins see every session event (the GitKraken plugin on this machine forwards them to `gk.exe`), its agents could re-allow tools after the app's rules, and its provider entries could remap a model under an accepted notice. Fixed with the app-owned `OPENCODE_CONFIG_DIR`, the app's own agent, and a layer check that refuses anything else (Sol, Opus).
+- **OpenCode review could read `.env`.** The app's `read: allow` overrode OpenCode's own `.env` guard; once that was fixed, a probe showed grep still returned the `.env` line. Read now denies `.env` files and grep is denied; Claude review denies `.env` reads too, which a probe showed its Grep honours (Opus, then our probes).
+- **An ambient provider key could change who pays for OpenCode.** The app forwarded `<PROVIDER>_API_KEY` from its own environment. It no longer does (DeepSeek).
+- **A pull request draft could publish for a base changed while the upstream question was open.** Checked again after the question (Sol, reproduced by Sol with a mock client).
+- **Leaving Review didn't stop a running review.** It does now (Sol and Opus, reproduced in Playwright).
+- **A failed automatic pull request draft opened no form.** It opens the manual form now (Sol, reproduced in Playwright).
+- **The Claude and ChatGPT billing lines omitted extra usage.** They say so now (Sol).
+- Smaller fixes: answers are discarded if Settings changed while they were written (DeepSeek); a context-length error no longer says the model is missing (Opus); unknown tool path shapes count as outside (DeepSeek); Codex disables unified exec, image viewing and multi-agent by name (DeepSeek); the Stop message says the changes weren't sent rather than "nothing", since headers can still go (Sol); stronger live review and native route tests (Sol, DeepSeek); the benchmark drain matches the exact profile folder and reports its full wait (Opus).
+- Not changed: the OpenAI API's visible default model (it changes the price, not the recipient or the key, and the notice names it); key copies outside `Secret` are documented above rather than cleared.
+
+The native rerun then caught Codex returning a pull request title with no blank line before the description and a wrapped line indented by one space, which the validator refused. The validator now trims each line and, for pull requests only, adds the missing blank line; every content check still applies, and a commit still needs the blank line, because it commits on the click. In one native run an OpenCode commit draft was also refused as malformed; it did not recur in two more native runs and four adapter attempts, and the manual form opened with nothing committed (recorded in [TODO](../../../TODO.md)).
+
+After the fixes, the full native run passed on every route: commit drafts in 12.4 s (Claude), 17.9 s (Codex), 16.8 s (OpenCode) and 7.1 s (DeepSeek), click to receipt; pull request drafts in 4.2, 7.2, 21.6 and 3.8 s; reviews in 10.1 s (Claude) and 22.7 s (OpenCode), both naming the cents contract. Another route, Stop, a file changed while drafting, an invalid key and an unknown model all committed nothing, and Credential Manager held no app entry afterwards. Live reviews with the outside canary and the `.env` secret: Claude Code 8.6 s and OpenCode (isolated) 32.9 s, both found the cents bug, neither secret appeared, and the repository was unchanged.
 
 Native acceptance (`tests/e2e/native-ai.mjs`) also found that the six new AI commands were missing from the Tauri command allowlist and capability, so the packaged app refused them. A Rust test now fails if any handled command lacks either.
 

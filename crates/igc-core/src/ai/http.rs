@@ -193,7 +193,19 @@ pub(super) fn parse(reply: &Reply) -> Result<String, ManualFallback> {
                 .unwrap_or_default()
                 .to_ascii_lowercase();
             let code = json["error"]["code"].as_str().unwrap_or_default();
-            return Err(if code == "model_not_found" || message.contains("model") {
+            // "This model's maximum context length…" names the model too: too long, not missing.
+            let too_long = code == "context_length_exceeded"
+                || [
+                    "context length",
+                    "context_length",
+                    "too long",
+                    "maximum context",
+                ]
+                .iter()
+                .any(|word| message.contains(word));
+            return Err(if too_long {
+                DiffTooLarge
+            } else if code == "model_not_found" || message.contains("model") {
                 ModelUnavailable
             } else {
                 ProviderFailed
@@ -250,6 +262,8 @@ mod tests {
         assert_eq!(parse(&reply(401, auth)), Err(InvalidCredentials));
         let model = serde_json::json!({"error":{"message":"The supported API model names are deepseek-flash, deepseek-v4-pro, but you passed no-such-model.","type":"invalid_request_error","code":"invalid_request_error"}});
         assert_eq!(parse(&reply(400, model)), Err(ModelUnavailable));
+        let long = serde_json::json!({"error":{"message":"This model's maximum context length is 131072 tokens.","code":"context_length_exceeded"}});
+        assert_eq!(parse(&reply(400, long)), Err(DiffTooLarge));
         assert_eq!(parse(&reply(402, serde_json::json!({}))), Err(RateLimited));
         assert_eq!(parse(&reply(429, serde_json::json!({}))), Err(RateLimited));
         assert_eq!(

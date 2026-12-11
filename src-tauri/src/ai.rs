@@ -56,6 +56,14 @@ pub fn turned_off(app: &AppHandle) -> bool {
     !matches!(setting(app, "aiDrafts"), Ok(value) if value.as_deref() != Some("off"))
 }
 
+/// Whether Settings still choose `key` for `scope` with AI on. Checked
+/// again when an answer arrives: a change made meanwhile discards it.
+pub fn still_chosen(app: &AppHandle, scope: Scope, key: &str) -> bool {
+    !turned_off(app) && configured(app, scope).is_some_and(|route| route.key() == key)
+}
+
+pub const SETTINGS_CHANGED: &str = "AI settings changed. Check who writes it, then try again.";
+
 /// The route Settings name for `scope`, or the default.
 pub fn configured(app: &AppHandle, scope: Scope) -> Option<Route> {
     let key = setting(app, scope.route_key()).ok()?;
@@ -289,7 +297,7 @@ pub fn authorize(
     }
     let route = configured(app, scope).ok_or(UNSET)?;
     if route.key() != requested {
-        return Err("AI settings changed. Check who writes it, then try again.");
+        return Err(SETTINGS_CHANGED);
     }
     if !route.supports(capability) {
         return Err("The chosen tool doesn’t do this. Choose another in Settings › AI.");
@@ -323,7 +331,7 @@ fn load_key(credential: Credential) -> Result<Secret, &'static str> {
 pub fn fallback_text(route: &Route, reason: ManualFallback) -> String {
     let tool = route.tool();
     match reason {
-        ManualFallback::Cancelled => "Stopped. Nothing was sent after that.".into(),
+        ManualFallback::Cancelled => "Stopped. Your changes weren’t sent after that.".into(),
         ManualFallback::DiffTooLarge => format!("The change is larger than {tool} gets in one request."),
         ManualFallback::LauncherMissing => format!("{tool} isn’t installed where the app looks for it."),
         ManualFallback::AuthenticationRequired => match route {
@@ -343,6 +351,9 @@ pub fn fallback_text(route: &Route, reason: ManualFallback) -> String {
         ManualFallback::NetworkFailed => format!("The app couldn’t reach {}.", route.recipient()),
         ManualFallback::RecipientUnverified => format!(
             "Your {tool} settings send this provider’s requests to their own endpoint, so the app can’t say who would receive the text, and sent nothing. Choose another model in Settings › AI."
+        ),
+        ManualFallback::TurnedOffInTool => format!(
+            "Your own {tool} settings turn this model or its provider off, so the app sent nothing. Choose another model in Settings › AI."
         ),
         ManualFallback::TimedOut => format!("{tool} took too long, so the app stopped it."),
         ManualFallback::UnsupportedVersion => format!("This {tool} version is older than the one the app verified."),

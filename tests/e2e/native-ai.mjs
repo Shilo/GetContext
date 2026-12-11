@@ -202,8 +202,10 @@ try {
   // A request for a route other than the chosen one sends nothing.
   {
     await setPref('aiDraftRoute', 'claude-subscription');
-    const other = await invoke('draft_pull_request', { checkoutId, route: DEEPSEEK, request: 1, expectedHead: head() });
+    // A fresh, newest request ID: only the route check can refuse it.
+    const other = await invoke('draft_pull_request', { checkoutId, route: DEEPSEEK, request: Date.now() * 1000 + 999, expectedHead: head() });
     assert.equal(other.text, null);
+    assert.match(other.fallback ?? '', /^AI settings changed/);
     results.failures.otherRoute = other.fallback;
   }
 
@@ -217,7 +219,7 @@ try {
     await continueNotice('Claude Code writes it');
     await page.getByRole('button', { name: 'Stop' }).first().click(wait);
     // Either the draft never started (nothing was sent) or its answer was dropped.
-    await expect(manualForm).toContainText(/Stopped\. Nothing was (committed|sent after that)\./, { timeout: 30_000 });
+    await expect(manualForm).toContainText(/Stopped\. (Nothing was committed|Your changes weren’t sent after that)\./, { timeout: 30_000 });
     await pause(8_000);
     assert.equal(head(), before, 'Stop must not commit');
     results.failures.stop = (await manualForm.innerText()).match(/Stopped\. [^.]*\./)?.[0];

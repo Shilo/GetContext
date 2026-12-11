@@ -100,7 +100,7 @@ macro_rules! review_args {
             "--mcp-config",
             r#"{"mcpServers":{}}"#,
             "--disallowedTools",
-            "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*",
+            "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*,Read(**/.env),Read(**/.env.*)",
             "--permission-mode",
             "dontAsk",
             "--permission-prompts",

@@ -526,7 +526,7 @@ fn review_argv_is_read_only_and_names_every_other_tool_refused() {
             ["--mcp-config", r#"{"mcpServers":{}}"#],
             [
                 "--disallowedTools",
-                "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*",
+                "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*,Read(**/.env),Read(**/.env.*)",
             ],
             ["--permission-mode", "dontAsk"],
             ["--permission-prompts", "none"],

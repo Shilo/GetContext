@@ -124,7 +124,7 @@ It runs on a click, with Stop, a 3-minute limit and a 4 MB output cap (the strea
 
 ### What changed in the app
 
-- **The gate is on by default** when Claude Code is installed at `%USERPROFILE%\.local\bin\claude.exe` (`proven_provider()`). Settings › AI › "Agent writes commit messages and pull requests" turns it off (`aiDrafts` preference); the backend checks the setting too. Without Claude Code, or with it turned off, the button opens the manual form and its menu says why.
+- **The gate is on by default** when Claude Code is installed at `%USERPROFILE%\.local\bin\claude.exe` (then `proven_provider()`; since 2026-12-11 the route chosen in Settings › AI, see [MODULAR-AI](MODULAR-AI.md)). Settings › AI › "AI writes commit messages and pull requests, and reviews when asked" (then "Agent writes commit messages and pull requests") turns it off (`aiDrafts` preference); the backend checks the setting too. Without Claude Code, or with it turned off, the button opens the manual form and its menu says why.
 - **The version check** accepts 2.1.332 and later within major version 2, instead of one exact version and a build-time SHA-256 pin. The pin is still honored when a build sets `IGC_REVIEWED_CLAUDE_SHA256`. Claude updates itself, so an exact pin would switch the feature off at every update.
 - **Every run is checked.** The output is now `stream-json`. The draft is discarded (`IsolationUnverified`) unless Claude's own init event reports no tools, no MCP servers and `dontAsk`, and no assistant turn asked for a tool.
 - **Bug fixed: temp folder.** `TEMP` and `TMP` now point to a sibling scratch folder. Claude 2.1.34x writes `claude\fswatch-probe-*` under `TEMP`, which made the next empty-folder check fail.

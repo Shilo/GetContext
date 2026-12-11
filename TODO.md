@@ -1,0 +1,62 @@
+# To do next, and open concerns
+
+Updated 2026-12-11. This is the one list of what is left. Details live in the linked docs: [STATUS](docs/STATUS.md) says what is verified, [CONCERNS](docs/CONCERNS.md) explains each concern, and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
+
+## Needs the owner
+
+- [ ] **Your OpenCode sessions.** About 100 of your OpenCode sessions were hidden during testing on 2026-12-11, before the "delete only the IDs I created" rule. A copy taken beforehand is at `C:\Users\shilo\opencode-recovery-2026-12-11`. Decide whether to restore them.
+- [ ] **Verify the keyed AI routes.** Save an Anthropic key and an OpenAI key in Settings › AI and run one draft on each: Claude Code with a key, Codex with a key, and the OpenAI API. Only invalid keys have been tested so far.
+- [ ] **Choose the clutter direction** in the [clutter comparison](docs/design/redesign/CLUTTER.md).
+- [ ] **OpenCode in the app ignores your global OpenCode settings**, apart from what they turn off. Since 2026-12-11 the app runs OpenCode with its own empty config folder, so your plugins (the GitKraken hook), agents, MCP servers, instructions and custom providers don't load. Your provider denies and disabled models are still honoured. A provider connected only through an environment variable or a custom provider entry won't work in the app until you connect it with `opencode auth login`. Say if you'd rather have it work differently.
+- [ ] Decide whether a pull request gets a one-line preview before it is published ([CONCERNS §2b](docs/CONCERNS.md)).
+- [ ] Decide light-mode word-diff contrast (the 1.25:1 separation is the weakest token; research 05 §5.3).
+
+## AI routes: follow-ups and residual risks
+
+- [ ] **Direct API Stop:** if the TLS handshake finishes after Stop, the request line and headers (with the key, to that same provider) can still go, though the diff can't. Closing this needs a connector that checks cancellation before writing headers.
+- [ ] **Key copies in memory:** the copies made for a child's environment, the `Authorization` header and the IPC string are freed but not wiped. A cancelled HTTP worker keeps its copy until its 45 s deadline.
+- [ ] **Stopping a CLI mid-answer** is proven by the runner's unit test, not live: a Stop at 300 ms always lands during the version check. Add a live test that stops after the prompt is sent.
+- [ ] **Review sees whole files in the checkout.** Claude and OpenCode refuse `.env` and `.env.*`, but other secrets in tracked or untracked files can reach the reviewer's provider. Consider a wider deny list (keys, `*.pem`, credentials files).
+- [ ] **OpenCode review has no grep** (it could read `.env` lines). Reviews may be slower or shallower; revisit if OpenCode gains file-level grep rules.
+- [ ] **Junctions and symlinks inside a checkout** pass the text-only path checks. Both tools refuse paths outside the folder, but the app's own record check doesn't resolve links.
+- [ ] **Managed Claude deployments** (policy files or registry keys) still fall back to the manual form.
+- [ ] **Codex review** isn't offered: Codex's read-only sandbox blocks reads inside the checkout on Windows.
+- [ ] The native side accepts any stored notice line; only the app enforces "the last eight routes".
+- [ ] **An OpenCode commit draft was once refused as malformed** in the native run (2026-12-11). It did not recur in two more native runs and four adapter attempts, and the safe path held (manual form, nothing committed). Commit drafts stay strict about the blank line after the subject. If it recurs, log the refused text in a debug build to see which rule it hit.
+
+## Release gates (from STATUS)
+
+- [ ] Five-second comprehension and pointer-only tests with real participants, including Add folder versus Clone repository. Every run so far used AI participants.
+- [ ] Installed launch in an isolated Windows profile, and a cold start after reboot.
+- [ ] Notes hand-off: open Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.
+- [ ] Free up space deletion: proof of rebuildability, alternate data streams and extended attributes, agent lifecycle for whole worktrees, and the Recycle Bin replacement and symlink races. No delete code before the cleanup safety spikes, and never on real repositories.
+- [ ] Git sync credentials: SSH askpass stays off after the bundled helper corrupted a Unicode passphrase. Clone over HTTPS and SSH still needs a test account.
+- [ ] Branch switching and branch creation.
+- [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
+
+## Performance budgets (missed on base and on this branch)
+
+- [ ] Initial frontend: 258 kB gzip against a 150 kB budget.
+- [ ] Hot checkout status: about 150 ms p50 against 100 ms.
+- [ ] Idle memory is just above the VS Code reference measured on this machine.
+- [ ] The benchmark ends orphaned WebView2 processes after 25 s, because WebView2 158 kept the fixture's debug-port browser alive. Check whether a later runtime fixes it.
+
+## Design
+
+- [ ] Bring the default screen toward the clutter target, or decide the target doesn't fit a work list ([CONCERNS §1](docs/CONCERNS.md)).
+- [ ] Colorblind diff mode in the redesign's palette.
+- [ ] Layout below about 1040 px wide, and the remaining keyboard paths.
+
+## Verify
+
+- [ ] T3 Code: whether `t3code://` or the exe can open a folder; what `T3-Head-Moved-At` means; T3's local session state.
+- [ ] Claude Desktop's default branch prefix, Cursor's local worktree folder, and whether Codex `/undo` still exists.
+- [ ] Which of the remaining Phase 0 spikes in [CONCERNS §6](docs/CONCERNS.md) are now covered by STATUS: the watcher storm test, streaming discovery and blob hashing under `core.autocrlf=true`.
+- [ ] `git::commit::tests::late_index_sharing_reports_published_commit_and_preserves_index` (unchanged since before the AI routes) waits at most 15 s for a Git hook. It passes alone in 13 s, but takes 60 to 65 s and fails under the full parallel suite on a busy machine. Make its wait robust to load, or run it serially.
+- [ ] The first Playwright test in a run times out on `page.goto` while Vite compiles cold; it passes on a warm server. Warm the dev server before the first test.
+
+## Later (deferred by the owner)
+
+- [ ] v1.1 and v1.2: branch creation, expanded cleanup and restore, cross-repo file search, CLI and deep links, session awareness, pull requests from cloud agents.
+- [ ] macOS and Linux.
+- [ ] Remote repositories over SSH or T3 environments: deferred indefinitely ([research 11 §9](docs/research/11-remote-environments.md) says how to revive it).

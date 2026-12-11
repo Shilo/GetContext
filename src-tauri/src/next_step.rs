@@ -101,6 +101,9 @@ fn draft_with(
             Ok(_) if cancelled.load(Ordering::Acquire) => {
                 Draft::fallback(ai::fallback_text(&route, ManualFallback::Cancelled))
             }
+            Ok(_) if !ai::still_chosen(app, ai::Scope::Drafts, &route.key()) => {
+                Draft::fallback(ai::SETTINGS_CHANGED)
+            }
             Ok(_) if !still_current() => Draft::fallback(STALE),
             Ok(text) => Draft {
                 text: Some(text),
@@ -158,7 +161,9 @@ pub async fn draft_pull_request(
             .0
             .cancelled(request)
         {
-            return Ok(Draft::fallback("Stopped. Nothing was sent after that."));
+            return Ok(Draft::fallback(
+                "Stopped. Your changes weren’t sent after that.",
+            ));
         }
         let head = |app: &AppHandle| {
             for_checkout(app, &checkout_id, |git, checkout| {

@@ -5,8 +5,14 @@
 //! background service) with a session ID the app chose, deleted afterwards
 //! by that ID only. The checkout's own OpenCode config, plugins and
 //! `.claude` files are ignored (`OPENCODE_DISABLE_PROJECT_CONFIG`): a probe
-//! showed a checkout plugin runs code otherwise. Drafts run with every tool
-//! denied in an empty folder. Review runs in the checkout with read, grep,
+//! showed a checkout plugin runs code otherwise. The user's global config
+//! folder is replaced by an empty one the app owns (`OPENCODE_CONFIG_DIR`),
+//! so global plugins (which see every session event), instructions, agents
+//! and provider remaps don't load either; the sign-in lives in OpenCode's
+//! data folder and still works. Each run uses the app's own agent, whose
+//! rules come last and so win. Review never reads `.env` files, and grep is
+//! denied because its rule can't exclude them. Drafts run with every tool
+//! denied in an empty folder. Review runs in the checkout with read,
 //! glob and list allowed and reads outside it refused; every tool event is
 //! checked against that list.
 
@@ -25,14 +31,40 @@ const DRAFT_TIMEOUT: Duration = Duration::from_secs(60);
 const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TOOLS: [&str; 4] = ["read", "grep", "glob", "list"];
+/// The app's own agent: user agents can't load, and its rules win anyway.
+const AGENT: &str = "igc-readonly";
+/// Names that would make OpenCode load code or instructions from its config folder.
+const CONFIG_ENTRIES: [&str; 11] = [
+    "plugin",
+    "plugins",
+    "agent",
+    "agents",
+    "command",
+    "commands",
+    "mode",
+    "modes",
+    "agents.md",
+    "opencode.json",
+    "opencode.jsonc",
+];
 
 /// Every tool OpenCode ships is named, so a later default cannot open one.
 const DENIED: &str = r#""bash":"deny","edit":"deny","write":"deny","patch":"deny","multiedit":"deny","webfetch":"deny","websearch":"deny","codesearch":"deny","task":"deny","todowrite":"deny","todoread":"deny","skill":"deny","lsp":"deny","question":"deny","doom_loop":"deny","external_directory":"deny""#;
 
 fn config(review: bool) -> String {
-    let read = if review { "allow" } else { "deny" };
+    // OpenCode's own default asks before reading `.env` files; a review keeps that refused.
+    let (read, list) = if review {
+        (r#"{"*":"allow","*.env":"deny","*.env.*":"deny"}"#, "allow")
+    } else {
+        (r#""deny""#, "deny")
+    };
+    // Grep stays denied: its rule matches the search, not the file, so a
+    // probe showed it returning a `.env` line that `read` refused.
+    let permission = format!(
+        r#"{{"*":"deny",{DENIED},"read":{read},"grep":"deny","glob":"{list}","list":"{list}"}}"#
+    );
     format!(
-        r#"{{"permission":{{"*":"deny",{DENIED},"read":"{read}","grep":"{read}","glob":"{read}","list":"{read}"}},"share":"disabled","autoupdate":false,"snapshot":false}}"#
+        r#"{{"permission":{permission},"agent":{{"{AGENT}":{{"mode":"primary","permission":{permission}}}}},"default_agent":"{AGENT}","share":"disabled","autoupdate":false,"snapshot":false}}"#
     )
 }
 
@@ -60,32 +92,42 @@ fn session_id() -> String {
 struct Setup {
     launcher: PathBuf,
     env: Vec<(&'static str, OsString)>,
-    /// The one provider key OpenCode may read from the environment.
-    provider_key: Option<(String, OsString)>,
     sandbox: Sandbox,
+    /// Stands in for the user's global config folder; stays free of plugins.
+    config_dir: tempfile::TempDir,
 }
 
 impl Setup {
-    fn new(model: &str, checkout: Option<&Path>) -> Result<Self, ManualFallback> {
+    /// No provider key passes from the app's own environment: a key there
+    /// would pay instead of the account OpenCode is signed in with, which is
+    /// the one the notice names.
+    fn new(checkout: Option<&Path>) -> Result<Self, ManualFallback> {
         let launcher = launcher()?;
         let env = base_env()?;
-        let provider = model.split_once('/').map_or("", |(provider, _)| provider);
-        let name = format!(
-            "{}_API_KEY",
-            provider.to_ascii_uppercase().replace('-', "_")
-        );
-        let name = if provider.starts_with("opencode") {
-            "OPENCODE_API_KEY".to_owned()
-        } else {
-            name
-        };
-        let provider_key = std::env::var_os(&name).map(|value| (name, value));
+        let sandbox = Sandbox::new(checkout, "igc-ai-opencode-")?;
+        let config_dir = tempfile::Builder::new()
+            .prefix("igc-ai-opencode-config-")
+            .tempdir_in(sandbox.cwd.path().parent().ok_or(IsolationUnverified)?)
+            .map_err(|_| IsolationUnverified)?;
         Ok(Self {
             launcher,
             env,
-            provider_key,
-            sandbox: Sandbox::new(checkout, "igc-ai-opencode-")?,
+            sandbox,
+            config_dir,
         })
+    }
+
+    /// The stand-in config folder must hold nothing OpenCode would load.
+    fn check_config_dir(&self) -> Result<(), ManualFallback> {
+        let entries = std::fs::read_dir(self.config_dir.path()).map_err(|_| IsolationUnverified)?;
+        for entry in entries {
+            let name = entry.map_err(|_| IsolationUnverified)?.file_name();
+            let name = name.to_string_lossy().to_ascii_lowercase();
+            if CONFIG_ENTRIES.contains(&name.as_str()) {
+                return Err(IsolationUnverified);
+            }
+        }
+        Ok(())
     }
 
     fn command(&self, cwd: &Path, review: bool, args: &[&str]) -> Command {
@@ -100,15 +142,13 @@ impl Setup {
             .env("TEMP", self.sandbox.scratch.path())
             .env("TMP", self.sandbox.scratch.path())
             .env("OPENCODE_CONFIG_CONTENT", config(review))
+            .env("OPENCODE_CONFIG_DIR", self.config_dir.path())
             .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
             .env("OPENCODE_DISABLE_CLAUDE_CODE", "1")
             .env("OPENCODE_DISABLE_AUTOUPDATE", "1")
             .env("OPENCODE_DISABLE_FILEWATCHER", "1")
             .env("NO_COLOR", "1")
             .env("GIT_OPTIONAL_LOCKS", "0");
-        if let Some((name, value)) = &self.provider_key {
-            command.env(name, value);
-        }
         command
     }
 }
@@ -119,7 +159,7 @@ pub(super) fn generate(
     cancelled: &AtomicBool,
     kind: DraftKind,
 ) -> Result<String, ManualFallback> {
-    let setup = Setup::new(model, None)?;
+    let setup = Setup::new(None)?;
     let cwd = setup.sandbox.cwd.path().to_owned();
     let message = draft::framed(draft::prompt(kind), input);
     run(
@@ -144,7 +184,7 @@ pub(super) fn review(
     if !checkout.is_dir() {
         return Err(IsolationUnverified);
     }
-    let setup = Setup::new(model, Some(&checkout))?;
+    let setup = Setup::new(Some(&checkout))?;
     let prompt = match kind {
         ReviewKind::Findings => review::REVIEW_PROMPT,
         ReviewKind::ReadingOrder => review::ORDER_PROMPT,
@@ -184,9 +224,13 @@ fn run(
         if !review {
             setup.sandbox.check_empty()?;
         }
+        setup.check_config_dir()?;
         runner::run(setup.command(cwd, review, args), stdin, &budget, limit)
     };
     budget.check()?;
+    if !user_allows(&user_settings()?, model) {
+        return Err(TurnedOffInTool);
+    }
     let banner = invoke(&["--version"], b"")?;
     let supported =
         version(&banner.stdout).is_some_and(|found| found.0 == OLDEST.0 && found >= OLDEST);
@@ -194,15 +238,15 @@ fn run(
         return Err(UnsupportedVersion);
     }
     budget.check()?;
-    // The user's global OpenCode settings still load (they hold the
-    // sign-in). If they redirect this provider, the recipient shown in the
-    // notice could be wrong, so nothing is sent.
-    // The same private server the run uses: the background service can hold
-    // older settings.
+    // Only the app's own settings may load: its empty folder and its inline
+    // settings. Any other layer (a managed or future config source) could add
+    // a plugin or redirect the provider, so nothing is sent. The same private
+    // server the run uses: the background service can hold older settings.
     let resolved = invoke(&["debug", "config", "--standalone"], b"")?;
     if !resolved.success {
         return Err(CliFailed);
     }
+    only_own_layers(&resolved.stdout, setup.config_dir.path())?;
     redirected(&resolved.stdout, provider(model))?;
     budget.check()?;
     let session = session_id();
@@ -216,6 +260,8 @@ fn run(
         &session,
         "--model",
         model,
+        "--agent",
+        AGENT,
     ];
     let output = invoke(&args, message.as_bytes());
     // Delete the session whatever happened, with its own short deadline so
@@ -238,6 +284,31 @@ fn run(
     let output = output?;
     budget.check()?;
     parse(&output, checkout)
+}
+
+/// Every settings layer is the app's: the stand-in folder, or inline settings with no file.
+pub(super) fn only_own_layers(config: &[u8], own: &Path) -> Result<(), ManualFallback> {
+    let layers: serde_json::Value = serde_json::from_slice(config).map_err(|_| InvalidResponse)?;
+    let layers = layers.as_array().ok_or(InvalidResponse)?;
+    let plain = |path: &str| {
+        path.replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    let own = plain(&own.to_string_lossy());
+    let foreign =
+        layers.iter().any(
+            |layer| match (layer["type"].as_str(), layer["path"].as_str()) {
+                (Some("directory"), Some(path)) => plain(path) != own,
+                (Some("document"), None) => false,
+                _ => true,
+            },
+        );
+    if foreign {
+        Err(IsolationUnverified)
+    } else {
+        Ok(())
+    }
 }
 
 fn provider(model: &str) -> &str {
@@ -319,7 +390,11 @@ pub(super) fn parse(output: &CliOutput, checkout: Option<&Path>) -> Result<Strin
                     return Err(IsolationUnverified);
                 };
                 let tool = part["tool"].as_str().unwrap_or_default();
-                if !READ_TOOLS.contains(&tool) || !inside(&part["state"]["input"], checkout) {
+                if !READ_TOOLS.contains(&tool) || !inside(tool, &part["state"]["input"], checkout) {
+                    return Err(IsolationUnverified);
+                }
+                // Grep is denied; one that ran anyway discards the run.
+                if tool == "grep" && part["state"]["status"].as_str() != Some("error") {
                     return Err(IsolationUnverified);
                 }
             }
@@ -339,12 +414,18 @@ pub(super) fn parse(output: &CliOutput, checkout: Option<&Path>) -> Result<Strin
 
 /// Whether every path a read tool was given stays in the checkout. OpenCode
 /// refuses reads outside it; this checks the record as well.
-fn inside(input: &serde_json::Value, checkout: &Path) -> bool {
-    ["filePath", "path"]
-        .iter()
-        .all(|key| match input[key].as_str() {
-            None => true,
-            Some(path) => {
+fn inside(tool: &str, input: &serde_json::Value, checkout: &Path) -> bool {
+    // A glob's pattern and grep's file filter are paths too; grep's pattern is a regex.
+    let keys: &[&str] = if tool == "glob" {
+        &["filePath", "path", "pattern"]
+    } else {
+        &["filePath", "path", "include"]
+    };
+    // A path given in a shape this check doesn't know counts as outside.
+    input.is_object()
+        && keys.iter().all(|key| match &input[key] {
+            serde_json::Value::Null => true,
+            serde_json::Value::String(path) => {
                 let path = Path::new(path);
                 let full = if path.is_absolute() {
                     path.to_owned()
@@ -370,6 +451,7 @@ fn inside(input: &serde_json::Value, checkout: &Path) -> bool {
                 let (normal, root) = (plain(&normal), plain(checkout));
                 normal == root || normal.starts_with(&format!("{}\\", root.trim_end_matches('\\')))
             }
+            _ => false,
         })
 }
 
@@ -403,16 +485,120 @@ fn classify(error: &serde_json::Value) -> ManualFallback {
     }
 }
 
+/// The user's global OpenCode settings files, read as data only. They never
+/// load into a run (their plugins, agents and providers stay out); the app
+/// only honours what they turn off.
+fn user_settings() -> Result<Vec<serde_json::Value>, ManualFallback> {
+    let folder = required_directory("USERPROFILE")?.join(r".config\opencode");
+    let mut found = Vec::new();
+    for name in ["config.json", "opencode.json", "opencode.jsonc"] {
+        let path = folder.join(name);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => found.push(
+                serde_json::from_str(&without_comments(&text)).map_err(|_| RecipientUnverified)?,
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            // Settings that exist but can't be read might turn this model off.
+            Err(_) => return Err(RecipientUnverified),
+        }
+    }
+    Ok(found)
+}
+
+/// JSONC to JSON: comments and trailing commas removed, strings untouched.
+pub(super) fn without_comments(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let (mut i, mut string) = (0, false);
+    while i < chars.len() {
+        let c = chars[i];
+        if string {
+            out.push(c);
+            if c == '\\' && i + 1 < chars.len() {
+                out.push(chars[i + 1]);
+                i += 1;
+            } else if c == '"' {
+                string = false;
+            }
+        } else if c == '"' {
+            string = true;
+            out.push(c);
+        } else if c == '/' && chars.get(i + 1) == Some(&'/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                i += 1;
+            }
+            i += 2;
+            continue;
+        } else if c == ',' {
+            let next = chars[i + 1..].iter().find(|c| !c.is_whitespace());
+            if !matches!(next, Some('}' | ']')) {
+                out.push(c);
+            }
+        } else {
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Whether the user's own OpenCode settings leave `provider/model` on:
+/// a denied or disabled provider, a provider outside an allow list, or a
+/// model marked disabled turns it off.
+pub(super) fn user_allows(settings: &[serde_json::Value], model: &str) -> bool {
+    let Some((provider, name)) = model.split_once('/') else {
+        return false;
+    };
+    let names = |value: &serde_json::Value| -> Vec<String> {
+        value
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    settings.iter().all(|layer| {
+        let denied = layer["policies"].as_array().is_some_and(|rules| {
+            rules.iter().any(|rule| {
+                rule["effect"] == "deny"
+                    && rule["action"] == "provider.use"
+                    && (rule["resource"] == provider || rule["resource"] == "*")
+            })
+        });
+        let disabled = names(&layer["disabled_providers"])
+            .iter()
+            .any(|p| p == provider);
+        let outside = layer.get("enabled_providers").is_some()
+            && !names(&layer["enabled_providers"])
+                .iter()
+                .any(|p| p == provider);
+        let model_off = ["providers", "provider"]
+            .iter()
+            .any(|key| layer[key][provider]["models"][name]["disabled"] == true);
+        !(denied || disabled || outside || model_off)
+    })
+}
+
 /// The models OpenCode offers with its current connections, for Settings.
 pub fn models() -> Result<Vec<String>, ManualFallback> {
-    let setup = Setup::new("none/none", None)?;
+    let settings = user_settings()?;
+    let setup = Setup::new(None)?;
     let never = AtomicBool::new(false);
     let budget = Budget {
         deadline: Instant::now() + Duration::from_secs(20),
         cancelled: &never,
     };
     let output = runner::run(
-        setup.command(setup.sandbox.cwd.path(), false, &["models"]),
+        setup.command(setup.sandbox.cwd.path(), false, &["models", "--standalone"]),
         b"",
         &budget,
         runner::OUTPUT_LIMIT,
@@ -424,6 +610,7 @@ pub fn models() -> Result<Vec<String>, ManualFallback> {
         .lines()
         .map(str::trim)
         .filter(|line| super::Route::from_key(&format!("opencode:{line}")).is_some())
+        .filter(|line| user_allows(&settings, line))
         .take(500)
         .map(str::to_owned)
         .collect())
@@ -538,6 +725,84 @@ mod tests {
                 "{tool} {path}"
             );
         }
+        // A glob's pattern and grep's file filter are paths; grep's pattern is a regex.
+        let glob = serde_json::json!({ "pattern": r"C:\Users\someone\**" });
+        assert!(!inside("glob", &glob, checkout));
+        assert!(inside(
+            "glob",
+            &serde_json::json!({ "pattern": "**/*.ts" }),
+            checkout
+        ));
+        assert!(!inside(
+            "grep",
+            &serde_json::json!({ "pattern": "x", "include": "../../**" }),
+            checkout
+        ));
+        assert!(inside(
+            "grep",
+            &serde_json::json!({ "pattern": "/api/users" }),
+            checkout
+        ));
+        assert!(!inside(
+            "read",
+            &serde_json::json!({ "filePath": 123 }),
+            checkout
+        ));
+        assert!(!inside(
+            "read",
+            &serde_json::json!({ "filePath": ["../x"] }),
+            checkout
+        ));
+        assert!(!inside("read", &serde_json::json!("../x"), checkout));
+        // A grep that ran (it is denied) discards the run.
+        let grep = output(&[STEP, &read("src", "grep"), DONE]);
+        assert_eq!(parse(&grep, Some(checkout)), Err(IsolationUnverified));
+    }
+
+    #[test]
+    fn the_users_own_settings_can_turn_models_off_but_never_on() {
+        // The shape of this machine's opencode.jsonc, with comments.
+        let text = r#"{
+          // deny one provider
+          "policies": [{ "action": "provider.use", "resource": "deepseek", "effect": "deny" }],
+          /* and some models */
+          "providers": { "opencode": { "models": { "deepseek-v4.1-flash-free": { "disabled": true, }, }, }, },
+          "url": "https://example.invalid/a//b",
+        }"#;
+        let layer: serde_json::Value = serde_json::from_str(&without_comments(text)).unwrap();
+        assert_eq!(layer["url"], "https://example.invalid/a//b");
+        let settings = [layer];
+        assert!(!user_allows(&settings, "deepseek/deepseek-flash"));
+        assert!(!user_allows(&settings, "opencode/deepseek-v4.1-flash-free"));
+        assert!(user_allows(&settings, "opencode-go/deepseek-v4.1-flash"));
+        assert!(user_allows(&[], "anthropic/claude-x"));
+        let lists = [
+            serde_json::json!({ "disabled_providers": ["openai"] }),
+            serde_json::json!({ "enabled_providers": ["opencode-go"] }),
+        ];
+        assert!(!user_allows(&lists, "openai/gpt-x"));
+        assert!(!user_allows(&lists, "anthropic/claude-x"));
+        assert!(user_allows(&lists, "opencode-go/m"));
+        assert!(!user_allows(&[], "no-slash"));
+    }
+
+    #[test]
+    fn only_the_apps_own_settings_layers_may_load() {
+        let own = Path::new(r"C:\Temp\igc-ai-opencode-config-1");
+        let ok = r#"[{"type":"directory","path":"C:\\Temp/igc-ai-opencode-config-1"},{"type":"document","info":{"share":"disabled"}}]"#;
+        assert_eq!(only_own_layers(ok.as_bytes(), own), Ok(()));
+        for foreign in [
+            r#"[{"type":"directory","path":"C:\\Users\\a\\.config\\opencode"}]"#,
+            r#"[{"type":"document","path":"C:\\Users\\a\\.config\\opencode\\opencode.jsonc","info":{}}]"#,
+            r#"[{"type":"managed","info":{}}]"#,
+        ] {
+            assert_eq!(
+                only_own_layers(foreign.as_bytes(), own),
+                Err(IsolationUnverified),
+                "{foreign}"
+            );
+        }
+        assert_eq!(only_own_layers(b"{}", own), Err(InvalidResponse));
     }
 
     #[test]
@@ -568,7 +833,13 @@ mod tests {
         let review: serde_json::Value = serde_json::from_str(&config(true)).unwrap();
         assert_eq!(draft["permission"]["*"], "deny");
         assert_eq!(draft["permission"]["read"], "deny");
-        assert_eq!(review["permission"]["read"], "allow");
+        assert_eq!(review["permission"]["read"]["*"], "allow");
+        assert_eq!(review["permission"]["read"]["*.env"], "deny");
+        assert_eq!(review["permission"]["read"]["*.env.*"], "deny");
+        // The app's own agent carries the same rules and is the default.
+        assert_eq!(review["default_agent"], AGENT);
+        assert_eq!(review["agent"][AGENT]["permission"], review["permission"]);
+        assert_eq!(draft["agent"][AGENT]["permission"]["read"], "deny");
         for tool in [
             "bash",
             "edit",

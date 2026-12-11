@@ -63,6 +63,13 @@ pub(super) const EXEC_ARGS: &[&str] = &[
     "hooks",
     "--disable",
     "memories",
+    // Stable on 0.176 and not covered by name otherwise.
+    "--disable",
+    "unified_exec",
+    "--disable",
+    "view_image",
+    "--disable",
+    "multi_agent",
     "-c",
     "web_search=\"disabled\"",
     "-c",

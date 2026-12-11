@@ -5,7 +5,7 @@ Read this file first. It says what the project is, where it stands, and which de
 ## Status (2026-12-10)
 
 - **All five work-first redesign steps are merged on `main`.** The [audit](docs/STATUS.md#work-first-redesign-audit-on-main) records fresh verification and open gates. A first push now asks before saving an upstream in local Git config. The [clutter comparison](docs/design/redesign/CLUTTER.md) is awaiting the owner's choice.
-- **Native Claude and GitHub verification passed on private fixtures.** The manual pull request form also offers Generate title and description when Claude Code is available. **AI routes (2026-12-11, branch `claude/modular-ai-routes`):** Settings › AI picks the writer (Claude Code subscription or Anthropic key, Codex ChatGPT plan or OpenAI key, OpenCode with a chosen model, or the DeepSeek or OpenAI API) and the reviewer (Claude Code or OpenCode). Each route names who receives the text and who pays, and none falls back to another. Keys live only in Windows Credential Manager ([decision record](docs/spikes/ai-commit/MODULAR-AI.md)). The [native follow-up](docs/STATUS.md#native-windows-follow-up) records what ran.
+- **Native Claude and GitHub verification passed on private fixtures.** The manual pull request form also offers Generate title and description when Claude Code is available. **AI routes (2026-12-11, merged on `main`):** Settings › AI picks the writer (Claude Code subscription or Anthropic key, Codex ChatGPT plan or OpenAI key, OpenCode with a chosen model, or the DeepSeek or OpenAI API) and the reviewer (Claude Code or OpenCode). Each route names who receives the text and who pays, and none falls back to another. Keys live only in Windows Credential Manager ([decision record](docs/spikes/ai-commit/MODULAR-AI.md)). The [native follow-up](docs/STATUS.md#native-windows-follow-up) records what ran.
 
 - **The native Windows app is in integration and hardening.** Read **[HANDOFF.md](HANDOFF.md) first** for the mandate, then [STATUS.md](docs/STATUS.md) for implementation and release gates.
 - The [simplicity review](docs/design/SIMPLICITY.md) selected one `repo · branch` picker, a collapsed rail, visible Open in, and a unified diff. The handoff prototype is frozen in the archive. The work-first redesign supersedes that layout. First-time participant testing remains open.
@@ -16,7 +16,7 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Read in this order
 
-0. [HANDOFF.md](HANDOFF.md): the implementation mandate, product summary, plan, testing mandate and definition of done.
+0. [HANDOFF.md](HANDOFF.md): the implementation mandate, product summary, plan, testing mandate and definition of done. Then [TODO.md](TODO.md): the one list of what is left and the open concerns; add new items there first.
 1. [docs/FEATURES.md](docs/FEATURES.md): every feature with v1/v1.1/v1.2 status, the AI-native philosophy, and the test for new ideas.
 2. [docs/CONCERNS.md](docs/CONCERNS.md): open concerns (visual clutter / cognitive load, AI commit, the redesign's pull requests and AI review, T3 Code), risks, unanswered questions, and the to-do backlog.
 3. [docs/PROPOSAL.md](docs/PROPOSAL.md) **v0.2**: authoritative decisions on stack, architecture, concurrency rules, error states and roadmap, with a decision log.

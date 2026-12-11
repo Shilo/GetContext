@@ -320,6 +320,8 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 
 ## 6. To-do backlog
 
+The current, consolidated list is [TODO.md](../TODO.md). This section keeps the history of the backlog; add new items to TODO.md.
+
 ### Design
 - [x] Simplify the sidebar's organizing model. Done twice: a single repository list in the [simplicity review](design/SIMPLICITY.md), then **Recent work grouped by repository** in the [redesign](design/REDESIGN.md). The sidebar now opens on first run and remembers its state (owner decision, 2026-12-10).
 - [x] **Simplicity review: visual clutter and cognitive load** (§1). Done in [SIMPLICITY.md](design/SIMPLICITY.md). Its five-second test with people is still open.

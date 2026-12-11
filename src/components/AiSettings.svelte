@@ -56,8 +56,10 @@
 
   async function choose(scope: 'drafts' | 'review', kind: string) {
     problem = '';
-    // The model decides who receives the text and who pays, so it is never
-    // picked for the user: the route changes when they choose one.
+    // An OpenCode model decides who receives the text and who pays, so it is
+    // never picked for the user: the route changes when they choose one. The
+    // OpenAI API has a visible default model: the recipient and the key stay
+    // the same, and the line below and the first-use notice name the model.
     if (kind === 'opencode') {
       if (!models) loadModels();
       if (scope === 'drafts') draftKind = 'opencode';

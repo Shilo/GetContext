@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import AiHelp from './AiHelp.svelte';
@@ -383,6 +383,7 @@
       const outcome = aiStopped || aiRequest !== id ? null : help.outcome;
       if (!outcome) {
         done();
+        if (gone) return;
         notify(aiStopped ? 'Stopped. Nothing was changed.' : help.fallback ?? `${route.tool} couldn’t finish the review.`);
         return;
       }
@@ -399,9 +400,17 @@
       if (left.length) notify(`${plural(left.length, 'patch', 'patches')} omitted for size. ${reviewer} could read those files in the checkout.`);
     } catch (error) {
       done();
+      if (gone) return;
       notify(`${route.tool} couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+
+  /** Leaving the page (another folder, tab or Settings) stops the reviewer: nothing reads on unseen. */
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
+    if (aiRequest !== undefined && aiState?.busy) void stopClaude();
+  });
 
   async function stopClaude() {
     try {
