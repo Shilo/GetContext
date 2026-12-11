@@ -221,6 +221,17 @@ The user wants committing to be **AI-first**: one button writes the message and 
 
 ---
 
+## 2c. Repositories on remote machines (SSH, T3 Code environments) **(open, owner to answer)**
+
+*Research: [11](research/11-remote-environments.md), 2026-12-10. Not in FEATURES or PROPOSAL until the owner decides.*
+
+- **The need:** with a T3 Code environment on a developer machine over SSH, it is hard to tell whether its repositories have been updated. The repositories, T3 worktrees and git state live only on that machine. T3, Claude Desktop and Codex all keep remote work remote, and no Git GUI supports repositories on a remote host.
+- **Recommendation:** nothing built yet. Rely on agents pushing and on Fetch. If the owner confirms that unpushed remote work is what they miss, and a 1-day read-only spike on the machine passes, build "Remote folders, status only" in v1.1 (~2 weeks), after the redesign's Recent work and Review. It uses plain `ssh` running read-only `git`, installs nothing, stores no secret, and adds no always-visible control. A read-only remote Review (3–4 weeks) comes only if that stage is used.
+- **Rejected:** SSHFS or network shares, reading T3's internal API or MCP (stored token, one-tool coupling), a remote server like VS Code's, and commit or push on the remote from this app.
+- **Open:** the owner's questions in [11 §8](research/11-remote-environments.md#8-questions-only-the-owner-can-answer), above all whether remote work often sits unpushed and what T3's own view fails to show.
+
+---
+
 ## 3. T3 Code integration: concerns
 
 - T3 Code is the **most-used agent tool on this machine** (67 of 91 worktrees; 99 `t3/*` branches). It must be first-class alongside Claude and Codex in detection, labels and "Open in…".

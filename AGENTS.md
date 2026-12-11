@@ -19,6 +19,7 @@ Read this file first. It says what the project is, where it stands, and which de
 3. [docs/PROPOSAL.md](docs/PROPOSAL.md) **v0.2**: authoritative decisions on stack, architecture, concurrency rules, error states and roadmap, with a decision log.
 4. [docs/design/](docs/design/README.md): the [approved redesign](docs/design/REDESIGN.md) and its working prototype, the simplicity review, and the **archive of past attempts** with screenshots and user feedback.
 5. [docs/research/](docs/research/) 01–10: the evidence (07–08 cover stale worktree and branch cleanup, 10 the redesign). **Where research conflicts with PROPOSAL v0.2 or FEATURES.md, those win.** Docs 02 and 05 have banners listing their superseded parts.
+   - [11](docs/research/11-remote-environments.md) (2026-12-10): repositories on remote machines (SSH, T3 Code environments). Open; status-only remote folders proposed for v1.1 after two gates ([CONCERNS §2c](docs/CONCERNS.md)).
 6. [docs/spikes/](docs/spikes/README.md): the read-only benchmark and bundle-size scripts.
 
 **Precedence:** PROPOSAL v0.2 (as amended 2026-12-10) > FEATURES.md > research docs. HANDOFF.md predates the redesign: where it describes the older layout or lists AI review as out, PROPOSAL and FEATURES win. **Keep FEATURES, PROPOSAL, CONCERNS and this file in sync when scope changes.**
