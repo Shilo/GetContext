@@ -259,6 +259,11 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         const name = decode(path);
         if (options.notes) {
           const stem = name.replace(/^.*\/|\..*$/g, '');
+          // The untracked file is new, so its sample diff adds every line and removes none.
+          if (name === 'src/header.ts') return {
+            metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false, review_identity: identityOf(name) },
+            bytes: new TextEncoder().encode(`diff --git a/${name} b/${name}\nnew file mode 100644\n--- /dev/null\n+++ b/${name}\n@@ -0,0 +1,4 @@\n+export function ${stem}() {\n+  const label = '${stem}';\n+  return label;\n+}\n`),
+          };
           return {
             metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false, review_identity: identityOf(name) },
             bytes: new TextEncoder().encode(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,4 @@\n export function ${stem}() {\n-  return 'before';\n+  const label = '${stem}';\n+  return label;\n }\n`),

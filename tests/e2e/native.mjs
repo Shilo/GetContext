@@ -400,6 +400,9 @@ async function checkShell(page, fixture, screenshotDir) {
   await capture('files');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
   await page.getByLabel('Theme').selectOption('dark', wait);
+  // Claude Code may be installed here, which turns AI drafting on. This run checks the manual commit
+  // form and must never call a real model, so it turns drafting off the way a user would.
+  await page.getByLabel(/^Agent writes commit messages/).uncheck(wait);
   await capture('settings-dark');
   await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
   await page.getByRole('tab', { name: /Review/ }).click(wait);
@@ -638,10 +641,10 @@ async function checkNotes(page, appData, screenshotDir) {
   const card = margin.getByRole('group', { name: /^Your note on / });
   await expect(card).toHaveCount(1, wait);
   await expect(line).toHaveAttribute('data-igc-note', 'note', wait);
-  // The app's SQLite store holds the file, line, side and note: no code.
+  // The app's SQLite store holds the file, line, side, note and who wrote it (you or a kept AI finding): no code.
   await expect.poll(() => rows().notes.length, wait).toBe(1);
   const stored = rows();
-  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text']);
+  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text', 'source']);
   assert.equal(stored.notes[0].text, 'Say what the feature does.');
   assert.equal(stored.notes[0].side, 'additions');
   // Notes outlive the window's page.
