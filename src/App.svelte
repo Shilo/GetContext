@@ -240,7 +240,7 @@
   }
 
   function loadAssist() {
-    nextClient.assist().then((value) => { assist = value; }, () => { assist = { tool: null, reason: null }; });
+    nextClient.assist().then((value) => { assist = value; }, () => { assist = undefined; });
   }
 
   /** The Settings switch for drafting through the agent CLI. The backend reads it too. */
@@ -940,8 +940,8 @@
               <input type="checkbox" checked={aiDrafts} onchange={(event) => void setAiDrafts(event.currentTarget.checked)} />
             </label>
             <p class="muted">
-              {#if assist?.tool}
-                {assist.tool} on this computer writes them when you click, from the diff the app sends it. When you ask it to review, it reads the changes and may read other files in that folder, and changes nothing. The app keeps no key and calls no model itself.
+              {#if assist && (assist.commitDraft || assist.pullRequestDraft || assist.reviewFindings || assist.readingOrder)}
+                AI uses the Claude subscription signed in to Claude Code on this computer. To connect or change accounts, run <code>claude auth login</code>. Drafts use the selected changes or branch commit subjects. Review and reading order may read other files in the checkout.
               {:else}
                 {assist?.reason ?? ''}
               {/if}
@@ -1012,7 +1012,8 @@
                 about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
                 onNotes={(next) => notesBy.set(target.checkout.id, next)}
                 ai={aiClient}
-                aiTool={assist?.tool ?? undefined}
+                aiTool={assist?.reviewFindings ?? undefined}
+                walkTool={assist?.readingOrder ?? undefined}
                 aiState={aiBy.get(target.checkout.id)}
                 aiNoticed={aiReviewNotice}
                 onAi={(id, update) => aiBy.set(id, update(aiBy.get(id) ?? {}))}

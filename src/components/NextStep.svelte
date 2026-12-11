@@ -45,7 +45,7 @@
   let menuOpen = $state(false);
   let notice: HTMLDialogElement;
   let upstreamDialog: HTMLDialogElement;
-  let pendingAi: (() => void) | undefined;
+  let pendingAi = $state.raw<{ tool: string; run: () => void }>();
   let form: HTMLDialogElement;
   let formMode = $state<'create' | 'edit'>('create');
   let formTitle = $state('');
@@ -54,7 +54,8 @@
   let busy = $state('');
   let anchor = $state<HTMLElement>();
 
-  const ai = $derived(assist?.tool ?? null);
+  const commitTool = $derived(assist?.commitDraft ?? null);
+  const prTool = $derived(assist?.pullRequestDraft ?? null);
   const why = $derived(assist?.reason ?? '');
 
   function message(failure: unknown): string {
@@ -77,12 +78,12 @@
   }
 
   /** The first draft names the tool that gets the diff, once. */
-  function withNotice(run: () => void) {
-    if (!ai || aiNotice === ai) {
+  function withNotice(tool: string, run: () => void) {
+    if (aiNotice === tool) {
       run();
       return;
     }
-    pendingAi = run;
+    pendingAi = { tool, run };
     notice.showModal();
   }
 
@@ -112,11 +113,11 @@
 
   async function commit(thenPush = false) {
     if (busy) return;
-    if (!ai) {
+    if (!commitTool) {
       commitBox.start({ push: thenPush });
       return;
     }
-    withNotice(() => void aiCommit(thenPush));
+    withNotice(commitTool, () => void aiCommit(thenPush));
   }
 
   /** The agent CLI writes the message from exactly the files committed, then the app commits. */
@@ -138,7 +139,7 @@
         onComplete('commit');
         return;
       }
-      last = { receipt: outcome.receipt, files: preview.files.length, wrote: ai ?? 'You', pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
+      last = { receipt: outcome.receipt, files: preview.files.length, wrote: commitTool ?? 'You', pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
       if (thenPush) {
         busy = 'Pushing…';
         const failed = await push(outcome.receipt.oid, snapshot.branch);
@@ -185,11 +186,11 @@
 
   function pullRequest() {
     if (busy) return;
-    if (!ai) {
+    if (!prTool) {
       writeYourself('create', suggestedTitle());
       return;
     }
-    withNotice(() => void aiPullRequest());
+    withNotice(prTool, () => void aiPullRequest());
   }
 
   async function aiPullRequest() {
@@ -202,7 +203,7 @@
         return;
       }
       const { title, body } = splitDraft(draft.text);
-      await create(title, body, ai ?? 'You');
+      await create(title, body, prTool ?? 'You');
     } catch (failure) {
       busy = '';
       notify(message(failure));
@@ -297,8 +298,8 @@
   {:else if step.kind === 'commit'}
     <span class="go">
       <button class="go-main commit-button" onclick={() => commit()}
-        title={ai ? `${ai} writes the message. You can edit or undo it afterwards.` : why}>
-        {#if ai}<Sparkles />{/if} Commit {plural(step.files, 'file')}
+        title={commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
+        {#if commitTool}<Sparkles />{/if} Commit {plural(step.files, 'file')}
       </button>
       <button class="caret" aria-label="Other ways to commit" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
     </span>
@@ -306,8 +307,8 @@
     {#if step.unread}<span class="status warn">{plural(step.unread, 'file')} not reviewed</span>{/if}
     <span class="go">
       <button class="go-main" onclick={pullRequest}
-        title={`${step.push ? `Pushes ${plural(step.commits, 'commit')}. ` : ''}${ai ? `${ai} writes the title and description.` : 'You write the title and description.'}`}>
-        {#if ai}<Sparkles />{/if} Open pull request
+        title={`${step.push ? `Pushes ${plural(step.commits, 'commit')}. ` : ''}${prTool ? `${prTool} writes the title and description.` : 'You write the title and description.'}`}>
+        {#if prTool}<Sparkles />{/if} Open pull request
       </button>
       <button class="caret" aria-label="Other ways to do this" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
     </span>
@@ -355,13 +356,13 @@
         <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>Commit and push</span></button>
         <button class="menu-item" onclick={() => choose(() => commitBox.start())}><span>Write the message myself…</span></button>
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>Choose which files to commit…</span></button>
-        <p class="hint">{ai ? `The main button lets ${ai} write the message. You can edit or undo it afterwards.` : why}</p>
+        <p class="hint">{commitTool ? `The main button lets ${commitTool} write the message. You can edit or undo it afterwards.` : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly(step.commits))}><span>Push only</span></button>
         <button class="menu-item" onclick={() => choose(() => writeYourself('create', suggestedTitle()))}><span>Write the title and description myself…</span></button>
         <p class="hint">
           {step.push ? 'The main button pushes the branch and opens a pull request on' : 'The main button opens a pull request on'} {page.base} with gh.
-          {ai ? `${ai} writes the title and description.` : ''}
+          {prTool ? `${prTool} writes the title and description.` : ''}
         </p>
       {:else if step.kind === 'push' && step.enable}
         <p class="hint">{step.enable}</p>
@@ -372,11 +373,11 @@
 
 <dialog bind:this={notice} class="popover step-dialog" aria-labelledby="ai-notice-heading">
   <div class="step-form">
-    <h2 id="ai-notice-heading">{ai} writes it</h2>
-    <p>The app sends {ai} on this computer the diff of what it writes about, and {ai} sends it to its service as it does for your other work. The app keeps no key and calls no model itself.</p>
+    <h2 id="ai-notice-heading">{pendingAi?.tool} writes it</h2>
+    <p>The app gives {pendingAi?.tool} the selected patch for a commit or branch commit subjects for a pull request. Claude Code sends that input to its service through your Claude subscription.</p>
     <footer>
       <button class="button" onclick={() => { notice.close(); pendingAi = undefined; }}>Cancel</button>
-      <button class="button primary" onclick={() => { notice.close(); if (ai) onNotice(ai); pendingAi?.(); pendingAi = undefined; }}>Continue</button>
+      <button class="button primary" onclick={() => { notice.close(); const action = pendingAi; pendingAi = undefined; if (action) { onNotice(action.tool); action.run(); } }}>Continue</button>
     </footer>
   </div>
 </dialog>
@@ -402,12 +403,12 @@
     {#if formError}<p class="warning-text" role="alert">{formError}</p>{/if}
     <footer>
       {#if busy}<span class="muted" role="status">{busy}</span>{/if}
-      {#if formMode === 'create' && ai}
+      {#if formMode === 'create' && prTool}
         {#if busy.startsWith('Writing')}
           <button class="button" type="button" onclick={() => void client.cancelDraft()}>Stop</button>
         {:else}
           <button class="button" type="button" disabled={Boolean(busy)}
-            onclick={() => withNotice(() => void draftIntoForm())}>Generate title and description</button>
+            onclick={() => withNotice(prTool, () => void draftIntoForm())}>Generate title and description</button>
         {/if}
       {/if}
       <button class="button" type="button" disabled={Boolean(busy)} onclick={() => form.close()}>Cancel</button>

@@ -22,9 +22,12 @@ export type GhState =
   | { gh: 'ready'; pullRequest: PullRequest | null }
   | { gh: 'unavailable'; reason: string };
 
-/** The agent CLI that drafts text, or why there is none. */
+/** The agent CLI available for each task. */
 export interface Assist {
-  tool: string | null;
+  commitDraft: string | null;
+  pullRequestDraft: string | null;
+  reviewFindings: string | null;
+  readingOrder: string | null;
   reason: string | null;
 }
 

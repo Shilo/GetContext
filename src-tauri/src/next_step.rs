@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use igc_core::ai_commit::{
-    CommitMessageRequest, DiffConsent, MAX_DIFF_BYTES, ManualFallback, Provider,
+    Capability, CommitMessageRequest, DiffConsent, MAX_DIFF_BYTES, ManualFallback, Provider,
     generate_commit_message, generate_pull_request_text, proven_provider,
 };
 use igc_core::git::Git;
@@ -41,7 +41,10 @@ const MAX_BODY: usize = 64 * 1024;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Assist {
-    tool: Option<&'static str>,
+    commit_draft: Option<&'static str>,
+    pull_request_draft: Option<&'static str>,
+    review_findings: Option<&'static str>,
+    reading_order: Option<&'static str>,
     reason: Option<&'static str>,
 }
 
@@ -65,19 +68,37 @@ const NOT_INSTALLED: &str = "Automatic messages need Claude Code, the only agent
 const TURNED_OFF: &str = "Automatic messages are off in Settings, so you write the message.";
 
 /// The drafting tool, from what is installed and the user's setting.
-fn assist(installed: Option<Provider>, setting: Option<&str>) -> Assist {
-    match (installed, setting) {
-        (_, Some("off")) => Assist {
-            tool: None,
-            reason: Some(TURNED_OFF),
-        },
-        (Some(Provider::ClaudeCode), _) => Assist {
-            tool: Some("Claude Code"),
-            reason: None,
-        },
-        _ => Assist {
-            tool: None,
-            reason: Some(NOT_INSTALLED),
+fn assist(turned_off: bool, installed: impl Fn(Capability) -> Option<Provider>) -> Assist {
+    let tool = |capability| {
+        if turned_off {
+            None
+        } else {
+            installed(capability).map(Provider::name)
+        }
+    };
+    let commit_draft = tool(Capability::CommitDraft);
+    let pull_request_draft = tool(Capability::PullRequestDraft);
+    let review_findings = tool(Capability::ReviewFindings);
+    let reading_order = tool(Capability::ReadingOrder);
+    Assist {
+        commit_draft,
+        pull_request_draft,
+        review_findings,
+        reading_order,
+        reason: if turned_off {
+            Some(TURNED_OFF)
+        } else if [
+            commit_draft,
+            pull_request_draft,
+            review_findings,
+            reading_order,
+        ]
+        .into_iter()
+        .all(|tool| tool.is_none())
+        {
+            Some(NOT_INSTALLED)
+        } else {
+            None
         },
     }
 }
@@ -92,8 +113,7 @@ pub(super) fn drafts_turned_off(app: &AppHandle) -> bool {
 
 #[tauri::command]
 pub fn commit_assist(app: AppHandle) -> Assist {
-    let setting = drafts_turned_off(&app).then_some("off");
-    assist(proven_provider(), setting)
+    assist(drafts_turned_off(&app), proven_provider)
 }
 
 /// What a draft request came back with: text, or why the user writes it.
@@ -112,7 +132,9 @@ fn fallback_text(reason: ManualFallback) -> &'static str {
         ManualFallback::Cancelled => "Stopped.",
         ManualFallback::DiffTooLarge => "The change exceeds Claude Code’s draft limit.",
         ManualFallback::LauncherMissing => "Install Claude Code to generate drafts.",
-        ManualFallback::AuthenticationRequired => "Sign in to Claude Code to generate drafts.",
+        ManualFallback::AuthenticationRequired => {
+            "Run claude auth login and choose your Claude subscription, then try again."
+        }
         ManualFallback::TimedOut => "Claude Code timed out.",
         ManualFallback::UnsupportedVersion => {
             "This Claude Code version is older than the one the app verified (2.1.332), so you write the message."
@@ -129,6 +151,7 @@ fn draft_with(
     app: &AppHandle,
     checkout: &Path,
     input: &[u8],
+    capability: Capability,
     generate: fn(CommitMessageRequest<'_>, &AtomicBool) -> Result<String, ManualFallback>,
 ) -> Draft {
     if drafts_turned_off(app) {
@@ -137,6 +160,12 @@ fn draft_with(
             fallback: Some(TURNED_OFF.into()),
         };
     }
+    let Some(provider) = proven_provider(capability) else {
+        return Draft {
+            text: None,
+            fallback: Some(NOT_INSTALLED.into()),
+        };
+    };
     let cancelled = Arc::new(AtomicBool::new(false));
     if let Ok(mut current) = app.state::<Drafting>().0.lock()
         && let Some(previous) = current.replace(cancelled.clone())
@@ -144,9 +173,9 @@ fn draft_with(
         previous.store(true, Ordering::Release);
     }
     let request = CommitMessageRequest {
-        provider: Provider::ClaudeCode,
+        provider,
         // The click follows the one-time notice naming the tool that gets the diff.
-        consent: DiffConsent::GrantedFor(Provider::ClaudeCode),
+        consent: DiffConsent::GrantedFor(provider),
         checkout,
         diff: input,
         reviewed_claude_sha256: reviewed_digest(),
@@ -173,7 +202,13 @@ pub async fn draft_commit_message(
         let patch = pending_patch(&app, &checkout_id, confirmation)
             .ok_or("This selection expired. Prepare the commit again.")?;
         let root = for_checkout(&app, &checkout_id, |_, checkout| Ok(checkout.root.clone()))?;
-        Ok(draft_with(&app, &root, &patch, generate_commit_message))
+        Ok(draft_with(
+            &app,
+            &root,
+            &patch,
+            Capability::CommitDraft,
+            generate_commit_message,
+        ))
     })
     .await
 }
@@ -194,7 +229,13 @@ pub async fn draft_pull_request(app: AppHandle, checkout_id: String) -> Result<D
             input.truncate(input.floor_char_boundary(MAX_DIFF_BYTES));
             Ok((checkout.root.clone(), input.into_bytes()))
         })?;
-        Ok(draft_with(&app, &root, &input, generate_pull_request_text))
+        Ok(draft_with(
+            &app,
+            &root,
+            &input,
+            Capability::PullRequestDraft,
+            generate_pull_request_text,
+        ))
     })
     .await
 }
@@ -792,16 +833,20 @@ mod tests {
 
     #[test]
     fn drafting_is_on_by_default_with_a_proven_tool_and_off_when_turned_off() {
-        let on = assist(Some(Provider::ClaudeCode), None);
-        assert_eq!((on.tool, on.reason), (Some("Claude Code"), None));
-        let on = assist(Some(Provider::ClaudeCode), Some("on"));
-        assert_eq!(on.tool, Some("Claude Code"));
-        let off = assist(Some(Provider::ClaudeCode), Some("off"));
-        assert_eq!((off.tool, off.reason), (None, Some(TURNED_OFF)));
-        // No proven tool installed, or only an unproven one: the user writes it.
-        for installed in [None, Some(Provider::Codex)] {
-            let none = assist(installed, None);
-            assert_eq!((none.tool, none.reason), (None, Some(NOT_INSTALLED)));
-        }
+        let installed =
+            |capability| (capability == Capability::CommitDraft).then_some(Provider::ClaudeCode);
+        let on = assist(false, installed);
+        assert_eq!(on.commit_draft, Some("Claude Code"));
+        assert_eq!(on.pull_request_draft, None);
+        assert_eq!(on.review_findings, None);
+        assert_eq!(on.reading_order, None);
+        assert_eq!(on.reason, None);
+        let off = assist(true, installed);
+        assert_eq!((off.commit_draft, off.reason), (None, Some(TURNED_OFF)));
+        let none = assist(false, |_| None);
+        assert_eq!(
+            (none.commit_draft, none.reason),
+            (None, Some(NOT_INSTALLED))
+        );
     }
 }

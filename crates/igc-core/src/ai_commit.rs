@@ -1,4 +1,4 @@
-//! One-shot commit-message generation through a verified, locally installed CLI.
+//! One-shot AI assistance through verified, locally installed CLIs.
 //!
 //! Call from a worker and use a fresh cancellation flag for each request. The
 //! caller owns the included Git snapshot and must recheck it and cancellation
@@ -14,6 +14,34 @@ pub const MAX_DIFF_BYTES: usize = 64 * 1024;
 pub enum Provider {
     ClaudeCode,
     Codex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Capability {
+    CommitDraft,
+    PullRequestDraft,
+    ReviewFindings,
+    ReadingOrder,
+}
+
+impl Provider {
+    /// Eligibility comes from evidence for this job. Installation and sign-in
+    /// are checked separately, and every invocation verifies its own policy.
+    pub fn supports(self, capability: Capability) -> bool {
+        match capability {
+            Capability::CommitDraft => self == Self::ClaudeCode,
+            Capability::PullRequestDraft => self == Self::ClaudeCode,
+            Capability::ReviewFindings => self == Self::ClaudeCode,
+            Capability::ReadingOrder => self == Self::ClaudeCode,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
 }
 
 /// Obtain fresh approval after explaining where the included diff may be sent.
@@ -61,11 +89,15 @@ pub enum ManualFallback {
 
 /// Whether a provider whose isolation was proven is installed where the app
 /// runs it from. Only Claude Code is proven (docs/spikes/ai-commit).
-pub fn proven_provider() -> Option<Provider> {
+pub fn proven_provider(capability: Capability) -> Option<Provider> {
     #[cfg(windows)]
-    return windows::installed().then_some(Provider::ClaudeCode);
+    return Some(Provider::ClaudeCode)
+        .filter(|provider| provider.supports(capability) && windows::installed());
     #[cfg(not(windows))]
-    None
+    {
+        let _ = capability;
+        None
+    }
 }
 
 /// Return a validated plain-text draft or a category suitable for manual entry.
@@ -74,10 +106,7 @@ pub fn generate_commit_message(
     request: CommitMessageRequest<'_>,
     cancelled: &AtomicBool,
 ) -> Result<String, ManualFallback> {
-    #[cfg(windows)]
-    return generate(request, cancelled, windows::Draft::CommitMessage);
-    #[cfg(not(windows))]
-    generate(request, cancelled)
+    generate(request, cancelled, DraftKind::Commit)
 }
 
 /// The same one-shot generation for a pull request: a title on the first
@@ -87,43 +116,54 @@ pub fn generate_pull_request_text(
     request: CommitMessageRequest<'_>,
     cancelled: &AtomicBool,
 ) -> Result<String, ManualFallback> {
-    #[cfg(windows)]
-    return generate(request, cancelled, windows::Draft::PullRequest);
-    #[cfg(not(windows))]
-    generate(request, cancelled)
+    generate(request, cancelled, DraftKind::PullRequest)
+}
+
+#[derive(Clone, Copy)]
+enum DraftKind {
+    Commit,
+    PullRequest,
+}
+
+impl DraftKind {
+    fn capability(self) -> Capability {
+        match self {
+            Self::Commit => Capability::CommitDraft,
+            Self::PullRequest => Capability::PullRequestDraft,
+        }
+    }
 }
 
 fn generate(
     request: CommitMessageRequest<'_>,
     cancelled: &AtomicBool,
-    #[cfg(windows)] draft: windows::Draft,
+    kind: DraftKind,
 ) -> Result<String, ManualFallback> {
-    if cancelled.load(Ordering::Acquire) {
-        return Err(ManualFallback::Cancelled);
-    }
-    if request.consent != DiffConsent::GrantedFor(request.provider) {
-        return Err(ManualFallback::ConsentRequired);
-    }
-    if request.provider != Provider::ClaudeCode {
-        return Err(ManualFallback::UnsupportedProvider);
-    }
-    if request.diff.len() > MAX_DIFF_BYTES {
-        return Err(ManualFallback::DiffTooLarge);
-    }
-    let diff = std::str::from_utf8(request.diff).map_err(|_| ManualFallback::InvalidDiff)?;
-    if diff.trim().is_empty() || diff.contains('\0') {
-        return Err(ManualFallback::InvalidDiff);
-    }
+    let _diff = checked_input(
+        request.provider,
+        kind.capability(),
+        request.consent,
+        request.diff,
+        cancelled,
+    )?;
 
     #[cfg(windows)]
     {
-        windows::generate(
-            request.checkout,
-            request.reviewed_claude_sha256,
-            diff,
-            cancelled,
-            draft,
-        )
+        let text = match request.provider {
+            Provider::ClaudeCode => windows::generate(
+                request.checkout,
+                request.reviewed_claude_sha256,
+                _diff,
+                cancelled,
+                kind,
+            )?,
+            Provider::Codex => return Err(ManualFallback::UnsupportedProvider),
+        };
+        let draft = draft::validate(kind, &text)?;
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ManualFallback::Cancelled);
+        }
+        Ok(draft)
     }
     #[cfg(not(windows))]
     Err(ManualFallback::UnsupportedPlatform)
@@ -152,40 +192,66 @@ pub fn review_changes(
     request: ReviewRequest<'_>,
     cancelled: &AtomicBool,
 ) -> Result<ReviewOutcome, ManualFallback> {
-    if cancelled.load(Ordering::Acquire) {
-        return Err(ManualFallback::Cancelled);
-    }
-    if request.consent != DiffConsent::GrantedFor(request.provider) {
-        return Err(ManualFallback::ConsentRequired);
-    }
-    if request.provider != Provider::ClaudeCode {
-        return Err(ManualFallback::UnsupportedProvider);
-    }
-    if request.input.len() > MAX_DIFF_BYTES {
-        return Err(ManualFallback::DiffTooLarge);
-    }
+    let _input = checked_input(
+        request.provider,
+        request.kind.capability(),
+        request.consent,
+        request.input,
+        cancelled,
+    )?;
     review::checked_paths(request.paths)?;
-    let input = std::str::from_utf8(request.input).map_err(|_| ManualFallback::InvalidDiff)?;
-    if input.trim().is_empty() || input.contains('\0') {
-        return Err(ManualFallback::InvalidDiff);
-    }
     #[cfg(windows)]
     {
-        windows::review(
-            request.checkout,
-            request.reviewed_claude_sha256,
-            request.kind,
-            input,
-            request.paths,
-            cancelled,
-        )
+        let answer = match request.provider {
+            Provider::ClaudeCode => windows::review(
+                request.checkout,
+                request.reviewed_claude_sha256,
+                request.kind,
+                _input,
+                cancelled,
+            )?,
+            Provider::Codex => return Err(ManualFallback::UnsupportedProvider),
+        };
+        let outcome = review::parse_answer(request.kind, &answer, request.paths)?;
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ManualFallback::Cancelled);
+        }
+        Ok(outcome)
     }
     #[cfg(not(windows))]
     Err(ManualFallback::UnsupportedPlatform)
 }
 
+fn checked_input<'a>(
+    provider: Provider,
+    capability: Capability,
+    consent: DiffConsent,
+    input: &'a [u8],
+    cancelled: &AtomicBool,
+) -> Result<&'a str, ManualFallback> {
+    if cancelled.load(Ordering::Acquire) {
+        return Err(ManualFallback::Cancelled);
+    }
+    if consent != DiffConsent::GrantedFor(provider) {
+        return Err(ManualFallback::ConsentRequired);
+    }
+    if !provider.supports(capability) {
+        return Err(ManualFallback::UnsupportedProvider);
+    }
+    if input.len() > MAX_DIFF_BYTES {
+        return Err(ManualFallback::DiffTooLarge);
+    }
+    let input = std::str::from_utf8(input).map_err(|_| ManualFallback::InvalidDiff)?;
+    if input.trim().is_empty() || input.contains('\0') {
+        return Err(ManualFallback::InvalidDiff);
+    }
+    Ok(input)
+}
+
 mod review;
 pub use review::{Finding, MAX_FINDINGS, ReviewKind, ReviewOutcome, Step};
 
+#[cfg(windows)]
+mod draft;
 #[cfg(windows)]
 mod windows;

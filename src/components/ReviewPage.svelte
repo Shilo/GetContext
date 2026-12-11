@@ -28,7 +28,7 @@
   import '../ai-review.css';
 
   let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions,
-    notes, notesClient, agent, about, onNotes, ai, aiTool, aiState, aiNoticed, onAi, onAiNotice }: {
+    notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
     page: ReviewPage;
     /** Changes when a newer read of the page is shown. */
@@ -56,6 +56,7 @@
     ai: AiReviewClient;
     /** The verified agent CLI, or undefined when there is none or it is turned off. */
     aiTool: string | undefined;
+    walkTool: string | undefined;
     /** What Claude said about this checkout, kept on screen only. */
     aiState: AiState | undefined;
     /** The tool the user was told reads the folder, if any. */
@@ -450,8 +451,8 @@
       </button>
     {/if}
     <span class="grow"></span>
-    {#if aiTool && (unreadNow.length || aiState?.busy)}
-      <AiHelp tool={aiTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
+    {#if (aiTool || walkTool) && (unreadNow.length || aiState?.busy)}
+      <AiHelp reviewTool={aiTool} {walkTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
         total={aiState?.findings?.length ?? 0} reviewed={aiState?.findings !== undefined} walking={Boolean(walk)}
         noticed={aiNoticed} onAsk={(ask) => void askClaude(ask)} onStop={() => void stopClaude()}
         onNext={() => void nextFinding()} onNotice={onAiNotice} />

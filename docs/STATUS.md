@@ -12,6 +12,8 @@ All five steps were present at `f820ea9`. The audit passed the frontend type che
 
 ## Native Windows follow-up
 
+- AI eligibility is tracked per capability, and Settings names the Claude subscription route and its CLI sign-in command. Claude Code remains the active provider. The [modular AI decision record](spikes/ai-commit/MODULAR-AI.md) records the T3 Code trace, live subscription and metered fixture runs, and the evidence needed to add a route.
+
 - A packaged WebView2 run exposed missing Tauri permissions for AI review and Stop. Both are now declared for the main window. The live rerun found the planted bug in 3.3 s, committed only the fixture file using Claude's message in 8.2 s, and opened a private GitHub pull request using Claude's title and description in 10.3 s from the click. The UI displayed the PR number and GitHub confirmed the exact commit SHA. The first drafting attempt fell back to the manual form. The successful rerun used a prompt that specifies plain text and line wrapping. The fixture remains open with no checks configured. [Private fixture PR](https://github.com/Shilo/igc-native-verification-20261210-212538/pull/1)
 - The manual pull request form now offers **Generate title and description** when Claude Code is available. A focused headless test checks that it fills both fields without publishing. The default click still drafts and publishes in one flow, with confirmation before saving a missing upstream.
 - The native manual-path acceptance run passed with 22 fixture repositories, 12 linked worktrees, and a 328 ms watcher event. It covered manual commit, first-push confirmation, fake GitHub CLI, notes storage and clipboard, clone and the window controls. Both next-step menus also expose the manual forms with Claude available.

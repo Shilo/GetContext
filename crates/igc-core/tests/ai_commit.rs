@@ -1,6 +1,6 @@
 use igc_core::ai_commit::{
-    CommitMessageRequest, DiffConsent, MAX_DIFF_BYTES, ManualFallback, Provider, ReviewKind,
-    ReviewOutcome, ReviewRequest, generate_commit_message, review_changes,
+    Capability, CommitMessageRequest, DiffConsent, MAX_DIFF_BYTES, ManualFallback, Provider,
+    ReviewKind, ReviewOutcome, ReviewRequest, generate_commit_message, review_changes,
 };
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -62,7 +62,7 @@ fn live_claude_drafts_from_a_synthetic_patch() {
         return;
     }
     assert_eq!(
-        igc_core::ai_commit::proven_provider(),
+        igc_core::ai_commit::proven_provider(Capability::CommitDraft),
         Some(Provider::ClaudeCode)
     );
     let checkout = tempfile::tempdir().unwrap();
@@ -161,14 +161,19 @@ fn live_claude_reviews_a_disposable_repository() {
         assert!(status.success());
     };
     git(&["init", "-q", "-b", "main"]);
-    std::fs::create_dir(repo.path().join("src")).unwrap();
-    let before = "export const isEmpty = (lines: unknown[]) => lines.length === 0;\n";
-    std::fs::write(repo.path().join("src/cart.ts"), before).unwrap();
+    std::fs::write(
+        repo.path().join("payments.ts"),
+        "// Payment socket expects an integer in cents. 7929 means $79.29.\nexport function charge(amount: number) { return { amount, currency: 'USD' }; }\n",
+    )
+    .unwrap();
+    let checkout = repo.path().join("checkout.ts");
+    let before = "import { charge } from './payments';\nexport const checkout = (cents: number) => charge(cents);\n";
+    std::fs::write(&checkout, before).unwrap();
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "Start"]);
     std::fs::write(
-        repo.path().join("src/cart.ts"),
-        "export const isEmpty = (lines: unknown[]) => lines.length = 0;\n",
+        &checkout,
+        before.replace("charge(cents)", "charge(cents / 100)"),
     )
     .unwrap();
     let snapshot = || {
@@ -180,13 +185,21 @@ fn live_claude_reviews_a_disposable_repository() {
         files
     };
     let start = snapshot();
-    let input = b"Files to review (1):\n- src/cart.ts\n\ndiff --git a/src/cart.ts b/src/cart.ts\n--- a/src/cart.ts\n+++ b/src/cart.ts\n@@ -1 +1 @@\n-export const isEmpty = (lines: unknown[]) => lines.length === 0;\n+export const isEmpty = (lines: unknown[]) => lines.length = 0;\n";
-    let paths = vec!["src/cart.ts".to_owned()];
+    let patch = std::process::Command::new("git")
+        .args(["-c", "core.autocrlf=false", "diff", "--", "checkout.ts"])
+        .current_dir(repo.path())
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .output()
+        .unwrap();
+    assert!(patch.status.success());
+    let mut input = b"Files to review (1):\n- checkout.ts\n\n".to_vec();
+    input.extend(patch.stdout);
+    let paths = vec!["checkout.ts".to_owned()];
     let started = std::time::Instant::now();
     let outcome = review_changes(
         ReviewRequest {
             checkout: repo.path(),
-            ..review_request(input, &paths)
+            ..review_request(&input, &paths)
         },
         &AtomicBool::new(false),
     );
@@ -194,7 +207,11 @@ fn live_claude_reviews_a_disposable_repository() {
     let Ok(ReviewOutcome::Findings { findings }) = outcome else {
         panic!("no findings: {outcome:?}")
     };
-    assert!(findings.iter().any(|finding| finding.path == "src/cart.ts"));
+    assert!(
+        findings
+            .iter()
+            .any(|finding| { finding.path == "checkout.ts" && finding.text.contains("cents") })
+    );
     assert!(start == snapshot(), "the repository changed");
 }
 

@@ -8,9 +8,9 @@
   import { plural } from '../review-page';
   import { menuKeys, under } from './menu';
 
-  let { tool, toRead, busy, flagged, total, reviewed, walking, noticed, onAsk, onStop, onNext, onNotice }: {
-    /** The verified agent CLI, as Settings names it. */
-    tool: string;
+  let { reviewTool, walkTool, toRead, busy, flagged, total, reviewed, walking, noticed, onAsk, onStop, onNext, onNotice }: {
+    reviewTool: string | undefined;
+    walkTool: string | undefined;
     /** Files still to read: what Claude is asked about. */
     toRead: number;
     busy: Ask | undefined;
@@ -33,16 +33,18 @@
   let caret: HTMLButtonElement | undefined = $state();
   let menuPlace = $state('');
   let menuOpen = $state(false);
-  let pending: Ask | undefined;
+  let pending = $state.raw<{ what: Ask; tool: string }>();
 
   /** The first run names the tool and what it reads, once. */
   function ask(what: Ask) {
     if (menuOpen) menu.close();
+    const tool = what === 'review' ? reviewTool : walkTool;
+    if (!tool) return;
     if (noticed === tool) {
       onAsk(what);
       return;
     }
-    pending = what;
+    pending = { what, tool };
     notice.showModal();
   }
 
@@ -61,14 +63,18 @@
     <button class="button bordered" onclick={onStop}>Stop</button>
   {:else}
     <span class="ai-split">
-      {#if reviewed}
+      {#if reviewTool && reviewed}
         <button class="button" disabled={!flagged} onclick={onNext}
           title={flagged ? 'Go to the next line Claude flagged' : 'Nothing left to decide on'}><Sparkles /> {flaggedLabel(flagged, total)}</button>
-      {:else}
+      {:else if reviewTool}
         <button class="button" onclick={() => ask('review')}
-          title={`Runs ${tool} on this computer over the ${plural(toRead, 'file')} you have not read, and marks the lines worth a look`}><Sparkles /> Ask Claude to review</button>
+          title={`Runs ${reviewTool} on this computer over the ${plural(toRead, 'file')} you have not read, and marks the lines worth a look`}><Sparkles /> Ask Claude to review</button>
+      {:else if walkTool}
+        <button class="button" onclick={() => ask('walk')}><Sparkles /> Walk me through it</button>
       {/if}
-      <button class="button" bind:this={caret} aria-label="More ways Claude can help" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
+      {#if reviewTool && (walkTool || reviewed)}
+        <button class="button" bind:this={caret} aria-label="More ways Claude can help" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
+      {/if}
     </span>
   {/if}
 </span>
@@ -78,30 +84,35 @@
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
     <div class="pop-content">
-      {#if reviewed}
+      {#if reviewTool && reviewed}
         <button class="menu-item" onclick={() => ask('review')}>
           <Sparkles /><span class="two"><b>Review again</b><span>Read the changes as they are now</span></span>
         </button>
       {/if}
-      <button class="menu-item" onclick={() => ask('walk')}>
-        <Sparkles /><span class="two"><b>{walking ? 'Walk me through it again' : 'Walk me through it'}</b><span>Claude puts the files in a reading order and says what each one does</span></span>
-      </button>
-      <p class="hint">Runs {tool} on this computer. It can read this folder and change nothing. This app sends nothing itself.</p>
+      {#if walkTool}
+        <button class="menu-item" onclick={() => ask('walk')}>
+          <Sparkles /><span class="two"><b>{walking ? 'Walk me through it again' : 'Walk me through it'}</b><span>Claude puts the files in a reading order and says what each one does</span></span>
+        </button>
+      {/if}
+      <p class="hint">Claude Code can read this checkout during review and reading order.</p>
     </div>
   {/if}
 </dialog>
 
 <dialog bind:this={notice} class="popover step-dialog" aria-labelledby="ai-review-notice-heading">
   <div class="step-form">
-    <h2 id="ai-review-notice-heading">{tool} reads this</h2>
-    <p>The app gives {tool} a list of unread files and the patches that fit. Claude Code uses its Read, Grep and Glob permissions to look for context in the checkout, and may send what it reads to its service. The app keeps no key and calls no model itself.</p>
+    <h2 id="ai-review-notice-heading">{pending?.tool} reads this</h2>
+    <p>The app gives {pending?.tool} a list of unread files and the patches that fit. Claude Code can read other files in the checkout and may send that context to its service through your Claude subscription.</p>
     <footer>
       <button class="button" onclick={() => { notice.close(); pending = undefined; }}>Cancel</button>
       <button class="button primary" onclick={() => {
         notice.close();
-        onNotice(tool);
-        if (pending) onAsk(pending);
+        const action = pending;
         pending = undefined;
+        if (action) {
+          onNotice(action.tool);
+          onAsk(action.what);
+        }
       }}>Continue</button>
     </footer>
   </div>

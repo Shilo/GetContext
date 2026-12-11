@@ -54,6 +54,15 @@ pub enum ReviewKind {
     ReadingOrder,
 }
 
+impl ReviewKind {
+    pub fn capability(self) -> super::Capability {
+        match self {
+            Self::Findings => super::Capability::ReviewFindings,
+            Self::ReadingOrder => super::Capability::ReadingOrder,
+        }
+    }
+}
+
 /// A line Claude flagged. `line` counts on the new version of the file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Finding {

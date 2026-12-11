@@ -338,9 +338,15 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     };
     const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
     window.__IGC_TEST_NEXT__ = {
-      assist: async () => window.mock.preferences.aiDrafts === 'off'
-        ? { tool: null, reason: 'Automatic messages are off in Settings, so you write the message.' }
-        : options.assist ? { tool: options.assist, reason: null } : { tool: null, reason: 'Automatic messages need Claude Code, the only agent CLI the app has verified, so you write the message.' },
+      assist: async () => {
+        const off = window.mock.preferences.aiDrafts === 'off';
+        const tool = off ? null : options.assist ?? null;
+        return {
+          commitDraft: tool, pullRequestDraft: tool, reviewFindings: tool, readingOrder: tool,
+          reason: off ? 'Automatic messages are off in Settings, so you write the message.'
+            : tool ? null : 'Automatic messages need Claude Code, the only agent CLI the app has verified, so you write the message.',
+        };
+      },
       draftCommit: async () => { calls.push(['draft commit']); return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null }; },
       draftPullRequest: async () => { calls.push(['draft pull request']); return { text: 'Navigation polish\n\nA calmer header.', fallback: null }; },
       cancelDraft: async () => {},
@@ -1010,7 +1016,8 @@ test('the disclosure comes before the first AI commit, and Settings turns drafti
   // Cancelling the notice sends nothing and remembers nothing.
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
-  await expect(notice).toContainText('sends Claude Code on this computer the diff');
+  await expect(notice).toContainText('gives Claude Code the selected patch');
+  await expect(notice).toContainText('through your Claude subscription');
   await notice.getByRole('button', { name: 'Cancel' }).click();
   expect(await calls(page)).toEqual([]);
   expect(await page.evaluate(() => window.mock.preferences.aiNotice)).toBeUndefined();
@@ -1446,7 +1453,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await page.getByRole('button', { name: 'Ask Claude to review' }).click();
   // The first run names the tool and what it may read, once.
   const notice = page.getByRole('dialog', { name: 'Claude Code reads this' });
-  await expect(notice).toContainText('uses its Read, Grep and Glob permissions to look for context in the checkout');
+  await expect(notice).toContainText('can read other files in the checkout');
   await notice.getByRole('button', { name: 'Continue' }).click();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiReviewNotice)).toBe('Claude Code');
 

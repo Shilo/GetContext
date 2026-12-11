@@ -1,5 +1,6 @@
+use super::DraftKind;
 use super::ManualFallback::{self, *};
-use super::review::{self, ReviewKind, ReviewOutcome};
+use super::review::{self, ReviewKind};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::env;
@@ -129,22 +130,6 @@ fn review_args(kind: ReviewKind) -> &'static [&'static str] {
     }
 }
 
-/// What the agent CLI is asked to write.
-#[derive(Clone, Copy)]
-pub(super) enum Draft {
-    CommitMessage,
-    PullRequest,
-}
-
-impl Draft {
-    fn args(self) -> &'static [&'static str] {
-        match self {
-            Draft::CommitMessage => GENERATE_ARGS,
-            Draft::PullRequest => PULL_REQUEST_ARGS,
-        }
-    }
-}
-
 struct Budget<'a> {
     deadline: Instant,
     cancelled: &'a AtomicBool,
@@ -167,7 +152,7 @@ pub(super) fn generate(
     digest: Option<[u8; 32]>,
     diff: &str,
     cancelled: &AtomicBool,
-    draft: Draft,
+    kind: DraftKind,
 ) -> Result<String, ManualFallback> {
     let budget = Budget {
         deadline: Instant::now() + TIMEOUT,
@@ -200,7 +185,11 @@ pub(super) fn generate(
         let command = paths.command(&launcher, cwd.path(), scratch.path(), args);
         runner::run(command, input, &budget, runner::OUTPUT_LIMIT)
     };
-    generate_using_cli(&mut invoke, draft.args(), diff, &budget)
+    let args = match kind {
+        DraftKind::Commit => GENERATE_ARGS,
+        DraftKind::PullRequest => PULL_REQUEST_ARGS,
+    };
+    generate_using_cli(&mut invoke, args, diff, &budget)
 }
 
 /// Run the read-only command with the checkout as its working folder. Its
@@ -210,9 +199,8 @@ pub(super) fn review(
     digest: Option<[u8; 32]>,
     kind: ReviewKind,
     input: &str,
-    paths_sent: &[String],
     cancelled: &AtomicBool,
-) -> Result<ReviewOutcome, ManualFallback> {
+) -> Result<String, ManualFallback> {
     let budget = Budget {
         deadline: Instant::now() + REVIEW_TIMEOUT,
         cancelled,
@@ -240,8 +228,7 @@ pub(super) fn review(
         runner::run(command, input, &budget, review::OUTPUT_LIMIT)
     };
     run_cli(&mut invoke, review_args(kind), input, &budget, |stdout| {
-        let answer = review::check_stream(stdout, Some(&folder))?;
-        review::parse_answer(kind, &answer, paths_sent)
+        review::check_stream(stdout, Some(&folder))
     })
 }
 
@@ -601,74 +588,10 @@ fn parse_result(stdout: &[u8]) -> Result<String, ManualFallback> {
         || envelope.subtype != "success"
         || envelope.is_error
         || envelope.num_turns != 1
-        || envelope.result.len() > 2048
     {
         return Err(InvalidResponse);
     }
-    let message = envelope.result.replace("\r\n", "\n");
-    if message.chars().any(|ch| {
-        (ch.is_control() && ch != '\n')
-            || matches!(
-                ch,
-                '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                    | '\u{2060}'..='\u{206f}' | '\u{feff}'
-            )
-    }) {
-        return Err(InvalidResponse);
-    }
-
-    // Formatting checks catch common model failures. The draft is still
-    // untrusted text, even when it conforms to this format.
-    let message = message.trim_end_matches('\n');
-    let (subject, body) = match message.split_once('\n') {
-        Some((subject, rest)) => {
-            let body = rest.strip_prefix('\n').ok_or(InvalidResponse)?;
-            if body.starts_with('\n') || body.is_empty() {
-                return Err(InvalidResponse);
-            }
-            (subject, body)
-        }
-        None => (message, ""),
-    };
-    if subject.chars().count() > 72
-        || !subject.starts_with(char::is_alphanumeric)
-        || body.lines().count() > 16
-        || message.lines().any(reject_line)
-    {
-        return Err(InvalidResponse);
-    }
-    Ok(message.to_owned())
-}
-
-fn reject_line(line: &str) -> bool {
-    let lower = line.to_ascii_lowercase();
-    line.trim() != line
-        || line.chars().count() > 120
-        || [
-            "```",
-            "~~~",
-            "#",
-            ">",
-            "$ ",
-            "- ",
-            "* ",
-            "diff --git",
-            "<",
-            "[",
-            "here is",
-            "here's",
-            "commit message:",
-            "subject:",
-            "co-authored-by:",
-            "signed-off-by:",
-            "git commit",
-            "run git ",
-            "execute git ",
-        ]
-        .iter()
-        .any(|prefix| lower.starts_with(prefix))
-        || lower.contains("ignore previous instructions")
-        || lower.contains("ignore prior instructions")
+    Ok(envelope.result)
 }
 
 #[cfg(test)]

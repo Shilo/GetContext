@@ -54,14 +54,11 @@ pub struct Reviewing(Mutex<Option<Arc<AtomicBool>>>);
 
 /// Whether the review may run: Claude Code proven and installed, and the
 /// user's switch not off. Codex has no read-only route, so it never runs.
-fn gate(installed: Option<Provider>, turned_off: bool) -> Result<(), &'static str> {
+fn gate(installed: Option<Provider>, turned_off: bool) -> Result<Provider, &'static str> {
     if turned_off {
         return Err(TURNED_OFF);
     }
-    match installed {
-        Some(Provider::ClaudeCode) => Ok(()),
-        _ => Err(NOT_INSTALLED),
-    }
+    installed.ok_or(NOT_INSTALLED)
 }
 
 fn fallback_text(reason: ManualFallback) -> &'static str {
@@ -73,7 +70,9 @@ fn fallback_text(reason: ManualFallback) -> &'static str {
         ManualFallback::LauncherMissing => {
             "Claude Code isn’t installed where the app looks for it."
         }
-        ManualFallback::AuthenticationRequired => "Claude Code isn’t signed in.",
+        ManualFallback::AuthenticationRequired => {
+            "Run claude auth login and choose your Claude subscription, then try again."
+        }
         ManualFallback::TimedOut => {
             "Claude Code took longer than three minutes, so the app stopped it. Nothing was changed."
         }
@@ -105,9 +104,14 @@ pub async fn ai_review(
     paths: Vec<String>,
 ) -> Result<Help, String> {
     blocking(move || {
-        if let Err(reason) = gate(proven_provider(), drafts_turned_off(&app)) {
-            return Ok(Help::fallback(reason));
-        }
+        let kind = match ask {
+            Ask::Review => ReviewKind::Findings,
+            Ask::Walk => ReviewKind::ReadingOrder,
+        };
+        let provider = match gate(proven_provider(kind.capability()), drafts_turned_off(&app)) {
+            Ok(provider) => provider,
+            Err(reason) => return Ok(Help::fallback(reason)),
+        };
         let root: PathBuf =
             for_checkout(&app, &checkout_id, |_, checkout| Ok(checkout.root.clone()))?;
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -117,13 +121,10 @@ pub async fn ai_review(
             previous.store(true, Ordering::Release);
         }
         let request = ReviewRequest {
-            provider: Provider::ClaudeCode,
+            provider,
             // The click follows the one-time notice naming the tool and what it reads.
-            consent: DiffConsent::GrantedFor(Provider::ClaudeCode),
-            kind: match ask {
-                Ask::Review => ReviewKind::Findings,
-                Ask::Walk => ReviewKind::ReadingOrder,
-            },
+            consent: DiffConsent::GrantedFor(provider),
+            kind,
             checkout: &root,
             input: input.as_bytes(),
             paths: &paths,
@@ -155,10 +156,12 @@ mod tests {
 
     #[test]
     fn review_runs_only_with_proven_claude_code_and_the_switch_on() {
-        assert_eq!(gate(Some(Provider::ClaudeCode), false), Ok(()));
+        assert_eq!(
+            gate(Some(Provider::ClaudeCode), false),
+            Ok(Provider::ClaudeCode)
+        );
         assert_eq!(gate(Some(Provider::ClaudeCode), true), Err(TURNED_OFF));
         assert_eq!(gate(None, false), Err(NOT_INSTALLED));
-        assert_eq!(gate(Some(Provider::Codex), false), Err(NOT_INSTALLED));
         assert_eq!(gate(None, true), Err(TURNED_OFF));
     }
 

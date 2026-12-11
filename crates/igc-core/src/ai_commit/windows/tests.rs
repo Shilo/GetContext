@@ -1,4 +1,5 @@
 use super::*;
+use crate::ai_commit::{ReviewOutcome, draft};
 use serde_json::json;
 use std::io::Write;
 use std::thread;
@@ -97,7 +98,8 @@ fn mock_cli_receives_diff_only_on_generation_stdin() {
             GENERATE_ARGS,
             DIFF,
             &budget(&AtomicBool::new(false), 500)
-        ),
+        )
+        .and_then(|text| draft::validate(DraftKind::Commit, &text)),
         Ok("Set the default theme to lavender\n\nUse a softer color in preferences.".into())
     );
     assert_eq!(calls, 3);
@@ -198,10 +200,13 @@ fn rejects_malformed_envelopes_and_instruction_like_messages() {
         "Set theme\r",
         &"a".repeat(73),
     ] {
-        assert_eq!(parse_draft(&payload(message)), Err(InvalidResponse));
+        assert_eq!(
+            draft::validate(DraftKind::Commit, message),
+            Err(InvalidResponse)
+        );
     }
     assert_eq!(
-        parse_draft(&payload("Use l’ambre\n")),
+        draft::validate(DraftKind::Commit, "Use l’ambre\n"),
         Ok("Use l’ambre".into())
     );
 }
