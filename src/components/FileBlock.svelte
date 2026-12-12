@@ -235,7 +235,9 @@
       <span class="path" title={item.path}><span class="dir">{item.directory}</span><b>{item.name}</b></span>
     </button>
     {#if result && patch}<span class="stat"><span class="plus">+{stat.add}</span> <span class="minus">−{stat.del}</span></span>{/if}
-    {#if file.status === 'added' || file.status === 'deleted'}<span class="kind">{file.status === 'added' ? 'new file' : 'deleted'}</span>{/if}
+    {#if file.status === 'added' || file.status === 'deleted' || (!open && !seen && file.status !== 'modified')}
+      <span class="kind" data-kind={file.status}>{file.status === 'added' ? 'new file' : file.status}</span>
+    {/if}
     {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">Changed since you read it</span><span class="short">Changed</span></em>{/if}
     <span class="grow"></span>
     {#if open && viewState === 'text'}
@@ -250,7 +252,7 @@
         <span class="long">{onlyNew ? 'Show the whole change' : 'Show only what is new'}</span><span class="short">{onlyNew ? 'Show all' : 'Only new'}</span>
       </button>
     {/if}
-    {#if !plain}
+    {#if !plain && (open || seen)}
       <button class={['button', 'bordered', 'small', 'mark', { pressed: seen }]} aria-pressed={seen} disabled={file.beforeBaseline || file.source === 'conflict'}
         title={file.beforeBaseline ? 'Committed before the app started keeping review marks, so it counts as reviewed' : undefined}
         aria-label={seen ? `${item.name} is reviewed. Mark as not reviewed` : `Mark ${item.name} reviewed`}

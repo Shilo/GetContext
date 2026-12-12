@@ -38,7 +38,7 @@
   import { createReviewClient } from './review-client';
   import type { HandoffTool, ReviewClient, ReviewPage as WorkPage, SyncAction } from './review-client';
   import { changedFiles, unreadCount } from './review-page';
-  import { currentBranch, recentWork, toolLetter, workName, workOrder } from './recent-work';
+  import { currentBranch, readWorkBatches, recentWork, toolLetter, workName, workOrder } from './recent-work';
   import type { WorkSummary } from './recent-work';
 
   type Page = 'review' | 'settings' | 'compare' | 'cleanup';
@@ -103,7 +103,7 @@
   const requestedWork = new Set<string>();
   let workTimer: ReturnType<typeof setTimeout> | undefined;
   let workRunning = false;
-  let workWarned = false;
+  const missingWork = new SvelteSet<string>();
   let workChecked = 0;
   let catalogRevision = 0;
   let disposed = false;
@@ -151,6 +151,8 @@
   let commandQuery = $state('');
 
   const choices = $derived(choicesFor(repositories));
+  const incomplete = $derived(choices.filter(({ repository, checkout }) =>
+    repository.available && checkout.available && missingWork.has(checkout.id)).length);
   const integratedTitleBar = $derived(nativeWindow && !nativeTitleBar);
   const shownRepositories = $derived(repositories.filter((repo) => !repo.hidden));
   const hiddenRepositories = $derived(repositories.filter((repo) => repo.hidden));
@@ -158,6 +160,7 @@
     ?? choices.find(({ checkout, repository }) => checkout.available && repository.available)
     ?? choices[0]);
   const targetId = $derived(target?.checkout.id);
+  const firstRun = $derived(!target && !roots.length && page === 'review');
   const work = $derived(recentWork(repositories, summaries, clock, targetId));
   // A narrow window has no room for the list beside the review, whatever was chosen.
   const sideOpen = $derived(sidebar === 'open' && !narrow);
@@ -252,7 +255,10 @@
   async function setRoute(scope: 'drafts' | 'review', key: string) {
     const preference = scope === 'drafts' ? 'aiDraftRoute' : 'aiReviewRoute';
     if (scope === 'drafts') draftRoute = key;
-    else reviewRoute = key;
+    else {
+      reviewRoute = key;
+      aiBy.clear();
+    }
     savePreference(preference, key);
     await preferenceWrites.get(preference);
     await loadAssist();
@@ -270,6 +276,7 @@
   /** The Settings switch for drafting through the agent CLI. The backend reads it too. */
   async function setAiDrafts(on: boolean) {
     aiDrafts = on;
+    if (!on) aiBy.clear();
     savePreference('aiDrafts', on ? 'on' : 'off');
     await preferenceWrites.get('aiDrafts');
     await loadAssist();
@@ -315,21 +322,16 @@
       return;
     }
     workRunning = true;
-    let complete = false;
-    let failure = '';
-    try {
-      complete = await reviewClient.recentWork(ids, (item) => {
-        if (!disposed) summaries.set(item.checkoutId, item);
-      });
-    } catch (error) {
-      failure = message(error);
-    }
+    const missed = await readWorkBatches(ids, reviewClient.recentWork, item => {
+      missingWork.delete(item.checkoutId);
+      summaries.set(item.checkoutId, item);
+    }, () => disposed);
     workRunning = false;
     if (disposed) return;
     clock = Date.now();
-    if (!complete && !workWarned) {
-      workWarned = true;
-      notice = `Couldn’t check every folder for recent work.${failure ? ` ${failure}` : ''}`;
+    for (const id of missed) {
+      summaries.delete(id);
+      missingWork.add(id);
     }
     if (queuedWork.size) queueWork([], 300);
     else workBusy = false;
@@ -597,6 +599,8 @@
   /** A newer read of a page replaces what is on screen only here, so nothing moves under the reader. */
   function showPage(id: string, next: WorkPage | undefined) {
     if (!next) return;
+    // Working files can change without a new HEAD or status code.
+    if (pages.has(id)) aiBy.delete(id);
     pages.set(id, next);
     revisions.set(id, (revisions.get(id) ?? 0) + 1);
   }
@@ -837,7 +841,7 @@
 
 <svelte:window onkeydown={handleKeys} />
 
-<div class={['shell', { 'side-collapsed': !sideOpen }]} data-theme={theme} data-colorblind={colorblind}>
+<div class={['shell', { 'side-collapsed': !sideOpen, welcome: firstRun }]} data-theme={theme} data-colorblind={colorblind}>
   <header class={['toolbar', { 'integrated-toolbar': integratedTitleBar }]}>
     {#if target}
       <div class="crumb">
@@ -886,6 +890,7 @@
           Open in <ChevronDown class="disclosure-icon" />
         </button>
       {/if}
+      {#if firstRun}<button class="button" onclick={showSettings}><Settings2 /> Settings</button>{/if}
       <button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title="Commands (Ctrl+K)" onclick={showCommands}>
         <Search /> <span>Commands</span> <kbd>Ctrl K</kbd>
       </button>
@@ -893,14 +898,17 @@
     {#if integratedTitleBar}<WindowControls onError={(value) => { notice = value; }} />{/if}
   </header>
 
-  {#if sideOpen}
+  {#if firstRun}
+    <div class="welcome-rail"></div>
+  {:else if sideOpen}
     <WorkSidebar
-      {work}
+      {work} {incomplete} onRetry={refreshAllWork}
       selectedId={page === 'review' ? targetId : undefined}
       checking={initializing || workBusy}
       writing={writingIds}
       settingsOpen={page === 'settings'}
       onOpen={openWork}
+      onSearch={() => picker.show()}
       onHide={() => setSidebar('collapsed')}
       onSettings={showSettings}
     />
@@ -1021,8 +1029,9 @@
         {#snippet reviewPage(tabBar)}
           {#if targetPage}
             {#key target.checkout.id}
+              {@const id = target.checkout.id}
               <ReviewPage
-                checkoutId={target.checkout.id}
+                checkoutId={id}
                 page={targetPage}
                 revision={revisions.get(target.checkout.id) ?? 0}
                 client={reviewClient}
@@ -1033,14 +1042,20 @@
                 onNextReview={openNextReview}
                 updated={pendingFiles}
                 onRefresh={applyStatus}
-                onPage={(next) => pages.set(target.checkout.id, next)}
+                onPage={(origin, version, update) => {
+                  const previous = pages.get(origin);
+                  if (!previous || revisions.get(origin) !== version) return;
+                  const next = update(previous);
+                  pages.set(origin, next);
+                  return next;
+                }}
                 notify={(value) => { notice = value; }}
                 tabs={tabBar}
                 notes={notesBy.get(target.checkout.id)}
                 {notesClient}
                 agent={target.checkout.tool}
                 about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
-                onNotes={(next) => notesBy.set(target.checkout.id, next)}
+                onNotes={(origin, update) => notesBy.set(origin, update(notesBy.get(origin) ?? []))}
                 ai={aiClient}
                 aiTool={usable(assist?.reviewFindings) ?? undefined}
                 walkTool={usable(assist?.readingOrder) ?? undefined}
@@ -1051,8 +1066,7 @@
               >
                 {#snippet actions()}
                   {#if displayedStatus && step}
-                    {@const id = target.checkout.id}
-                    <NextStep checkoutId={id} status={displayedStatus} page={targetPage} {step}
+                    <NextStep checkoutId={id} repository={target.repository.name} folder={target.checkout.path} status={displayedStatus} page={targetPage} {step}
                       gh={ghStates.get(id)} {assist} {aiNotice} {commitClient} client={nextClient}
                       bind:last={() => commits.get(id), (value) => commits.set(id, value)}
                       bind:opened={() => opened.get(id), (value) => opened.set(id, value)}
@@ -1116,13 +1130,15 @@
             <p role="status">Repositories will appear as they’re found.</p>
           {:else}
             <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
-            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Add the folder where you keep your projects. We’ll find the repositories inside it and the worktrees your coding tools use, even in other folders.'}</p>
+            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Review work from Claude, Codex and T3 Code across your projects. Start with the folder where your code lives.'}</p>
             <div class="empty-actions">
-              <button class="button primary" onclick={chooseFolder} disabled={choosing}>
-                <FolderPlus /> {choosing ? 'Opening picker…' : 'Add folder'}
+              <button class="start-option" onclick={chooseFolder} disabled={choosing} aria-label={choosing ? 'Opening picker…' : 'Add folder'} aria-describedby="local-help">
+                <FolderPlus /><span><strong>{choosing ? 'Opening picker…' : 'Add folder'}</strong>
+                <small id="local-help">Find repositories and linked worktrees on this computer.</small></span>
               </button>
-              <button class="button bordered" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()}>
-                <GitFork /> Clone repository
+              <button class="start-option" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()} aria-label="Clone repository" aria-describedby="clone-help">
+                <GitFork /><span><strong>Clone repository</strong>
+                <small id="clone-help">Download a project from a Git URL.</small></span>
               </button>
             </div>
           {/if}
@@ -1152,7 +1168,7 @@
   </div>
 
   <CheckoutPicker bind:this={picker} {repositories} selectedId={targetId} onSelect={selectCheckout} />
-  <WorkMenu bind:this={workMenu} {work} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy} writing={writingIds}
+  <WorkMenu bind:this={workMenu} {work} {incomplete} onRetry={refreshAllWork} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy} writing={writingIds}
     onOpen={openWork} onSearch={() => picker.show()} />
   <BranchMenu bind:this={branchMenu} path={target?.checkout.path ?? ''} branch={targetBranch} name={targetName}
     repository={target?.repository.name ?? ''} others={(target?.repository.checkouts.length ?? 1) - 1}

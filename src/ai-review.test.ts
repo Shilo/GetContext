@@ -8,10 +8,10 @@ const patch = (path: string, lines = 1) =>
   `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1,${lines} @@\n${'+x\n'.repeat(lines)}`;
 
 describe('what Claude is sent', () => {
-  it('lists every unread file, then their patches', () => {
-    const { input, paths, left } = reviewInput([
-      { path: 'src/a.ts', patch: patch('src/a.ts') },
-      { path: 'src/b.ts', note: 'new file', patch: patch('src/b.ts') },
+  it('lists every unread file, then their patches', async () => {
+    const { input, paths, left } = await reviewInput([
+      { path: 'src/a.ts', patch: async () => patch('src/a.ts') },
+      { path: 'src/b.ts', note: 'new file', patch: async () => patch('src/b.ts') },
     ]);
     expect(paths).toEqual(['src/a.ts', 'src/b.ts']);
     expect(left).toEqual([]);
@@ -20,14 +20,14 @@ describe('what Claude is sent', () => {
     expect(input).not.toContain('Not included');
   });
 
-  it('stays under the cap: a file that does not fit is listed for Claude to read in the folder', () => {
+  it('stays under the cap: a file that does not fit is listed for Claude to read in the folder', async () => {
     const files = [
-      { path: 'small.ts', patch: patch('small.ts') },
-      { path: 'large.ts', patch: patch('large.ts', 4000) },
-      { path: 'after.ts', patch: patch('after.ts') },
+      { path: 'small.ts', patch: async () => patch('small.ts') },
+      { path: 'large.ts', patch: async () => patch('large.ts', 4000) },
+      { path: 'after.ts', patch: async () => patch('after.ts') },
     ];
     const cap = 2000;
-    const { input, paths, left } = reviewInput(files, cap);
+    const { input, paths, left } = await reviewInput(files, cap);
     expect(new TextEncoder().encode(input).length).toBeLessThanOrEqual(cap);
     expect(paths).toEqual(['small.ts', 'large.ts', 'after.ts']);
     // Order is kept: once one file does not fit, the files after it are listed too.
@@ -35,6 +35,28 @@ describe('what Claude is sent', () => {
     expect(input).toContain('diff --git a/small.ts');
     expect(input).not.toContain('diff --git a/large.ts');
     expect(input).toContain('Not included for size; read these in the folder if you need them:\n- large.ts\n- after.ts\n');
+  });
+  it('stops requesting patches after the first oversized batch and enforces the manifest limit', async () => {
+    let reads = 0;
+    const files = Array.from({ length: 500 }, (_, i) => ({
+      path: 'src/' + i + '.ts',
+      patch: async () => { reads++; return '雪'.repeat(24000); },
+    }));
+    const result = await reviewInput(files);
+    expect(reads).toBe(4);
+    expect(result.left).toHaveLength(500);
+    expect(new TextEncoder().encode(result.input).length).toBeLessThanOrEqual(65536);
+    await expect(reviewInput(files, 1024)).rejects.toThrow('Too many file names');
+    expect(reads).toBe(4);
+  });
+
+  it('stops between batches when the checkout changes', async () => {
+    let reads = 0;
+    const files = Array.from({ length: 12 }, (_, i) => ({
+      path: String(i), patch: async () => { reads++; return 'diff'; },
+    }));
+    await reviewInput(files, 1024, () => reads > 0);
+    expect(reads).toBe(4);
   });
 });
 

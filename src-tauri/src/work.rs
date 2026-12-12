@@ -33,6 +33,7 @@ pub struct WorkSummary {
     /// Files on the checkout's Review page that are not generated and have
     /// no review mark for their current version.
     to_review: usize,
+    revised: usize,
     uncommitted: usize,
     first_uncommitted: Option<String>,
     subject: Option<String>,
@@ -154,6 +155,14 @@ fn summarize(
             BranchOid::Initial => None,
         }),
         to_review: page.to_review,
+        revised: page
+            .sections
+            .iter()
+            .flat_map(|section| section.files())
+            .filter(|file| {
+                !file.generated && file.state == igc_core::store::ReviewState::ChangedSinceSeen
+            })
+            .count(),
         uncommitted: entries.len(),
         first_uncommitted: entries
             .first()
@@ -191,7 +200,9 @@ mod tests {
 
     impl Drop for Fixture {
         fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
+            if !self.0.join("linked").exists() && !self.0.join("detached").exists() {
+                let _ = fs::remove_dir_all(&self.0);
+            }
         }
     }
 
@@ -271,12 +282,24 @@ mod tests {
                     command.env_remove(key);
                 }
             }
-            let output = command.current_dir(cwd).args(args).output().unwrap();
+            let output = command
+                .current_dir(cwd)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env(
+                    "GIT_CONFIG_GLOBAL",
+                    if cfg!(windows) { "NUL" } else { "/dev/null" },
+                )
+                .args(args)
+                .output()
+                .unwrap();
             assert!(
                 output.status.success(),
                 "{args:?}: {}",
                 String::from_utf8_lossy(&output.stderr)
             );
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .replace("\r\n", "\n")
         };
         run(&main, &["init", "-b", "main"]);
         for (key, value) in [
@@ -416,6 +439,8 @@ mod tests {
         );
         assert_eq!(file(&notes, "notes.md").reviewed_blob, None);
 
+        let summary = super::summarize(&git, &linked_checkout, "linked", &store, 0).unwrap();
+        assert!(summary.revised > 0);
         // Commits older than the first-run baseline never count on main.
         let status = git.status(&main_checkout.root).unwrap();
         let old = build_page(&git, &main_checkout, &store, i64::MAX, &status).unwrap();
@@ -437,5 +462,63 @@ mod tests {
         assert_eq!(summary.branch, None);
         assert_eq!(summary.first_uncommitted.as_deref(), Some("coupon.ts"));
         assert_eq!((summary.to_review, summary.uncommitted), (1, 1));
+
+        assert_eq!(
+            run(&detached, &["status", "--porcelain", "--ignored"]),
+            "?? coupon.ts\n"
+        );
+        assert_eq!(
+            fs::read(detached.join("coupon.ts")).unwrap(),
+            b"export const coupon = 2;\n"
+        );
+        fs::remove_file(detached.join("coupon.ts")).unwrap();
+        assert_eq!(
+            run(&linked, &["status", "--porcelain", "--ignored"]),
+            " M base.txt\n?? notes.md\n"
+        );
+        assert_eq!(
+            fs::read(linked.join("notes.md")).unwrap(),
+            b"not committed, edited\n"
+        );
+        assert_eq!(
+            fs::read(linked.join("base.txt")).unwrap(),
+            b"base\nchanged again\n"
+        );
+        fs::remove_file(linked.join("notes.md")).unwrap();
+        run(&linked, &["restore", "--", "base.txt"]);
+
+        // A merge resolution has no single owning patch in the commit log.
+        // Even a baseline after this merge must not silently mark it reviewed.
+        run(&main, &["switch", "-c", "side"]);
+        run(&main, &["commit", "--allow-empty", "-m", "Side"]);
+        run(&main, &["switch", "main"]);
+        run(&linked, &["merge", "--no-ff", "--no-commit", "side"]);
+        fs::write(
+            linked.join("resolution.ts"),
+            "export const merged = true;\n",
+        )
+        .unwrap();
+        run(&linked, &["add", "resolution.ts"]);
+        run(&linked, &["commit", "-m", "Merge side"]);
+        let status = git.status(&linked).unwrap();
+        let merged = build_page(&git, &linked_checkout, &store, i64::MAX, &status).unwrap();
+        let resolution = file(&merged, "resolution.ts");
+        let unread = (resolution.state, resolution.before_baseline);
+        drop(store);
+        for path in [&detached, &linked, &main] {
+            assert!(run(path, &["status", "--porcelain", "--ignored"]).is_empty());
+            assert!(run(path, &["stash", "list"]).is_empty());
+            assert!(
+                run(
+                    path,
+                    &["rev-list", "HEAD", "--not", "--branches", "--remotes"]
+                )
+                .is_empty()
+            );
+            if path != &main {
+                run(&main, &["worktree", "remove", path.to_str().unwrap()]);
+            }
+        }
+        assert_eq!(unread, (ReviewState::Unseen, false));
     }
 }

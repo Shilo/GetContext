@@ -265,7 +265,9 @@ pub(super) fn build_page(
             }
             let identity = change.review_identity();
             let commit = owner.get(&change.path).copied();
-            let old = commit.is_none_or(|index| commits[index].authored_at < baseline);
+            // Merge-only changes and the tail beyond the commit limit can
+            // lack an owner. Unknown age cannot justify skipping review.
+            let old = commit.is_some_and(|index| commits[index].authored_at < baseline);
             let mut state = match &identity {
                 Some(identity) => state_of(&*lock()?, &repo, identity)?,
                 None => ReviewState::Unseen,

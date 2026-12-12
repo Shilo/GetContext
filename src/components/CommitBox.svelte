@@ -11,8 +11,10 @@
   import { inStack } from '../message-stack';
 
   /** The manual commit: the message form, file choices, Edit message, and the message after a commit. */
-  let { checkoutId, status, client, next, writer, authorize, onComplete, onPush, last = $bindable() }: {
+  let { checkoutId, repository, folder, status, client, next, writer, authorize, onComplete, onPush, last = $bindable() }: {
     checkoutId: string;
+    repository: string;
+    folder: string;
     status: CheckoutStatus;
     client: CommitClient;
     next: NextStepClient;
@@ -249,7 +251,9 @@
   onclose={closeReview} oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <div class="commit-content">
     <header>
-      <div><h2 id="commit-heading">{editing ? 'Edit commit message' : 'Commit changes'}</h2><span class="muted">{frozen?.branch ?? status.branch}</span></div>
+      <div><h2 id="commit-heading">{editing ? 'Edit commit message' : 'Commit changes'}</h2>
+          <p class="destination"><strong>{repository}</strong> · {editing ? status.branch : frozen?.branch}</p>
+          <p class="destination muted">{folder}</p></div>
       <button class="button" type="button" aria-label="Close commit" onclick={() => dialog?.close()} disabled={busy}><X /></button>
     </header>
     {#if editing}
@@ -323,13 +327,15 @@
       {#if preparing}<span class="muted" role="status">Reading selected changes…</span>{/if}
       <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
       <button class="button primary" type="button" onclick={submit} disabled={locked || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
-        {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : 'Commit'}
+        {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : 'Commit ' + plural(included.length, 'file')}
       </button>
     </footer>
   </div>
 </dialog>
 
 <style>
+  .destination { overflow-wrap: anywhere; margin-top: 4px; }
+  .destination.muted { font: 12px/18px var(--code); }
   .file-option { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .draft-actions, footer, header { display: flex; gap: 8px; align-items: center; }
   .commit-dialog {

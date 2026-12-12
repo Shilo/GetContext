@@ -131,7 +131,7 @@
 {/snippet}
 
 <section class="settings-section" aria-labelledby="ai-heading">
-  <h2 id="ai-heading">AI</h2>
+  <h2 id="ai-heading">AI assistance</h2>
   <label class="setting-row">
     AI writes commit messages and pull requests, and reviews when asked
     <input type="checkbox" checked={on} onchange={(event) => void onToggle(event.currentTarget.checked)} />
@@ -168,13 +168,11 @@
     </label>
     {#if reviewKind === 'opencode'}{@render modelPicker('review', reviewRoute)}{/if}
     {@render where(assist?.reviewFindings, reviewKind)}
-    <p class="muted">
-      Drafts send the selected changes or the branch’s commit subjects, and run with no tools. Review may read other files in
-      the checkout, read-only. Nothing runs until you click, and nothing switches to another service if the one you chose fails.
-      Codex writes drafts only: it can’t read the checkout on Windows yet.
-    </p>
+    <p class="muted scope">The writer receives the selected patch or commit subjects. Review may read other files in the checkout, read-only.
+      Each runs only on request. If the chosen route fails, the app stops.</p>
 
-    <h3 class="ai-keys-heading">API keys</h3>
+    <details class="key-settings">
+    <summary>API keys</summary>
     <p class="muted">Kept in Windows Credential Manager, never in the app’s files. Subscriptions use the sign-in of the tool itself.</p>
     {#each KEYS as { credential, name, used } (credential)}
       {@const saved = options?.keys[credential]}
@@ -191,6 +189,7 @@
         </span>
       </div>
     {/each}
+    </details>
   {:else}
     <p class="muted">{assist?.reason ?? ''}</p>
   {/if}
@@ -198,10 +197,12 @@
 </section>
 
 <style>
-  .ai-where { margin-block: 6px 4px; }
+  .ai-where { margin-block: 6px 12px; font-size: 13px; }
   .ai-where .warning-text { display: block; }
-  .ai-keys-heading { margin-block: 18px 4px; font-size: 13px; }
-  .ai-key { display: flex; gap: 6px; align-items: center; }
+  .scope { max-width: 65ch; font-size: 13px; }
+  .key-settings { margin-top: 12px; border-block: 1px solid var(--rule); }
+  .key-settings summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+  .ai-key { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .setting-row .ai-text {
     width: 190px; height: auto; padding: 5px 8px; border-radius: 5px;
     background: var(--surface); border: 1px solid var(--line);

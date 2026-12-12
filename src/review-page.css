@@ -125,8 +125,22 @@
   .file .tools { gap: 0; }
   .file .path { font-size: 12px; }
 }
-.note-tip { float: right; margin: 19px 16px 0 0; font-size: 12px; color: var(--ink2); }
-.page:has(.note-tip) > .sec:first-of-type button { width: auto; max-width: 100%; }
-@container (max-width: 680px) {
-  .note-tip { float: none; margin: 8px 14px 0; }
+.reading-bar { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; color: var(--ink2); padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.reading-scope { min-width: 0; max-width: 50%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink); font-weight: 600; }
+.note-tip { font-size: 12px; margin-left: auto; }
+.reading-bar button { min-height: 28px; border: 0; border-radius: 5px; display: inline-flex; align-items: center; gap: 6px; background: none; padding: 4px 8px; font-weight: 600; }
+.reading-bar .scan-toggle { margin-left: auto; color: var(--accent); }
+.reading-bar .revisit { color: var(--amber-text); }
+.reading-bar button:hover { background: var(--row-hover); }
+.scanning .filewrap.shut .file { background: var(--editor); }
+.scanning .filewrap.shut .file:hover { background: var(--panel); }
+.scanning .filewrap.shut .fold { flex: 1; gap: 10px; }
+.scanning .filewrap.shut .file .grow { display: none; }
+.file .kind[data-kind="added"] { color: var(--add-text); }
+.file .kind[data-kind="deleted"] { color: var(--remove-text); }
+.file .kind[data-kind="conflict"] { color: var(--amber-text); }
+@container (max-width: 620px) {
+  .reading-bar { gap: 4px 8px; font-size: 12px; padding: 6px 10px; }
+  .note-tip { display: none; }
+  .scanning .filewrap.shut .kind { display: inline; }
 }

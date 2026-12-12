@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Check, FileDiff, MessageSquareText, Search } from '@lucide/svelte';
-  import { plural, toRead } from '../review-page';
+  import { toRead } from '../review-page';
   import type { Section } from '../review-page';
 
   let { list, current, base, tool, onChoose, popup = false }: {
@@ -25,7 +25,7 @@
 
 <div class="outline">
   <div class="summary">
-    <div class="total"><FileDiff /> Changes <span>{plural(files.length + generated, 'file')}</span></div>
+    <div class="total"><FileDiff /> Changes</div>
     <div class="scope" title={base ?? undefined}>{base ? `Compared with ${base}` : 'Local edits and recent commits'}</div>
     {#if files.length}
       <progress max={files.length} value={reviewed} aria-label="Review progress"></progress>
@@ -68,7 +68,6 @@
   .outline { display: flex; flex-direction: column; min-height: 0; max-height: inherit; font: 13px/1.45 var(--ui); color: var(--ink2); }
   .summary { padding: 18px 18px 8px; }
   .total { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; color: var(--ink); }
-  .total span { margin-left: auto; color: var(--ink2); font-size: 13px; font-weight: 400; }
   .outline :global(svg) { width: 16px; height: 16px; flex: none; }
   .scope, h2, .name b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scope { margin: 5px 0 12px; }

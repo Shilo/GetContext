@@ -1,0 +1,114 @@
+// Focused WebView2 acceptance. No remote, external credentials, agent or clipboard.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect } from '@playwright/test';
+import { initialFrontend } from './frontend-assets.mjs';
+import { git, put, temp } from '../fixtures/common.mjs';
+
+export function reviewFixture() {
+  const world = fs.mkdtempSync(path.join(temp(), 'igc-review-'));
+  const root = path.join(world, 'projects');
+  const fakeHome = path.join(world, 'home');
+  const repo = path.join(root, 'storefront');
+  const other = path.join(root, 'billing');
+  const linked = path.join(fakeHome, '.codex', 'worktrees', 'ab12', 'storefront');
+  const run = (cwd, ...args) => git(world, cwd, args).stdout.trim();
+  fs.mkdirSync(path.join(world, 'git-control', 'empty'), { recursive: true });
+  for (const cwd of [repo, other]) {
+    fs.mkdirSync(cwd, { recursive: true });
+    run(cwd, 'init', '-b', 'main');
+    run(cwd, 'config', 'user.name', 'Test fixture');
+    run(cwd, 'config', 'user.email', 'review@example.invalid');
+    put(world, path.join(cwd, 'layout.ts'), 'export const size = 10;\n');
+    run(cwd, 'add', 'layout.ts');
+    run(cwd, 'commit', '-m', 'Base');
+  }
+  run(repo, 'worktree', 'add', '--detach', linked, 'HEAD');
+  const retry = path.join(linked, 'retry.ts');
+  put(world, retry, 'export const retries = 3;\n');
+  put(world, path.join(repo, 'layout.ts'), 'export const size = "intermediate";\n');
+  run(repo, 'add', 'layout.ts');
+  put(world, path.join(repo, 'layout.ts'), 'export const size = 24;\n');
+  put(world, path.join(repo, 'other.txt'), 'Keep this local\n');
+  put(world, path.join(other, 'package-lock.json'), '{}\n');
+  const head = run(repo, 'rev-parse', 'HEAD');
+  return { world, root, fakeHome, repo, linked, head, run, dispose() {
+    assert.equal(fs.realpathSync(world), world);
+    assert.equal(path.dirname(world), temp());
+    assert(path.basename(world).startsWith('igc-review-'));
+    for (const entry of fs.readdirSync(world, { recursive: true, withFileTypes: true })) {
+      assert(!entry.isSymbolicLink(), 'Unexpected link in test data');
+    }
+    // Only the exact synthetic content created above may be discarded.
+    for (const cwd of [repo, linked, other]) {
+      assert.equal(run(cwd, 'stash', 'list'), '');
+      assert.equal(run(cwd, 'rev-list', 'HEAD', '--not', '--branches', '--remotes'), '');
+      const status = run(cwd, 'status', '--porcelain', '--ignored', '-uall');
+      if (cwd === linked) assert.equal(status, '?? retry.ts');
+      if (cwd === other) assert.equal(status, '?? package-lock.json');
+      if (cwd === repo) assert.match(status, /^(MM layout\.ts\n)?\?\? other\.txt$/);
+    }
+    assert.equal(fs.readFileSync(retry, 'utf8'), 'export const retries = 3;\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'other.txt'), 'utf8'), 'Keep this local\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'layout.ts'), 'utf8'), 'export const size = 24;\n');
+    assert.equal(fs.readFileSync(path.join(other, 'package-lock.json'), 'utf8'), '{}\n');
+    fs.unlinkSync(retry);
+    run(repo, 'worktree', 'remove', linked);
+    fs.rmSync(world, { recursive: true, maxRetries: 4 });
+  } };
+}
+
+export async function checkReview(page, ipc, fixture, summary) {
+  const wait = { timeout: 30000 };
+  const { repo, run, head } = fixture;
+  await expect(page.getByRole('button', { name: 'Add folder', exact: true })).toBeVisible(wait);
+  const welcome = await initialFrontend(page);
+  summary.welcomeGzipBytes = welcome.gzipBytes;
+  summary.welcomeAssets = welcome.assets.map(asset => asset.asset);
+  assert(!welcome.assets.some(({ asset }) => asset.includes('/viewer-')));
+  await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('set_preference', { preference: 'aiDrafts', value: 'off' }));
+  const root = await ipc('addRoot', fixture.root);
+  const scan = await ipc('scan', root.id);
+  assert(scan.result.complete);
+  summary.repositories = scan.paths.length;
+  assert.equal(summary.repositories, 2);
+  const repositories = await ipc('listRepositories');
+  summary.linkedWorktrees = repositories.flatMap(r => r.checkouts.filter(item => !item.main)).length;
+  assert.equal(summary.linkedWorktrees, 1);
+  await page.reload(wait);
+  const side = page.locator('.side');
+  await side.getByRole('button', { name: /^Uncommitted/ }).click(wait);
+  await expect(side.locator('.work')).toHaveCount(3, wait);
+  await side.locator('.work').filter({ hasText: 'no branch' }).click(wait);
+  await expect(page.getByRole('region', { name: 'retry.ts', exact: true })).toBeVisible(wait);
+  await expect(page.locator('.commit-button')).toHaveCount(0, wait);
+  await side.locator('.work').filter({ hasText: '2 uncommitted' }).click(wait);
+  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', new RegExp('storefront$'), wait);
+  await expect(page.locator('.viewport:not(.waiting)').first()).toBeVisible(wait);
+  const review = await initialFrontend(page);
+  summary.reviewGzipBytes = review.gzipBytes;
+  assert(review.assets.some(({ asset }) => asset.includes('/viewer-')));
+  await page.getByRole('button', { name: 'Other ways to commit' }).click(wait);
+  await page.getByRole('button', { name: /Choose which files/ }).click(wait);
+  const form = page.getByRole('dialog', { name: 'Commit changes' });
+  await expect(form).toContainText('storefront', wait);
+  await form.getByRole('checkbox', { name: 'other.txt' }).uncheck(wait);
+  const patch = form.locator('.commit-review');
+  await expect(patch).toContainText('intermediate', wait);
+  await form.getByLabel('Version of layout.ts').selectOption('working', wait);
+  await expect(patch).toContainText('size = 24', wait);
+  await expect(patch).not.toContainText('intermediate', wait);
+  await expect(patch).not.toContainText('Keep this local', wait);
+  assert.equal(run(repo, 'rev-parse', 'HEAD'), head);
+  await form.getByLabel('Summary').fill('Adjust layout size', wait);
+  await form.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
+  await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Adjust layout size', wait);
+  assert.equal(run(repo, 'show', 'HEAD:layout.ts'), 'export const size = 24;');
+  assert.equal(run(repo, 'status', '--porcelain'), '?? other.txt');
+  await page.getByRole('tab', { name: 'History' }).click(wait);
+  await expect(page.locator('.commit-row').first()).toContainText('Adjust layout size', wait);
+  await page.getByRole('tab', { name: 'Files', exact: true }).click(wait);
+  await expect(page.getByRole('button', { name: 'layout.ts', exact: true })).toBeVisible(wait);
+  summary.selectedCommit = true;
+}

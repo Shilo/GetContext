@@ -5,13 +5,16 @@
   import { RECENT_WORK_DAYS } from '../recent-work';
   import type { RecentWork, WorkRow } from '../recent-work';
 
-  let { work, selectedId, checking, writing = new Set(), onOpen }: {
+  let { work, selectedId, checking, incomplete, onRetry, writing = new Set(), onSearch, onOpen }: {
     work: RecentWork;
     checking: boolean;
+    incomplete: number;
+    onRetry: () => void;
     selectedId: string | undefined;
     /** Folders whose files changed in the last moments: an agent is still writing. */
     writing?: ReadonlySet<string>;
     onOpen: (id: string) => void;
+    onSearch?: () => void;
   } = $props();
 
   let dirty = $state(false);
@@ -33,6 +36,7 @@
     {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>writing now</span>{:else}<span class="when">{row.when}</span>{/if}
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
     {#if row.tool}<span class="tool-name">{toolNames[row.tool]}</span>{/if}
+    {#if row.revised}<span class="revised">{row.revised} changed since review</span>{/if}
     {#if row.folder}<span class="sub folder">{row.folder}</span>{/if}
   </button>
 {/snippet}
@@ -44,10 +48,24 @@
     title="All folders with uncommitted changes, even after review">Uncommitted <span>{work.dirtyCount}</span></button>
 </div>
 <div class="work-list">
-  {#if !groups.length}
+  {#if groups.length}
+    <p class="filter-scope">{dirty ? 'All folders with local edits' : `Folders active in the last ${RECENT_WORK_DAYS} days`}</p>
+  {/if}
+  {#if incomplete}
+    <p class="side-note partial" role="status">
+      {checking ? 'Checking folders…' : `Partial results · ${incomplete} ${incomplete === 1 ? 'folder' : 'folders'} unavailable`}
+      {#if !checking}<button class="link" onclick={onRetry}>Retry</button>{/if}
+    </p>
+  {:else if !groups.length}
     <p class="side-note" role="status">
       {checking ? 'Checking your folders…' : dirty ? 'No uncommitted changes found.'
         : `Nothing to review from the last ${RECENT_WORK_DAYS} days.`}
+      {#if !checking && !dirty && work.dirtyCount}
+        <button class="link" onclick={() => { dirty = true; }}>See uncommitted files</button>
+      {/if}
+      {#if !checking && onSearch}
+        <button class="link" onclick={onSearch}>Search all repositories…</button>
+      {/if}
     </p>
   {/if}
   {#each groups as group (group.id)}

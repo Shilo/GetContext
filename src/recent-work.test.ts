@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AgentTool, Checkout, Repository } from './client';
 import {
-  RECENT_WORK_DAYS, REPOSITORY_ROW_LIMIT, ago, holdOrder, recentWork, splitBranch, workName, workOrder,
+  RECENT_WORK_DAYS, REPOSITORY_ROW_LIMIT, ago, holdOrder, readWorkBatches, recentWork, splitBranch, workName, workOrder,
 } from './recent-work';
 import type { WorkSummary } from './recent-work';
 
@@ -100,6 +100,9 @@ describe('recent work', () => {
     expect(work.count).toBe(8);
 
     // The open checkout stays visible in its repository without changing the count.
+    for (const checkout of many.checkouts) {
+      expect(workOrder(recentWork([many], all, NOW, checkout.id))).toEqual(workOrder(work));
+    }
     const pinned = recentWork([many], all, NOW, 'work-7').groups[0];
     expect(pinned.rows.map((row) => row.name)).toEqual(['task-0', 'task-1', 'task-2', 'task-3', 'task-4', 'task-7']);
     expect(pinned.more.map((row) => row.name)).toEqual(['task-5', 'task-6']);
@@ -180,8 +183,8 @@ describe('recent work', () => {
     expect(latest.groups.map((group) => group.rows.map((row) => row.id))).toEqual([['api-main'], ['errors', 'idle']]);
 
     const held = holdOrder(before, latest);
-    expect(held.groups.map((group) => group.rows.map((row) => row.id))).toEqual([['redesign', 'errors'], ['api-main']]);
-    expect(held.groups[0].rows.map((row) => row.detail)).toEqual(['1 uncommitted', '5 to review · 2 uncommitted']);
+    expect(held.groups.map((group) => group.rows.map((row) => row.id))).toEqual([['errors', 'idle'], ['api-main']]);
+    expect(held.groups[0].rows.map((row) => row.detail)).toEqual(['5 to review · 2 uncommitted', '1 to review · 1 uncommitted']);
     expect(held.groups[0].rows[1].when).toBe('now');
     expect(held.count).toBe(3);
 
@@ -189,6 +192,26 @@ describe('recent work', () => {
     const removed = recentWork([{ ...store, checkouts: store.checkouts.filter((item) => item.id !== 'redesign') }, api],
       summaries(summary('errors', 0, 5, 2, { branch: 'claude/error-pages' })), NOW);
     expect(holdOrder(before, removed).groups[0].rows.map((row) => row.id)).toEqual(['errors']);
+  });
+
+  test('checks beyond the native cap and retries only missing summaries once', async () => {
+    const ids = Array.from({ length: 521 }, (_, i) => String(i));
+    const calls: string[][] = [];
+    const seen: string[] = [];
+    const missed = await readWorkBatches(ids, async (batch, update) => {
+      calls.push(batch);
+      for (const id of batch) {
+        if (id === '3' || (id === '4' && calls.length === 1)) continue;
+        update(summary(id, 0, 1));
+      }
+      if (calls.length === 1) throw new Error('partial');
+      return true;
+    }, item => seen.push(item.checkoutId), () => false);
+    expect(calls.map(batch => batch.length)).toEqual([100, 100, 100, 100, 100, 21, 2]);
+    expect(calls.at(-1)).toEqual(['3', '4']);
+    expect(missed).toEqual(['3']);
+    expect(new Set(seen).size).toBe(520);
+    expect(seen).toContain('520');
   });
 
   test('says how long ago in the words the rows use', () => {

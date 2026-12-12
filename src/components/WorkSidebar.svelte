@@ -5,19 +5,21 @@
   import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, selectedId, checking, settingsOpen, writing, onOpen, onHide, onSettings }: {
+  let { work, incomplete, onRetry, selectedId, checking, settingsOpen, writing, onOpen, onSearch, onHide, onSettings }: {
     work: RecentWork;
     writing?: ReadonlySet<string>;
     selectedId: string | undefined;
     checking: boolean;
+    incomplete: number;
+    onRetry: () => void;
     settingsOpen: boolean;
     onOpen: (id: string) => void;
+    onSearch: () => void;
     onHide: () => void;
     onSettings: () => void;
   } = $props();
 
-  // While the pointer is over the list, rows stay where they are. What they
-  // say still updates, and new work joins when the pointer leaves.
+  // Keep the relative order of existing matches while the user navigates.
   let held = $state.raw<RecentWork>();
   const shown = $derived(held ? holdOrder(held, work) : work);
 </script>
@@ -29,9 +31,11 @@
     <button class="icon" aria-label="Hide sidebar" title="Hide sidebar (Ctrl+\)" onclick={onHide}><PanelLeft /></button>
   </div>
   <div class="side-scroll" role="presentation"
-    onpointerenter={() => { held = untrack(() => shown); }}
-    onpointerleave={() => { held = undefined; }}>
-    <WorkList work={shown} {checking} {selectedId} {writing} {onOpen} />
+    onfocusin={() => { held ??= untrack(() => shown); }}
+    onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node) && !event.currentTarget.matches(':hover')) held = undefined; }}
+    onpointerenter={() => { held ??= untrack(() => shown); }}
+    onpointerleave={(event) => { if (!event.currentTarget.matches(':focus-within')) held = undefined; }}>
+    <WorkList work={shown} {checking} {incomplete} {onRetry} {selectedId} {writing} {onOpen} {onSearch} />
   </div>
   <div class="side-foot">
     <button class="button" aria-current={settingsOpen ? 'page' : undefined} onclick={onSettings}><Settings2 /> Settings</button>

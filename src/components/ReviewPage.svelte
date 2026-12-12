@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowRight, ListTree, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { innerWidth } from 'svelte/reactivity/window';
@@ -45,7 +45,7 @@
     /** Files that changed in a newer read the reader has not asked for yet. */
     updated: number | undefined;
     onRefresh: () => void;
-    onPage: (page: ReviewPage) => void;
+    onPage: (origin: string, version: number, update: (page: ReviewPage) => ReviewPage) => ReviewPage | undefined;
     notify: (message: string) => void;
     tabs: Snippet;
     nextReview: WorkRow | undefined;
@@ -58,7 +58,7 @@
     agent: AgentTool | null;
     /** The repository, branch and folder, for the prompt. */
     about: PromptContext;
-    onNotes: (notes: Note[]) => void;
+    onNotes: (origin: string, update: (notes: Note[]) => Note[]) => void;
     /** The review route's read-only review and reading order, on a click. */
     ai: AiReviewClient;
     /** The review route from Settings › AI, or undefined when there is none or it is off. */
@@ -74,7 +74,7 @@
   } = $props();
 
   /** The reviewer's short name for labels: "Claude" for Claude Code. */
-  const reviewer = $derived((aiTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? 'AI');
+  const reviewer = $derived(aiState?.reviewer ?? (aiTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? 'AI');
   /** The review request in progress, so Stop reaches it even before it starts. */
   let aiRequest: number | undefined;
   let aiStopped = false;
@@ -123,6 +123,8 @@
   });
 
   const list = $derived(sections(page));
+  // Choose once per visit. Incoming edits never switch the reading mode.
+  let compact = $state(untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
   const walk = $derived(aiState?.walk);
   /** The page in Claude's order while it guides, else as delivered. */
   function layoutOf(sectioned: Section[]) {
@@ -137,6 +139,7 @@
   }
   const shown = $derived(layoutOf(list));
   const order = $derived(shown.order);
+  const revised = $derived(order.filter(item => item.file.state === 'changedSinceSeen'));
   /** A file's version on the page: a finding is about the version Claude read. */
   const versionOf = (file: PageFile) => `${file.source}|${file.status}|${file.identity?.after?.oid ?? ''}`;
   const versions = $derived(new Map(list.flatMap((section) => [...section.files, ...section.generated])
@@ -150,7 +153,8 @@
   const done = $derived(doneMessage(page, order));
   const current = $derived(order.find(item => item.key === at) ?? unreadNow[0] ?? order[0]);
   const hasNotes = $derived(Boolean(shownNotes.length || findings.length || compose));
-  const outline = $derived(!hasNotes && !walk && (innerWidth.current ?? 0) >= 1340);
+  const scan = $derived(compact && !walk);
+  const outline = $derived(!scan && !hasNotes && !walk && (innerWidth.current ?? 0) >= 1340);
   const chipLabel = $derived(chipText(order, at));
   const isOpen = (key: string, byDefault: boolean, on: string) => {
     const choice = chosen.get(key);
@@ -158,7 +162,19 @@
   };
   const sectionOn = (section: Section) => sectionDone(section) ? 'done' : 'open';
   const sectionOpen = (section: Section) => isOpen(`sec\0${section.key}`, !sectionDone(section), sectionOn(section));
-  const fileOpen = (item: Entry) => isOpen(item.key, item.file.state !== 'seen', item.file.state);
+  const fileOpen = (item: Entry) => isOpen(item.key, !scan && item.file.state !== 'seen', item.file.state);
+
+  function revisit() {
+    const index = revised.findIndex(item => item.key === at && fileOpen(item));
+    void jump(revised[(index + 1) % revised.length].key, true);
+  }
+
+  function toggleScan() {
+    compact = !compact;
+    for (const item of order) chosen.delete(item.key);
+    if (scroller) scroller.scrollTop = 0;
+    at = undefined;
+  }
 
   /** The reader folds or unfolds one thing: a file, a section, or a group of generated files. */
   function fold(key: string, open: boolean, on: string) {
@@ -176,7 +192,7 @@
     const section = list.find((entry) => entry.key === item?.section);
     if (section && !sectionOpen(section)) foldSection(section);
     if (item?.file.generated) chosen.set(`gen\0${item.section}`, { open: true, on: 'generated' });
-    else if (item && focus && !fileOpen(item)) chosen.set(item.key, { open: true, on: item.file.state });
+    else if (item && !fileOpen(item)) chosen.set(item.key, { open: true, on: item.file.state });
     at = key;
     await tick();
     const element = blocks[key]?.element();
@@ -189,20 +205,25 @@
   /** Marking folds the file where it stands, and the next unread file moves up under it. */
   async function mark(item: Entry, reviewed: boolean) {
     if (marking || !client.setViewed) return;
+    const started = revision;
+    const origin = checkoutId;
+    const apply = onPage;
+    const save = client.setViewed;
     marking = item.key;
     try {
       const identity = await blocks[item.key]?.identity() ?? item.file.identity;
+      if (gone || started !== revision) return;
       if (!identity) {
         notify('Couldn’t read this version of the file, so it was not marked.');
         return;
       }
       const element = blocks[item.key]?.element();
       const above = element ? top(element) < 0 : false;
-      const state = await client.setViewed(checkoutId, identity, reviewed);
+      const state = await save(origin, identity, reviewed);
+      const next = apply(origin, started, previous => withState(previous, item.section, item.file.path, state, identity));
+      if (gone || !next) return;
       chosen.delete(item.key);
       chosen.delete(`sec\0${item.section}`);
-      const next = withState(page, item.section, item.file.path, state, identity);
-      onPage(next);
       if (state !== 'seen') return;
       const following = nextUnread(layoutOf(sections(next)).order, item.key);
       at = following?.key ?? item.key;
@@ -274,9 +295,12 @@
   async function addNote(text: string): Promise<boolean> {
     const target = compose;
     if (!target) return false;
+    const origin = checkoutId;
+    const apply = onNotes;
     try {
-      const note = await notesClient.add(checkoutId, target, text);
-      onNotes([...shownNotes, note]);
+      const note = await notesClient.add(origin, target, text);
+      apply(origin, current => [...current, note]);
+      if (gone) return true;
       if (sameTarget(compose, target)) compose = undefined;
       if (composeByKeys) blockOf(target.path)?.focusLines();
       return true;
@@ -287,9 +311,11 @@
   }
 
   async function removeNote(note: Note) {
+    const origin = checkoutId;
+    const apply = onNotes;
     try {
-      await notesClient.remove(checkoutId, note.id);
-      onNotes(shownNotes.filter((entry) => entry.id !== note.id));
+      await notesClient.remove(origin, note.id);
+      apply(origin, current => current.filter((entry) => entry.id !== note.id));
       if (lit && sameTarget(lit, note)) lit = undefined;
     } catch {
       notify('Couldn’t remove the note.');
@@ -316,12 +342,21 @@
   }
 
   /** Copies the notes as one prompt, opens the tool where the app can, and clears them. */
-  async function sendNotes() {
+  async function sendNotes(preview?: { text: string; notes: readonly Note[] }) {
     if (sending || !shownNotes.length) return;
     sending = true;
-    const sent = [...shownNotes];
+    const origin = checkoutId;
+    const apply = onNotes;
+    const store = notesClient;
+    const destination = route;
+    const open = client.open;
+    const sent = preview?.notes ?? [...shownNotes];
     try {
-      const text = await prompt(sent);
+      const text = preview?.text ?? await prompt(sent);
+      if (gone || sent.some(old => !shownNotes.some(note => note.id === old.id))) {
+        notify('The notes changed. Check the prompt again.');
+        return;
+      }
       try {
         await navigator.clipboard.writeText(text);
       } catch {
@@ -329,18 +364,18 @@
         return;
       }
       let openError: string | undefined;
-      if (route.open) {
+      if (destination.open) {
         try {
-          await client.open(checkoutId, route.open);
+          await open(origin, destination.open);
         } catch (error) {
           openError = error instanceof Error ? error.message : String(error);
         }
       }
       const ids = sent.map((note) => note.id);
-      const result = sentMessage(route, sent.length, openError);
+      const result = sentMessage(destination, sent.length, openError);
       try {
-        await notesClient.clear(checkoutId, ids);
-        onNotes(shownNotes.filter((note) => !ids.includes(note.id)));
+        await store.clear(origin, ids);
+        apply(origin, current => current.filter((note) => !ids.includes(note.id)));
       } catch {
         notify(`${result} Notes remain in Review.`);
         return;
@@ -363,35 +398,46 @@
 
   /** Reads the unread files' patches and asks Claude, read-only, in this folder. */
   async function askClaude(ask: Ask) {
+    const started = revision;
     const todo = unreadNow;
     const route = ask === 'review' ? aiTool : walkTool;
     if (!todo.length || aiState?.busy || !route) return;
     const id = newRequest();
     aiRequest = id;
     aiStopped = false;
-    onAi(checkoutId, (state) => ({ ...state, busy: ask }));
+    const origin = checkoutId;
+    const apply = onAi;
+    const source = client;
+    const stopped = () => gone || aiStopped || revision !== started || aiRequest !== id;
+    apply(origin, (state) => ({ ...state, busy: ask, request: id }));
     const done = (update: (state: AiState) => AiState = (state) => state) =>
-      onAi(checkoutId, (state) => ({ ...update(state), busy: undefined }));
+      apply(origin, (state) => state.request === id ? { ...update(state), busy: undefined, request: undefined } : state);
     try {
       const read = versions;
-      const files = await Promise.all(todo.map(async (item) => {
+      const files = todo.map(item => {
         const scope = scopeOf(page, item.file);
-        let patch = '';
-        if (scope) {
-          try {
-            patch = textOf((await client.patch(checkoutId, scope, bytesOf(item.path), item.file.oldPath ?? undefined)).bytes);
-          } catch {
-            // Listed without its patch; the reviewer can read it in the folder.
-          }
-        }
         const note = item.file.status === 'added' ? 'new file' : item.file.status === 'deleted' ? 'deleted'
           : item.file.oldPath ? `renamed from ${textOf(item.file.oldPath)}` : undefined;
+        const patch = async () => {
+          if (!scope) return '';
+          try {
+            return textOf((await source.patch(origin, scope, bytesOf(item.path), item.file.oldPath ?? undefined)).bytes);
+          } catch {
+            // Listed without its patch. The reviewer can read it in the folder.
+            return '';
+          }
+        };
         return { path: item.path, note, patch };
-      }));
-      const { input, paths, left } = reviewInput(files);
-      // A Stop while patches were read reaches the run: it starts cancelled.
-      const help = await ai.run(checkoutId, ask, input, paths, route.key, id);
-      const outcome = aiStopped || aiRequest !== id ? null : help.outcome;
+      });
+      const { input, paths, left } = await reviewInput(files, undefined, stopped);
+      if (stopped()) {
+        done();
+        if (!gone && aiStopped) notify('Stopped. Nothing was changed.');
+        return;
+      }
+      const help = await ai.run(origin, ask, input, paths, route.key, id);
+      if (gone || revision !== started || aiRequest !== id) return done();
+      const outcome = aiStopped ? null : help.outcome;
       if (!outcome) {
         done();
         if (gone) return;
@@ -399,7 +445,7 @@
         return;
       }
       if (outcome.kind === 'findings') {
-        done((state) => ({ ...state, findings: outcome.findings, dismissed: [], readOn: Object.fromEntries(read) }));
+        done((state) => ({ ...state, reviewer: route.tool.replace(/ Code$/, ''), findings: outcome.findings, dismissed: [], readOn: Object.fromEntries(read) }));
         findingAt = -1;
         await tick();
         if (outcome.findings.length) await nextFinding();
@@ -411,7 +457,7 @@
       if (left.length) notify(`${plural(left.length, 'patch', 'patches')} omitted for size. ${reviewer} could read those files in the checkout.`);
     } catch (error) {
       done();
-      if (gone) return;
+      if (gone || revision !== started || aiRequest !== id) return;
       notify(`${route.tool} couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -450,10 +496,12 @@
 
   /** A kept finding becomes an ordinary note, which the button under the notes sends. */
   async function keepFinding(finding: Finding) {
+    const origin = checkoutId;
+    const apply = onNotes;
     try {
       const target = findingTarget(finding, deletedPaths.has(finding.path));
-      const note = await notesClient.add(checkoutId, target, finding.text, 'claude');
-      onNotes([...shownNotes, note]);
+      const note = await notesClient.add(origin, target, finding.text, 'claude');
+      apply(origin, current => [...current, note]);
       if (lit && sameTarget(lit, target)) lit = undefined;
     } catch (error) {
       notify(`Couldn’t add it to your notes. ${error instanceof Error ? error.message : String(error)}`);
@@ -502,9 +550,24 @@
       node.addEventListener('igc-layout', moved);
       return () => node.removeEventListener('igc-layout', moved);
     }}>
-    <div class="page" bind:this={pageElement}>
-      {#if !outline && !hasNotes && order.length}
-        <p class="note-tip">Click a line to leave a note for {route.tool}.</p>
+    <div class={['page', { scanning: scan }]} bind:this={pageElement}>
+      {#if !walk && order.length && (!outline || order.length > 3 || revised.length)}
+        <div class="reading-bar">
+          {#if !outline}
+            <span class="reading-scope">{page.base ? `Against ${page.base}` : 'Recent changes'}</span>
+            <span>{order.length - unreadNow.length} of {order.length} reviewed</span>
+          {/if}
+          {#if revised.length}
+            <button class="revisit" onclick={revisit}>Revisit {plural(revised.length, 'changed file')}</button>
+          {/if}
+          {#if !hasNotes && (order.length > 3 || scan)}
+            <button class="scan-toggle" aria-pressed={scan} onclick={toggleScan}>
+              <ListTree />{scan ? 'Expand unread diffs' : 'Scan file names'}
+            </button>
+          {:else if !hasNotes && !outline}
+            <span class="note-tip">Click a line to leave a note for {route.tool}.</span>
+          {/if}
+        </div>
       {/if}
       {#if !page.sections.length}
         <div class="blank">
@@ -598,7 +661,7 @@
           <p>{done.text}</p>
         </div>
       {/if}
-      {#if nextReview && (done || !page.sections.length)}
+      {#if nextReview && (done || !order.length)}
         <div class="next-review">
           <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts="Control+Shift+J">
             Next review <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
@@ -618,7 +681,7 @@
           if (lit && sameTarget(lit, findingTarget(finding, deletedPaths.has(finding.path)))) lit = undefined;
         }} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
         onAdd={addNote} onCancel={() => { const target = compose; compose = undefined; if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
-        onRemove={removeNote} onSend={sendNotes} prompt={() => prompt()} onLit={(target) => { lit = target; }} />
+        onRemove={removeNote} onSend={sendNotes} prompt={prompt} onLit={(target) => { lit = target; }} />
     {/if}
     </div>
   </div>

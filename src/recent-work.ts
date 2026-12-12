@@ -14,6 +14,7 @@ export interface WorkSummary {
   branch: string | null;
   head: string | null;
   toReview: number;
+  revised?: number;
   uncommitted: number;
   firstUncommitted: string | null;
   subject: string | null;
@@ -35,6 +36,7 @@ export interface WorkRow {
   tool: AgentTool | null;
   when: string;
   detail: string;
+  revised: number;
   path: string;
   main: boolean;
   toReview: number;
@@ -53,6 +55,8 @@ export interface WorkGroup {
   rows: WorkRow[];
   /** Work past the row limit, behind "+N more with changes". */
   more: WorkRow[];
+  /** Original order, unaffected by the display cap. */
+  matches: WorkRow[];
 }
 
 export interface RecentWork {
@@ -60,6 +64,7 @@ export interface RecentWork {
   /** All folders with local edits, independent of age or review marks. */
   uncommitted: WorkGroup[];
   dirtyCount: number;
+  currentId?: string;
   /** Every checkout that counts as recent work, including rows past the limit. */
   count: number;
   /** A row for every available checkout, listed or not. */
@@ -144,6 +149,7 @@ function rowsOf(repository: Repository, label: string, summaries: ReadonlyMap<st
       tool: checkout.tool,
       when: whenOf(summary?.lastChanged, now),
       detail: detailOf(summary),
+      revised: summary?.revised ?? 0,
       branchless: !currentBranch(checkout, summary),
       path: checkout.path,
       main: checkout.main,
@@ -201,7 +207,7 @@ export function recentWork(
           id: mainCheckout.id,
           label: currentBranch(mainCheckout, summaries.get(mainCheckout.id)) ?? workName(mainCheckout, summaries.get(mainCheckout.id)),
         },
-        rows: listed,
+        rows: listed, matches,
         more: matches.slice(REPOSITORY_ROW_LIMIT).filter((row) => row !== current),
       });
     }
@@ -212,32 +218,53 @@ export function recentWork(
   const newest = (a: WorkGroup, b: WorkGroup) => newestFirst(a.rows[0], b.rows[0]) || a.name.localeCompare(b.name);
   groups.sort(newest);
   uncommitted.sort(newest);
-  return { groups, uncommitted, dirtyCount, count, all };
+  return { groups, uncommitted, dirtyCount, count, all, currentId };
 }
 
-/**
- * The list as it was, with what each row says brought up to date. Used while
- * the pointer is over the list: nothing moves, joins or leaves under it.
- */
+/** Preserve relative order while interacting, without freezing membership or counts. */
 export function holdOrder(shown: RecentWork, latest: RecentWork): RecentWork {
-  function refresh(before: WorkGroup[], after: WorkGroup[]) {
-    if (!before.length) return after;
-    const groups = new Map(after.map((group) => [group.id, group]));
-    const update = (rows: WorkRow[]) => rows.flatMap((row) => latest.all.get(row.id) ?? []);
-    return before.map((group) => ({
-      ...group, main: groups.get(group.id)?.main ?? group.main,
-      rows: update(group.rows), more: update(group.more),
-    })).filter((group) => group.rows.length || group.more.length);
+  function stable<T extends { id: string }>(before: T[], after: T[]): T[] {
+    const order = new Map(before.map((item, i) => [item.id, i]));
+    return [...after].sort((a, b) => (order.get(a.id) ?? before.length) - (order.get(b.id) ?? before.length));
   }
-  return {
-    ...latest,
-    groups: refresh(shown.groups, latest.groups),
-    uncommitted: refresh(shown.uncommitted, latest.uncommitted),
-  };
+  function refresh(before: WorkGroup[], after: WorkGroup[]) {
+    const previous = new Map(before.map(group => [group.id, group]));
+    return stable(before, after).map(group => {
+      const old = previous.get(group.id);
+      if (!old) return group;
+      const matches = stable([...old.rows, ...old.more], group.matches);
+      const rows = matches.slice(0, REPOSITORY_ROW_LIMIT);
+      const active = matches.find(row => row.id === latest.currentId);
+      if (active && !rows.includes(active)) rows.push(active);
+      return { ...group, rows, more: matches.filter(row => !rows.includes(row)) };
+    });
+  }
+  return { ...latest, groups: refresh(shown.groups, latest.groups), uncommitted: refresh(shown.uncommitted, latest.uncommitted) };
 }
 
-/** Navigate the actual review queue, skipping folders still changing. */
 export function workOrder(work: RecentWork, writing?: ReadonlySet<string>): string[] {
-  return work.groups.flatMap((group) => [...group.rows, ...group.more])
-    .filter((row) => row.toReview > 0 && !writing?.has(row.id)).map((row) => row.id);
+  return work.groups.flatMap(group => group.matches.filter(row => !writing?.has(row.id)).map(row => row.id));
+}
+
+/** The native bridge accepts at most 500 IDs and has a time limit per call. */
+export async function readWorkBatches(
+  ids: string[], read: (ids: string[], update: (row: WorkSummary) => void) => Promise<boolean>,
+  update: (row: WorkSummary) => void, stopped: () => boolean,
+): Promise<string[]> {
+  const missing = new Set(ids);
+  async function pass(input: string[], size: number) {
+    for (let i = 0; i < input.length && !stopped(); i += size) {
+      const batch = input.slice(i, i + size);
+      try {
+        await read(batch, row => {
+          if (!stopped() && missing.delete(row.checkoutId)) update(row);
+        });
+      } catch {
+        // Keep partial updates. A bounded retry below covers missing IDs.
+      }
+    }
+  }
+  await pass(ids, 100);
+  if (missing.size) await pass([...missing], 25);
+  return [...missing];
 }

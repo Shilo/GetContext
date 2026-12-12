@@ -26,9 +26,9 @@
     onAdd: (text: string) => Promise<boolean>;
     onCancel: () => void;
     onRemove: (note: Note) => void;
-    onSend: () => Promise<void>;
+    onSend: (preview?: { text: string; notes: readonly Note[] }) => Promise<void>;
     /** The exact text that will be copied. */
-    prompt: () => Promise<string>;
+    prompt: (sent: readonly Note[]) => Promise<string>;
     onLit: (target: NoteTarget | undefined) => void;
     /** Keeps a finding as an ordinary note, which the button below sends. */
     onKeep?: (finding: Finding) => void;
@@ -42,7 +42,7 @@
   let field: HTMLTextAreaElement | undefined = $state();
   let draft = $state('');
   let empty = $state(false);
-  let preview = $state<string>();
+  let preview = $state.raw<{ text: string; notes: readonly Note[] }>();
   let places = $state.raw(new Map<string, { top: number; moved: boolean }>());
   let bottom = $state(0);
   let frame = 0;
@@ -113,14 +113,18 @@
   }
 
   async function showPrompt() {
-    preview = await prompt();
+    const snapshot = [...notes];
+    const text = await prompt(snapshot);
+    if (!dialog?.isConnected) return;
+    preview = { text, notes: snapshot };
     dialog.showModal();
     dialog.querySelector<HTMLButtonElement>('.primary')?.focus();
   }
 
   async function sendFromPrompt() {
     dialog.close();
-    await onSend();
+    await onSend(preview);
+    preview = undefined;
   }
 </script>
 
@@ -175,7 +179,7 @@
   </div>
   {#if notes.length}
     <div class="send">
-      <button class="button wide send-notes" disabled={sending} onclick={onSend}>
+      <button class="button wide send-notes" disabled={sending} onclick={() => onSend()}>
         {#if letter}<span class={['tool', letter.toLowerCase()]} aria-hidden="true">{letter}</span>{/if}
         {label}
       </button>
@@ -188,10 +192,10 @@
   onclick={(event) => { if (event.target === dialog) dialog.close(); }}>
   <div class="step-form">
     <h2 id="prompt-heading">What {route.tool} will get</h2>
-    <pre class="prompt" tabindex="-1">{preview}</pre>
+    <pre class="prompt" tabindex="-1">{preview?.text}</pre>
     <footer>
       <button class="button" onclick={() => dialog.close()}>Close</button>
-      <button class="button primary" disabled={sending} onclick={sendFromPrompt}>{label}</button>
+      <button class="button primary" disabled={sending} onclick={sendFromPrompt}>{sendLabel(route, preview?.notes.length ?? 0)}</button>
     </footer>
   </div>
 </dialog>

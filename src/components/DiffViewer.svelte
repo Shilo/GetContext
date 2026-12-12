@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { lineText } from '../notes';
   import type { Snippet } from 'svelte';
   import type { SelectedLineRange } from '@pierre/diffs';
   import type { DiffInput } from '../diff/patch';
@@ -179,7 +180,10 @@
       : lines[Math.max(0, Math.min(lines.length - 1, index + (event.key === 'ArrowUp' ? -1 : 1)))];
     controls.select(next);
     cursor = next;
-    cursorText = `Line ${next.line}${next.side === 'deletions' ? ', removed' : ''}. Enter adds a note.`;
+    const code = compare
+      ? (next.side === 'deletions' ? compare.oldText : compare.newText).split('\n')[next.line - 1]
+      : lineText(patch, next.side, next.line);
+    cursorText = `Line ${next.line}${next.side === 'deletions' ? ', removed' : ''}. ${code?.trim() ?? ''} Enter adds a note.`;
     showLine(next);
     return true;
   }
@@ -266,7 +270,7 @@
     color: var(--text, light-dark(#20232d, #e0e3ed));
     background: var(--surface-1, light-dark(#fbfbfe, #1a1c25));
     --diffs-font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
-    --diffs-font-size: 12px;
+    --diffs-font-size: 13px;
     --diffs-line-height: 20px;
     /* A scrollbar only under code with a line too long to fit, not an empty strip under every file. */
     --diffs-overflow-override: auto;
@@ -274,6 +278,11 @@
     --viewer-focus: light-dark(#4c50ba, #a9adff);
     --viewer-add-hue: 155;
     --viewer-del-hue: 22;
+    /* Pierre mixes these targets into the background at 9–20%. */
+    --diffs-bg-addition-number-override: light-dark(oklch(0.44 0.17 var(--viewer-add-hue)), oklch(0.77 0.17 var(--viewer-add-hue)));
+    --diffs-bg-deletion-number-override: light-dark(oklch(0.47 0.19 var(--viewer-del-hue)), oklch(0.76 0.19 var(--viewer-del-hue)));
+    --diffs-fg-number-addition-override: var(--diffs-addition-color-override);
+    --diffs-fg-number-deletion-override: var(--diffs-deletion-color-override);
     --diffs-addition-color-override: light-dark(
       oklch(0.43 0.11 var(--viewer-add-hue)), oklch(0.78 0.12 var(--viewer-add-hue))
     );
@@ -281,16 +290,16 @@
       oklch(0.45 0.13 var(--viewer-del-hue)), oklch(0.76 0.12 var(--viewer-del-hue))
     );
     --diffs-bg-addition-override: light-dark(
-      oklch(0.97 0.03 var(--viewer-add-hue)), oklch(0.265 0.045 var(--viewer-add-hue))
+      oklch(0.64 0.17 var(--viewer-add-hue)), oklch(0.69 0.17 var(--viewer-add-hue))
     );
     --diffs-bg-deletion-override: light-dark(
-      oklch(0.965 0.025 var(--viewer-del-hue)), oklch(0.265 0.05 var(--viewer-del-hue))
+      oklch(0.61 0.17 var(--viewer-del-hue)), oklch(0.67 0.18 var(--viewer-del-hue))
     );
     --diffs-bg-addition-emphasis-override: light-dark(
-      oklch(0.89 0.07 var(--viewer-add-hue)), oklch(0.37 0.08 var(--viewer-add-hue))
+      oklch(0.83 0.084 var(--viewer-add-hue)), oklch(0.37 0.08 var(--viewer-add-hue))
     );
     --diffs-bg-deletion-emphasis-override: light-dark(
-      oklch(0.89 0.06 var(--viewer-del-hue)), oklch(0.37 0.09 var(--viewer-del-hue))
+      oklch(0.837 0.074 var(--viewer-del-hue)), oklch(0.37 0.09 var(--viewer-del-hue))
     );
   }
 

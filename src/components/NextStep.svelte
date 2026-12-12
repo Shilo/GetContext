@@ -15,10 +15,12 @@
   import '../next-step.css';
 
   let {
-    checkoutId, status, page, step, gh, assist, aiNotice, commitClient, client,
+    checkoutId, repository, folder, status, page, step, gh, assist, aiNotice, commitClient, client,
     onAnyway, onComplete, onPullRequest, onNotice, notify, last = $bindable(), opened = $bindable(),
   }: {
     checkoutId: string;
+    repository: string;
+    folder: string;
     status: CheckoutStatus;
     page: ReviewPage;
     /** What the button offers, from the folder's state (see next-step.ts). */
@@ -428,7 +430,7 @@
   {/if}
 </span>
 
-<CommitBox bind:this={commitBox} {checkoutId} {status} client={commitClient} bind:last
+<CommitBox bind:this={commitBox} {checkoutId} {repository} {folder} {status} client={commitClient} bind:last
   writer={commitRoute} next={client} authorize={withNotice}
   onComplete={() => onComplete('commit')} onPush={push} />
 

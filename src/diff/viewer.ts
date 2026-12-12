@@ -61,9 +61,9 @@ const noteCSS = `
 [data-line]::after { display: inline-block; vertical-align: top; margin-left: 14px; padding: 0 9px; border-radius: 9px; font: 12px/18px var(--ui, system-ui); }
 [data-line]:hover:not([data-igc-note])::after { content: "Add note"; color: var(--ink2); }
 [data-line][data-igc-note="note"]::after, [data-line][data-igc-note="lit"]::after { content: "Your note"; margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
-[data-line][data-igc-note="kept"]::after { content: "From Claude"; margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
+[data-line][data-igc-note="kept"]::after { content: "From AI review"; margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
 [data-line][data-igc-note="flag"], [data-column-number][data-igc-note="flag"] { box-shadow: inset 0 0 0 999px var(--flag); }
-[data-line][data-igc-note="flag"]::after { content: "✦ Claude"; margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
+[data-line][data-igc-note="flag"]::after { content: "✦ Review"; margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
 `;
 
 function highlightLanguage(diff: FileDiffMetadata): SupportedLanguages {

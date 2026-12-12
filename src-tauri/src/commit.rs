@@ -171,51 +171,49 @@ fn review_snapshot(
         if started.elapsed() >= Duration::from_secs(20) {
             return Err("Commit review took too long. Select fewer files and try again.".into());
         }
-        let mut steps = Vec::with_capacity(2);
-        if file.staged || file.has_staged {
-            steps.push((LocalDiff::Staged, file.old_path.as_deref()));
+        // Compare the chosen version directly with HEAD. With both staged
+        // and unstaged changes, two sequential diffs could expose discarded
+        // index content to the message writer.
+        let source = if file.staged {
+            LocalDiff::Staged
+        } else if file.untracked {
+            LocalDiff::Untracked
+        } else {
+            LocalDiff::Unstaged
+        };
+        let old_path = file.old_path.as_deref();
+        let patch = if !file.staged && file.has_staged {
+            git.base_patch(root, snapshot.head_oid(), &file.path, old_path)
+        } else {
+            git.local_patch(root, source, &file.path, old_path)
         }
-        if !file.staged {
-            let source = if file.untracked {
-                LocalDiff::Untracked
-            } else {
-                LocalDiff::Unstaged
-            };
-            steps.push((source, None));
-        }
-
+        .map_err(string_error)?;
         let mut transitions = BTreeMap::new();
-        let mut patches = Vec::with_capacity(steps.len());
-        for (source, old_path) in steps {
-            let patch = git
-                .local_patch(root, source, &file.path, old_path)
-                .map_err(string_error)?;
-            if patch.metadata.too_large || patch.bytes.len() > MAX_REVIEW_BYTES - bytes.len() {
-                return Err("The selected changes exceed the commit review limit. Select fewer or smaller files.".into());
-            }
-            if patch.metadata.binary || patch.bytes.is_empty() {
-                return Err(format!(
-                    "The app cannot review the contents of {} for this commit.",
-                    String::from_utf8_lossy(&file.path)
-                ));
-            }
-            let identity = patch.metadata.review_identity.ok_or(COMMIT_REVIEW_DRIFT)?;
-            if identity.path != file.path || identity.old_path.as_deref() != old_path {
-                return Err(COMMIT_REVIEW_DRIFT.into());
-            }
-            join_patch(&mut transitions, identity)?;
-            std::str::from_utf8(&patch.bytes).map_err(|_| {
-                format!(
-                    "The patch for {} is not UTF-8 and cannot be reviewed here.",
-                    String::from_utf8_lossy(&file.path)
-                )
-            })?;
-            patches.push(ReviewedPatch {
-                source,
-                size: patch.bytes.len(),
-            });
-            bytes.extend(patch.bytes);
+        if patch.metadata.too_large || patch.bytes.len() > MAX_REVIEW_BYTES - bytes.len() {
+            return Err("The selected changes exceed the commit review limit. Select fewer or smaller files.".into());
         }
+        if patch.metadata.binary || patch.bytes.is_empty() {
+            return Err(format!(
+                "The app cannot review the contents of {} for this commit.",
+                String::from_utf8_lossy(&file.path)
+            ));
+        }
+        let identity = patch.metadata.review_identity.ok_or(COMMIT_REVIEW_DRIFT)?;
+        if identity.path != file.path || identity.old_path.as_deref() != old_path {
+            return Err(COMMIT_REVIEW_DRIFT.into());
+        }
+        join_patch(&mut transitions, identity)?;
+        std::str::from_utf8(&patch.bytes).map_err(|_| {
+            format!(
+                "The patch for {} is not UTF-8 and cannot be reviewed here.",
+                String::from_utf8_lossy(&file.path)
+            )
+        })?;
+        let patches = vec![ReviewedPatch {
+            source,
+            size: patch.bytes.len(),
+        }];
+        bytes.extend(patch.bytes);
         if !transitions
             .values()
             .any(|change| change.before != change.after)
@@ -249,8 +247,7 @@ fn review_snapshot(
     Ok((reviewed, bytes))
 }
 
-// Git's unstaged patch starts at the index. Its exact starting blob and mode
-// must join the staged patch before we can present the two as a single review.
+// Prove the exact before and after blobs, including both sides of a rename.
 fn join_patch(
     transitions: &mut BTreeMap<Vec<u8>, CommitChange>,
     identity: ReviewIdentity,
@@ -526,9 +523,14 @@ mod tests {
         let (patches, text) = review(&worktree_snapshot, false);
         assert_eq!(
             patches.iter().map(|patch| patch.source).collect::<Vec<_>>(),
-            [LocalDiff::Staged, LocalDiff::Unstaged]
+            [LocalDiff::Unstaged]
         );
         assert!(text.contains("+current working version"));
+        assert!(text.contains("-baseline"));
+        assert!(
+            !text.contains("staged version"),
+            "draft exposed the intermediate index"
+        );
         assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
         assert_eq!(run(&["count-objects"]), objects);
         assert_eq!(run(&["rev-parse", "HEAD"]), head);

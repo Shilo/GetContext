@@ -2,18 +2,18 @@
 .shell {
   --ui: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
-  --board: light-dark(#f3f5f8, #12151b);
-  --float: light-dark(#ffffff, #20242d);
-  --rule: light-dark(#dce1e9, #303540);
-  --ink: light-dark(#131722, #eef1f6);
-  --ink2: light-dark(#525f72, #a9b3c5);
+  --board: light-dark(#f2f4f8, #14181f);
+  --float: light-dark(#ffffff, #222833);
+  --rule: light-dark(#d8dee8, #303845);
+  --ink: light-dark(#182235, #f1f4fa);
+  --ink2: light-dark(#475770, #afbed2);
   --row-hover: color-mix(in srgb, var(--ink) 7%, transparent);
   --row-selected: var(--selected);
   --chip: light-dark(#e1e6ee, #1a2130);
   --chip-hover: light-dark(#d5dbe6, #222b3d);
   --focus: light-dark(#2456d6, #5b8cff);
   --tool-t: light-dark(#2456d6, #5b8cff);
-  --tool-c: light-dark(#c2500f, #f0803c);
+  --tool-c: light-dark(#ad450f, #f49a64);
   --tool-x: light-dark(#7447d1, #b18cff);
   --tool-none: light-dark(#6b7488, #8b93a6);
   --on-letter: light-dark(#ffffff, #0b0e14);
@@ -74,7 +74,7 @@
 /* ── recent work ── */
 .side { grid-area: rail; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--board); border-right: 1px solid var(--rule); }
 .side-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 10px 8px 18px; }
-.side-head h2 { font-size: 16px; line-height: 20px; }
+.side-head h2 { font-size: 17px; line-height: 22px; }
 .side-head .grow { flex: 1; }
 .side-head .icon { align-self: center; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--ink2); }
 .side-head .icon:hover { background: var(--row-hover); color: var(--ink); }
@@ -84,7 +84,7 @@
 .work-list button { border: 0; border-radius: 6px; background: none; text-align: left; }
 .work-list .group { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 16px; padding: 6px 9px; }
 .group > svg { color: var(--ink2); }
-.group .repo { margin-right: auto; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group .repo { margin-right: auto; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group .qual { font-weight: 400; color: var(--ink2); }
 .group .main { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 50%; color: var(--ink2); font-size: 12px; }
 .group .main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -94,7 +94,13 @@
 .group[aria-current="true"] .main { color: var(--ink); font-weight: 600; }
 .work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 8px 10px; }
 .work:hover:enabled:not([aria-current]) { background: var(--row-hover); }
-.work .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work[aria-current] { box-shadow: inset 3px 0 var(--focus); }
+.work .revised { grid-column: 2 / -1; color: var(--amber-text); font-size: 12px; }
+.work-list .filter-scope { margin: 10px 10px 0; color: var(--ink2); font-size: 12px; }
+.work-list .partial { color: var(--amber-text); }
+.work-list .side-note .link { display: block; min-height: 30px; padding: 4px 0; color: var(--accent); text-decoration: underline; }
+.work-list button { scroll-margin-top: 44px; }
 .work .tool-name { grid-column: 3; grid-row: 2; text-align: right; font-size: 12px; color: var(--ink2); }
 .work:has(.tool-name) .sub { grid-column: 2; white-space: normal; overflow-wrap: anywhere; }
 .work .qual { font-weight: 400; }
@@ -111,7 +117,7 @@
 .work-filters button[aria-pressed="true"] { background: var(--float); color: var(--ink); font-weight: 600; }
 .work-filters button span { margin-left: 3px; font-variant-numeric: tabular-nums; }
 .work-pop .work-filters { margin: 6px; }
-.work[aria-current] .sub, .work[aria-current] .when { color: var(--selected-label); }
+.work[aria-current] .sub, .work[aria-current] .when, .work[aria-current] .tool-name { color: var(--selected-label); }
 .side-foot { display: flex; align-items: center; padding: 6px 8px; border-top: 1px solid var(--rule); }
 .side-foot .button { min-height: 30px; gap: 8px; padding: 4px 12px; }
 .side-foot .button[aria-current="page"] { background: var(--row-selected); color: var(--selected-label); }
@@ -158,3 +164,4 @@ button.menu-item:hover { background: var(--row-hover); }
   .chip { gap: 5px; padding-inline: 7px; }
   .toolbar .button { padding-inline: 7px; }
 }
+.shell.welcome { --side: 0px; }

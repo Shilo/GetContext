@@ -31,6 +31,7 @@ export type Ask = 'review' | 'walk';
 /** What the app keeps on screen per checkout: never written anywhere. */
 export interface AiState {
   /** Findings from the last review, until dismissed or kept. */
+  reviewer?: string;
   findings?: Finding[];
   /** The page the findings were made on, by file: a later read hides a finding on a file that changed. */
   readOn?: Record<string, string>;
@@ -39,6 +40,7 @@ export interface AiState {
   walk?: Step[];
   /** What Claude is doing now, if anything. */
   busy?: Ask;
+  request?: number;
 }
 
 /** The same cap as a commit message's input (igc_core::ai::MAX_DIFF_BYTES). */
@@ -48,7 +50,7 @@ export interface FileForReview {
   path: string;
   /** "new file", "deleted", "renamed from …", or nothing. */
   note?: string;
-  patch: string;
+  patch: () => Promise<string>;
 }
 
 /**
@@ -56,23 +58,41 @@ export interface FileForReview {
  * patches as fit under the cap. A file whose patch does not fit is still
  * listed, so Claude can read it in the folder.
  */
-export function reviewInput(files: readonly FileForReview[], cap = MAX_INPUT_BYTES):
-  { input: string; paths: string[]; left: string[] } {
+export async function reviewInput(files: readonly FileForReview[], cap = MAX_INPUT_BYTES, stopped = () => false) {
   const encoder = new TextEncoder();
-  const head = [`Files to review (${files.length}):`, ...files.map((file) => `- ${file.path}${file.note ? ` (${file.note})` : ''}`)].join('\n');
-  const tail = (left: string[]) => left.length
-    ? `\n\nNot included for size; read these in the folder if you need them:\n${left.map((path) => `- ${path}`).join('\n')}\n` : '\n';
   const size = (text: string) => encoder.encode(text).length;
+  const paths = files.map(file => file.path);
+  const head = [`Files to review (${files.length}):`, ...files.map(file => `- ${file.path}${file.note ? ` (${file.note})` : ''}`)].join('\n') + '\n';
+  const omitted = '\n\nNot included for size; read these in the folder if you need them:\n';
+  const names = paths.map(path => `- ${path}\n`);
+  let remaining = size(names.join(''));
+  let room = cap - size(head);
+  if (room < 1) throw new Error('Too many file names for one review. Review a few files first.');
+
+  // Keep Git work proportional to the prompt, even for thousands of files.
+  // Preserve reading order and never split a patch or a UTF-8 character.
   let body = '';
-  const left: string[] = [];
-  for (const file of files) {
-    const patch = file.patch.endsWith('\n') ? file.patch : `${file.patch}\n`;
-    const room = cap - size(head) - size(body) - size(tail([...left, ...files.slice(files.indexOf(file) + 1).map((rest) => rest.path)])) - 2;
-    if (!left.length && size(patch) <= room) body += `\n${patch}`;
-    else left.push(file.path);
+  let next = 0;
+  while (next < files.length && !stopped()) {
+    const batch = await Promise.all(files.slice(next, next + 4).map(file => file.patch()));
+    for (const text of batch) {
+      const patch = '\n' + text + (text.endsWith('\n') ? '' : '\n');
+      const length = size(patch);
+      const rest = remaining - size(names[next]);
+      if (length + (rest ? size(omitted) + rest : 1) > room) {
+        const tail = omitted + names.slice(next).join('');
+        // A long manifest already names every path once in the header.
+        const summary = '\nPatches omitted for size. Read the listed files in the folder.\n';
+        if (size(tail) > room && size(summary) > room) throw new Error('Too many file names for one review. Review a few files first.');
+        return { input: head + body + (size(tail) > room ? summary : tail), paths, left: paths.slice(next) };
+      }
+      remaining = rest;
+      room -= length;
+      body += patch;
+      next++;
+    }
   }
-  const input = `${head}\n${body}${tail(left)}`;
-  return { input, paths: files.map((file) => file.path), left };
+  return { input: head + body + '\n', paths, left: paths.slice(next) };
 }
 
 const findingKey = (finding: Finding) => `${finding.path}\0${finding.line}\0${finding.text}`;

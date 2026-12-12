@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 import { build } from 'vite';
 import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
+import { checkReview, reviewFixture } from './native-review.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
@@ -17,11 +18,12 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--review | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
   let ui = false;
+  let review = false;
   let readOnlyRoot;
   let screenshots;
   let liveRepo;
@@ -30,6 +32,8 @@ function options(args) {
     const option = args.shift();
     if (option === '--exe' && !executable && args[0] && !args[0].startsWith('--')) {
       executable = path.resolve(args.shift());
+    } else if (option === '--review' && !review) {
+      review = true;
     } else if (option === '--ui' && !ui) {
       ui = true;
     } else if (option === '--read-only-root' && !readOnlyRoot && args[0] && !args[0].startsWith('--')) {
@@ -44,8 +48,8 @@ function options(args) {
       throw new Error(usage);
     }
   }
-  if ([ui, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, readOnlyRoot, screenshots, liveRepo, liveHandoff };
+  if ([ui, review, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
+  return { executable, ui, review, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -434,7 +438,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await commit.getByLabel('Summary').fill('Commit native acceptance marker', wait);
   await expect(commit.getByRole('region', { name: `Patch for ${watchFile}` })).toContainText('+Native watcher probe', wait);
   await capture('commit-dark');
-  await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
+  await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Commit native acceptance marker', wait);
   await expect.poll(async () => (await rowCounts(row)).uncommitted, wait).toBe(dirtyFiles - 1);
   // A file read before it was committed stays reviewed under its commit, folded to one line.
@@ -580,7 +584,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await step.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await commit.getByLabel('Summary').fill('Add the feature', wait);
-  await commit.getByRole('button', { name: 'Commit', exact: true }).click(wait);
+  await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('“Add the feature”', wait);
   // Signed out of gh, the step after a commit is Push, and its menu says how to enable pull requests.
   await expect(step.getByRole('button', { name: 'Push 1 commit' })).toBeVisible(wait);
@@ -908,13 +912,14 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
+  const { executable, ui, review, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
     'Expected a debug executable with IGC_TEST_APP_DATA support');
 
   let manifest;
+  let isolated;
   let appData;
   let app;
   let appExit;
@@ -924,10 +929,13 @@ async function run(args) {
   const summary = { repositories: 0, linkedWorktrees: 0, scanWarnings: 0, consoleErrors: 0, pageErrors: 0 };
   try {
     const bundle = await deadline(probeBundle(), timeout.launch, 'Bundle the IPC probe');
-    manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
-      label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
-    });
-    const fixture = loadManifest(manifest);
+    if (review) isolated = reviewFixture();
+    else {
+      manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
+        label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
+      });
+    }
+    const fixture = isolated ?? loadManifest(manifest);
     const github = liveRepo ? await prepareLiveRepo(fixture, liveRepo) : undefined;
     if (liveHandoff) {
       for (const { path: folder } of [fixture.worktrees.dirty, fixture.worktrees.detached]) {
@@ -956,7 +964,6 @@ async function run(args) {
     page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
     page.on('pageerror', () => { summary.pageErrors += 1; });
     await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', undefined, { timeout: timeout.launch });
-    await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('cancel_ai_review'));
     const cdp = await deadline(page.context().newCDPSession(page), timeout.launch, 'Create the IPC probe CDP session');
     const injected = await deadline(cdp.send('Runtime.evaluate', { expression: `${bundle}\nvoid 0;` }), timeout.ipc, 'Install the IPC probe');
     assert(!injected.exceptionDetails, 'The IPC probe could not initialize in WebView2');
@@ -965,7 +972,12 @@ async function run(args) {
       ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
     ), readOnlyRoot ? 300_000 : timeout.ipc, `Tauri IPC ${method}`)]);
 
-    if (github) {
+    if (review) {
+      stage = 'verify review across actual local checkouts';
+      await checkReview(page, ipc, fixture, summary);
+      assert.equal(summary.pageErrors, 0);
+      assert.equal(summary.consoleErrors, 0);
+    } else if (github) {
       stage = 'verify live Claude review, commit and GitHub publication in WebView2';
       const root = await ipc('addRoot', fixture.roots[0]);
       await ipc('scan', root.id);
@@ -1042,6 +1054,7 @@ async function run(args) {
       stopTree(app);
       await deadline(appExit.catch(() => {}), timeout.cleanup, 'Stop the acceptance app');
     });
+    if (isolated) await cleanup(() => isolated.dispose());
     if (manifest) await cleanup(() => runNode([path.join(fixtureScripts, 'dispose.mjs'), manifest], {
       label: 'Dispose of Git fixture', limit: timeout.cleanup, quiet: true,
     }));

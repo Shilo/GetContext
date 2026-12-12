@@ -55,7 +55,8 @@
   .commands-trigger kbd { display: none; }
 }
 
-@media (max-width: 810px) {
+.review-column { container: review-space / inline-size; }
+@container review-space (max-width: 815px) {
   .sheet { display: block; }
   .sheet:not(.one) .page { padding-bottom: 40vh; }
   .sheet .margin { position: sticky; z-index: 4; bottom: 0; max-height: 38vh; overflow-y: auto; border: none; border-top: 1px solid var(--rule); }
