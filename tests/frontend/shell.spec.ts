@@ -1327,13 +1327,13 @@ test('without a proven agent CLI the commit button says so and opens the manual 
   await mockTransport(page, true);
   const area = nextStepArea(page);
   await expect(area.locator('.go-main svg')).toHaveCount(0);
-  await area.getByRole('button', { name: 'Options', exact: true }).click();
+  await area.getByRole('button', { name: 'Commit options', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('Claude Code isn’t installed');
 });
 
 test('with Claude Code available, Write the message myself commits without drafting', async ({ page }) => {
   await mockTransport(page, true, {}, { assist: 'Claude Code' });
-  await nextStepArea(page).getByRole('button', { name: 'Options', exact: true }).click();
+  await nextStepArea(page).getByRole('button', { name: 'Commit options', exact: true }).click();
   await page.getByRole('button', { name: 'Write the message myself…' }).click();
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
   await commit.getByLabel('Summary').fill('Write this message by hand');
@@ -1351,7 +1351,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await expect.poll(() => calls(page)).toEqual([['read', 't3/nav-polish']]);
   await expect(main).toHaveText('Commit 1 file');
   // Commit and push is one click from the menu.
-  await area.getByRole('button', { name: 'Options', exact: true }).click();
+  await area.getByRole('button', { name: 'Commit options', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Other ways to do this' });
   await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push']);
   await expect(menu.getByRole('button', { name: 'Choose which files to commit…' })).toBeFocused();
@@ -1480,7 +1480,7 @@ test('without gh the next step after a commit is Push, and its menu says how to 
 for (const assist of [undefined, 'Claude Code']) {
   test(`Commit and push publishes the new commit with ${assist ?? 'a manual message'}`, async ({ page }) => {
     await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { gh: 'missing', assist });
-    await nextStepArea(page).getByRole('button', { name: 'Options', exact: true }).click();
+    await nextStepArea(page).getByRole('button', { name: 'Commit options', exact: true }).click();
     await page.getByRole('button', { name: 'Commit and push', exact: true }).click();
     if (!assist) {
       const commit = page.getByRole('dialog', { name: 'Commit changes' });
@@ -2238,7 +2238,7 @@ test('selected files get their own AI draft, and only confirmation commits that 
   await mockTransport(page, true, {}, { extraFile: true, assist: 'Claude Code' });
   await page.evaluate(() => window.mock.finish());
   await expect(page.locator('.work[aria-current]')).toBeVisible();
-  await page.getByRole('button', { name: 'Choose files', exact: true }).click();
+  await page.getByRole('button', { name: 'Commit options', exact: true }).click();
   await page.getByRole('button', { name: 'Choose which files to commit…' }).click();
   const form = page.getByRole('dialog', { name: 'Commit changes' });
   const layout = form.getByRole('checkbox', { name: 'src/layout.ts' });
@@ -2274,7 +2274,7 @@ test('filtering a large commit keeps hidden choices explicit and never expands t
   await page.setViewportSize({ width: 500, height: 460 });
   await mockTransport(page, true, { theme: 'light', aiNotice: 'claude-subscription' }, { ...reviewOptions, many: true });
   await page.evaluate(() => window.mock.finish());
-  await page.getByRole('button', { name: 'Choose files', exact: true }).click();
+  await page.getByRole('button', { name: 'Commit options', exact: true }).click();
   await page.getByRole('button', { name: 'Choose which files to commit…' }).click();
   const form = page.getByRole('dialog', { name: 'Commit changes' });
   const filter = form.getByRole('searchbox');
@@ -2312,7 +2312,7 @@ test('mixed versions require a human choice before automatic drafting or publish
   await expect(form.getByRole('button', { name: 'Commit 2 files' })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('versions.png') });
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Choose files', exact: true }).click();
+  await page.getByRole('button', { name: 'Commit options', exact: true }).click();
   await page.getByRole('button', { name: 'Check versions and push…' }).click();
   await expect(form.getByRole('button', { name: 'Commit and push' })).toBeDisabled();
   await expect(versions).toHaveValue('staged');
@@ -2333,7 +2333,7 @@ test('a save during the first writer notice prevents an automatic commit', async
 
 test('stopping a selected draft ignores a late answer and preserves the selection', async ({ page }) => {
   await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { extraFile: true, assist: 'Claude Code', draftHold: true });
-  await page.getByRole('button', { name: 'Choose files', exact: true }).click();
+  await page.getByRole('button', { name: 'Commit options', exact: true }).click();
   await page.getByRole('button', { name: 'Choose which files to commit…' }).click();
   const form = page.getByRole('dialog', { name: 'Commit changes' });
   const header = form.getByRole('checkbox', { name: 'src/header.ts' });
@@ -2426,7 +2426,13 @@ for (const theme of ['dark', 'light']) {
     await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
     const review = page.getByRole('tab', { name: /^Review/ });
     await expect(review).toContainText('3 unread');
-    await expect(review.getByText('Changed files')).toBeVisible();
+    await expect(review).toHaveText(/^(\s*)Review\s*3 unread\s*$/);
+    await expect(review.locator('svg')).toBeVisible();
+    await expect(review).toHaveAccessibleDescription(/changed files list/);
+    const options = page.getByRole('button', { name: 'Commit options', exact: true });
+    await expect(options).toHaveText('');
+    await expect(options.locator('svg')).toBeVisible();
+    await expect(options).toHaveAccessibleDescription(/Choose files/);
     await expect(page.getByRole('button', { name: 'Commit all 2 files' })).toBeVisible();
     await expect(side.locator('.filter-scope')).toContainText('Unread files');
     await expect(side.locator('.file-count')).toHaveText(['3', '2', '2']);
@@ -2439,6 +2445,7 @@ for (const theme of ['dark', 'light']) {
         diff: box('.viewport:not(.waiting)'), reader: box('.page-scroll') };
     });
     console.log('Review measurements', theme, JSON.stringify(geometry));
+    expect(geometry.commitMenu[2]).toBeGreaterThanOrEqual(36);
     expect(geometry.reader[1]).toBeLessThanOrEqual(96);
     expect(geometry.diff[1]).toBeLessThan(200);
     expect(geometry.diff[2]).toBeGreaterThanOrEqual(1122);

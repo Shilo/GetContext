@@ -67,7 +67,7 @@
             <span class="n">{count ? `${count} unread` : 'Reviewed'}</span>
           {/if}
           {#if overview.revised}<span class="revised">{overview.revised} changed</span>{/if}
-          <span class="list-label">Changed files <ChevronDown aria-hidden="true" /></span>
+          <ChevronDown aria-hidden="true" />
         {:else if item === 'Review' && tab !== item && count && available}
           <span class="n">{count} {count === 1 ? 'file' : 'files'}</span>
         {/if}

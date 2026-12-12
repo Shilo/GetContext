@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 
-for (const previous of [false, true]) test('offline first-click study keeps results local, previous=' + previous, async ({ page }) => {
+for (const variant of ['', '?previous', '?labels']) test('offline first-click study keeps results local ' + (variant || 'current'), async ({ page }) => {
   const external: string[] = [];
   page.on('request', request => {
     if (!request.url().startsWith('file:')) external.push(request.url());
   });
   await page.setViewportSize({ width: 1200, height: 800 });
-  await page.goto(pathToFileURL('docs/design/first-click.html').href + (previous ? '?previous' : ''));
+  await page.goto(pathToFileURL('docs/design/first-click.html').href + variant);
   await page.getByRole('button', { name: 'Start' }).click();
   const shot = page.locator('img');
   for (let phase = 0; phase < 2; phase++) {
@@ -20,8 +20,8 @@ for (const previous of [false, true]) test('offline first-click study keeps resu
       await shot.click({ position: { x: bounds.width * x / 1440, y: bounds.height * y / 900 } });
     }
   }
-  await expect(page.locator('#results')).toContainText(previous ? 'worktree-reader' : 'review-actions');
-  await expect(page.locator('#results')).toContainText('quiet-review');
+  await expect(page.locator('#results')).toContainText(variant === '?previous' ? 'worktree-reader' : 'review-actions');
+  await expect(page.locator('#results')).toContainText(variant ? 'quiet-review' : 'compact-menus');
   expect((await page.locator('#results').innerText()).match(/· hit /g)).toHaveLength(6);
   expect(external).toEqual([]);
 });

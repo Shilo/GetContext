@@ -367,6 +367,10 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 
 See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).
 
+### Compact menus (2026-12-12)
+
+The owner found permanent dropdown labels added clutter. Use a chevron on Review and on the separate commit menu button. Explain choices inside each menu and keep accessible names and hover hints. Retain the all-file scope on the immediate action. [Screenshots and rationale](design/REVIEW-ACTIONS.md)
+
 ### Review actions (2026-12-12)
 
 [Design and tests](design/REVIEW-ACTIONS.md) · [Research and dissent](research/17-review-actions.md)

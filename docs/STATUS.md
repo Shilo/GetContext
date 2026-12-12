@@ -13,9 +13,15 @@ The [new page and five captures](design/CLEANUP.md) replace the inventory-only v
 
 Open checks include first-time comprehension, assistive technology, large generated roots on a nearly full drive and interruption beyond the tested failure points. No live agent sessions, user checkout cleanup, installer changes, real remote operations or process cleanup were involved. [Safety limits](CONCERNS.md#4b-free-up-space)
 
+## Compact menus, December 12, 2026
+
+[Toolbar comparison](design/REVIEW-ACTIONS.md) · [Current exercise](design/first-click.html)
+
+The owner preferred familiar arrows to extra labels on the reading surface. In both themes at 1440 × 900, Review now takes 143 px and the commit arrow takes 36 px. That frees 177 horizontal pixels in total. The reader starts at the same height. Before integrating the concurrent cleanup update, all 70 Edge tests passed in the full suite. The six focused checks covered the two themes, compact sizing, menu accessibility, selected drafts, filtering and the next action after commit. Svelte check, the official autofixer and Impeccable reported no issues. All 64 unit tests and the Vite production build passed. The existing deferred chunk warning remains. After integration, 68 unit tests, 11 focused Edge tests, Svelte check and the production build passed. The dark and light desktop captures were byte-identical across the integration. The native run below predates this presentation change.
+
 ## Review actions, December 12, 2026
 
-[Decisions and paired screenshots](design/REVIEW-ACTIONS.md) · [Independent critiques and research](research/17-review-actions.md) · [14 new captures](design/screenshots/review-actions/) · [Current exercise](design/first-click.html)
+[Decisions and paired screenshots](design/REVIEW-ACTIONS.md) · [Independent critiques and research](research/17-review-actions.md) · [14 new captures](design/screenshots/review-actions/) · [Labelled comparison](design/first-click.html?labels)
 
 | Check | Result |
 | --- | --- |

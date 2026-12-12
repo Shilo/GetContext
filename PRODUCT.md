@@ -22,7 +22,7 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 
 ## Product Principles
 
-- Keep Changed files on Review and distinguish Browse repo from the review list. Reserve permanent space for decisions that recur across checkouts. Show one file count per folder under the chosen filter.
+- Use the arrow on Review for changed files. Browse repo opens the full tree. Avoid permanent text explaining familiar controls. Reserve permanent space for decisions that recur across checkouts. Show one file count per folder under the chosen filter.
 - Give cross-project triage a full-height list. Keep file navigation stable when the first note appears. Reserve foreground reads for the active checkout.
 - Keep saved feedback reachable after review. Restore drafts and the reading position for an interrupted checkout. State what a handoff copies and what still needs a paste.
 - Keep the review focused on one checkout and keep switching to another agent's work easy.

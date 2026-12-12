@@ -414,9 +414,9 @@
           : commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
         {mixedVersions ? 'Check versions…' : step.files === 1 ? 'Commit 1 file' : `Commit all ${step.files} files`}
       </button>
-      <button class="caret" title="Choose files, write a message, or commit and push"
+      <button class="caret" aria-label="Commit options" title="Choose files, write a message, or commit and push"
         aria-haspopup="dialog" aria-expanded={menuOpen} onclick={showMenu}>
-        {step.files > 1 ? 'Choose files' : 'Options'}<ChevronDown aria-hidden="true" />
+        <ChevronDown aria-hidden="true" />
       </button>
     </span>
   {:else if step.kind === 'pullRequest'}

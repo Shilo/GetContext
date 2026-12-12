@@ -96,7 +96,7 @@ export async function checkReview(page, ipc, fixture, summary) {
   summary.reviewGzipBytes = review.gzipBytes;
   assert(review.assets.some(({ asset }) => asset.includes('/viewer-')));
   await expect(page.getByRole('button', { name: 'Check versions…' })).toBeVisible(wait);
-  await page.getByRole('button', { name: 'Choose files', exact: true }).click(wait);
+  await page.getByRole('button', { name: 'Commit options', exact: true }).click(wait);
   await expect(page.getByRole('button', { name: /Choose which files/ })).toBeFocused(wait);
   await page.keyboard.press('Enter');
   const form = page.getByRole('dialog', { name: 'Commit changes' });

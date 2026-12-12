@@ -35,9 +35,12 @@ pre {font:14px/1.7 monospace;white-space:pre-wrap;user-select:all}
 const get = id => document.getElementById(id);
 const shot = get('shot');
 const theme = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light';
-// Keep the original comparison reproducible at first-click.html?previous.
-const previous = new URLSearchParams(location.search).has('previous');
-const variants = previous ? ['worktree-reader','quiet-review'] : ['quiet-review','review-actions'];
+// Earlier comparisons remain reproducible with ?previous and ?labels.
+const params = new URLSearchParams(location.search);
+const previous = params.has('previous');
+const compact = !previous && !params.has('labels');
+const variants = previous ? ['worktree-reader','quiet-review'] : [compact ? 'compact-menus' : 'quiet-review','review-actions'];
+const firstVariant = variants[0];
 if (Math.random() < .5) variants.reverse();
 const images = variants.map(folder => {
   const image = new Image();
@@ -51,7 +54,7 @@ const tasks = previous ? [
 ] : [
   ['See a searchable list of everything modified in this checkout.', 'Files list', [288,49,431,90], [288,49,530,90]],
   ['An agent edited something you had already checked. Return to that task.', 'Revised task', [8,200,267,258], [8,200,267,258]],
-  ['Prepare only header.ts for a commit. Stop before saving anything.', 'Select files', [1390,54,1424,86], [1310,54,1424,86]],
+  ['Prepare only header.ts for a commit. Stop before saving anything.', 'Select files', [compact ? 1388 : 1390,54,1424,86], [1310,54,1424,86]],
 ];
 const rows = [];
 let index = 0, started = 0, ready = false;
@@ -76,12 +79,12 @@ function answer(event) {
   ready = false;
   const variant = variants[Math.floor(index / tasks.length)];
   const trial = tasks[index % tasks.length];
-  const [l,t,r,b] = trial[variant === (previous ? 'worktree-reader' : 'quiet-review') ? 2 : 3];
+  const [l,t,r,b] = trial[variant === firstVariant ? 2 : 3];
   const rect = shot.getBoundingClientRect();
   const x = Math.round((event.clientX - rect.left) * 1440 / rect.width);
   const y = Math.round((event.clientY - rect.top) * 900 / rect.height);
   const hit = x >= l && x < r && y >= t && y < b;
-  const writeLeft = variant === 'review-actions' ? 1172 : 1270;
+  const writeLeft = variant === 'review-actions' ? 1172 : variant === 'compact-menus' ? 1250 : 1270;
   const write = !previous && trial[1] === 'Select files' && x >= writeLeft && x < l && y >= t && y < b;
   const result = hit ? 'hit' : write ? 'commit-all target' : 'elsewhere';
   const outcome = event.target !== shot ? 'unsure' : result + ' (' + x + ', ' + y + ')';

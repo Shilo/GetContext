@@ -6,7 +6,7 @@ The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) 
 
 **Implemented in [Review actions](design/REVIEW-ACTIONS.md)**
 
-- Review exposes Changed files beside its unread count. Browse repo opens the full tree. Collapsed worktree groups identify hidden revisions. Enter on an ambiguous filter focuses the first result.
+- The active Review tab opens the changed-file list. Its arrow and the separate commit menu arrow need no permanent text. Browse repo opens the full tree. Collapsed worktree groups identify hidden revisions. Enter on an ambiguous filter focuses the first result.
 - Choosing a subset of several files starts empty. More than eight paths enable search. A path with staged and working changes requires the version form before any draft or write. An unsaved note stays separate from copied feedback.
 - Skip wait reveals the controls until a new save in that folder, a checkout switch or commit.
 

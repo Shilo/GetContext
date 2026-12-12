@@ -28,6 +28,6 @@ Both reviewers supported keeping the continuous diff and the two-column layout. 
 
 ## What can be measured
 
-The [offline exercise](../design/first-click.html) now compares the preceding and current default screens. It randomizes order, uses less literal tasks, and separates a click on the all-file write from other misses. The [original comparison](../design/first-click.html?previous) remains available. Both stay local. Each version uses a single state to control the comparison. Repeated exposure can teach targets. Only first exposures should be compared across people. Automated clicks test coordinates and scoring only.
+The [labelled comparison](../design/first-click.html?labels) compares the preceding and current default screens. It randomizes order, uses less literal tasks, and separates a click on the all-file write from other misses. The [original comparison](../design/first-click.html?previous) remains available. Both stay local. Each version uses a single state to control the comparison. Repeated exposure can teach targets. Only first exposures should be compared across people. Automated clicks test coordinates and scoring only.
 
 More useful live scenarios include an eighth hidden sibling edited since review, six identically named tasks, a selected path outside a search filter, a changed checkout during writer disclosure and two saved notes beside one unfinished draft. [Verification](../STATUS.md) covers functional outcomes. Successful automation cannot predict a new reader’s preference or hesitation.
