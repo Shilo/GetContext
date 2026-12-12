@@ -166,12 +166,20 @@ impl Scan<'_> {
             }
         }
         let mut input = format!("^{head}\n").into_bytes();
+        let start = input.len();
         for oid in history {
             if oid.len() != head.len() || !oid.iter().all(u8::is_ascii_hexdigit) {
                 return Err(ADMIN.into());
             }
+            if oid == head.as_bytes() {
+                continue;
+            }
             input.extend(oid);
             input.push(b'\n');
+        }
+        if !crate::git::cleanup_commits(&mut command(self.git, root), self.started, &input[start..])
+        {
+            return Err(ADMIN.into());
         }
         if !self
             .query(root, &["rev-list", "--max-count=1", "--stdin"], Some(input))?

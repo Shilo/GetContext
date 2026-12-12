@@ -739,6 +739,32 @@ fn run_bounded(
     )
 }
 
+// Revision traversal silently ignores some non-commit objects. Require one
+// commit response per full, validated hex ID before relying on rev-list.
+fn cleanup_commits(command: &mut Command, started: Instant, ids: &[u8]) -> bool {
+    if ids.is_empty() {
+        return true;
+    }
+    let count = ids.iter().filter(|&&byte| byte == b'\n').count();
+    const COMMIT: &[u8] = b"commit\n";
+    run_bounded(
+        command.args(["cat-file", "--batch-check=%(objecttype)"]),
+        "cat-file",
+        started,
+        DEFAULT_READ_LIMIT,
+        Some(ids.to_vec()),
+    )
+    .is_ok_and(|output| {
+        output.status.success()
+            && output.stderr.is_empty()
+            && output.stdout.len() == count * COMMIT.len()
+            && output
+                .stdout
+                .chunks(COMMIT.len())
+                .all(|kind| kind == COMMIT)
+    })
+}
+
 // A patch carries a NUL-terminated raw file header before its potentially
 // large body. Its caller can still use that header when the body is cut off.
 fn run_patch_output(

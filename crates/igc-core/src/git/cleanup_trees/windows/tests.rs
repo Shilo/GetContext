@@ -86,6 +86,23 @@ impl Fixture {
 }
 
 #[test]
+fn noncommit_in_private_history_is_never_treated_as_merged() {
+    let f = Fixture::new(false);
+    f.clean();
+    let admin = PathBuf::from(
+        f.git(&f.linked, &["rev-parse", "--absolute-git-dir"])
+            .trim(),
+    );
+    let original = admin.join("ORIG_HEAD");
+    let blob = f.git(&f.root, &["rev-parse", "HEAD:src/a"]);
+    fs::write(&original, blob).unwrap();
+    let eligible = f.item().eligible;
+    fs::write(original, f.git(&f.root, &["rev-parse", "HEAD"])).unwrap();
+    drop(f);
+    assert!(!eligible);
+}
+
+#[test]
 fn split_index_stays_untouched_by_cleanup_reads() {
     let f = Fixture::new(false);
     f.git(&f.linked, &["update-index", "--split-index"]);

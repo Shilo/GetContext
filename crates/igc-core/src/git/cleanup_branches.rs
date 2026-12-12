@@ -12,7 +12,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 const CHANGED: &str = "The branch or checkout changed. Scan again.";
 const UNKNOWN: &str = "Git could not verify the local branch history.";
 const BUSY: &str = "A checkout is unavailable or a Git operation is in progress.";
-const CONFIG: &str = "This branch has Git settings or another branch depends on it.";
+const CONFIG: &str = "This branch has Git settings or another Git reference depends on it.";
 const LOCK: &str = "Git is using this branch. Try again later.";
 const LOG_REMAINS: &str = "Git removed the branch name but its reflog remains. Keep the log. Review the project before recreating the branch at the saved commit.";
 const REF_REMAINS: &str = "The branch still exists but its reflog is missing. Keep the branch and check its history before retrying.";
@@ -321,6 +321,18 @@ fn idle(
             return Err(BUSY);
         }
         let dir = tree.git_dir.as_ref().ok_or(BUSY)?;
+        // for-each-ref sees only the selected checkout's private namespaces.
+        // In the files backend, an entry in any sibling can be an alias for
+        // a branch. Require these directories to be absent or verifiably empty.
+        let refs = dir.join("refs");
+        if exists(&refs)? {
+            for name in ["worktree", "bisect", "rewritten"] {
+                let path = refs.join(name);
+                if exists(&path)? && fs::read_dir(path).map_err(|_| BUSY)?.next().is_some() {
+                    return Err(BUSY);
+                }
+            }
+        }
         for marker in [
             "locked",
             "index.lock",
@@ -407,8 +419,8 @@ fn snapshot(git: &Git, root: &Path, interrupted: &dyn Fn() -> bool) -> Result<Sn
         &[
             "for-each-ref",
             "--format=%(refname)%09%(objectname)%09%(symref)%09%(committerdate:unix)%09%(objecttype)",
-            "refs/heads/",
-            "refs/remotes/",
+            // A tag or a custom ref may also be an alias for a local branch.
+            "refs/",
         ],
         None,
     )?;
@@ -433,7 +445,9 @@ fn snapshot(git: &Git, root: &Path, interrupted: &dyn Fn() -> bool) -> Result<Sn
                 committed: timestamp.parse().ok(),
                 direct: target.is_empty() && kind == "commit",
             });
-        } else if let Some(remote) = reference.strip_suffix("/HEAD") {
+        } else if reference.starts_with("refs/remotes/")
+            && let Some(remote) = reference.strip_suffix("/HEAD")
+        {
             defaults.insert(
                 target
                     .strip_prefix(&format!("{remote}/"))
@@ -617,9 +631,20 @@ impl Snapshot {
                 return Err(INTERRUPTED);
             }
             let mut revisions = format!("^{base_oid}\n");
+            let start = revisions.len();
             for oid in prior {
                 revisions.push_str(oid);
                 revisions.push('\n');
+            }
+            if !super::cleanup_commits(
+                &mut command(git, &self.repo.selected.root),
+                Instant::now(),
+                &revisions.as_bytes()[start..],
+            ) {
+                return Err(UNKNOWN);
+            }
+            if interrupted() {
+                return Err(INTERRUPTED);
             }
             if !query(
                 git,
@@ -908,7 +933,9 @@ fn mutate(git: &Git, item: &BranchItem, restoring: bool, sent: &mut bool) -> Res
         }
         #[cfg(windows)]
         if !restoring {
-            for path in [&reference, &log] {
+            // Git can unlink the log before replacing packed-refs. Catch
+            // incompatible sharing modes on all three before sending commit.
+            for path in [reference.as_str(), log.as_str(), "packed-refs"] {
                 if regular_path(common, path)? {
                     check_entry(&common.join(path), false, true)?;
                 }
@@ -1323,6 +1350,116 @@ mod tests {
             result.is_err() && exists && preserved,
             "{result:?}, ref present {exists}, stream preserved {preserved}"
         );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn locked_packed_refs_keep_the_branch_log_intact() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        let f = Fixture::new();
+        f.run(&["pack-refs", "--all"]);
+        let item = f.approved();
+        let log = f.root.join(".git/logs/refs/heads/topic");
+        let before = fs::read(&log).unwrap();
+        let pin = fs::File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(f.root.join(".git/packed-refs"))
+            .unwrap();
+        let result = remove(&f.git, &item);
+        drop(pin);
+        let retained = f.run(&["branch", "--list", "topic"]).trim() == "topic";
+        let preserved = fs::read(&log).is_ok_and(|bytes| bytes == before);
+        f.finish();
+        assert!(
+            result.as_ref().is_err_and(|e| !e.unconfirmed && !e.partial) && retained && preserved,
+            "{result:?}, ref retained {retained}, log retained {preserved}"
+        );
+    }
+
+    #[test]
+    fn sibling_private_symbolic_ref_keeps_topic_even_after_confirmation() {
+        let f = Fixture::new();
+        f.run(&["worktree", "add", "--detach", "../linked", "main"]);
+        let item = f.approved();
+        let linked = f.dir.join("linked");
+        f.at(
+            &linked,
+            &["symbolic-ref", "refs/worktree/current", "refs/heads/topic"],
+            true,
+        );
+        let eligible = f.topic().eligible;
+        let result = remove(&f.git, &item);
+        f.at(
+            &linked,
+            &["symbolic-ref", "--delete", "refs/worktree/current"],
+            true,
+        );
+        f.finish();
+        assert!(
+            !eligible && result.is_err(),
+            "eligible {eligible}, {result:?}"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn mixed_case_registration_matches_only_the_same_admin() {
+        let f = Fixture::new();
+        f.at(
+            &f.dir,
+            &[
+                "-C",
+                "CHECKOUT",
+                "worktree",
+                "add",
+                "--detach",
+                "../linked",
+                "main",
+            ],
+            true,
+        );
+        let common = f.root.join(".git");
+        let marker = f.dir.join("linked/.git");
+        let original = fs::read_to_string(&marker).unwrap();
+        let registered = crate::cleanup::preflight::registrations(&common);
+        let upper = original.replace("checkout/", "CHECKOUT/");
+        fs::write(&marker, &upper).unwrap();
+        let alternate = crate::cleanup::preflight::registrations(&common);
+        fs::write(&marker, original).unwrap();
+        f.finish();
+        assert!(upper.contains("CHECKOUT/"));
+        assert_eq!(registered, Ok(()));
+        assert_eq!(alternate, Ok(()));
+    }
+
+    #[test]
+    fn custom_symbolic_refs_protect_their_target_after_confirmation() {
+        let f = Fixture::new();
+        let item = f.approved();
+        f.run(&["symbolic-ref", "refs/custom/current", "refs/heads/topic"]);
+        let eligible = f.topic().eligible;
+        let result = remove(&f.git, &item);
+        f.run(&["symbolic-ref", "--delete", "refs/custom/current"]);
+        f.finish();
+        assert!(
+            !eligible && result.is_err(),
+            "eligible {eligible}, {result:?}"
+        );
+    }
+
+    #[test]
+    fn noncommit_in_the_branch_log_is_never_treated_as_merged() {
+        let f = Fixture::new();
+        let path = f.root.join(".git/logs/refs/heads/topic");
+        let log = fs::read_to_string(&path).unwrap();
+        let tree = f.run(&["rev-parse", "HEAD^{tree}"]);
+        fs::write(&path, format!("{}{}", tree, &log[tree.len()..])).unwrap();
+        let eligible = f.topic().eligible;
+        fs::write(&path, log).unwrap();
+        f.finish();
+        assert!(!eligible);
     }
 
     #[test]

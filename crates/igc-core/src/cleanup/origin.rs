@@ -172,7 +172,7 @@ fn read_session(
 
 // Git typically writes C:/... while Rust canonicalizes to a verbatim path.
 // Preserve case, including on Windows volumes with case-sensitive directories.
-fn plain(path: &Path) -> PathBuf {
+pub(super) fn plain(path: &Path) -> PathBuf {
     #[cfg(windows)]
     if let Some(value) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         return PathBuf::from(value);

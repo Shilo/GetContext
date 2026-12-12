@@ -1,6 +1,6 @@
 //! Protect the cleanup read boundary *before* Git can follow a registration
 //! or refresh the mtime of a split index. A preflight is not a write proof.
-use super::{FilesystemIssue, directory, git_pointer, volume};
+use super::{FilesystemIssue, directory, git_pointer, origin::plain, volume};
 use crate::repositories::read_pointer;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,11 @@ pub const INDEX: &str = "The Git index is shared or could not be checked without
 // Git may stat the path from every private gitdir file while producing
 // worktree list --porcelain, including worktrees absent from the catalog.
 pub fn registrations(common: &Path) -> Result<(), &'static str> {
-    if !volume::local(common) || directory(common).is_err() {
+    if !volume::local(common)
+        || directory(common).is_err()
+        || !matches!(fs::symlink_metadata(common.join("commondir")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    {
         return Err(REGISTRATION);
     }
     let folder = common.join("worktrees");
@@ -23,7 +27,10 @@ pub fn registrations(common: &Path) -> Result<(), &'static str> {
     }
     for (i, entry) in fs::read_dir(folder).map_err(|_| REGISTRATION)?.enumerate() {
         let admin = entry.map_err(|_| REGISTRATION)?.path();
-        if i >= MAX_ENTRIES || directory(&admin).is_err() {
+        if i >= MAX_ENTRIES
+            || directory(&admin).is_err()
+            || read_pointer(&admin.join("commondir"), "").as_deref() != Some(Path::new("../.."))
+        {
             return Err(REGISTRATION);
         }
         let marker = read_pointer(&admin.join("gitdir"), "").ok_or(REGISTRATION)?;
@@ -35,11 +42,39 @@ pub fn registrations(common: &Path) -> Result<(), &'static str> {
         let parent = marker.parent().ok_or(REGISTRATION)?;
         match directory(parent) {
             Err(FilesystemIssue::Missing) => continue,
-            Ok(_) if matches!(git_pointer(parent), Ok(_) | Err(FilesystemIssue::Missing)) => {}
+            Ok(_) => match git_pointer(parent) {
+                Err(FilesystemIssue::Missing) => continue,
+                Ok(_) => {
+                    // Never canonicalize a path supplied by the marker before
+                    // establishing that it names this verified local admin.
+                    let reverse = read_pointer(&marker, "gitdir: ").ok_or(REGISTRATION)?;
+                    if !volume::local(&reverse) || !same_admin(&reverse, &admin) {
+                        return Err(REGISTRATION);
+                    }
+                }
+                _ => return Err(REGISTRATION),
+            },
             _ => return Err(REGISTRATION),
         }
     }
     Ok(())
+}
+
+fn same_admin(reverse: &Path, admin: &Path) -> bool {
+    let (left, right) = (plain(reverse), plain(admin));
+    if left == right {
+        return true;
+    }
+    // Git for Windows can preserve the case used at worktree creation.
+    // Check spelling before I/O, then require one canonical directory even
+    // on a volume where case-only differences can name distinct folders.
+    cfg!(windows)
+        && left.components().count() == right.components().count()
+        && left
+            .components()
+            .zip(right.components())
+            .all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+        && directory(reverse).is_ok_and(|path| directory(admin) == Ok(path))
 }
 
 /// Resolve just the conventional local layouts before a fresh branch lookup.
@@ -104,12 +139,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bare_common_directory_cannot_redirect_git() {
+        let dir = tempfile::tempdir().unwrap();
+        registrations(dir.path()).unwrap();
+        fs::write(dir.path().join("commondir"), r"\\invalid.invalid\project").unwrap();
+        assert_eq!(registrations(dir.path()), Err(REGISTRATION));
+    }
+
+    #[test]
+    fn mismatched_reverse_pointers_fail_before_any_target_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let common = dir.path().join(".git");
+        let admin = common.join("worktrees/linked");
+        let linked = dir.path().join("linked");
+        fs::create_dir_all(&admin).unwrap();
+        fs::create_dir(&linked).unwrap();
+        let marker = linked.join(".git");
+        fs::write(admin.join("gitdir"), marker.to_str().unwrap()).unwrap();
+        fs::write(admin.join("commondir"), "../..\n").unwrap();
+        let reverse = format!("gitdir: {}\n", admin.display());
+        fs::write(&marker, &reverse).unwrap();
+        registrations(&common).unwrap();
+        fs::write(&marker, r"gitdir: \\invalid.invalid\project\admin").unwrap();
+        assert_eq!(registrations(&common), Err(REGISTRATION));
+        fs::write(&marker, reverse).unwrap();
+        fs::write(admin.join("commondir"), r"\\invalid.invalid\project").unwrap();
+        assert_eq!(registrations(&common), Err(REGISTRATION));
+    }
+
+    #[test]
     fn refuses_unverifiable_pointers_before_target_io_and_keeps_missing_local_ones() {
         let dir = tempfile::tempdir().unwrap();
         let common = dir.path().join(".git");
         let admin = common.join("worktrees/checkout");
         fs::create_dir_all(&admin).unwrap();
         let pointer = admin.join("gitdir");
+        fs::write(admin.join("commondir"), "../..\n").unwrap();
         fs::write(&pointer, "../ambiguous/.git\n").unwrap();
         assert_eq!(registrations(&common), Err(REGISTRATION));
         #[cfg(windows)]
