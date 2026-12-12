@@ -117,6 +117,7 @@ pub struct Planner<'a> {
     owners: BTreeMap<PathBuf, Option<usize>>,
     checked: BTreeSet<usize>,
     protected: BTreeSet<PathBuf>,
+    feedback: BTreeSet<String>,
     hidden: BTreeSet<usize>,
     origins: BTreeMap<u64, Vec<usize>>,
     branch_hosts: BTreeMap<(usize, String), Option<Origin>>,
@@ -130,6 +131,7 @@ impl<'a> Planner<'a> {
         git: Option<&'a Git>,
         hidden: &[String],
         selected: [Option<String>; 2],
+        feedback: BTreeSet<String>,
         home: Option<&'a Path>,
     ) -> Self {
         let mut protected = BTreeSet::new();
@@ -155,6 +157,7 @@ impl<'a> Planner<'a> {
             owners: BTreeMap::new(),
             checked: BTreeSet::new(),
             protected,
+            feedback,
             hidden: hidden_repos,
             origins: BTreeMap::new(),
             branch_hosts: BTreeMap::new(),
@@ -333,7 +336,13 @@ impl<'a> Planner<'a> {
             };
         }
         if let (None, Some(git), Some(repo), Some(reg)) = (blocked, self.git, repo, reg) {
-            let proof = if item.origin.is_some() {
+            let proof = if item
+                .checkout_id
+                .as_ref()
+                .is_some_and(|id| self.feedback.contains(id))
+            {
+                Err(super::PENDING_FEEDBACK.to_owned())
+            } else if item.origin.is_some() {
                 Err(
                     "Review this checkout in the original tool. A session may still use it."
                         .to_owned(),

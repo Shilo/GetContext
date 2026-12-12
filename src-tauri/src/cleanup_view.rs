@@ -24,6 +24,8 @@ mod planner;
 use planner::{Planner, Update};
 
 const REGISTRATION_BUDGET: Duration = Duration::from_secs(120);
+const PENDING_FEEDBACK: &str =
+    "This worktree has pending feedback. Review its notes or draft before removing it.";
 const SCAN_LIMITS: ScanLimits = ScanLimits {
     max_entries: 2_500_000,
     max_depth: 64,
@@ -92,13 +94,14 @@ pub async fn scan_cleanup(
     scan_id: u32,
     selected_checkout: Option<String>,
     match_sessions: Option<bool>,
+    draft_checkouts: Option<Vec<String>>,
     on_update: Channel<Update>,
 ) -> Result<(), String> {
     let session = ScanSession::begin(scan_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         let plans = app.state::<actions::Plans>();
         plans.reset()?;
-        let (repos, hidden, selected) = {
+        let (repos, hidden, selected, notes) = {
             let store = app.state::<Mutex<Store>>();
             let store = store.lock().map_err(|_| "App state is unavailable")?;
             let repos = catalog::watch_sources(&store)?
@@ -110,7 +113,8 @@ pub async fn scan_cleanup(
                 .setting("selectedCheckout")
                 .map_err(|e| e.to_string())?;
             let hidden = store.hidden_repositories().map_err(|e| e.to_string())?;
-            (repos, hidden, selected)
+            let notes = store.checkouts_with_notes().map_err(|e| e.to_string())?;
+            (repos, hidden, selected, notes)
         };
         let git = if repos.is_empty() {
             None
@@ -123,6 +127,10 @@ pub async fn scan_cleanup(
             git.as_ref(),
             &hidden,
             [selected, selected_checkout.clone()],
+            notes
+                .into_iter()
+                .chain(draft_checkouts.unwrap_or_default())
+                .collect(),
             home.as_deref().filter(|_| match_sessions.unwrap_or(false)),
         );
         let send = |message| {

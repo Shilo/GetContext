@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Item, Receipt, ResultRow } from '../../src/cleanup-client';
 
 // This transport never touches disk or Git. The native suite exercises the real boundary.
-export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 'many' = false) {
+export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 'many' | 'locked' = false) {
   await page.addInitScript((hold) => {
     const project = 'C:\\Projects\\web-app';
     const item: Item = {
@@ -28,15 +28,19 @@ export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 
       origin: null, oid: null, bytes: 623111, reason: 'No matching Git registration in this scan.' };
     const history: Receipt[] = [];
     let approved: Item[] = [];
-    const all = [item, managed, build, leftover, ...branches];
+    // Native preparation applies builds first, then branches, then worktrees.
+    const all = [build, ...branches, item, managed, leftover];
     window.__IGC_TEST_CLEANUP__ = {
-      scan(send, _selected, metadata) {
+      scan(send, _selected, metadata, draftCheckouts) {
         const done = Promise.resolve().then(() => {
           send({ event: 'scope', repositories: 2, drives: [
             { drive: 'C:', total: 1e12, available: 40000000000 },
             { drive: 'D:', total: 5e11, available: 234000000000 },
           ] });
-          send({ event: 'checkout', item, builds: [] });
+          const drafted = draftCheckouts?.includes(item.checkout_id!);
+          send({ event: 'checkout', item: drafted
+            ? { ...item, eligible: false, reason: 'This worktree has pending feedback.' }
+            : item, builds: [] });
           if (hold === true) return;
           if (metadata) {
             managed.origin!.session = 'abcd-1234';
@@ -66,8 +70,10 @@ export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 
       dismiss: async (token) => { window.mock.calls.push(['dismiss', token]); },
       apply(token, emit) {
         window.mock.calls.push(['apply', token]);
-        const results: ResultRow[] = approved.map((row, i) => ({ id: row.id, ok: i === 0, message: i === 0 ? 'Completed' : 'The checkout changed.' }));
-        if (approved[0]) history.push({ ...approved[0], at: 1770205000, state: 'completed' });
+        const results: ResultRow[] = hold === 'locked'
+          ? [{ id: approved[0].id, ok: false, message: 'A build file is in use.' }]
+          : approved.slice(0, 2).map((row, i) => ({ id: row.id, ok: i === 0, message: i === 0 ? 'Completed' : 'The checkout changed.' }));
+        if (results[0]?.ok) history.push({ ...approved[0], at: 1770205000, state: 'completed' });
         for (const result of results) emit(result);
         return { done: Promise.resolve(results), cancel: async () => {} };
       },

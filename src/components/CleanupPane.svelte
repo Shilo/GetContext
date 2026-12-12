@@ -10,15 +10,17 @@
   import CleanupDialog from './CleanupDialog.svelte';
   import CleanupList from './CleanupList.svelte';
 
-  let { onBack, onReview, roots, onAdd, onRefresh, discoveryBusy, discoveryIssues, selectedCheckout }: {
+  let { onBack, onReview, roots, onAdd, onRefresh, discoveryBusy, readsBusy, discoveryIssues, selectedCheckout, draftCheckouts }: {
     onBack: () => void;
     onReview: (checkout: string) => void;
     roots: RootFolder[];
     onAdd: () => Promise<void>;
     onRefresh: () => Promise<void>;
     discoveryBusy: boolean;
+    readsBusy: boolean;
     discoveryIssues: Issue[];
     selectedCheckout?: string;
+    draftCheckouts: string[];
   } = $props();
 
   const client = createCleanupClient();
@@ -83,7 +85,7 @@
   // The first discovery pass populates the native catalog. A later watcher
   // refresh must never replace a selection or the review in front of the user.
   $effect(() => {
-    if (waiting && !discoveryBusy) untrack(start);
+    if (waiting && !discoveryBusy && !readsBusy) untrack(start);
   });
 
   function start() {
@@ -137,7 +139,7 @@
           active = undefined;
           break;
       }
-    }, selectedCheckout, matchSessions);
+    }, selectedCheckout, matchSessions, draftCheckouts);
     releaseScan = operation.cancel;
     if (progress) active = operation;
     void operation.done.catch((cause) => {
@@ -266,7 +268,8 @@
     </div>
     <div class="scope-row">
       <span role="status">
-        {#if waiting || discovering}Finding repositories…
+        {#if waiting && readsBusy}Finishing current Git checks…
+        {:else if waiting || discovering}Finding repositories…
         {:else if progress?.phase === 'folders'}Checked {progress.count} folders…
         {:else if progress}Checking {progress.phase} · {progress.count} of {repositories} repositories…
         {:else if outcome}{outcome === 'complete' && issues.length ? 'Scan finished with gaps' : report[outcome]} · {repositories} {repositories === 1 ? 'repository' : 'repositories'}
@@ -339,16 +342,17 @@
         </div>
       {/if}
 
-      {#if selected.size}
-        <div class="review-bar selection">
-          <strong aria-live="polite">{selected.size} selected</strong>
+      <div class={['review-bar selection', { 'empty-selection': !selected.size }]}>
+        <strong aria-live="polite" aria-atomic="true">{selected.size} selected</strong>
+        {#if selected.size}
           <button class="button reveal" disabled={preparing} onclick={() => showSelected(!selectedOnly)}>
             {selectedOnly ? 'Show all results' : 'Show selected'}{hidden > 0 ? ` (${hidden} hidden)` : ''}
           </button>
           <button class="button clear" disabled={preparing} onclick={() => { selected.clear(); selectedOnly = false; search?.focus(); }}>Clear</button>
           <button class="button primary" disabled={disabled} onclick={(event) => prepare(event.currentTarget)}>Review {selected.size} selected</button>
-        </div>
-      {:else if outcome === 'complete' && !changed && groups.eligible.length}
+        {/if}
+      </div>
+      {#if !selected.size && outcome === 'complete' && !changed && groups.eligible.length}
         <div class="review-bar quick" role="group" aria-label={filtered ? 'Review matching items' : 'Review eligible items'}>
           {#if groups.groups.length > 1}
             <span>{filtered ? 'Review matches by type' : 'Review by type'}</span>
@@ -385,16 +389,17 @@
 
       {#each groups.groups as group (group.kind)}
         {@const count = group.rows.filter((row) => selected.has(row.id)).length}
+        {@const selectAll = group.rows.length === 1 ? 'Select all' : `Select all ${group.rows.length}${filtered ? ' matches' : ''}`}
         <section class="action" aria-label={group.title}>
           <div class="group-heading">
             <h2>{group.title}</h2>
             <span class="explanation">{group.note}</span>
-            {#if group.rows.length > 1}
+            {#if outcome === 'complete' && !changed}
               <label>
                 <input type="checkbox" disabled={disabled} checked={count === group.rows.length} indeterminate={count > 0 && count < group.rows.length}
-                  aria-label={`Select all ${group.rows.length} matching ${group.kind} items`}
+                  aria-label={`${selectAll} · ${group.title}`}
                   onchange={(event) => toggle(group.rows, event.currentTarget.checked)} />
-                Select all {group.rows.length}{filtered ? ' matches' : ''}
+                {selectAll}
               </label>
             {/if}
           </div>
@@ -477,6 +482,8 @@
   .quick > span { margin-right: 4px; }
   .quick .primary, .clear { margin-left: auto; }
   .selection { position: sticky; top: 0; background: var(--editor); z-index: 1; }
+  /* Keep the live count mounted so the first selection is announced. */
+  .empty-selection { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; border: 0; }
   @container (width < 640px) {
     .explanation { flex-basis: 100%; order: 3; }
     .group-heading label { padding-right: 0; }

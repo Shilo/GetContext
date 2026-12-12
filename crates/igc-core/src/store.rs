@@ -547,6 +547,14 @@ impl Store {
             .optional()
     }
 
+    /// Cleanup only needs checkout identities. Never load note text into a scan.
+    pub fn checkouts_with_notes(&self) -> Result<Vec<String>> {
+        self.db
+            .prepare_cached("SELECT DISTINCT checkout FROM review_notes ORDER BY checkout")?
+            .query_map([], |row| row.get(0))?
+            .collect()
+    }
+
     /// Count pending feedback without reading its text into the work list.
     pub fn note_count(&self, checkout: &str) -> Result<i64> {
         self.db
@@ -742,6 +750,7 @@ mod tests {
         let mut store = Store::open(&path).unwrap();
         assert_eq!(store.note_count("one")?, 2);
         assert_eq!(store.note_count("two")?, 1);
+        assert_eq!(store.checkouts_with_notes()?, ["one", "two"]);
         assert_eq!(store.note_count("empty")?, 0);
         assert_eq!(store.notes("one")?, vec![first.clone(), second.clone()]);
         assert_eq!(store.notes("two")?, vec![other.clone()]);

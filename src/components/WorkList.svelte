@@ -8,7 +8,7 @@
   let { work, dirty = $bindable(false), selectedId, checking, incomplete, onRetry, writing = new Set(), onSearch, onOpen }: {
     work: RecentWork;
     dirty?: boolean;
-    checking: boolean;
+    checking: boolean | 'paused';
     incomplete: number;
     onRetry: () => void;
     selectedId: string | undefined;
@@ -88,7 +88,9 @@
   {#if groups.length}
     <p class="filter-scope">{dirty ? 'All local edits' : `Last ${RECENT_WORK_DAYS} days`}<span>Files</span></p>
   {/if}
-  {#if incomplete}
+  {#if checking === 'paused' && (incomplete || (!groups.length && !terms.length))}
+    <p class="side-note" role="status">Recent work resumes when you leave cleanup.</p>
+  {:else if incomplete}
     <p class="side-note partial" role="status">
       {checking ? 'Checking folders…' : `Partial results · ${incomplete} ${incomplete === 1 ? 'folder' : 'folders'} unavailable`}
       {#if !checking}<button class="link" onclick={onRetry}>Retry</button>{/if}

@@ -45,7 +45,7 @@ export type CleanupUpdate =
 
 interface Operation<T> { done: Promise<T>; cancel: () => Promise<void> }
 interface CleanupClient {
-  scan: (onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions?: boolean) => Operation<void> & { skipBranches: () => Promise<void> };
+  scan: (onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions?: boolean, draftCheckouts?: string[]) => Operation<void> & { skipBranches: () => Promise<void> };
   prepare: (ids: string[]) => Promise<Review>;
   dismiss: (token: string) => Promise<void>;
   apply: (token: string, onResult: (result: ResultRow) => void, selectedCheckout?: string) => Operation<ResultRow[]>;
@@ -76,10 +76,10 @@ export function createCleanupClient(): CleanupClient {
   };
 }
 
-export function scanCleanup(onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions = false) {
+export function scanCleanup(onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions = false, draftCheckouts: string[] = []) {
   const scanId = ++sequence;
   return {
-    done: invoke<void>('scan_cleanup', { scanId, selectedCheckout, matchSessions, onUpdate: new Channel<CleanupUpdate>(onUpdate) }),
+    done: invoke<void>('scan_cleanup', { scanId, selectedCheckout, matchSessions, draftCheckouts, onUpdate: new Channel<CleanupUpdate>(onUpdate) }),
     cancel: () => invoke<void>('cancel_cleanup', { scanId }),
     skipBranches: () => invoke<void>('cancel_cleanup', { scanId, skipBranches: true }),
   };

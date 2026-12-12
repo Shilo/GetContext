@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -65,6 +65,7 @@
   /** Each checkout's notes on lines, read from the store when it is first shown. */
   const notesBy = new SvelteMap<string, Note[]>();
   const drafts = new SvelteMap<string, { target: NoteTarget; text: string; revision: number }>();
+  const draftCheckouts = $derived([...drafts].filter(([, draft]) => draft.text.trim()).map(([id]) => id));
   const places = new Map<string, ReadingPlace>();
   let localEdits = $state(false);
   const aiClient = createAiReviewClient();
@@ -99,13 +100,13 @@
   const summaries = new SvelteMap<string, WorkSummary>();
   const queuedScans = new Set<number>();
   const queuedStatus = new Set<string>();
-  const readingStatus = new Set<string>();
+  const readingStatus = new SvelteSet<string>();
   const applyingStatus = new Set<string>();
   const preferenceWrites = new Map<Preference, Promise<void>>();
   const queuedWork = new Set<string>();
   const requestedWork = new Set<string>();
   let workTimer: ReturnType<typeof setTimeout> | undefined;
-  let workRunning = false;
+  let workRunning = $state(false);
   const missingWork = new SvelteSet<string>();
   let workChecked = 0;
   let catalogRevision = 0;
@@ -139,6 +140,7 @@
   let sidebar = $state<Sidebar>('open');
   let narrow = $state(false);
   let workBusy = $state(false);
+  const checking = $derived(page === 'cleanup' ? 'paused' : initializing || workBusy);
   let clock = $state(Date.now());
   let picker: ReturnType<typeof CheckoutPicker>;
   let workMenu: ReturnType<typeof WorkMenu>;
@@ -307,7 +309,7 @@
   function queueWork(ids: Iterable<string>, delay = 1500) {
     if (!desktop || !reviewClient.recentWork) return;
     for (const id of ids) queuedWork.add(id);
-    if (!queuedWork.size) return;
+    if (!queuedWork.size || page === 'cleanup') return;
     workBusy = true;
     workTimer ??= setTimeout(() => {
       workTimer = undefined;
@@ -316,7 +318,7 @@
   }
 
   async function runWork() {
-    if (workRunning || disposed || !reviewClient.recentWork) return;
+    if (workRunning || disposed || !reviewClient.recentWork || page === 'cleanup') return;
     // A repository's checkouts go together, main folder first, so commits
     // that several of them hold are counted once.
     const ids = repositories.filter((repository) => repository.available && !repository.hidden)
@@ -328,12 +330,21 @@
       return;
     }
     workRunning = true;
+    let paused = false;
     const missed = await readWorkBatches(ids, reviewClient.recentWork, item => {
       missingWork.delete(item.checkoutId);
       summaries.set(item.checkoutId, item);
-    }, () => disposed);
+    }, () => {
+      paused ||= page === 'cleanup';
+      return disposed || paused;
+    });
     workRunning = false;
     if (disposed) return;
+    if (paused) {
+      // The unread portion is still queued, not a failed summary.
+      queueWork(missed, 300);
+      return;
+    }
     clock = Date.now();
     for (const id of missed) {
       summaries.delete(id);
@@ -414,17 +425,7 @@
         settle();
       }
       rootIds.filter((id) => roots.some((root) => root.id === id)).forEach((id) => void scan(id));
-      for (const id of checkoutIds) {
-        if (id === targetId) void loadStatus(id);
-        else {
-          // A shared ref event can name every sibling. Keep foreground slots for the reader.
-          displayedStatuses.delete(id);
-          reviews.delete(id);
-          pages.delete(id);
-          aiBy.delete(id);
-          if (readingStatus.has(id)) queuedStatus.add(id);
-        }
-      }
+      for (const id of checkoutIds) invalidateStatus(id);
       queueWork(checkoutIds);
     }).then((stop) => {
       if (disposed) stop();
@@ -561,7 +562,43 @@
     }
   }
 
+  // Ordinary status and Recent work reads can update shared index timestamps.
+  // Keep discovery live, but defer those reads while Free up space is open.
+  const deferredStatus = new Set<string>();
+  function invalidateStatus(id: string) {
+    if (id === targetId) {
+      if (page === 'cleanup') deferredStatus.add(id);
+      else void loadStatus(id);
+    } else {
+      // A shared ref event can name every sibling. Keep foreground slots for the reader.
+      displayedStatuses.delete(id);
+      reviews.delete(id);
+      pages.delete(id);
+      aiBy.delete(id);
+      if (readingStatus.has(id)) queuedStatus.add(id);
+    }
+  }
+
+  // Resume on the new page. Svelte effect teardowns still see the old page.
+  let pausedForCleanup = false;
+  $effect(() => {
+    if (page === 'cleanup') {
+      pausedForCleanup = true;
+      clearTimeout(workTimer);
+      workTimer = undefined;
+      workBusy = false;
+    } else if (pausedForCleanup) {
+      pausedForCleanup = false;
+      untrack(() => {
+        for (const id of deferredStatus) invalidateStatus(id);
+        deferredStatus.clear();
+        loadTarget();
+      });
+    }
+  });
+
   function loadTarget() {
+    if (page === 'cleanup') return;
     queueNewWork();
     if (!target?.checkout.available || !target.repository.available) return;
     const id = target.checkout.id;
@@ -576,6 +613,10 @@
     readingStatus.add(id);
     try {
       do {
+        if (page === 'cleanup') {
+          deferredStatus.add(id);
+          break;
+        }
         queuedStatus.delete(id);
         try {
           const [next, nextPage] = reviewClient.snapshot
@@ -948,7 +989,7 @@
     <WorkSidebar bind:dirty={localEdits}
       {work} {incomplete} onRetry={refreshAllWork}
       selectedId={page === 'review' ? targetId : undefined}
-      checking={initializing || workBusy}
+      {checking}
       writing={writingIds}
       settingsOpen={page === 'settings'}
       onOpen={openWork}
@@ -1067,9 +1108,9 @@
         <p class="muted" role="status">Opening Free up space…</p>
       {:then module}
         <module.default onBack={() => { page = cleanupReturnPage; }} onReview={openWork}
-          {roots} {discoveryIssues} selectedCheckout={targetId} onAdd={chooseFolder}
+          {roots} {discoveryIssues} {draftCheckouts} selectedCheckout={targetId} onAdd={chooseFolder}
           onRefresh={() => Promise.all(roots.map((root) => scan(root.id))).then(() => {})}
-          discoveryBusy={initializing || scanning} />
+          discoveryBusy={initializing || scanning} readsBusy={workRunning || readingStatus.size > 0} />
       {:catch}
         <p role="alert">Couldn’t open Free up space. Reopen the app to try again.</p>
       {/await}
@@ -1231,7 +1272,7 @@
   </div>
 
   <CheckoutPicker bind:this={picker} {repositories} {summaries} {work} writing={writingIds} onCommands={showCommands} selectedId={targetId} onSelect={selectCheckout} />
-  <WorkMenu bind:this={workMenu} bind:dirty={localEdits} {work} {incomplete} onRetry={refreshAllWork} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy} writing={writingIds}
+  <WorkMenu bind:this={workMenu} bind:dirty={localEdits} {work} {incomplete} onRetry={refreshAllWork} selectedId={page === 'review' ? targetId : undefined} {checking} writing={writingIds}
     onOpen={openWork} onSearch={() => picker.show()} />
 
 

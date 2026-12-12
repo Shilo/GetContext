@@ -10,6 +10,7 @@ export function cleanupFixture() {
   const root = path.join(world, 'projects');
   const fakeHome = path.join(world, 'fake-home');
   const repo = path.join(root, 'storefront');
+  const split = path.join(root, 'split');
   const linked = path.join(fakeHome, '.codex', 'worktrees', 'ab12', 'storefront');
   const ordinary = path.join(world, 'old-checkout');
   const run = (...args) => git(world, repo, args, { date: '2004-01-01T00:00:00+0000' }).stdout.trim();
@@ -45,6 +46,21 @@ export function cleanupFixture() {
   const marker = ownPath(world, path.join(admin, 'codex-thread.json'));
   put(world, marker, JSON.stringify({ version: 1, ownerThreadId: thread }));
   return { world, root, repo, fakeHome, run, linked, ordinary, metadata, sentinel, extra, topic, head, thread,
+    addSplitIndex() {
+      // Discover a new project while Free up space owns the catalog refresh.
+      fs.mkdirSync(ownPath(world, split));
+      const command = (...args) => git(world, split, args);
+      command('init', '-b', 'main');
+      put(world, path.join(split, 'file'), 'unchanged fixture\n');
+      command('add', 'file');
+      command('commit', '-m', 'Split fixture');
+      command('update-index', '--split-index');
+      const admin = path.join(split, '.git');
+      const shared = ownPath(world, path.join(admin, fs.readdirSync(admin).find(name => name.startsWith('sharedindex.'))));
+      fs.utimesSync(shared, old, old);
+      const stamp = fs.statSync(shared).mtimeMs;
+      return () => assert.equal(fs.statSync(shared).mtimeMs, stamp, 'Cleanup refreshed a shared Git index');
+    },
     dispose() {
       assert.equal(fs.realpathSync(world), world);
       assert.equal(path.dirname(world), temp());
@@ -53,7 +69,7 @@ export function cleanupFixture() {
         assert(!entry.isSymbolicLink(), 'Unexpected link in the disposable cleanup world');
       }
       assert.equal(fs.existsSync(ordinary), fs.existsSync(metadata));
-      for (const cwd of [repo, linked, ...(fs.existsSync(ordinary) ? [ordinary] : [])]) {
+      for (const cwd of [repo, linked, ordinary, split].filter(folder => fs.existsSync(folder))) {
         const check = (...args) => git(world, cwd, args).stdout.trim();
         assert.equal(check('status', '--porcelain', '--ignored', '-uall'), cwd === linked ? '!! .env' : '');
         assert.equal(check('stash', 'list'), '');
@@ -90,9 +106,12 @@ export async function checkCleanup(page, ipc, fixture, summary) {
     await page.getByRole('button', { name: 'Free up space' }).click(wait);
   };
   const pane = page.getByRole('region', { name: 'Free up space' });
-  const complete = () => expect(pane.getByText(/Scan complete · 1 repository/)).toBeVisible(wait);
+  const complete = () => expect(pane.getByText(/Scan complete · 2 repositories/)).toBeVisible(wait);
   const dialog = page.getByRole('dialog');
   await open();
+  await expect(pane.getByText(/Scan complete · 1 repository/)).toBeVisible(wait);
+  const unchangedIndex = fixture.addSplitIndex();
+  await pane.getByRole('button', { name: 'Scan again' }).click(wait);
   await complete();
   await expect(pane.locator('input:checked')).toHaveCount(0);
   await expect(pane.getByText('Unmatched folders', { exact: false })).toBeVisible(wait);
@@ -114,6 +133,23 @@ export async function checkCleanup(page, ipc, fixture, summary) {
     fs.utimesSync(fixture.ordinary, timestamp, timestamp);
   }
   await dialog.getByRole('button', { name: 'Done and rescan' }).click(wait);
+  await complete();
+  unchangedIndex();
+  const id = catalog.flatMap(repo => repo.checkouts).find(tree => tree.branch === 'finished/ui').id;
+  await pane.getByRole('button', { name: 'Review 1 worktree' }).click(wait);
+  const note = await page.evaluate(checkoutId => window.__TAURI_INTERNALS__.invoke('add_review_note', {
+    checkoutId, path: '.gitignore', side: 'additions', line: 1, text: 'Keep this feedback.', from: null,
+  }), id);
+  await dialog.getByRole('button', { name: 'Remove 1 worktree' }).click(wait);
+  await expect(dialog).toContainText(/pending feedback/i, wait);
+  assert(fs.existsSync(fixture.ordinary));
+  await dialog.getByRole('button', { name: 'Done and rescan' }).click(wait);
+  await complete();
+  await expect(pane.getByRole('button', { name: 'Review 1 worktree' })).toHaveCount(0);
+  await pane.getByRole('searchbox').fill('finished/ui');
+  await expect(pane.getByText(/pending feedback/i)).toBeVisible(wait);
+  await page.evaluate(([checkoutId, id]) => window.__TAURI_INTERNALS__.invoke('remove_review_note', { checkoutId, id }), [id, note.id]);
+  await pane.getByRole('button', { name: 'Scan again' }).click(wait);
   await complete();
   await pane.getByRole('button', { name: 'Scan locations' }).click(wait);
   await pane.getByRole('checkbox', { name: /Look for Codex/ }).check(wait);
@@ -146,6 +182,7 @@ export async function checkCleanup(page, ipc, fixture, summary) {
   assert.equal(run('worktree', 'list', '--porcelain').split('worktree ').length - 1, 2);
   await dialog.getByRole('button', { name: 'Done and rescan' }).click(wait);
   await complete();
+  unchangedIndex();
   await page.reload(wait);
   await open();
   await complete();
@@ -158,5 +195,5 @@ export async function checkCleanup(page, ipc, fixture, summary) {
   assert.equal(run('rev-parse', 'main'), head);
   assert.equal(fs.readFileSync(sentinel, 'utf8'), 'unique fixture content');
   assert.equal(fs.readFileSync(extra, 'utf8'), 'unregistered fixture');
-  summary.cleanup = { deletedBranches: 2, restoredBranches: 1, removedWorktrees: 1, threadMatch: true, protectedFiles: 3 };
+  summary.cleanup = { deletedBranches: 2, restoredBranches: 1, removedWorktrees: 1, threadMatch: true, protectedFiles: 3, pendingNoteKept: true, splitIndexUnchanged: true };
 }

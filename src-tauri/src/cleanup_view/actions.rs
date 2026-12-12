@@ -351,12 +351,27 @@ fn execute(
         Action::Tree(plan) => {
             let reg = entry.registration.as_ref().ok_or(NOT_AVAILABLE)?;
             let path = super::plain_directory(&reg.path).map_err(|_| NOT_AVAILABLE)?;
-            let admin = repo
+            let tree = repo
                 .worktrees
                 .iter()
                 .find(|t| t.available() && !t.is_main && t.path == path)
-                .and_then(|t| t.git_dir.as_deref())
                 .ok_or(NOT_AVAILABLE)?;
+            let admin = tree.git_dir.as_deref().ok_or(NOT_AVAILABLE)?;
+            let id = catalog::checkout_key(&repo, tree);
+            if entry.item.checkout_id.as_ref() != Some(&id) {
+                return Err(NOT_AVAILABLE.into());
+            }
+            // The review editor unmounts during cleanup. Draft IDs are frozen
+            // for this scan, but saved notes can change before confirmation.
+            if store
+                .lock()
+                .map_err(|_| NOT_AVAILABLE)?
+                .note_count(&id)
+                .map_err(|_| NOT_AVAILABLE)?
+                > 0
+            {
+                return Err(super::PENDING_FEEDBACK.into());
+            }
             let _pause = crate::live::pause_checkout(app, &path, admin)?;
             cleanup_trees::remove(git, plan).map(|_| "Worktree removed. Branch kept.".into())
         }

@@ -10,7 +10,7 @@
     dirty?: boolean;
     writing?: ReadonlySet<string>;
     selectedId: string | undefined;
-    checking: boolean;
+    checking: boolean | 'paused';
     incomplete: number;
     onRetry: () => void;
     onOpen: (id: string) => void;

@@ -1489,7 +1489,7 @@ for (const assist of [undefined, 'Claude Code']) {
 const shot = (info: { outputPath: (name: string) => string }, name: string) =>
   process.env.IGC_SHOTS ? `${process.env.IGC_SHOTS}/${name}` : info.outputPath(name);
 
-async function openCleanup(page: Page, theme: string, hold: boolean | 'branches' | 'many' = false) {
+async function openCleanup(page: Page, theme: string, hold: Parameters<typeof cleanupTransport>[1] = false) {
   await cleanupTransport(page, hold);
   await mockTransport(page, true, { theme });
   await page.evaluate(() => window.mock.finish());
@@ -1555,10 +1555,111 @@ test('cleanup distinguishes likely tools, unmatched folders and explicit thread 
   expect(await page.evaluate(() => window.mock.calls)).toEqual([]);
 });
 
+test('cleanup keeps Select all for one item and scopes it to visible matches in each group', async ({ page }) => {
+  await openCleanup(page, 'light');
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  const selectAll = pane.getByRole('checkbox', { name: /^Select all/ });
+  const builds = pane.getByRole('region', { name: 'Compress build files' });
+  const buildAll = builds.getByRole('checkbox', { name: 'Select all · Compress build files' });
+  const build = builds.getByRole('checkbox', { name: /node_modules/ });
+  const announcement = pane.locator('[aria-live="polite"]').filter({ hasText: /\d+ selected/ });
+  await expect(selectAll).toHaveCount(3);
+  await expect(announcement).toHaveText('0 selected');
+  await buildAll.focus();
+  await page.keyboard.press('Space');
+  await expect(build).toBeChecked();
+  await expect(announcement).toHaveText('1 selected');
+  await build.uncheck();
+  await expect(buildAll).not.toBeChecked();
+
+  const search = pane.getByRole('searchbox');
+  await search.fill('claude');
+  await expect(selectAll).toHaveCount(1);
+  await expect(selectAll).toHaveAccessibleName('Select all · Delete local branches');
+  await selectAll.check();
+  await search.clear();
+  const branchAll = pane.getByRole('region', { name: 'Delete local branches' }).getByRole('checkbox', { name: /^Select all/ });
+  await expect(branchAll).toBeChecked({ indeterminate: true });
+  await expect(pane.getByRole('checkbox', { name: /t3\/remove-alert/ })).not.toBeChecked();
+  await buildAll.check();
+  await pane.getByRole('button', { name: 'Show selected' }).click();
+  await expect(branchAll).toBeChecked();
+  await branchAll.click();
+  await expect(buildAll).toBeChecked();
+  await expect(announcement).toHaveText('1 selected');
+  await buildAll.uncheck();
+  await expect(announcement).toHaveText('0 selected');
+  await search.fill('old-worktree');
+  await expect(pane.getByText('No matching cleanup actions')).toBeVisible();
+  await expect(selectAll).toHaveCount(0);
+  expect(await page.evaluate(() => window.mock.calls)).toEqual([]);
+});
+
+test('cleanup waits for active reads and resumes unfinished Recent work without reporting failures', async ({ page }) => {
+  await cleanupTransport(page);
+  await mockTransport(page, true, {}, { holdWork: true, interruptRead: true });
+  await page.evaluate(() => window.mock.finish());
+  const workReads = () => page.evaluate(() => window.mock.workReads);
+  await expect.poll(workReads).toHaveLength(1);
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads.length)).toBe(2);
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Free up space' }).click();
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  await expect(pane.getByText(/Finishing current Git checks/)).toBeVisible();
+  await expect(page.getByText(/Recent work resumes/)).toBeVisible();
+  await page.evaluate(() => window.mock.releaseWork());
+  await expect(pane.getByText(/Finishing current Git checks/)).toBeVisible();
+  await page.evaluate(() => window.mock.releaseStatus());
+  await expect(pane.getByText(/Scan complete/)).toBeVisible();
+  expect(await workReads()).toHaveLength(1);
+  await pane.getByRole('button', { name: 'Back' }).click();
+  await expect.poll(workReads).toHaveLength(2);
+  const [original, resumed] = await workReads();
+  expect(resumed).toEqual(original);
+  await expect(page.getByText(/Partial results/)).toHaveCount(0);
+});
+
+test('cleanup keeps a draft in another checkout and resumes deferred status reads on return', async ({ page }) => {
+  await cleanupTransport(page);
+  await mockTransport(page, true, {}, { notes: true });
+  await page.evaluate(() => window.mock.finish());
+  await codeLine(page, 'src/layout.ts', 2).click();
+  const field = margin(page).getByRole('textbox');
+  await field.fill('This note should stay in the editor.');
+  await page.locator('.side .group').click();
+  await expect(page.locator('.checkout-trigger .branch')).toHaveText('main');
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Free up space' }).click();
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  const reads = () => page.evaluate(() => window.mock.statusReads.filter(id => id === 'main').length);
+  await expect(pane.getByText(/Scan complete/)).toBeVisible();
+  const before = await reads();
+  await page.evaluate(() => window.mock.invalidate(['main']));
+  await pane.getByRole('searchbox').fill('feature/navigation');
+  await expect(pane.getByText('This worktree has pending feedback.')).toBeVisible();
+  await expect(pane.getByRole('checkbox', { name: /^Select all/ })).toHaveCount(0);
+  expect(await reads()).toBe(before);
+  await pane.getByRole('button', { name: 'Back' }).click();
+  await expect.poll(reads).toBe(before + 1);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.keyboard.press('Control+Shift+l');
+  await expect(field).toHaveValue('This note should stay in the editor.');
+});
+
+test('cleanup reports the untouched worktree when the first folder fails', async ({ page }) => {
+  await openCleanup(page, 'dark', 'locked');
+  await page.getByRole('button', { name: 'Review all folders (2)' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Compress files and remove worktrees' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('0 of 2 completed · 1 skipped');
+  await expect(dialog.getByText('A build file is in use.')).toBeVisible();
+  await expect(dialog.getByText('Skipped', { exact: true })).toBeVisible();
+});
+
 test('cleanup keeps mixed consequences visible and respects a compression-only confirmation', async ({ page }) => {
   await openCleanup(page, 'dark');
   const pane = page.getByRole('region', { name: 'Free up space' });
-  const group = (name: string) => pane.getByRole('region', { name }).getByRole('checkbox').first();
+  const group = (name: string) => pane.getByRole('region', { name }).getByRole('checkbox', { name: /^Select all/ });
   await group('Remove worktrees').check();
   await group('Compress build files').check();
   await group('Delete local branches').check();
@@ -1627,7 +1728,7 @@ test('cleanup quick review is scoped to matches, can be edited and never applies
   const calls = await page.evaluate(() => window.mock.calls);
   expect(calls.filter(([kind]) => kind === 'prepare')).toEqual([
     ['prepare', 'branch0', 'branch1'], ['prepare', 'branch1'],
-    ['prepare', 'a', 'c'], ['prepare', 'c'],
+    ['prepare', 'c', 'a'], ['prepare', 'c'],
   ]);
   expect(calls.some(([kind]) => kind === 'apply')).toBe(false);
 });
@@ -1678,7 +1779,7 @@ test('cleanup can finish after folders without publishing unfinished branches', 
   await pane.getByRole('button', { name: 'Review all folders (2)' }).click();
   await expect(page.getByRole('dialog')).not.toContainText('Delete local branches');
   await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => window.mock.calls)).toEqual([['prepare', 'a', 'c'], ['dismiss', 'reviewed']]);
+  expect(await page.evaluate(() => window.mock.calls)).toEqual([['prepare', 'c', 'a'], ['dismiss', 'reviewed']]);
 });
 
 test('cleanup reports a discovery gap even when the native scan completes', async ({ page }) => {
@@ -1699,6 +1800,7 @@ test('cleanup cancellation leaves partial results read only', async ({ page }) =
   await pane.getByRole('button', { name: 'Stop scan' }).click();
   await expect(pane.getByText('Scan stopped.', { exact: false })).toBeVisible();
   await expect(pane.getByRole('checkbox', { name: /feature\/navigation/ })).toBeDisabled();
+  await expect(pane.getByRole('checkbox', { name: /^Select all/ })).toHaveCount(0);
   await expect(pane.getByRole('group', { name: 'Review eligible items' })).toHaveCount(0);
   expect(await page.evaluate(() => window.mock.calls)).toEqual([]);
 });
