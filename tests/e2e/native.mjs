@@ -380,7 +380,7 @@ async function checkShell(page, fixture, screenshotDir) {
   const probe = panel.getByRole('region', { name: watchFile, exact: true });
   await expect(probe, 'The Review page should show the file unique to the external T3 worktree').toBeVisible(wait);
   const commitButton = page.locator('.page-bar .commit-button');
-  const uncommitted = async () => Number(/Commit (\d+) file/.exec(await commitButton.innerText())?.[1] ?? 0);
+  const uncommitted = async () => Number(/Commit (?:all )?(\d+) file/.exec(await commitButton.innerText())?.[1] ?? 0);
   await expect.poll(uncommitted, wait).toBeGreaterThan(0);
   const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
@@ -399,7 +399,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  await views.getByRole('tab', { name: 'Files' }).click(wait);
+  await views.getByRole('tab', { name: 'Browse repo' }).click(wait);
   await expect(panel.getByRole('button', { name: /README\.md/ })).toBeVisible(wait);
   await capture('files');
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
@@ -513,7 +513,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(side).toBeVisible(wait);
   await capture('recent-work-dark');
 
-  // An agent writing in the folder holds the next step, the row says so, and Commit anyway overrides it once.
+  // An agent writing in the folder holds the next step, the row says so, and Skip wait reveals the commit controls.
   put(fixture.world, path.join(dirty, 'settle-probe.txt'), 'Written by an agent\n');
   const pageBar = page.locator('.page-bar .next-step');
   await expect(pageBar).toContainText('Files changed just now', { timeout: timeout.watch * 2 });
@@ -527,8 +527,8 @@ async function checkShell(page, fixture, screenshotDir) {
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
   await capture('settle-gate-dark');
-  await pageBar.getByRole('button', { name: 'Commit anyway' }).click(wait);
-  await expect(commitButton).toHaveText(/Commit \d+ files?/, wait);
+  await pageBar.getByRole('button', { name: 'Skip wait' }).click(wait);
+  await expect(commitButton).toHaveText(/Commit (?:all )?\d+ files?/, wait);
   if (screenshotDir) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('light', wait);
@@ -745,7 +745,7 @@ async function checkLiveHandoff(page, fixture, summary, selected) {
     const before = clipboardText();
     try {
       await margin.getByRole('button', { name: `Copy 1 note, open ${tool}` }).click(wait);
-      await expect(page.locator('.notice:not(.clone-notice)')).toContainText(`1 note copied. Opening ${tool}.`, wait);
+      await expect(page.locator('.notice:not(.clone-notice)')).toContainText(`1 note copied. Paste into ${tool}’s chat.`, wait);
       await expect.poll(() => clipboardText(), wait).toContain(`in ${folder}:`);
       await expect.poll(() => clipboardText(), wait).toContain(marker);
       summary[tool] = 'notes copied and native launch reported success';
@@ -790,7 +790,7 @@ async function checkNotes(page, appData, screenshotDir) {
   // Notes outlive the window's page.
   await page.reload(wait);
   await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);
-  await margin.getByRole('button', { name: 'See the prompt' }).click(wait);
+  await margin.getByRole('button', { name: 'Preview prompt' }).click(wait);
   const dialog = page.getByRole('dialog', { name: /^Prompt to copy for / });
   const prompt = (await dialog.locator('pre').textContent(wait)) ?? '';
   assert.match(prompt, /^Review notes for .+:\n\n\S+:\d+\n {4}\S.*\nSay what the feature does\.$/);

@@ -88,7 +88,12 @@
 .group[aria-current="true"], .work[aria-current="true"] { background: var(--row-selected); color: var(--selected-label); }
 .work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 9px 10px; }
 .work:hover:enabled:not([aria-current]) { background: var(--row-hover); }
-.work .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work .name { display: flex; font-size: 14px; white-space: nowrap; min-width: 0; }
+.work .name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.work .name .qual { flex: none; }
+.work:focus-visible .name, .work:focus-visible .sub.folder { white-space: normal; overflow-wrap: anywhere; }
+.work:focus-visible .name { flex-wrap: wrap; }
+.more .revised { color: var(--amber-text); }
 .work[aria-current] .name { font-weight: 600; }
 .work .pending, .pending-list h3 { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; font-size: 12px; }
 .work .pending { grid-column: 2 / -1; }

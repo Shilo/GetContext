@@ -48,7 +48,7 @@
 | 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
 | 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. Branch switching remains pending. Tabs **Review · History · Files**. |
 | 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
-| 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Commit anyway". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
+| 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Skip wait". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
@@ -238,7 +238,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | The redesign measured 15 persistent app controls with the sidebar open and 14 collapsed in the browser fixture, against a target of about 12 | Compare reducing repeated file actions and test with people. [Clutter review](design/redesign/CLUTTER.md) |
 | Pull requests need `gh`, a sign-in and the network, in an app that is otherwise local | On a click only; state read on open or fetch; Push remains without `gh` |
 | AI review costs the user's subscription and takes tens of seconds | On a click only, with progress and Stop |
-| File activity can have many causes | "Commit anyway" is always offered; session state is an optional later overlay |
+| File activity can have many causes | "Skip wait" reveals the actions after recent changes. Session state is an optional later overlay |
 
 ---
 
@@ -366,6 +366,14 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 | Loading the viewer | Static import for note keys → shared line helper | Keep the diff renderer out of the entry script until a diff is mounted. |
 
 See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).
+
+### Review actions (2026-12-12)
+
+[Design and tests](design/REVIEW-ACTIONS.md) · [Research and dissent](research/17-review-actions.md)
+
+- Keep the two columns and twelve desktop controls. Label Changed files and Browse repo separately. Reveal revised work inside collapsed groups and avoid guessing between matching checkouts.
+- Keep one-click commits when each path has one version. A mixed staged and working path requires the version form, including for commit and push. The multi-file subset route starts empty. Filter without changing selection.
+- Skip wait reveals the current options. Reset on a new write event in that checkout, a checkout switch or commit. Recheck the checkout and writer after the disclosure. Distinguish unfinished notes from copied feedback.
 
 ### Simpler review (2026-12-12)
 

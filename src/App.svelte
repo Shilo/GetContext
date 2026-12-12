@@ -83,8 +83,8 @@
   const opened = new SvelteMap<string, PullRequestMemory | undefined>();
   /** When the watcher last saw a folder's own files change. */
   const writes = new SvelteMap<string, number>();
-  /** Folders where "Commit anyway" was clicked, until the commit. */
-  const anyway = new SvelteSet<string>();
+  /** Skip only this checkout's current quiet period. Another save reinstates it. */
+  let skippedWait = $state<string>();
   /** gh and the pull request, read when a checkout is opened or fetched. */
   const ghStates = new SvelteMap<string, GhState>();
   const pullRequestsRead = new Set<string>();
@@ -184,7 +184,7 @@
     unread: unreadCount(targetPage),
     base: targetPage.base,
     writing: writingIds.has(targetId),
-    anyway: anyway.has(targetId),
+    anyway: skippedWait === targetId,
     tool: targetTool,
     gh: ghStates.get(targetId),
   }) : undefined);
@@ -407,6 +407,7 @@
       if (disposed) return;
       if (writing?.length) {
         const at = Date.now();
+        if (skippedWait && writing.includes(skippedWait)) skippedWait = undefined;
         writing.forEach((id) => writes.set(id, at));
         settle();
       }
@@ -666,6 +667,7 @@
       return;
     }
     if (id !== targetId) {
+      skippedWait = undefined;
       previousCheckoutId = targetId;
       tab = 'Review';
       pullRequestsRead.delete(id);
@@ -1118,9 +1120,9 @@
                       gh={ghStates.get(id)} {assist} {aiNotice} {commitClient} client={nextClient}
                       bind:last={() => commits.get(id), (value) => commits.set(id, value)}
                       bind:opened={() => opened.get(id), (value) => opened.set(id, value)}
-                      onAnyway={() => anyway.add(id)}
+                      onAnyway={() => { skippedWait = id; }}
                       onComplete={(wrote) => {
-                        if (wrote === 'commit') anyway.delete(id);
+                        if (wrote === 'commit' && skippedWait === id) skippedWait = undefined;
                         refreshStatus(id);
                       }}
                       onPullRequest={() => void readPullRequest(id)}

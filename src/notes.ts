@@ -61,16 +61,14 @@ export function sendLabel(route: Route, count: number): string {
   return route.tool === 'your agent' ? `Copy ${notesWord(count)}` : `Copy ${notesWord(count)} for ${route.tool}`;
 }
 
-export function sendHint(route: Route, count: number): string {
-  const them = count === 1 ? 'the note' : 'the notes';
-  return `Copies ${them} with file and line. Paste into ${possessive(route.tool)} chat.`;
+export function sendHint(route: Route): string {
+  return `Paste into ${possessive(route.tool)} chat.`;
 }
 
 export function sentMessage(route: Route, count: number, openError?: string): string {
   const copied = `${notesWord(count)} copied.`;
   if (openError) return `${copied} ${openError}`;
-  if (route.open) return `${copied} Opening ${route.tool}.`;
-  return `${copied} Paste into ${possessive(route.tool)} chat.`;
+  return `${copied} ${sendHint(route)}`;
 }
 
 /** The text of one line of a unified patch, on its side, or undefined when the patch does not show it. */

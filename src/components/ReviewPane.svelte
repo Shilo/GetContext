@@ -45,7 +45,7 @@
       <button
         id={`review-tab-${item}`}
         class={['tab', { 'file-chip': overview }]}
-        title={overview ? `Find a changed file · ${overview.current} · N for next unread` : undefined}
+        title={overview ? `Find a changed file · ${overview.current} · N for next unread` : item === 'Files' ? 'Browse all files in the repository' : undefined}
         aria-haspopup={overview ? 'dialog' : undefined}
         aria-expanded={overview?.expanded}
         aria-describedby={overview ? 'review-menu-help' : undefined}
@@ -61,13 +61,13 @@
           } else void tabKeys(event);
         }}
       >
-        {item}
+        {item === 'Files' ? 'Browse repo' : item}
         {#if overview}
           {#if overview.total}
-            <span class="n">{count ? `${count} unread` : 'Done'}</span>
+            <span class="n">{count ? `${count} unread` : 'Reviewed'}</span>
           {/if}
           {#if overview.revised}<span class="revised">{overview.revised} changed</span>{/if}
-          <ChevronDown aria-hidden="true" />
+          <span class="list-label">Changed files <ChevronDown aria-hidden="true" /></span>
         {:else if item === 'Review' && tab !== item && count && available}
           <span class="n">{count} {count === 1 ? 'file' : 'files'}</span>
         {/if}

@@ -30,6 +30,7 @@
   let editing = $state(false);
   let thenPush = $state(false);
   let chooseOpen = $state(false);
+  let query = $state('');
   let draftSubject = $state('');
   let draftBody = $state('');
   let draftMessage = $state('');
@@ -84,6 +85,11 @@
   }
   const files = $derived(groupFiles(status));
   const frozenFiles = $derived(frozen ? groupFiles(frozen) : []);
+  // Filtering never changes which paths are prepared or sent to the writer.
+  const search = $derived(query.trim().toLowerCase());
+  const selected = $derived(new Set(included));
+  const visibleFiles = $derived(search ? frozenFiles.filter(file => file.path.toLowerCase().includes(search)) : frozenFiles);
+  const hiddenCount = $derived(search ? included.length - visibleFiles.filter(file => selected.has(file.path)).length : 0);
   const writingAllowed = $derived(Boolean(status.branch && !status.operation && !status.files.some((file) => file.kind === 'conflict')));
   // The backend checks the receipt, reflog and local remote-tracking refs.
   const canRewrite = $derived(Boolean(receipt && !last?.pushed && status.head === receipt.oid));
@@ -99,18 +105,21 @@
   }
 
   /** Opens the message form. "Choose which files" opens it with the file list showing. */
-  export function start(options: { choose?: boolean; push?: boolean; fallback?: string } = {}) {
+  export function start(options: { choose?: boolean; versions?: boolean; push?: boolean; fallback?: string } = {}) {
     if (busy || !writingAllowed || !files.length) return;
     editing = false;
     thenPush = Boolean(options.push);
-    chooseOpen = Boolean(options.choose);
+    query = '';
+    chooseOpen = Boolean(options.choose || options.versions);
     error = '';
     draftFallback = options.fallback ?? '';
     frozen = status;
-    included = files.map((file) => file.path);
+    // Selection is opt-in. Keep the single-file and all-files message paths quick.
+    included = options.choose && files.length > 1 ? [] : files.map((file) => file.path);
     workingFiles = [];
     void prepare();
     dialog?.showModal();
+    if (dialog) dialog.scrollTop = 0;
   }
 
   /** Opens the last commit's message for editing, while it can still change. */
@@ -262,25 +271,45 @@
       <label>Commit message <textarea bind:value={draftMessage} rows="8"></textarea></label>
     {:else}
       {#if draftFallback}<p class="muted" role="status">{draftFallback}</p>{/if}
+      {#if frozenFiles.some(file => file.staged && file.working)}
+        <p class="warning-text">Choose the staged version or the latest file on disk for each partially staged file.</p>
+      {/if}
       <details class="file-options" open={chooseOpen}>
         <summary>Choose files · {included.length} selected</summary>
-        {#if frozenFiles.length > 2}
-          <button class="button" disabled={locked} onclick={() => {
-            included = included.length ? [] : frozenFiles.map(file => file.path);
-            void prepare();
-          }}>{included.length ? 'Clear selection' : 'Select all'}</button>
+        {#if frozenFiles.length > 1}
+          <div class="selection-tools">
+            {#if frozenFiles.length > 8}
+              <input type="search" aria-label="Filter files to commit" placeholder="Filter files to commit" spellcheck="false"
+                bind:value={query} onkeydown={(event) => {
+                  if (event.key === 'Escape' && query) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    query = '';
+                  }
+                }} />
+            {/if}
+            {#if !search}
+              <button class="button" disabled={locked} onclick={() => {
+                included = included.length ? [] : frozenFiles.map(file => file.path);
+                void prepare();
+              }}>{included.length ? 'Clear selection' : 'Select all'}</button>
+            {/if}
+          </div>
+          {#if hiddenCount}<p role="status">{hiddenCount} selected outside this filter</p>{/if}
         {/if}
-        {#each frozenFiles as file (file.path)}
+        {#each visibleFiles as file (file.path)}
           <div class="file-option">
-            <label class="file-choice"><input type="checkbox" checked={included.includes(file.path)} onchange={() => toggle(file.path)} disabled={locked} /> <span class="path">{file.path}</span></label>
+            <label class="file-choice"><input type="checkbox" checked={selected.has(file.path)} onchange={() => toggle(file.path)} disabled={locked} /> <span class="path">{file.path}</span></label>
             {#if file.staged && file.working}
               <select aria-label={`Version of ${file.path}`} value={workingFiles.includes(file.path) ? 'working' : 'staged'}
-                disabled={locked || !included.includes(file.path)} onchange={(event) => changeSource(file.path, event.currentTarget.value === 'working')}>
+                disabled={locked || !selected.has(file.path)} onchange={(event) => changeSource(file.path, event.currentTarget.value === 'working')}>
                 <option value="staged">Staged</option>
                 <option value="working">Working file</option>
               </select>
             {/if}
           </div>
+        {:else}
+          <p role="status">No matching files</p>
         {/each}
       </details>
       {#if writer && !draftSubject && !draftBody}
@@ -295,21 +324,21 @@
           {/if}
         </div>
       {/if}
+      {#if generated}<span class="muted">Drafted by {generated.tool}</span>{/if}
       <label>Summary <input bind:value={draftSubject} maxlength="200" disabled={locked} /></label>
       <label>Description <textarea bind:value={draftBody} rows="3" disabled={locked}></textarea></label>
       {#if prepared}
         {#key prepared.id}
           <section class="commit-review" aria-label="Prepared changes">
-            <h3>Prepared changes</h3>
-            <p class="muted">Review the versions that will go into this commit.</p>
+            <h3>Changes to commit</h3>
             <div class="review-files">
               {#each prepared.files as file, index (textOf(file.path))}
                 <details open={index === 0}>
                   <summary class="path">{textOf(file.path)} <span class="muted">· {file.staged ? 'Staged' : 'Working file'}</span></summary>
                   {#each file.patches as patch (patch.source)}
-                    <h4>{patch.source === 'staged' ? 'HEAD → staged'
+                    <h4>{patch.source === 'staged' ? 'Last commit → staged'
                       : patch.source === 'untracked' ? 'New file contents'
-                      : file.patches.length > 1 ? 'Staged → working file' : 'HEAD → working file'}</h4>
+                      : file.patches.length > 1 ? 'Staged → working file' : 'Last commit → working file'}</h4>
                     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll long lines.) -->
                     <pre tabindex="0" role="region" aria-label={`Patch for ${textOf(file.path)}`}>{patch.text}</pre>
                   {/each}
@@ -328,7 +357,7 @@
       {#if preparing}<span class="muted" role="status">Reading selected changes…</span>{/if}
       <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
       <button class="button primary" type="button" onclick={submit} disabled={locked || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
-        {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : 'Commit ' + plural(included.length, 'file')}
+        {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : !included.length ? 'Select files to commit' : 'Commit ' + plural(included.length, 'file')}
       </button>
     </footer>
   </div>
@@ -346,23 +375,35 @@
     max-height: calc(100vh - 32px);
     padding: 18px;
     overflow: auto;
+    scroll-padding-bottom: 68px;
     background: var(--floating);
     box-shadow: var(--shadow);
   }
   .commit-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   header { justify-content: space-between; }
-  footer { justify-content: flex-end; }
+  footer {
+    position: sticky; bottom: -18px; justify-content: flex-end; flex-wrap: wrap;
+    margin: 0 -18px -18px; padding: 12px 18px; background: var(--floating);
+    border-top: 1px solid var(--rule);
+  }
   label { display: grid; gap: 5px; }
   input:not([type="checkbox"]), textarea { width: 100%; border: 1px solid var(--line); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
   .file-options, .review-files { max-height: 32vh; overflow: auto; }
+  .selection-tools { position: sticky; top: 0; background: var(--floating); }
+  .file-options p { margin: 4px 0; color: var(--ink2); }
+  .file-options { scroll-padding-top: 38px; }
+  .file-option select { font: inherit; background: var(--editor); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
+  .file-option .file-choice { flex: 1; min-width: 0; }
   details { padding-block: 4px; }
   .commit-review { display: grid; gap: 4px; min-width: 0; }
-  .commit-review h3, .commit-review h4, .commit-review p { margin: 0; }
-  .commit-review h3, .commit-review h4 { font-size: inherit; }
+  .commit-review h3, .commit-review h4 { margin: 0; font-size: inherit; }
   .commit-review h4 { padding-block: 4px; }
   .review-files { border: 1px solid var(--line); border-radius: 4px; padding-inline: 8px; }
   .review-files details + details { border-top: 1px solid var(--line); }
   pre { margin: 0; padding: 8px; overflow: auto; background: var(--editor); font: var(--fs-code, 12px)/var(--lh-code, 1.6) var(--font-mono, monospace); }
   summary { cursor: pointer; }
-  .file-choice { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+  .file-choice { display: flex; align-items: center; gap: 8px; min-height: 30px; overflow-wrap: anywhere; cursor: pointer; }
+  .file-option:hover { background: var(--row-hover); }
+  .file-options > summary { padding-block: 5px; font-weight: 600; }
+  .file-options .button { color: var(--accent); font-size: 13px; padding-inline: 0; }
 </style>

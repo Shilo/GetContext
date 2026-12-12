@@ -238,7 +238,7 @@
     {#if file.status === 'added' || file.status === 'deleted' || (!open && !seen && file.status !== 'modified')}
       <span class="kind" data-kind={file.status}>{file.status === 'added' ? 'new file' : file.status}</span>
     {/if}
-    {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">Changed since you read it</span><span class="short">Changed</span></em>{/if}
+    {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">Changed since review</span><span class="short">Changed</span></em>{/if}
     <span class="grow"></span>
     {#if open && viewState === 'text'}
       <span class="tools">
