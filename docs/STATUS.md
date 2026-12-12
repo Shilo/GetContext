@@ -1,5 +1,18 @@
 # Project status
 
+## Free up space, December 12, 2026
+
+The [new page and four captures](design/CLEANUP.md) replace the inventory-only view. [Research](research/14-agent-cleanup.md) covers agent lifecycles, Git safety and session attribution. Opening the page scans locally. Users can confirm individual items or a batch of NTFS file compression, ordinary linked worktree removal and local branch deletion. History can recreate a branch name at its saved commit. No cleanup ran on user projects.
+
+| Check | Result |
+| --- | --- |
+| Windows WebView2 | Debug build passed the isolated [native cleanup scenario](../tests/e2e/README.md). An ignored file added during confirmation stopped removal. A subsequent confirmed batch deleted two local branches and one verified checkout, retaining that checkout’s branch. Reload and restore passed. The synthetic Codex record, ignored configuration and unregistered folder survived. No console errors, page errors or discovery warnings. |
+| Core and Tauri | 161 core unit tests and 57 integration tests passed, including the two-project ownership and fixed-drive checks. 24 app tests passed. Seven manual or fixture-dependent checks were ignored across both crates. Both crates passed rustfmt and Clippy with warnings denied. The long-path clone fixture needed a shorter disposable TEMP directory. |
+| Interface | 65 Vitest checks passed and Svelte reported zero errors and warnings. All four cleanup cases passed in Edge. The complete run passed 58 of 59. The existing watcher and catalog diff refresh check timed out once and passed unchanged on its own using an isolated port. |
+| Safety | [17 tree tests](spikes/cleanup/TREES.md), [11 branch and ownership tests](spikes/cleanup/BRANCHES.md), [9 compression tests](spikes/cleanup/COMPRESSION.md) and six origin tests are included in the core results. The app checks selection order, scope, expiration, replay, cancellation and persisted history. |
+
+Open checks include first-time comprehension, assistive technology, large generated roots on a nearly full drive and interruption beyond the tested failure points. No live agent sessions, user checkout cleanup, installer changes, real remote operations or process cleanup were involved. [Safety limits](CONCERNS.md#4b-free-up-space)
+
 ## Workflow audit, December 12, 2026
 
 The [design review and 14 captures](design/WORKFLOW-AUDIT.md) and [external research](research/13-ai-workflow-audit.md) document the second pass on top of `b54ce72`. Code and acceptance changes are in `e52040e`. Older measurements below describe earlier builds.
@@ -155,9 +168,9 @@ The 31-minute WebView2 soak passed on integration build `7e5be89`. It processed 
 - The installed launch needs an isolated Windows profile to avoid migrating an existing app database. Post-reboot cold startup needs its own run.
 - Notes go to agent tools through the clipboard, and the app now opens T3 Code and Codex at the checkout (verified with owner-approved launches on a throwaway folder, [HANDOFF](spikes/ai-commit/HANDOFF.md)). Still open: Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.
 - Automatic commit messages and pull request text are on with Claude Code, whose tool isolation was proven on 2026-12-10 and is rechecked on every run ([spike](spikes/ai-commit/README.md)). Since 2026-12-11, Codex, OpenCode and the DeepSeek and OpenAI APIs can draft too, chosen in Settings › AI ([Modular AI routes](#modular-ai-routes-2026-12-11)). Managed Claude deployments (policy files or registry keys) still fall back to manual commit.
-- Free up space measures candidate folders. Deletion needs proof of rebuildability, safe handling of Windows alternate data streams and extended attributes, and agent lifecycle verification for whole worktrees. Shell path-based recycling also hit replacement and symlink races. [Windows cleanup findings](spikes/cleanup/WINDOWS-SAFETY.md) · [Recycle Bin findings](spikes/cleanup/WINDOWS-RECYCLE-BOUNDARY.md)
+- [Free up space](design/CLEANUP.md) uses confirmed NTFS file compression, verified ordinary checkout removal and guarded local branch transactions. Managed folders, whole repositories and uncertain data stay protected from removal. See [remaining limits](CONCERNS.md#4b-free-up-space).
 - Git sync uses configured credentials. The default build leaves automatic SSH askpass disabled after the bundled helper corrupted a Unicode passphrase in a disposable fixture. WebView2 verified the integrated window controls, the narrow layout, and the system-frame option. Native Snap Layout hover remains a system-frame feature. [Window toolbar research](design/WINDOW-TOOLBAR.md)
 - Clone uses configured Git credentials. Live HTTPS and SSH sign-in still need verification with a test account.
 - The five approved redesign steps are merged on `main`: Recent work and the header, continuous Review, next step, notes, and AI review. The branch menu identifies the checkout. Branch switching and creation remain separate work. [PROPOSAL §7](PROPOSAL.md)
 - AI review and the reading order run through the read-only Claude Code invocation proven on 2026-12-10 and run live in step 5. Codex has no read-only route. Pull requests need `gh` installed and signed in. [CONCERNS §2b](CONCERNS.md)
-- v1.1 and v1.2 work is deferred while Windows release gates remain. This includes branch creation, expanded cleanup and restore, cross-repo file search, CLI/deep links, session awareness, and pull requests from cloud agents.
+- v1.1 and v1.2 work is deferred while Windows release gates remain. This includes general branch creation, cross-repo file search, CLI/deep links, wider session awareness and pull requests from cloud agents.

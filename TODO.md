@@ -25,13 +25,14 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## Release gates (from STATUS)
 
+- [x] Rebuild [Free up space](docs/design/CLEANUP.md) around a scoped scan, explained protections, source evidence, exact confirmation, per-item outcomes and disposable Windows tests.
 - [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
 - [x] Verify Windows worktree discovery, a mixed staged and working selection, the resulting commit, History and Files on isolated real Git data. [Results](docs/STATUS.md#workflow-audit-december-12-2026)
 - [ ] Verify Narrator and display scaling, keyboard focus when a row stops qualifying, and the eight-to-nine-file transition with new users.
 - [ ] Recheck the 48 px toolbar, compact notes tray and selected-file draft with the native Windows app on disposable data.
 - [ ] Installed launch in an isolated Windows profile, and a cold start after reboot.
 - [ ] Notes hand-off: open Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.
-- [ ] Free up space deletion: proof of rebuildability, alternate data streams and extended attributes, agent lifecycle for whole worktrees, and the Recycle Bin replacement and symlink races. No delete code before the cleanup safety spikes, and never on real repositories.
+- [ ] Validate cleanup with first-time users, Narrator, large generated roots, simulated low disk space, abrupt interruption and additional concurrent writers. Keep custom agent sessions, NTFS metadata races and new Git registrations during ref transactions in the [safety review](docs/CONCERNS.md#4b-free-up-space). All destructive tests stay in disposable projects.
 - [ ] Git sync credentials: SSH askpass stays off after the bundled helper corrupted a Unicode passphrase. Clone over HTTPS and SSH still needs a test account.
 - [ ] Branch switching and branch creation.
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
@@ -59,6 +60,6 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## Later (deferred by the owner)
 
-- [ ] v1.1 and v1.2: branch creation, expanded cleanup and restore, cross-repo file search, CLI and deep links, session awareness, pull requests from cloud agents.
+- [ ] v1.1 and v1.2: branch creation, expanded cleanup, cross-repo file search, CLI and deep links, session awareness, pull requests from cloud agents.
 - [ ] macOS and Linux.
 - [ ] Remote repositories over SSH or T3 environments: deferred indefinitely ([research 11 §9](docs/research/11-remote-environments.md) says how to revive it).

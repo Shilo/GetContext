@@ -1,119 +1,90 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type ScanOutcome = 'complete' | 'cancelled' | 'entry_limit' | 'time_limit' | 'protection_unverified';
+export type Kind = 'build' | 'worktree' | 'branch' | 'leftover' | 'repository';
+export type ActionKind = 'build' | 'worktree' | 'branch';
+export type Drive = { drive: string; available: number; total: number };
 
-export interface CleanupSize {
-  complete: boolean;
-  logical_bytes: number;
+export interface Item {
+  id: string;
+  kind: Kind;
+  repository: string;
+  path: string;
+  branch: string | null;
+  oid: string | null;
+  base: string | null;
+  bytes: number | null;
   files: number;
-  issues: FilesystemIssue[];
+  partial: boolean;
+  quiet_secs: number | null;
+  updated_secs: number | null;
+  origin: { tool: string; evidence: string; session: string | null } | null;
+  caution?: string | null;
+  eligible: boolean;
+  reason: string;
+  checkout_id: string | null;
+  related: string[];
 }
 
-export interface CleanupArtifact {
-  kind: 'npm' | 'cargo' | 'svelte_kit' | 'vite';
-  directory: string;
-  reasons: CleanupReason[];
-  size: CleanupSize;
-}
-
-interface Registration {
-  path: string;
-  head: string | null;
-  branch: number[] | null;
-  main: boolean;
-  bare: boolean;
-  locked: boolean;
-  prunable: boolean;
-}
-
-export interface CleanupCheckout {
-  path: string;
-  registration: Registration | null;
-  tool: 'claude' | 'codex' | 't3' | null;
-  tier: 'finished' | 'review' | 'kept';
-  reasons: CleanupReason[];
-  size: CleanupSize;
-  quiet_for_secs: number | null;
-  ancestry: { state: 'unknown' } | { state: 'merged' | 'unmerged'; base_ref: string; base_oid: string };
-  artifacts: CleanupArtifact[];
-}
-
+export type Receipt = Pick<Item, 'id' | 'path' | 'kind' | 'oid' | 'branch'> & {
+  at: number;
+  detail?: string | null;
+  state: 'completed' | 'unconfirmed' | 'stopped' | 'restored';
+};
+export type Review = { token: string; items: Item[] };
+export type ResultRow = { id: string; ok: boolean; message: string };
+export type Issue = { path: string; message: string };
+export type Progress = { phase: 'repositories' | 'folders' | 'branches'; count: number };
 export type CleanupUpdate =
-  | { event: 'checking_folders' }
-  | { event: 'registration_issue'; path: string; message: string }
-  | ({ event: 'checkout' } & CleanupCheckout)
-  | { event: 'root_issue'; path: string; issue: FilesystemIssue }
+  | { event: 'scope'; repositories: number; drives: Drive[] }
+  | ({ event: 'progress' } & Progress)
+  | { event: 'checkout'; item: Item; builds: Item[] }
+  | { event: 'branches'; items: Item[] }
+  | ({ event: 'issue' } & Issue)
   | { event: 'finished'; outcome: ScanOutcome };
 
-type CleanupIssue = Extract<CleanupUpdate, { event: 'root_issue' | 'registration_issue' }>;
-
-export interface CleanupInventory {
-  candidates: { path: string; artifact: CleanupArtifact }[];
-  finished: CleanupCheckout[];
-  leftovers: CleanupCheckout[];
-  review: CleanupCheckout[];
-  kept: CleanupCheckout[];
-  issues: CleanupIssue[];
-  candidateBytes: number;
-  incompleteSizes: boolean;
-  checked: number;
+interface Operation<T> { done: Promise<T>; cancel: () => Promise<void> }
+interface CleanupClient {
+  scan: (onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions?: boolean) => Operation<void>;
+  prepare: (ids: string[]) => Promise<Review>;
+  dismiss: (token: string) => Promise<void>;
+  apply: (token: string, onResult: (result: ResultRow) => void, selectedCheckout?: string) => Operation<ResultRow[]>;
+  history: (offset: number) => Promise<Receipt[]>;
+  restore: (id: string) => Promise<void>;
 }
 
-export function emptyInventory(): CleanupInventory {
+declare global {
+  interface Window { __IGC_TEST_CLEANUP__?: CleanupClient }
+}
+
+let sequence = 0;
+export function createCleanupClient(): CleanupClient {
+  if (import.meta.env.DEV && window.__IGC_TEST_CLEANUP__) return window.__IGC_TEST_CLEANUP__;
   return {
-    candidates: [],
-    finished: [],
-    leftovers: [],
-    review: [],
-    kept: [],
-    issues: [],
-    candidateBytes: 0,
-    incompleteSizes: false,
-    checked: 0,
+    scan: scanCleanup,
+    prepare: (ids) => invoke('prepare_cleanup', { ids }),
+    dismiss: (token) => invoke('dismiss_cleanup', { token }),
+    apply(token, onResult, selectedCheckout) {
+      const scanId = ++sequence;
+      return {
+        done: invoke('apply_cleanup', { scanId, token, selectedCheckout, onResult: new Channel<ResultRow>(onResult) }),
+        cancel: () => invoke('cancel_cleanup', { scanId }),
+      };
+    },
+    history: (offset) => invoke('cleanup_history', { offset }),
+    restore: (id) => invoke('restore_cleanup_branch', { id }),
   };
 }
 
-export function recordUpdate(
-  inventory: CleanupInventory,
-  update: Exclude<CleanupUpdate, { event: 'checking_folders' | 'finished' }>,
-): void {
-  if (update.event !== 'checkout') {
-    inventory.issues.push(update);
-    return;
-  }
-  inventory.checked++;
-  if (update.tier === 'kept') {
-    inventory.kept.push(update);
-  } else if (update.reasons.includes('unmatched_tool_folder')) {
-    inventory.leftovers.push(update);
-  } else {
-    inventory[update.tier].push(update);
-  }
-  for (const artifact of update.artifacts) {
-    inventory.candidates.push({ path: artifactPath(update.path, artifact.directory), artifact });
-    inventory.candidateBytes += artifact.size.logical_bytes;
-    inventory.incompleteSizes ||= !artifact.size.complete;
-  }
-}
-
-function artifactPath(checkout: string, directory: string): string {
-  const separator = /^([A-Za-z]:|\\\\)/.test(checkout) ? '\\' : '/';
-  return checkout + separator + directory;
-}
-
-let nextScanId = 0;
-
-export function scanCleanup(onUpdate: (update: CleanupUpdate) => void) {
-  const scanId = ++nextScanId;
-  const onUpdateChannel = new Channel<CleanupUpdate>(onUpdate);
+export function scanCleanup(onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions = false) {
+  const scanId = ++sequence;
   return {
-    done: invoke<void>('scan_cleanup', { scanId, onUpdate: onUpdateChannel }),
+    done: invoke<void>('scan_cleanup', { scanId, selectedCheckout, matchSessions, onUpdate: new Channel<CleanupUpdate>(onUpdate) }),
     cancel: () => invoke<void>('cancel_cleanup', { scanId }),
   };
 }
 
 const bytes = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-
 export function formatBytes(value: number): string {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   let index = 0;
@@ -124,56 +95,58 @@ export function formatBytes(value: number): string {
   return `${bytes.format(value)} ${units[index]}`;
 }
 
-export function formatBranch(branch: number[]): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(branch));
-  } catch {
-    const hex = branch.map((byte) => byte.toString(16).padStart(2, '0')).join(' ');
-    return `Git ref bytes (${hex})`;
-  }
+export const actions = {
+  build: { title: 'Compress build files', note: 'Keep the files in place', consequence: 'Windows will compress only the eligible files counted below. Files stay usable. Savings aren’t guaranteed and builds may take longer.' },
+  worktree: { title: 'Remove worktrees', note: 'Keep the branches', consequence: 'These working folders and their Git registrations will be permanently removed. The branches stay. Close any sessions using these folders. An interruption can leave a partially removed checkout.' },
+  branch: { title: 'Delete local branches', note: 'Little disk space saved', consequence: 'This deletes local branch names and the records of where they pointed (reflogs). Remotes stay unchanged. Cleanup history can recreate a name while the commit remains on the primary branch.' },
+} as const;
+export const actionOrder = Object.keys(actions) as ActionKind[];
+export const nouns: Record<Kind, string> = {
+  build: 'Build folder', worktree: 'Worktree', branch: 'Local branch', leftover: 'Unmatched folder', repository: 'Repository',
+};
+
+export function name(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
-export const reasonLabels = {
-  main_checkout: 'Main checkout. Disk sizing skipped.',
-  protected_path: 'Protected path. Disk sizing skipped.',
-  bare: 'Bare Git repository. No working folder to size.',
-  locked: 'Git reports a locked worktree.',
-  prunable_registration: 'Git reports a prunable registration.',
-  unmatched_tool_folder: 'No matching registration was found among the repositories checked.',
-  git_evidence_unavailable: 'Git registration only. File state, merge ancestry, and agent activity are unverified.',
-  git_evidence_mismatch: 'The working files and Git evidence did not match.',
-  git_evidence_limit: 'The Git evidence exceeded the scan limit.',
-  in_progress: 'Git operation in progress.',
-  operation_unknown: 'Git operation state is unverified.',
-  active: 'The checkout is active.',
-  activity_unknown: 'Agent activity is unverified.',
-  recent_changes: 'Filesystem activity within 24 hours.',
-  quiet_time_unknown: 'Filesystem activity could not be measured.',
-  dirty: 'Git reports changed paths.',
-  untracked: 'Git reports untracked paths.',
-  ignored_data_unverified: 'Ignored files have unverified contents.',
-  unmerged: 'The checkout commit is outside the verified base history.',
-  ancestry_unknown: 'Merge ancestry is unverified.',
-  tool_lifecycle_unverified: 'External removal and agent session recovery are unverified.',
-  filesystem_unverified: 'The folder was only partially inspected.',
-  build_manifest_unverified: 'No verified build or install manifest covers these files.',
-  build_inputs_unverified: 'The required tracked build inputs could not be verified.',
-  artifact_paths_unverified: 'The files in this folder could not be verified as generated.',
-} as const;
+export function label(item: Pick<Item, 'kind' | 'path' | 'branch'>): string {
+  if (item.kind === 'branch') return item.branch ?? name(item.path);
+  if (item.kind === 'worktree') return item.branch ?? `${name(item.path)} · Detached`;
+  return name(item.path);
+}
 
-export type CleanupReason = keyof typeof reasonLabels;
+export function matches(item: Item, query: string) {
+  const terms = query.toLowerCase().trim().split(/\s+/);
+  const haystack = [item.path, item.branch, item.repository, item.origin?.tool, item.origin?.session,
+    item.reason, item.caution, item.oid, ...item.related, nouns[item.kind]].filter(Boolean).join(' ').toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
 
-export const issueLabels = {
-  missing: 'Path is missing.',
-  reparse_point: 'A link or reparse point was skipped.',
-  inaccessible: 'Some entries could not be read.',
-  unexpected_type: 'An entry had an unexpected filesystem type.',
-  unsafe_path: 'The path could not be used safely.',
-  nested_repository: 'A nested Git repository was skipped.',
-  depth_limit: 'The folder exceeded the scan depth limit.',
-  changed_during_scan: 'The folder changed during the scan.',
-  timestamp_unavailable: 'A file or directory timestamp was unavailable.',
-  interrupted: 'The folder scan was interrupted.',
-} as const;
+export function canSelect(item: Item): item is Item & { kind: ActionKind } {
+  return item.eligible && !item.partial && actionOrder.some((kind) => kind === item.kind);
+}
 
-export type FilesystemIssue = keyof typeof issueLabels;
+export function sections(items: Item[], query: string) {
+  const list = items.filter((item) => !query.trim() || matches(item, query))
+    .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0) || a.repository.localeCompare(b.repository) || label(a).localeCompare(label(b)));
+  const protectedRows = list.filter((item) => !canSelect(item));
+  const groups = actionOrder.map((kind) => ({
+    kind, ...actions[kind], rows: list.filter((item) => canSelect(item) && item.kind === kind),
+  })).filter((group) => group.rows.length);
+  const kept = [
+    { title: 'Unmatched folders', rows: protectedRows.filter((item) => item.kind === 'leftover') },
+    { title: 'Possible extra copies', rows: protectedRows.filter((item) => item.kind === 'repository' && item.related.length) },
+    { title: 'Protected worktrees', rows: protectedRows.filter((item) => item.kind === 'worktree') },
+    { title: 'Build folders kept', rows: protectedRows.filter((item) => item.kind === 'build') },
+    { title: 'Local branches kept', rows: protectedRows.filter((item) => item.kind === 'branch') },
+    { title: 'Main repositories', rows: protectedRows.filter((item) => item.kind === 'repository' && !item.related.length) },
+  ].filter((group) => group.rows.length);
+  return { groups, kept, eligible: groups.flatMap((g) => g.rows) };
+}
+
+/** Do not count a build a second time inside its containing checkout. */
+export function measured(items: Item[]) {
+  const folders = items.filter((item) => (item.kind === 'worktree' || item.kind === 'leftover') && item.bytes !== null);
+  return { bytes: folders.reduce((sum, item) => sum + (item.bytes ?? 0), 0),
+    partial: folders.some((item) => item.partial), count: folders.length };
+}

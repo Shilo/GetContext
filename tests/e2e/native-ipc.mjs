@@ -17,7 +17,7 @@ export async function cleanupInventory() {
   let outcome;
   const scan = scanCleanup((update) => {
     if (update.event === 'checkout') checkouts += 1;
-    if (update.event === 'root_issue' || update.event === 'registration_issue') issues += 1;
+    if (update.event === 'issue') issues += 1;
     if (update.event === 'finished') outcome = update.outcome;
   });
   await scan.done;

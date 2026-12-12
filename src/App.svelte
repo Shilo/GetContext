@@ -8,7 +8,6 @@
     GitBranch, GitFork, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
-  import CleanupPane from './components/CleanupPane.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
   import BranchMenu from './components/BranchMenu.svelte';
@@ -938,7 +937,13 @@
         <h1>Settings</h1>
 
         {#if desktop}
-          <button class="button bordered" onclick={showCleanup}>Free up space</button>
+          <section class="setting-row">
+            <div>
+              <h2>Git cleanup</h2>
+              <p class="muted">Check worktrees, build files and local branches across projects.</p>
+            </div>
+            <button class="button bordered" onclick={showCleanup}>Free up space</button>
+          </section>
         {/if}
 
         {#if hiddenRepositories.length}
@@ -1012,7 +1017,16 @@
         {/if}
       </div>
     {:else if page === 'cleanup'}
-      <CleanupPane onBack={() => { page = cleanupReturnPage; }} />
+      {#await import('./components/CleanupPane.svelte')}
+        <p class="muted" role="status">Opening Free up space…</p>
+      {:then module}
+        <module.default onBack={() => { page = cleanupReturnPage; }} onReview={openWork}
+          {roots} selectedCheckout={targetId} onAdd={chooseFolder}
+          onRefresh={() => Promise.all(roots.map((root) => scan(root.id))).then(() => {})}
+          discoveryBusy={initializing || scanning} />
+      {:catch}
+        <p role="alert">Couldn’t open Free up space. Reopen the app to try again.</p>
+      {/await}
     {:else if page === 'compare' && target && displayedStatus?.head}
       {#key target.checkout.id}
         <BranchCompare checkoutId={target.checkout.id} head={displayedStatus.head} client={reviewClient} {theme} {colorblind}

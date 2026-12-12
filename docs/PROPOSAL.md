@@ -58,13 +58,13 @@
 | 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates. Copy `@path:line` or the current selection as a ready-to-paste prompt. **Notes on lines** (redesign, was v1.1) collect beside the code and go to the agent's tool with one button, as one prompt in `path:line` form. |
 | 13 | **"Writing now" indicator** | A static dot and the words "writing now" on work whose files changed recently, driven by real file events (recursive watcher per worktree). The header names the tool that is still writing. Inferred: Git cannot say an agent is done. |
 | 14 | **Shell basics** | Command palette (Ctrl+K, with Ctrl+Shift+P as an alias), dark/light/system themes, colorblind diffs, a Settings view, a "Git not installed" onboarding screen, and an error-state table (§5). |
-| 15 | **Free up space, Step 1** (proposed for v1; user to confirm) | A "Free up space" page that finds agent worktrees and leftover folders and sizes them. Its primary action is **removing rebuildable dependencies and build output** (64% of worktree bytes here). Its second action removes the **Finished** tier (provably lossless, not in use) in one click. It includes a cleanup log, palette entry and Settings entry. Never `--force`; junction-safe. Step 2 (Idle tier, squash detection, branch tidying, Restore) is v1.1. See [FEATURES §1.8](FEATURES.md) and research [07](research/07-stale-worktrees-and-branches-cleanup.md) and [08](research/08-cleanup-disk-spike-results.md). |
+| 15 | **Free up space** | Settings and palette entry for scoped local scans, agent hints, ignored build file compression, verified ordinary worktree removal, merged local branch deletion and branch name recovery. Confirm an exact selection and recheck each item. [Design](design/CLEANUP.md) · [FEATURES §1.8](FEATURES.md#18-free-up-space-on-windows) |
 | 16 | **Clone repository** | Clone from a URL into an explicit Windows destination. Save the checkout directly into the catalog. [Clone design](design/CLONE.md) |
 | 17 | **AI help with reading, on a click** (redesign) | "Ask Claude to review" runs the user's agent CLI over the unread changes and puts findings beside the lines, to add to the notes or dismiss. "Walk me through it" has the CLI order the files, with a sentence on each. Nothing runs without the click. See [FEATURES §1.3](FEATURES.md). |
 | 18 | **Branch switch** (redesign, was v1.1) | From the branch name in the header, which says which folder will change. Refused while an agent is writing there. |
 
 ### v1.1
-Branch create. Free up space Step 2 (dependencies-only removal, Idle tier, squash-merge detection, branch tidying, Restore). Overlap warning when two active worktrees touch the same file. Cross-repo search (commit subjects, file names). Opt-in OS toast: "repo-x: 12 files changed, settled". "Draft commit message" via a user-configured command (`claude -p …`).
+Branch creation. Overlap warning when two active worktrees touch the same file. Cross-repo search of commit subjects and file names. Opt-in notification when an agent stops writing.
 
 ### v1.2
 `igc` CLI and `igc://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
@@ -379,3 +379,16 @@ See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](resear
 | Use an available-width notes tray, larger code, explicit line announcements and on-demand credential fields. | Preserve reading space and distinguish changed lines across the supported window sizes. |
 
 [Design and remaining tradeoffs](design/WORKFLOW-AUDIT.md) · [Research](research/13-ai-workflow-audit.md) · [Tests](STATUS.md#workflow-audit-december-12-2026)
+
+### Free up space (2026-12-12)
+
+| Changed | From → To | Reason |
+| --- | --- | --- |
+| Disk cleanup | Estimated savings and preselected tiers → actual drive capacity, measured lengths, action groups and empty selections | Earlier measurements included unique, shared and ignored data. Nothing changes from opening this page. |
+| Build output | Permanent removal → file-only NTFS compression after confirmation | An ignored path and a lockfile cannot establish that every file is reproducible. |
+| Linked checkout | Recursive Git removal → exclusive Windows handles for confirmed entries only | Ignored data, late files, junctions and partial registration loss reproduced in disposable fixtures. Keep the branch. |
+| Branches | Deferred → compare expected tips, verify ancestry and reflog history, then permit create-only recovery | A local ref can be tidied with little effect on disk usage. Old reflog entries do not return. |
+| Agent lifecycle | Generic app labels → probable host with evidence, opt-in Codex thread association, managed folders protected | A name cannot prove inactivity. Owners can share, snapshot or reuse worktrees. |
+| Confirmation | Display-only scan → expiring native plans, explicit review, one-use confirmation, stop on failure, local receipts | Background discovery and other Git writers can change what the user reviewed. |
+
+[Interaction design](design/CLEANUP.md) · [Sources](research/14-agent-cleanup.md) · [Safety limits](CONCERNS.md#4b-free-up-space)

@@ -72,6 +72,21 @@ pub fn refresh_plan(app: &AppHandle) {
     install_plan(app, None);
 }
 
+pub fn pause_checkout(
+    app: &AppHandle,
+    path: &Path,
+    admin: &Path,
+) -> Result<igc_core::watch::WatchPause, String> {
+    let unavailable = "Couldn’t pause live updates for this worktree. Nothing was removed.";
+    let state = app.try_state::<Live>().ok_or(unavailable)?;
+    let live = state.lock().map_err(|_| unavailable)?;
+    live.service
+        .as_ref()
+        .ok_or(unavailable)?
+        .pause_checkout(path, admin)
+        .map_err(|_| unavailable.into())
+}
+
 pub fn ensure_root_watched(app: &AppHandle, root_id: i64) {
     install_plan(app, Some(root_id));
 }

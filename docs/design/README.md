@@ -4,6 +4,7 @@ Start with [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/wo
 
 | Path | What it is |
 |---|---|
+| [CLEANUP.md](CLEANUP.md) | Free up space, scope, confirmation, recovery and both themes. |
 | [redesign/ui/](redesign/ui/index.html) | The **working** prototype: the work-first redesign in the layout the owner chose, dark and light. [How to open each state](redesign/README.md#the-chosen-ui). |
 | [mockup.html](mockup.html) | **Superseded 2026-12-10.** The checkout-picker mockup from the simplicity review. Older documents link to it, so it stays. Its frozen copy is in the [archive](archive/2026-12-10-checkout-picker/README.md). |
 | [SIMPLICITY.md](SIMPLICITY.md) | Online comparison, control inventory, reviewer debate, decision and participant test plan. |

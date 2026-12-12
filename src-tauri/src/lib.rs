@@ -221,6 +221,7 @@ pub fn run() {
             let store = Store::open(&app_data_dir.join("state.db"))?;
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
+            app.manage(cleanup_view::actions::Plans::default());
             app.manage(commit::Commits::default());
             app.manage(ai::DraftRequests::default());
             app.manage(ai::ReviewRequests::default());
@@ -277,6 +278,11 @@ pub fn run() {
             ai_review::cancel_ai_review,
             cleanup_view::scan_cleanup,
             cleanup_view::cancel_cleanup,
+            cleanup_view::actions::prepare_cleanup,
+            cleanup_view::actions::dismiss_cleanup,
+            cleanup_view::actions::apply_cleanup,
+            cleanup_view::actions::cleanup_history,
+            cleanup_view::actions::restore_cleanup_branch,
         ])
         .build(tauri::generate_context!())
         .expect("build Intuitive Git Client")

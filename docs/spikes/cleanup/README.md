@@ -1,5 +1,7 @@
 # Cleanup spike: worktree and branch disk measurement
 
+For the implemented Windows actions, start with [compression](COMPRESSION.md), [linked worktree removal](TREES.md) and [local branch deletion and recovery](BRANCHES.md). The measurement scripts below predate those decisions. Their eligibility tiers and size estimates do not authorize any app action.
+
 Measures how much disk agent worktrees (T3 Code, Claude, Codex, others) hold, how many of them and how many local branches are stale, and how long such a scan takes. Results are in [research/08](../../research/08-cleanup-disk-spike-results.md).
 
 The separate [Phase 0 Windows safety fixture](WINDOWS-SAFETY.md) runs removal experiments inside a fresh temporary repo. Its setup, teardown and results are documented alongside the fixture.

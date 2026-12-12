@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { cleanupTransport } from './cleanup-mock';
 import type { Page } from '@playwright/test';
 import type { CheckoutStatus, CloneResult, FileChange, Invalidation, Repository, ScanUpdate } from '../../src/client';
 import type { CommitReceipt } from '../../src/commit-client';
@@ -1335,6 +1336,105 @@ for (const assist of [undefined, 'Claude Code']) {
 /** Screenshots for the hand-off report live outside test-results, which Playwright clears. */
 const shot = (info: { outputPath: (name: string) => string }, name: string) =>
   process.env.IGC_SHOTS ? `${process.env.IGC_SHOTS}/${name}` : info.outputPath(name);
+
+async function openCleanup(page: Page, theme: string, hold = false) {
+  await cleanupTransport(page, hold);
+  await mockTransport(page, true, { theme });
+  await page.evaluate(() => window.mock.finish());
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Free up space' }).click();
+  await expect(page.getByRole('heading', { name: 'Free up space' })).toBeVisible();
+}
+
+test('cleanup reviews the exact batch, retains filtered selections and stops on a stale item', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1260, height: 860 });
+  await openCleanup(page, 'dark');
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  await expect(pane.getByText('Scan complete', { exact: false })).toBeVisible();
+  await expect(pane.locator('input:checked')).toHaveCount(0);
+  await page.screenshot({ path: shot(info, 'cleanup-dark.png') });
+  const group = pane.getByRole('region', { name: 'Delete local branches' });
+  const all = group.getByRole('checkbox', { name: /^Select all/ });
+  await all.check();
+  await expect(group.locator('input:checked')).toHaveCount(3);
+  const search = pane.getByRole('searchbox');
+  await search.fill('claude');
+  await expect(pane.getByText('1 hidden by search')).toBeVisible();
+  const review = pane.getByRole('button', { name: 'Review 2 selected' });
+  await review.click();
+  const modal = page.getByRole('dialog', { name: 'Review cleanup' });
+  await expect(modal.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(modal).toContainText('t3/remove-alert');
+  await expect(modal).toContainText('claude/update-colors');
+  await page.screenshot({ path: shot(info, 'cleanup-confirm.png') });
+  await page.keyboard.press('Escape');
+  await expect(modal).not.toBeVisible();
+  expect(await page.evaluate(() => window.mock.calls)).toEqual([['prepare', 'branch0', 'branch1'], ['dismiss', 'reviewed']]);
+  await review.click();
+  await modal.getByRole('button', { name: 'Delete 2 local branches' }).click();
+  await expect(page.getByRole('heading', { name: 'Cleanup stopped' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('The checkout changed.');
+  await page.getByRole('button', { name: 'Done and rescan' }).click();
+  await pane.getByRole('button', { name: 'Cleanup history' }).click();
+  await page.getByRole('button', { name: 'Restore branch' }).click();
+  await expect(page.getByRole('dialog')).toContainText('t3/remove-alert');
+  await page.getByRole('button', { name: 'Recreate branch' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Branch restored');
+  expect((await page.evaluate(() => window.mock.calls)).slice(-2)).toEqual([['apply', 'reviewed'], ['restore', 'branch0']]);
+});
+
+test('cleanup distinguishes likely tools, unmatched folders and explicit thread lookup', async ({ page }, info) => {
+  await openCleanup(page, 'light');
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  await expect(pane.getByRole('searchbox')).toBeVisible();
+  await page.screenshot({ path: shot(info, 'cleanup-light.png') });
+  await pane.getByText('Unmatched folders', { exact: false }).click();
+  await expect(pane.getByText('old-worktree', { exact: true })).toBeVisible();
+  await expect(pane.getByRole('checkbox', { name: /old-worktree/ })).toHaveCount(0);
+  await pane.getByRole('button', { name: 'Scan locations' }).click();
+  await pane.getByRole('checkbox', { name: /Look for Codex/ }).check();
+  await pane.getByRole('searchbox').fill('abcd-1234');
+  const build = pane.getByRole('region', { name: 'Compress build files' });
+  await build.getByText('Codex thread', { exact: true }).click();
+  await expect(build.getByText('Thread ID', { exact: false })).toBeVisible();
+  await page.setViewportSize({ width: 500, height: 660 });
+  await page.screenshot({ path: shot(info, 'cleanup-narrow.png') });
+  expect(await pane.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => window.mock.calls)).toEqual([]);
+});
+
+test('cleanup keeps mixed consequences visible and respects a compression-only confirmation', async ({ page }) => {
+  await openCleanup(page, 'dark');
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  const group = (name: string) => pane.getByRole('region', { name }).getByRole('checkbox', { name: /Select all/ });
+  await group('Remove worktrees').check();
+  await group('Compress build files').check();
+  await group('Delete local branches').check();
+  await pane.getByRole('button', { name: 'Review 4 selected' }).click();
+  const modal = page.getByRole('dialog', { name: 'Review cleanup' });
+  await expect(modal).toContainText('Compress build files (1) · Delete local branches (2) · Remove worktrees (1)');
+  await expect(modal.getByRole('button', { name: 'Compress and delete' })).toBeVisible();
+  await expect(modal).toContainText('Savings aren’t guaranteed');
+  await expect(modal).toContainText('permanently removed');
+  await modal.getByRole('button', { name: 'Cancel' }).click();
+  await group('Remove worktrees').uncheck();
+  await group('Delete local branches').uncheck();
+  await pane.getByRole('button', { name: 'Review 1 selected' }).click();
+  await expect(modal).not.toContainText('permanently removed');
+  await expect(modal).toContainText('421 files');
+  await modal.getByRole('button', { name: 'Compress files' }).click();
+  await expect(page.getByRole('dialog')).toContainText('1 of 1 completed');
+});
+
+test('cleanup cancellation leaves partial results read only', async ({ page }) => {
+  await openCleanup(page, 'dark', true);
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  await pane.getByRole('button', { name: 'Stop scan' }).click();
+  await expect(pane.getByText('Scan stopped.', { exact: false })).toBeVisible();
+  await expect(pane.getByRole('checkbox', { name: /feature\/navigation/ })).toBeDisabled();
+  expect(await page.evaluate(() => window.mock.calls)).toEqual([]);
+});
+
 
 /** A line of a file's diff, inside Pierre's shadow root. */
 const codeLine = (page: Page, path: string, line: number, type = 'change-addition') =>

@@ -15,16 +15,19 @@ use igc_core::cleanup::{
 use igc_core::git::Git;
 use igc_core::repositories::Repository;
 use igc_core::store::Store;
-use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use crate::catalog::{self, Catalog};
 
-const REGISTRATION_BUDGET: Duration = Duration::from_secs(30);
+pub mod actions;
+mod planner;
+use planner::{Planner, Update};
+
+const REGISTRATION_BUDGET: Duration = Duration::from_secs(120);
 const SCAN_LIMITS: ScanLimits = ScanLimits {
     max_entries: 2_500_000,
     max_depth: 64,
-    max_duration: Duration::from_secs(180),
+    max_duration: Duration::from_secs(300),
     quiet_period: Duration::from_secs(24 * 60 * 60),
 };
 
@@ -56,9 +59,11 @@ impl Drop for ScanSession {
     }
 }
 
-#[derive(Serialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
-pub enum CleanupUpdate {
+enum CleanupUpdate {
+    Registered {
+        index: usize,
+        trees: Vec<Registration>,
+    },
     CheckingFolders,
     RegistrationIssue {
         path: PathBuf,
@@ -69,27 +74,33 @@ pub enum CleanupUpdate {
         path: PathBuf,
         issue: FilesystemIssue,
     },
-    Finished {
-        outcome: ScanOutcome,
-    },
 }
 
 #[tauri::command]
 pub async fn scan_cleanup(
     app: AppHandle,
     scan_id: u32,
-    on_update: Channel<CleanupUpdate>,
+    selected_checkout: Option<String>,
+    match_sessions: Option<bool>,
+    on_update: Channel<Update>,
 ) -> Result<(), String> {
     let session = ScanSession::begin(scan_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let repos = {
+        let plans = app.state::<actions::Plans>();
+        plans.reset()?;
+        let (repos, hidden, selected) = {
             let store = app.state::<Mutex<Store>>();
             let store = store.lock().map_err(|_| "App state is unavailable")?;
-            catalog::watch_sources(&store)?
+            let repos = catalog::watch_sources(&store)?
                 .1
                 .into_iter()
                 .map(|source| source.inventory)
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            let selected = store
+                .setting("selectedCheckout")
+                .map_err(|e| e.to_string())?;
+            let hidden = store.hidden_repositories().map_err(|e| e.to_string())?;
+            (repos, hidden, selected)
         };
         let git = if repos.is_empty() {
             None
@@ -97,21 +108,43 @@ pub async fn scan_cleanup(
             app.state::<Catalog>().git().ok()
         };
         let home = tool_home(&app)?;
-        let outcome = inventory(
+        let mut planner = Planner::new(
+            &repos,
+            git.as_ref(),
+            &hidden,
+            [selected, selected_checkout.clone()],
+            home.as_deref().filter(|_| match_sessions.unwrap_or(false)),
+        );
+        let send = |message| {
+            on_update
+                .send(message)
+                .map_err(|_| "Scan closed".to_string())
+        };
+        send(planner.scope(home.as_deref()))?;
+        let mut outcome = inventory(
             &repos,
             git.as_ref(),
             home.as_deref(),
             || session.cancelled(),
             |update| {
-                if on_update.send(update).is_ok() {
+                if planner.observe(update, &send).is_ok() {
                     ControlFlow::Continue(())
                 } else {
                     ControlFlow::Break(())
                 }
             },
         );
+        if outcome == ScanOutcome::Complete {
+            outcome = planner.branches(|| session.cancelled(), &send);
+        }
+        if session.cancelled() {
+            outcome = ScanOutcome::Cancelled;
+        }
+        if outcome == ScanOutcome::Complete {
+            plans.publish(planner.ready, selected_checkout)?;
+        }
         drop(session);
-        let _ = on_update.send(CleanupUpdate::Finished { outcome });
+        send(Update::Finished { outcome })?;
         Ok(())
     })
     .await
@@ -169,7 +202,7 @@ fn inventory(
 ) -> ScanOutcome {
     let start = Instant::now();
     let mut registrations = Vec::new();
-    for repo in repos {
+    for (index, repo) in repos.iter().enumerate() {
         if is_cancelled() {
             return ScanOutcome::Cancelled;
         }
@@ -186,7 +219,17 @@ fn inventory(
             Err("The local Git reader is unavailable.".into())
         };
         match result {
-            Ok(trees) => registrations.extend(trees),
+            Ok(trees) => {
+                if emit(CleanupUpdate::Registered {
+                    index,
+                    trees: trees.clone(),
+                })
+                .is_break()
+                {
+                    return ScanOutcome::Cancelled;
+                }
+                registrations.extend(trees);
+            }
             Err(message) => {
                 if emit(CleanupUpdate::RegistrationIssue {
                     path: repo.selected.root.clone(),
@@ -296,6 +339,11 @@ fn registrations_for(
         &["worktree", "list", "--porcelain", "-z"].map(OsStr::new),
     )?;
     let mut trees = cleanup::parse_registrations(&raw).map_err(|error| error.to_string())?;
+    if trees.iter().any(|tree| !cleanup::volume::local(&tree.path)) {
+        return Err(
+            "A checkout is outside the fixed local drives. The project was skipped.".into(),
+        );
+    }
     // For a separate Git directory Git can list the common directory as the
     // main checkout. Reuse the exact main root that the catalog already verified.
     if let Some(main) = trees.first_mut()
@@ -331,14 +379,18 @@ fn tool_roots(home: Option<&Path>, repos: &[Repository]) -> Vec<ToolRoot> {
             (".claude", Tool::Claude),
             (".codex", Tool::Codex),
             (".t3", Tool::T3),
+            (".cursor", Tool::Cursor),
+            (".grok", Tool::Grok),
         ] {
             add(home.join(name).join("worktrees"), tool);
         }
+        add(home.join(".local/share/opencode/worktree"), Tool::OpenCode);
     }
     for repo in repos {
         for tree in &repo.worktrees {
             if !tree.bare && !tree.prunable {
                 add(tree.path.join(".claude").join("worktrees"), Tool::Claude);
+                add(tree.path.join(".t3-worktrees"), Tool::T3Local);
             }
         }
     }
@@ -348,7 +400,7 @@ fn tool_roots(home: Option<&Path>, repos: &[Repository]) -> Vec<ToolRoot> {
 // Do not make Git or a tool discovery root traverse a junction or symlink.
 // This is a read preflight. A concurrent writer can still replace a path.
 fn plain_directory(path: &Path) -> Result<PathBuf, FilesystemIssue> {
-    if !path.is_absolute()
+    if !cleanup::volume::local(path)
         || path.components().any(|component| match component {
             Component::ParentDir => true,
             #[cfg(windows)]
@@ -443,7 +495,7 @@ mod tests {
 
         assert_eq!(outcome, ScanOutcome::Complete);
         assert!(matches!(
-            updates.first(),
+            updates.get(1),
             Some(CleanupUpdate::CheckingFolders)
         ));
         assert!(

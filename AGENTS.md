@@ -4,6 +4,8 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
+- [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. See [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
+
 - The [workflow audit](docs/design/WORKFLOW-AUDIT.md) updates the [first pass](docs/design/PARALLEL-REVIEW.md). More than eight unread files start folded. Changed files can be revisited. Failed summaries remain visible. Draft exactly the selected version against HEAD and keep every asynchronous result with its checkout. [Evidence](docs/research/13-ai-workflow-audit.md) and [Windows verification](docs/STATUS.md#workflow-audit-december-12-2026) record the decisions, budgets and open checks.
 
 - **[Parallel review](docs/design/PARALLEL-REVIEW.md)** updates the implemented One page layout. Recent work separates unread folders from all uncommitted folders. Ctrl+P searches checkouts and Ctrl+Shift+J moves to the next recent review outside the write window. The review overview shares space with notes. Selected-file drafting reuses the prepared commit and always waits for confirmation in that form. [Research](docs/research/12-parallel-review.md) and [verification](docs/STATUS.md) supersede older mockup details.
@@ -61,7 +63,7 @@ Read this file first. It says what the project is, where it stands, and which de
 - **The settings button stays visible when the sidebar collapses** to the rail (the user's leaning; confirm in the simplicity review).
 - **Keep past design attempts.** Archive each mockup (HTML, screenshots, feedback) under [docs/design/archive/](docs/design/README.md) before a new direction replaces it. Never edit an archived attempt.
 - **AI-first commit:** one button generates the message (through the user's agent CLI) and commits. Editing comes afterwards; manual message writing is progressive disclosure ([FEATURES.md §1.5](docs/FEATURES.md)).
-- **Free up space is a priority feature.** AI development leaves stale worktrees and branches that filled the user's SSD and froze their screen. There is a "Free up space" page for safe cleanup (Finished / Review / Kept tiers, never `--force`, show exactly what is lost), and Step 1 is proposed for v1 ([FEATURES.md §1.8](docs/FEATURES.md), [CONCERNS.md §4b](docs/CONCERNS.md), research 07 and 08). **No delete code before the Phase 0 cleanup safety spikes**, and never on the user's real repos.
+- **Free up space is a priority feature.** Scan on request. Keep selections empty, review exact paths, recheck native proofs on confirmation and record outcomes. Compress eligible ignored build files in place. Protect managed and uncertain folders from removal. Never use forced or recursive cleanup. Test only on disposable projects. See [FEATURES §1.8](docs/FEATURES.md#18-free-up-space-on-windows).
 - **T3 Code is a first-class tool** alongside Claude and Codex: detection, labels and "Open in T3 Code". It is the most-used agent tool on the user's machine.
 
 ## Decisions the owner made on 2026-12-10

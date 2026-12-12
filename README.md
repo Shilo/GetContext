@@ -21,12 +21,19 @@ A large review opens as a file list when more than eight files are unread. Choos
 
 **Settings → AI** controls the writer and reviewer. Review findings and a guided reading order are optional. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
 
+## Free up space
+
+Open **Settings → Free up space** or press **Ctrl+K** and choose **Free up space**. The read-only scan covers your project folders, registered worktrees and common agent locations. **Scan locations** lets you add a parent folder or look for local Codex thread IDs for this visit. The app never reads chat text.
+
+Expand a result to check the path, evidence and likely tool. Select individual items or all matches in a group, then review the entire selection before confirming. The app can compress eligible ignored build files on NTFS, permanently remove verified ordinary linked checkouts while keeping their branches, and delete unused merged local branches. **Cleanup history** can recreate a branch at its saved commit while that commit remains on the primary branch. It cannot recover the old reflog.
+
+Check any paused sessions first. Recognized agent worktrees, unmatched folders and whole repositories stay protected from removal. [See how it works and what to check after an interruption](docs/design/CLEANUP.md).
+
 ## Other tools
 
 - **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews.
 - **Ctrl+\\** toggles the sidebar. The repository menu also lists work and links to all checkouts.
 - **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
-- **Free up space** inventories known worktrees and build folders. It reports measured file lengths and reasons a folder needs review.
 
 Use **Ctrl+K** to find commands. Settings has light, dark, and system themes, and a colorblind diff palette. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
 

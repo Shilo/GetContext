@@ -11,6 +11,7 @@ import { chromium, expect } from '@playwright/test';
 import { build } from 'vite';
 import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
 import { checkReview, reviewFixture } from './native-review.mjs';
+import { checkCleanup, cleanupFixture } from './native-cleanup.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
@@ -18,12 +19,13 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--review | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
   let ui = false;
   let review = false;
+  let cleanupOnly = false;
   let readOnlyRoot;
   let screenshots;
   let liveRepo;
@@ -32,6 +34,8 @@ function options(args) {
     const option = args.shift();
     if (option === '--exe' && !executable && args[0] && !args[0].startsWith('--')) {
       executable = path.resolve(args.shift());
+    } else if (option === '--cleanup' && !cleanupOnly) {
+      cleanupOnly = true;
     } else if (option === '--review' && !review) {
       review = true;
     } else if (option === '--ui' && !ui) {
@@ -48,8 +52,8 @@ function options(args) {
       throw new Error(usage);
     }
   }
-  if ([ui, review, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, review, readOnlyRoot, screenshots, liveRepo, liveHandoff };
+  if ([ui, review, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
+  return { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -464,8 +468,8 @@ async function checkShell(page, fixture, screenshotDir) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
   await page.getByRole('button', { name: 'Free up space' }).click(wait);
   await expect(page.getByRole('heading', { name: 'Free up space' })).toBeVisible(wait);
-  await expect(page.getByText('Reclaimable space is unknown.', { exact: false })).toBeVisible(wait);
-  await expect(page.getByRole('heading', { name: /in build-folder candidates/ })).toBeVisible(wait);
+  await expect(page.getByText('Actual savings may be smaller.', { exact: false })).toBeVisible(wait);
+  await expect(page.getByText('Build folders kept', { exact: false })).toBeVisible(wait);
   await capture('cleanup-dark');
 
   if (screenshotDir) {
@@ -474,7 +478,7 @@ async function checkShell(page, fixture, screenshotDir) {
     await page.getByLabel('Colorblind diff colors').check(wait);
     await capture('settings-light-colorblind');
     await page.getByRole('button', { name: 'Free up space' }).click(wait);
-    await expect(page.getByRole('heading', { name: /in build-folder candidates/ })).toBeVisible(wait);
+    await expect(page.getByText('Build folders kept', { exact: false })).toBeVisible(wait);
     await capture('cleanup-light');
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
     await page.getByLabel('Colorblind diff colors').uncheck(wait);
@@ -912,7 +916,7 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, review, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
+  const { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
@@ -929,7 +933,8 @@ async function run(args) {
   const summary = { repositories: 0, linkedWorktrees: 0, scanWarnings: 0, consoleErrors: 0, pageErrors: 0 };
   try {
     const bundle = await deadline(probeBundle(), timeout.launch, 'Bundle the IPC probe');
-    if (review) isolated = reviewFixture();
+    if (cleanupOnly) isolated = cleanupFixture();
+    else if (review) isolated = reviewFixture();
     else {
       manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
         label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
@@ -972,7 +977,12 @@ async function run(args) {
       ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
     ), readOnlyRoot ? 300_000 : timeout.ipc, `Tauri IPC ${method}`)]);
 
-    if (review) {
+    if (cleanupOnly) {
+      stage = 'verify cleanup scope, confirmations, branch removal and restore';
+      await checkCleanup(page, ipc, fixture, summary);
+      assert.equal(summary.pageErrors, 0);
+      assert.equal(summary.consoleErrors, 0);
+    } else if (review) {
       stage = 'verify review across actual local checkouts';
       await checkReview(page, ipc, fixture, summary);
       assert.equal(summary.pageErrors, 0);

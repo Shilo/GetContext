@@ -50,6 +50,11 @@ fn main() {
             "open_pull_request",
             "scan_cleanup",
             "cancel_cleanup",
+            "prepare_cleanup",
+            "dismiss_cleanup",
+            "apply_cleanup",
+            "cleanup_history",
+            "restore_cleanup_branch",
         ]),
     ))
     .expect("build Tauri app metadata");
