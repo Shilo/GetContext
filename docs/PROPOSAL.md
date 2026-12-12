@@ -366,3 +366,16 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 | Loading the viewer | Static import for note keys → shared line helper | Keep the diff renderer out of the entry script until a diff is mounted. |
 
 See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).
+
+### Workflow audit (2026-12-12)
+
+| Decision | Reason |
+| --- | --- |
+| Preserve the one-checkout review. Use a path list on entry above eight unread files and let the reader expand. | Give a large change a quick local overview without starting a model or reading every patch. |
+| Identify files changed since review. Infer baseline age only from known commit ownership. | Newly edited and merge-only work can otherwise be skipped. |
+| Track missing summaries by checkout, retry within bounds, and separate canonical traversal from promoted rows. | Partial scans and large worktree groups must remain navigable without implying complete coverage. |
+| Scope marks and asynchronous results to their source. Expire findings on refresh. Freeze prompt text and note IDs during confirmation. | A moving checkout must not silently redirect an operation or change a preview. |
+| Show the checkout in the selected commit form. Compare the selected version directly with HEAD for draft and preview. | A discarded index-only line must stay out of a working-file draft. |
+| Use an available-width notes tray, larger code, explicit line announcements and on-demand credential fields. | Preserve reading space and distinguish changed lines across the supported window sizes. |
+
+[Design and remaining tradeoffs](design/WORKFLOW-AUDIT.md) · [Research](research/13-ai-workflow-audit.md) · [Tests](STATUS.md#workflow-audit-december-12-2026)

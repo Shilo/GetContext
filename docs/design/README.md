@@ -1,6 +1,6 @@
 # Design
 
-Start with [the current review design](PARALLEL-REVIEW.md) for the application, [screenshots](screenshots/parallel-review/) and [research](../research/12-parallel-review.md). The interactive prototype below preserves the earlier December 10 decisions.
+Start with [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
 
 | Path | What it is |
 |---|---|

@@ -1,5 +1,20 @@
 # Project status
 
+## Workflow audit, December 12, 2026
+
+The [design review and 14 captures](design/WORKFLOW-AUDIT.md) and [external research](research/13-ai-workflow-audit.md) document the second pass on top of `b54ce72`. Code and acceptance changes are in `e52040e`. Older measurements below describe earlier builds.
+
+| Check | Result and scope |
+| --- | --- |
+| Svelte and UI | `npm run check` reported zero errors and warnings. The official Svelte checker reported no issues across 13 changed components. Impeccable detect reported no findings. These checks do not establish usability. |
+| Frontend behavior | `npm test -- --maxWorkers=4` passed 63 tests. Regressions include eight worktrees, 521 streamed checkout IDs, cancellation and a 500-path oversized UTF-8 patch case. |
+| Edge | All 55 Playwright scenarios passed in the full run with simulated transport. The width sweep covered 500, 690, 810, 901, 1024, 1200, 1339 and 1440 px. Captures cover both themes, small and large reviews, notes, guided reading, clone, settings, publication and the selected commit dialog. |
+| Rust | Locked library tests passed for igc-core (115 passed, one ignored) and src-tauri (21 passed, one ignored). The first core run exceeded the Windows path fixture's length allowance because the temp root was long. The entire suite passed under a shorter owned temp root. Tauri tests cover a real merge resolution, reviewed edits returning and staged versus working patch privacy. Clippy with `--lib --tests -- -D warnings` on src-tauri and rustfmt checks on changed Rust files passed. |
+| Windows desktop | Vite production build, debug Tauri build with embedded assets and the [focused WebView2 flow](../tests/e2e/native-review.mjs) passed. Two real temporary repositories and an external detached worktree yielded three folders with edits, including generated-only work. The detached view had no Commit action. A manual selected commit left HEAD unchanged before confirmation and then contained the chosen working version. The intermediate staged value stayed out of the preview and an unrelated file remained untracked. History and Files showed the result. Zero page or console errors. |
+| Frontend size | Directly linked JavaScript was 94,914 bytes and CSS 12,223 bytes gzipped. The [native resource snapshot](../tests/e2e/frontend-assets.mjs) measured 107,733 bytes gzip-equivalent on welcome, including HTML and icon, under the 150,000-byte target. After loading a checkout and rendering a diff, the current document's resources totaled 916,899 bytes. Vite warns about large deferred chunks, including the 550.57 kB minified viewer. These measurements cover same-origin resources visible to the page at sampling time. They do not measure startup latency, worker-internal dependencies, RSS or installer size. |
+
+The focused native command is `node tests/e2e/native.mjs --review --exe <debug-executable>` after building with `npm run build` and `cargo build --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol`. The [test guide](../tests/e2e/README.md) describes isolation. The native test disables AI. Drafting and findings used simulated responses in Edge. No live providers, sign-ins, remote writes, external handoffs, cleanup deletion, full native smoke suite or installer tests ran in this pass. The 12-control target, restored-checkout performance, [participant tasks](design/WORKFLOW-AUDIT.md#what-still-needs-people) and assistive technology checks remain open.
+
 ## Parallel review update, December 12, 2026
 
 The [review design and visual audit](design/PARALLEL-REVIEW.md) covers both work filters, navigation, the file overview, selected-file drafting, conflict handling and the control counts. [Research](research/12-parallel-review.md) records the evidence. Earlier measurements below refer to their respective builds.

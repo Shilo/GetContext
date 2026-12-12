@@ -4,6 +4,8 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
+- The [workflow audit](docs/design/WORKFLOW-AUDIT.md) updates the [first pass](docs/design/PARALLEL-REVIEW.md). More than eight unread files start folded. Changed files can be revisited. Failed summaries remain visible. Draft exactly the selected version against HEAD and keep every asynchronous result with its checkout. [Evidence](docs/research/13-ai-workflow-audit.md) and [Windows verification](docs/STATUS.md#workflow-audit-december-12-2026) record the decisions, budgets and open checks.
+
 - **[Parallel review](docs/design/PARALLEL-REVIEW.md)** updates the implemented One page layout. Recent work separates unread folders from all uncommitted folders. Ctrl+P searches checkouts and Ctrl+Shift+J moves to the next recent review outside the write window. The review overview shares space with notes. Selected-file drafting reuses the prepared commit and always waits for confirmation in that form. [Research](docs/research/12-parallel-review.md) and [verification](docs/STATUS.md) supersede older mockup details.
 
 - **All five work-first redesign steps are merged on `main`.** The [audit](docs/STATUS.md#work-first-redesign-audit-on-main) records fresh verification and open gates. A first push now asks before saving an upstream in local Git config. [The clutter recommendation](docs/design/redesign/CLUTTER.md) is implemented for file actions. Participant validation remains open.

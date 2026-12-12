@@ -1,5 +1,7 @@
 # Reviewing several agents’ work on one computer
 
+> See the [follow-up evidence review](13-ai-workflow-audit.md) for the broader comparison, Git semantics and the implementation that retries missing summaries.
+
 December 12, 2026 · [Implementation and visual review](../design/PARALLEL-REVIEW.md)
 
 ## The opportunity

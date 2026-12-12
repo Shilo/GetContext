@@ -2,6 +2,8 @@
 
 *The single place for what is unresolved. Updated 2026-12-12. [TODO](../TODO.md) tracks outstanding work. When an item is resolved, move the decision into [PROPOSAL.md](PROPOSAL.md) or [FEATURES.md](FEATURES.md) and mark it done here.*
 
+The [workflow audit](design/WORKFLOW-AUDIT.md) addresses incomplete summaries, late results crossing checkouts, missing commit ownership, outdated findings, note preview drift and intermediate staged text reaching a working-file draft. Verify the first-run choice, list threshold, focus after row removal, highlights, Narrator and display scaling with people. The control target and resource cost of restoring a visible diff remain open. [Measurements](STATUS.md#workflow-audit-december-12-2026)
+
 ---
 
 ## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(participant testing open)**

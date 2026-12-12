@@ -2,7 +2,12 @@
 
 Run from the project root after `npm ci`. The test needs an interactive Windows session, Git on PATH, and an installed WebView2 Runtime. Playwright attaches to the app's WebView2 over loopback CDP, so a Playwright Chromium download is unnecessary.
 
+The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
+
 ```powershell
+# Run only the isolated parallel review and selected commit scenario.
+node tests/e2e/native.mjs --review
+
 # Build an unpackaged debug app and run the smoke.
 node tests/e2e/native.mjs
 

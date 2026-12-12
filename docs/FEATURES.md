@@ -4,6 +4,12 @@
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
+**Implemented in the [workflow audit](design/WORKFLOW-AUDIT.md)**
+
+- Scan paths before opening code when more than eight files are unread. Jump to changed-since-review paths. File notes use the available review width. Keyboard line navigation announces code.
+- Retry missing summaries and show partial results. The next folder follows the complete order even when the sidebar promotes the current row.
+- Preserve the previewed handoff, expire AI answers on page refresh and bound patch reads for a requested review. A working-file draft compares directly with HEAD. Confirm partial commits with the repository, folder, branch and selected count in view.
+
 ## The guiding idea
 
 > **This app is part of the AI development experience, not its own workflow.**

@@ -11,9 +11,13 @@ Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a
 3. Click a line to leave a note. Preview the combined prompt before copying it back to your coding tool. The hand-off button says whether it also opens that folder.
 4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. **Ctrl+P** searches all checkouts by repository, branch, tool or path.
 
+A large review opens as a file list when more than eight files are unread. Choose **Revisit** to jump to a file changed since you read it, or **Expand unread diffs** to read continuously. **Partial results** means some folders could not be checked. Use **Retry** before relying on the counts.
+
+[See the workflow in dark and light themes](docs/design/WORKFLOW-AUDIT.md) · [Research and decisions](docs/research/13-ai-workflow-audit.md)
+
 ## Commit only what you intend
 
-**Commit N files** includes all eligible changed paths. When the configured AI writer is available, clicking it drafts and commits in one flow. Otherwise the message form opens. For a subset, open the arrow beside Commit and choose **Choose which files to commit**. Check the selected paths and staged or working versions. Generate a message for just that selection or write it yourself, then confirm **Commit**. A normal commit stays local.
+**Commit N files** includes all eligible changed paths. When the configured AI writer is available, clicking it drafts and commits in one flow. Otherwise the message form opens. For a subset, open the arrow beside Commit and choose **Choose which files to commit**. Check the selected paths and staged or working versions. Generate a message for just that selection or write it yourself, then confirm the folder, branch and file count on the form. For a partially staged file, choosing the working version compares it directly to HEAD. A normal commit stays local.
 
 **Settings → AI** controls the writer and reviewer. Review findings and a guided reading order are optional. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
 
@@ -46,6 +50,7 @@ npm run check
 npm test
 npm run test:e2e
 cargo test --locked --manifest-path crates/igc-core/Cargo.toml
+node tests/e2e/native.mjs --review
 node tests/e2e/native.mjs --ui
 ```
 

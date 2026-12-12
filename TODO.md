@@ -25,7 +25,9 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## Release gates (from STATUS)
 
-- [ ] Run the [participant check](docs/design/PARALLEL-REVIEW.md#participant-check) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
+- [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
+- [x] Verify Windows worktree discovery, a mixed staged and working selection, the resulting commit, History and Files on isolated real Git data. [Results](docs/STATUS.md#workflow-audit-december-12-2026)
+- [ ] Verify Narrator and display scaling, keyboard focus when a row stops qualifying, and the eight-to-nine-file transition with new users.
 - [ ] Recheck the 48 px toolbar, compact notes tray and selected-file draft with the native Windows app on disposable data.
 - [ ] Installed launch in an isolated Windows profile, and a cold start after reboot.
 - [ ] Notes hand-off: open Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.
@@ -36,7 +38,7 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## Performance budgets
 
-- [ ] Recheck the 150 kB initial resource budget in WebView2. The [production entry JS and CSS](docs/STATUS.md#parallel-review-update-december-12-2026) now total 105 kB gzip. Include the deferred viewer if loaded during startup.
+- [ ] Measure restored-checkout startup and reduce the cost of a visible diff. The [WebView2 resource snapshots](docs/STATUS.md#workflow-audit-december-12-2026) measured 107,733 bytes on welcome and 916,899 bytes after opening code, gzip-equivalent. The latter exceeds 150 kB.
 - [ ] Hot checkout status: about 150 ms p50 against 100 ms.
 - [ ] Idle memory is just above the VS Code reference measured on this machine.
 - [ ] The benchmark ends orphaned WebView2 processes after 25 s, because WebView2 158 kept the fixture's debug-port browser alive. Check whether a later runtime fixes it.

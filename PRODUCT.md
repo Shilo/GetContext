@@ -26,6 +26,8 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 - Put the changes and diff first. Use progressive disclosure for secondary actions and show a unified diff by default.
 - Use Git blob IDs to carry review state with the content across commits and rebases.
 - Run background Git reads without optional locks. Git writes require an explicit action, and cleanup requires fresh evidence.
+- Start large reviews with paths. Highlight edits made after a human review. Keep file marks explicit and describe gaps in coverage.
+- Show the destination and selected versions before confirming a partial commit. Reuse the exact preview when handing off notes.
 - Distinguish unread work from uncommitted files. Keep reviewed local edits easy to find.
 - Run AI only on a click using the chosen writer or reviewer. Keep direct APIs limited to drafts. Return feedback to the user's coding tool.
 
@@ -34,5 +36,7 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 Dark, light and system themes, a colorblind diff palette, keyboard navigation with discoverable shortcuts, and reduced motion are part of v1.
 
 ## Evidence on Hand
+
+[Workflow decisions and captures](docs/design/WORKFLOW-AUDIT.md) and [research](docs/research/13-ai-workflow-audit.md) cover the current application.
 
 [The original brief and user feedback](AGENTS.md), [the handoff](HANDOFF.md), [the feature list](docs/FEATURES.md), and [the archived prototypes](docs/design/README.md) record the product decisions.

@@ -1,5 +1,7 @@
 # Reviewing work across coding tools
 
+> The [follow-up audit](WORKFLOW-AUDIT.md) supersedes the large-review defaults, notes breakpoint, counts, preview behavior and captures below. This page preserves the first pass.
+
 December 12, 2026 · [Research and sources](../research/12-parallel-review.md) · [Previous design](archive/2026-12-12-one-page/README.md) · [Verification](../STATUS.md)
 
 Imagine coming back to three coding sessions. One tool committed its changes, another left two files on disk, and a third is still writing. The first thing to find is where to spend a few minutes reading. The next decision might be a note for the agent, another review, a small commit, or no action.
