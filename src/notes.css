@@ -12,7 +12,7 @@
 
 .sheet { display: grid; grid-template-columns: minmax(0, 1fr) var(--margin-width); min-height: 100%; }
 .sheet.one { grid-template-columns: minmax(0, 1fr); }
-.review-page .refresh-overlay { right: calc(var(--margin-width) + 16px); }
+.review-page:has(.sheet:not(.one)) .refresh-overlay { right: calc(var(--margin-width) + 16px); }
 
 .margin { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--panel); border-left: 1px solid var(--rule); font: 13px/19px var(--ui); color: var(--ink); }
 .margin-head { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; padding: 14px 16px 10px; background: var(--panel); color: var(--ink2); }
@@ -53,4 +53,16 @@
 @media (max-width: 1240px) {
   .shell { --margin-width: 288px; }
   .commands-trigger kbd { display: none; }
+}
+
+@media (max-width: 810px) {
+  .sheet { display: block; }
+  .sheet:not(.one) .page { padding-bottom: 40vh; }
+  .sheet .margin { position: sticky; z-index: 4; bottom: 0; max-height: 38vh; overflow-y: auto; border: none; border-top: 1px solid var(--rule); }
+  .margin .notes { min-height: auto !important; }
+  .margin .note { position: static; margin: 8px 12px; }
+  .margin .note::before { display: none; }
+  .margin .margin-head { padding-block: 6px; }
+  .margin .send { position: static; }
+  .review-page:has(.sheet:not(.one)) .refresh-overlay { right: 12px; bottom: 40vh; }
 }

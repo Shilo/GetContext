@@ -61,6 +61,7 @@ describe('the next step', () => {
     expect(nextStep(input({ status: status({ operation: 'merge', files: [file('a')] }) })).kind).toBe('blocked');
     expect(nextStep(input({ status: status({ branch: null, files: [file('a')] }) })).kind).toBe('blocked');
     expect(nextStep(input({ status: status({ files: [file('a'), file('b', 'conflict')] }) })).kind).toBe('blocked');
+    expect(nextStep(input({ status: status({ files: [file('b', 'conflict')] }) })).kind).toBe('blocked');
     expect(nextStep(input({ status: status({ hasRemote: false }) }))).toEqual({ kind: 'none' });
   });
 

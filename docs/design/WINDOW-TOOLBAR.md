@@ -1,6 +1,8 @@
 # Integrated Windows toolbar
 
-The app uses one 44-pixel top bar for checkout identity, Sync, Open in, Commands, and the three window buttons. Empty space between the checkout and actions drags the window. The window buttons occupy the far-right edge and are outside the review-control count. **Settings → Use Windows title bar** restores the system frame and saves the preference.
+The app uses one 48-pixel top bar for checkout identity, Sync, Open in, Commands, and the three window buttons. Empty space between the checkout and actions drags the window. The window buttons occupy the far-right edge and are outside the review-control count. **Settings → Use Windows title bar** restores the system frame and saves the preference.
+
+The verification below used the previous 44-pixel bar. Recheck the caption and drag region in WebView2 after the [December 12 layout change](PARALLEL-REVIEW.md).
 
 WebView2 verified keyboard minimize and maximize, mouse restore and close, the drag-region double-click action, a narrow window, and the persisted Windows title bar option. The test checked the actual Windows caption inset and minimized state. [Dark screenshot](screenshots/integrated-toolbar/changes-dark.png) · [Light screenshot with colorblind diff colors](screenshots/integrated-toolbar/changes-light-colorblind.png)
 

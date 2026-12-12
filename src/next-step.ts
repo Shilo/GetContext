@@ -43,9 +43,9 @@ export function nextStep(input: StepInput): Step {
   const files = commitFiles(status);
   const unpushed = !status.upstream || status.ahead > 0;
   if (status.operation) return { kind: 'blocked', text: `Finish the ${status.operation} in your agent or a terminal first` };
+  if (status.files.some((file) => file.kind === 'conflict')) return { kind: 'blocked', text: 'Resolve the conflicts first' };
   if (files) {
     if (!status.branch) return { kind: 'blocked', text: 'This folder is on no branch, so it can’t commit here' };
-    if (status.files.some((file) => file.kind === 'conflict')) return { kind: 'blocked', text: 'Resolve the conflicts first' };
     if (input.writing && !input.anyway) return { kind: 'writing', tool: input.tool, files };
     return { kind: 'commit', files };
   }

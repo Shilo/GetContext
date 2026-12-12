@@ -57,10 +57,8 @@ export function sections(page: ReviewPage, now = Date.now()): Section[] {
     const files = all.filter((item) => !item.file.generated);
     const generated = all.filter((item) => item.file.generated);
     if (section.kind === 'uncommitted') {
-      const counts = generated.length
-        ? `${plural(all.length, 'file')}: ${files.length} to read, ${generated.length} generated and folded below · `
-        : '';
-      return { key, title: 'Uncommitted', sub: `${counts}not committed yet`, files, generated };
+      const counts = [plural(all.length, 'file'), generated.length ? `${generated.length} generated` : ''].filter(Boolean);
+      return { key, title: 'Uncommitted', sub: counts.join(' · '), files, generated };
     }
     if (section.kind === 'earlier') {
       return { key, title: 'Earlier commits', sub: 'merged in, or older than the commits listed', files, generated };
@@ -154,8 +152,8 @@ export function doneMessage(page: ReviewPage, order: Entry[]): { title: string; 
   if (loose) {
     return {
       title,
-      text: `${plural(loose, 'file')} ${loose === 1 ? 'is' : 'are'} not committed yet. Commit at the top right commits ${loose === 1 ? 'it' : 'them'}.`,
+      text: `${plural(loose, 'file')} ${loose === 1 ? 'is' : 'are'} still uncommitted.`,
     };
   }
-  return { title, text: page.base ? `The commits are ready to push or to open as a pull request on ${page.base}.` : 'Nothing is left to do here.' };
+  return { title, text: page.base ? `No uncommitted files. Compared with ${page.base}.` : 'No uncommitted files.' };
 }

@@ -1,10 +1,12 @@
 # Concerns, open questions, and to-dos
 
-*The single place for what is unresolved. Last updated 2026-12-10 for the [work-first redesign](design/REDESIGN.md). When an item is resolved, move the decision into [PROPOSAL.md](PROPOSAL.md) or [FEATURES.md](FEATURES.md) and mark it done here.*
+*The single place for what is unresolved. Updated 2026-12-12. [TODO](../TODO.md) tracks outstanding work. When an item is resolved, move the decision into [PROPOSAL.md](PROPOSAL.md) or [FEATURES.md](FEATURES.md) and mark it done here.*
 
 ---
 
-## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(open, needs a dedicated review)**
+## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(participant testing open)**
+
+**December 12 review.** [Parallel review](design/PARALLEL-REVIEW.md) adopts the current-file action recommendation and uses the notes column for navigation when empty on wide screens. Filter counts are folders, file counts are paths. Validate that people distinguish these and can find an already-reviewed edit. The persistent control target is still exceeded. Test the cost of the extra choices against scan time and wrong-folder mistakes before removing direct access to AI help or hand-off.
 
 **Redesign update (2026-12-10):** the owner approved the work-first redesign and chose its layout. It tests better on finding parallel work and it puts more on screen than the target below allows. See [the redesign's standing against this concern](#work-first-redesign-approved-2026-12-10).
 
@@ -165,7 +167,7 @@ Where it stands against the success criteria above:
 Decisions that changed what this section recorded earlier:
 
 - **The sidebar opens on first run, then stays as the user left it.** This reverses "collapsed by default". The first-use tests favored open, and the header menu and the rail count work either way.
-- **The four sidebar categories are gone.** There is one list, Recent work, grouped by repository, with two folded lines under it.
+- **The four sidebar categories are gone.** Recent work groups folders by repository. On December 12, To review and Uncommitted replaced the two folded lines.
 
 The count is the open part. It is the owner's stated top concern and the approved design does not meet the number. Either the design comes down, or the target is restated for a screen whose content is a list of work.
 

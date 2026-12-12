@@ -61,8 +61,8 @@ describe('recent work', () => {
     expect(apiGroup.rows.map((row) => [row.letter, row.name, row.when, row.detail])).toEqual([
       ['', 'main', 'yesterday', '4 to review'],
     ]);
-    expect(work.quiet.map((repo) => repo.name)).toEqual(['docs']);
-    expect(work.quiet[0].checkoutId).toBe('docs-main');
+    expect(work.dirtyCount).toBe(2);
+    expect(workOrder(work, new Set(['errors']))).toEqual(['redesign', 'api-main']);
     expect(workOrder(work)).toEqual(['errors', 'redesign', 'api-main']);
   });
 
@@ -76,8 +76,12 @@ describe('recent work', () => {
 
     expect(work.groups[0].rows.map((row) => row.id)).toEqual(['redesign']);
     expect(work.count).toBe(1);
-    // Past the window, only work that could be lost stays reachable.
-    expect(work.older.map((row) => [row.repository, row.name, row.when])).toEqual([['storefront', 'error-pages', '3 days']]);
+    expect(work.uncommitted[0].rows.map((row) => row.id)).toEqual(['redesign', 'errors']);
+    const leftovers = recentWork([store], summaries(summary('idle', 50 * DAY, 0, 1),
+      summary('errors', 0, 0, 3, { lastChanged: null })), NOW);
+    expect(leftovers.count).toBe(0);
+    expect(leftovers.dirtyCount).toBe(2);
+    expect(leftovers.uncommitted[0].rows.map((row) => row.id)).toEqual(['idle', 'errors']);
     expect(recentWork([store], summaries(summary('redesign', edge - 60, 0, 4)), NOW).groups).toEqual([]);
     expect(recentWork([store], summaries({ ...summary('redesign', 0, 2), lastChanged: null }), NOW).groups).toEqual([]);
   });
@@ -116,7 +120,7 @@ describe('recent work', () => {
     const row = recentWork([repo], summaries(
       summary('detached', 60, 2, 2, { firstUncommitted: 'src/lib/cart/coupon.ts' }),
     ), NOW).groups[0].rows[0];
-    expect([row.letter, row.name, row.detail]).toEqual(['X', 'coupon.ts and 1 more', '2 to review · 2 uncommitted · no branch']);
+    expect([row.letter, row.name, row.detail, row.branchless]).toEqual(['X', 'coupon.ts and 1 more', '2 to review · 2 uncommitted', true]);
   });
 
   test('drops the tool prefix from a branch and follows the branch the checkout is on now', () => {
@@ -141,8 +145,8 @@ describe('recent work', () => {
 
     expect(work.groups.map((group) => [group.name, group.qualifier])).toEqual([['storefront', 'north'], ['storefront', 'south']]);
     expect(work.groups[0].rows.map((row) => [row.name, row.folder, row.detail])).toEqual([
-      ['coupon.ts', 'blue/storefront', '1 to review · 1 uncommitted · no branch · folder blue/storefront'],
-      ['coupon.ts', 'amber/storefront', '1 to review · 1 uncommitted · no branch · folder amber/storefront'],
+      ['coupon.ts', 'blue/storefront', '1 to review · 1 uncommitted'],
+      ['coupon.ts', 'amber/storefront', '1 to review · 1 uncommitted'],
     ]);
     expect(work.groups[1].rows[0].folder).toBe('');
   });
@@ -152,10 +156,10 @@ describe('recent work', () => {
     const repo = repository('storefront', [checkout('store-main', 'main', null, true), gone]);
     const all = summaries(summary('gone', 60, 2, 2), summary('store-main', 60, 1, 0, { branch: 'main' }));
     expect(recentWork([repo], all, NOW).groups[0].rows.map((row) => row.id)).toEqual(['store-main']);
-    expect(recentWork([{ ...repo, hidden: true }], all, NOW)).toMatchObject({ groups: [], quiet: [], count: 0 });
+    expect(recentWork([{ ...repo, hidden: true }], all, NOW)).toMatchObject({ groups: [], uncommitted: [], dirtyCount: 0, count: 0 });
     const offline = recentWork([{ ...repo, available: false }], all, NOW);
     expect(offline.groups).toEqual([]);
-    expect(offline.quiet.map((item) => [item.name, item.available])).toEqual([['storefront', false]]);
+    expect(offline.dirtyCount).toBe(0);
   });
 
   test('keeps rows where they are while the pointer is over the list', () => {

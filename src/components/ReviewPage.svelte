@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { Check, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
+  import { ArrowRight, ListTree, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
   import { onDestroy, tick } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
+  import { innerWidth } from 'svelte/reactivity/window';
+  import type { WorkRow } from '../recent-work';
+  import ReviewOutline from './ReviewOutline.svelte';
   import AiHelp from './AiHelp.svelte';
   import FileBlock from './FileBlock.svelte';
   import NotesMargin from './NotesMargin.svelte';
@@ -15,7 +18,7 @@
   import { bytesOf, textOf } from '../review-client';
   import type { PageFile, ReviewClient, ReviewPage } from '../review-client';
   import type { AgentTool } from '../client';
-  import { lineKey } from '../diff/viewer';
+  import { lineKey } from '../diff/line';
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import { fromClaude, lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
   import type { Note, NoteTarget, PromptContext } from '../notes';
@@ -29,7 +32,7 @@
   import '../notes.css';
   import '../ai-review.css';
 
-  let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions,
+  let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
     notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
     page: ReviewPage;
@@ -45,6 +48,8 @@
     onPage: (page: ReviewPage) => void;
     notify: (message: string) => void;
     tabs: Snippet;
+    nextReview: WorkRow | undefined;
+    onNextReview: () => void;
     actions?: Snippet;
     /** This checkout's notes; undefined until they are read. */
     notes: readonly Note[] | undefined;
@@ -143,6 +148,9 @@
   const unreadNow = $derived(order.filter((item) => toRead(item.file)));
   let findingAt = -1;
   const done = $derived(doneMessage(page, order));
+  const current = $derived(order.find(item => item.key === at) ?? unreadNow[0] ?? order[0]);
+  const hasNotes = $derived(Boolean(shownNotes.length || findings.length || compose));
+  const outline = $derived(!hasNotes && !walk && (innerWidth.current ?? 0) >= 1340);
   const chipLabel = $derived(chipText(order, at));
   const isOpen = (key: string, byDefault: boolean, on: string) => {
     const choice = chosen.get(key);
@@ -163,9 +171,12 @@
   }
 
   async function jump(key: string, focus = false) {
-    const item = order.find((entry) => entry.key === key);
+    const item = order.find((entry) => entry.key === key)
+      ?? list.flatMap(section => section.generated).find(entry => entry.key === key);
     const section = list.find((entry) => entry.key === item?.section);
     if (section && !sectionOpen(section)) foldSection(section);
+    if (item?.file.generated) chosen.set(`gen\0${item.section}`, { open: true, on: 'generated' });
+    else if (item && focus && !fileOpen(item)) chosen.set(item.key, { open: true, on: item.file.state });
     at = key;
     await tick();
     const element = blocks[key]?.element();
@@ -409,6 +420,7 @@
   let gone = false;
   onDestroy(() => {
     gone = true;
+    cancelAnimationFrame(frame);
     if (aiRequest !== undefined && aiState?.busy) void stopClaude();
   });
 
@@ -453,7 +465,7 @@
     menuPlace = under(chip, 460);
     menuOpen = true;
     menu.showModal();
-    menu.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+    void tick().then(() => menu.querySelector('input')?.focus());
   }
 
   function choose(key: string) {
@@ -467,10 +479,10 @@
 <div class="review-page">
   <div class="page-bar">
     {@render tabs()}
-    {#if order.length}
+    {#if page.sections.length && !outline}
       <button class="chip quiet file-chip" bind:this={chip} aria-haspopup="dialog" aria-controls="file-menu"
-        title="Jump to a file (J and K step through them)" onclick={showMenu}>
-        <span>{chipLabel}</span><ChevronDown />
+        title={`Changes overview · ${chipLabel || 'Generated files'} · J and K step through files`} onclick={showMenu}>
+        <ListTree /><span>{(innerWidth.current ?? 0) <= 1120 ? 'Overview' : chipLabel || 'Generated files'}</span><ChevronDown />
       </button>
     {/if}
     <span class="grow"></span>
@@ -485,12 +497,15 @@
 
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
-    <div class={['sheet', { one: !page.sections.length }]} {@attach (node) => {
+    <div class={['sheet', { one: !page.sections.length || (!hasNotes && !outline) }]} {@attach (node) => {
       const moved = () => { layout += 1; };
       node.addEventListener('igc-layout', moved);
       return () => node.removeEventListener('igc-layout', moved);
     }}>
     <div class="page" bind:this={pageElement}>
+      {#if !outline && !hasNotes && order.length}
+        <p class="note-tip">Click a line to leave a note for {route.tool}.</p>
+      {/if}
       {#if !page.sections.length}
         <div class="blank">
           {#if page.base}
@@ -504,7 +519,7 @@
       {/if}
       {#snippet fileBlock(item: Entry)}
         <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
-          {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
+          current={item.key === current?.key} {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
           onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
           onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
       {/snippet}
@@ -515,7 +530,7 @@
           <button onclick={() => foldSection(section)} aria-expanded={open}>
             {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
             <span class="title">{section.title}</span>
-            <span class="sub">{complete ? `${plural(section.files.length, 'file')} reviewed · ` : ''}{section.sub}</span>
+            <span class="sub">{complete ? `${plural(section.files.length, 'file')} reviewed` : section.sub}</span>
             {#if section.sha}<span class="sha">{section.sha}</span>{/if}
           </button>
         </h2>
@@ -583,8 +598,19 @@
           <p>{done.text}</p>
         </div>
       {/if}
+      {#if nextReview && (done || !page.sections.length)}
+        <div class="next-review">
+          <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts="Control+Shift+J">
+            Next review <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
+          </button>
+        </div>
+      {/if}
     </div>
-    {#if page.sections.length}
+    {#if outline && page.sections.length}
+      <aside class="review-outline" aria-label="Changes overview">
+        <ReviewOutline {list} current={current?.key} base={page.base} tool={route.tool} onChoose={(key) => void jump(key, true)} />
+      </aside>
+    {:else if hasNotes}
       <NotesMargin notes={shownNotes} {findings} {reviewer} onKeep={(finding) => void keepFinding(finding)}
         onDismiss={(finding) => {
           onAi(checkoutId, (state) => dismiss(state, finding));
@@ -612,23 +638,6 @@
   onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
-    <div class="pop-content">
-      <div class="scroll">
-        {#each list.filter((section) => section.files.length) as section (section.key)}
-          <h2>{section.title}</h2>
-          {#each section.files as item (item.key)}
-            <button class="menu-item file-row-menu" aria-current={item.key === at ? 'true' : undefined} onclick={() => choose(item.key)}>
-              <span class="two">
-                <b class={{ read: !toRead(item.file) }}>{item.name}</b>
-                <span>{item.directory}{item.file.status === 'added' ? ' · new file' : ''}</span>
-              </span>
-              {#if item.file.state === 'changedSinceSeen'}<span class="tag">Changed since you read it</span>{/if}
-              <span class="tick">{#if item.file.state === 'seen'}<Check />{/if}</span>
-            </button>
-          {/each}
-        {/each}
-      </div>
-      <p class="hint keys"><kbd>J</kbd> <kbd>K</kbd> next and previous file</p>
-    </div>
+    <ReviewOutline {list} current={current?.key} base={page.base} tool={route.tool} onChoose={choose} popup />
   {/if}
 </dialog>

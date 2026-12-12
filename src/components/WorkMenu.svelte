@@ -2,7 +2,7 @@
   import { Search } from '@lucide/svelte';
   import WorkList from './WorkList.svelte';
   import { menuKeys, under } from './menu';
-  import { RECENT_WORK_DAYS, holdOrder } from '../recent-work';
+  import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
   let { work, selectedId, checking, writing, onOpen, onSearch }: {
@@ -19,8 +19,7 @@
   // The list as it was when the menu opened. Rows do not move while it is open.
   let opened = $state.raw<RecentWork>();
   // A list that was still empty when the menu opened shows rows as they arrive.
-  const shown = $derived(!opened ? undefined : opened.groups.length ? holdOrder(opened, work) : work);
-  const quiet = $derived(work.quiet.length);
+  const shown = $derived(!opened ? undefined : holdOrder(opened, work));
 
   export function show(anchor: HTMLElement) {
     opened = work;
@@ -48,17 +47,11 @@
     <div class="pop-content">
       <h2>Recent work</h2>
       <div class="scroll">
-        {#if shown.groups.length}
-          <WorkList work={shown} {selectedId} {writing} onOpen={(id) => choose(() => onOpen(id))} />
-        {:else}
-          <p class="hint" role="status">
-            {checking ? 'Checking your folders…' : `Nothing to review from the last ${RECENT_WORK_DAYS} days.`}
-          </p>
-        {/if}
+        <WorkList work={shown} {checking} {selectedId} {writing} onOpen={(id) => choose(() => onOpen(id))} />
       </div>
       <button class="menu-item" onclick={() => choose(onSearch)}>
         <Search />
-        <span>{quiet ? `Search ${quiet} other ${quiet === 1 ? 'repository' : 'repositories'}…` : 'Search all repositories…'}</span>
+        <span>Search all repositories…</span><kbd>Ctrl P</kbd>
       </button>
     </div>
   {/if}

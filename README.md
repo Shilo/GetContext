@@ -1,18 +1,30 @@
 # Intuitive Git Client
 
-A Windows desktop client for reviewing Git changes across repositories and agent worktrees. Add a parent folder to discover repositories and linked checkouts. **Recent work** lists every folder with files to review, grouped by repository. The repository name in the header opens the same list, with a search of every checkout by repository, branch, or path.
+A Windows desktop companion for reviewing changes across repositories and agent worktrees. Add a parent folder to discover projects and their linked checkouts. Each review stays in one folder, even when several coding tools are working at once.
 
 Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a Git repository. Paste its URL, choose a parent folder, and confirm the new checkout’s name. The clone appears in your workspace when it’s ready.
 
-## Review changes
+## Pick up where an agent left off
 
-- **Changes** shows live local edits in a unified diff. Apply the refresh cue when you’re ready to see incoming changes.
+1. In **Recent work**, choose **To review** for folders with unread changes from the last three days. Choose **Uncommitted** for local edits of any age, including files you already reviewed. The two counts are folders. Each row counts files.
+2. Open a row to read local edits followed by commits. Use the overview beside the diff or the file menu above it to jump to a path. **J** and **K** step between files. Apply the refresh cue when ready to see incoming edits.
+3. Click a line to leave a note. Preview the combined prompt before copying it back to your coding tool. The hand-off button says whether it also opens that folder.
+4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. **Ctrl+P** searches all checkouts by repository, branch, tool or path.
+
+## Commit only what you intend
+
+**Commit N files** includes all eligible changed paths. When the configured AI writer is available, clicking it drafts and commits in one flow. Otherwise the message form opens. For a subset, open the arrow beside Commit and choose **Choose which files to commit**. Check the selected paths and staged or working versions. Generate a message for just that selection or write it yourself, then confirm **Commit**. A normal commit stays local.
+
+**Settings → AI** controls the writer and reviewer. Review findings and a guided reading order are optional. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
+
+## Other tools
+
 - **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews.
-- **Recent work** lists the checkouts with unreviewed files that changed in the last 3 days. A row shows the agent tool’s letter, the branch, when it last changed, and the files to review and uncommitted. Older uncommitted work and the other repositories wait in two folded lines. Hide the sidebar with **Ctrl+\\**; it opens as you left it.
+- **Ctrl+\\** toggles the sidebar. The repository menu also lists work and links to all checkouts.
 - **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
 - **Free up space** inventories known worktrees and build folders. It reports measured file lengths and reasons a folder needs review.
 
-Use **Ctrl+K** to find commands. Settings has light, dark, and system themes, a colorblind diff palette, and control over automatic viewed marks. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
+Use **Ctrl+K** to find commands. Settings has light, dark, and system themes, and a colorblind diff palette. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
 
 ## Run on Windows
 
@@ -25,7 +37,7 @@ npm run tauri dev
 
 Build a local NSIS installer with `npm run tauri build -- --bundles nsis`. Cargo puts the bundle under `src-tauri/target/release/bundle/nsis`.
 
-This build uses manual commit messages and copy-path handoff for agent apps. Cleanup is an inventory. The project status lists the remaining Windows verification and release gates. [Project status](docs/STATUS.md)
+Cleanup is an inventory. See [current design and screenshots](docs/design/PARALLEL-REVIEW.md) and [Windows verification and release gates](docs/STATUS.md).
 
 ## Verify changes
 

@@ -1,5 +1,7 @@
 # Design
 
+Start with [the current review design](PARALLEL-REVIEW.md) for the application, [screenshots](screenshots/parallel-review/) and [research](../research/12-parallel-review.md). The interactive prototype below preserves the earlier December 10 decisions.
+
 | Path | What it is |
 |---|---|
 | [redesign/ui/](redesign/ui/index.html) | The **working** prototype: the work-first redesign in the layout the owner chose, dark and light. [How to open each state](redesign/README.md#the-chosen-ui). |
@@ -26,6 +28,7 @@
 | [2026-11-30-v0.2-three-pane](archive/2026-11-30-v0.2-three-pane/README.md) | Three panes (sidebar · list · diff), tabs, visible commit box, cross-repo "What's new" | Function is right, but too much on screen. The **collapsed icon-rail sidebar is the preferred default**. The sidebar categories are confusing |
 | [2026-11-30-v0.2-cleanup-baseline](archive/2026-11-30-v0.2-cleanup-baseline/README.md) | Handoff baseline with unified diff, Settings in the rail, and Free up space | The simplicity review carries forward the feedback on the three-pane attempt. The cleanup screen awaits evaluation |
 | [2026-12-10-checkout-picker](archive/2026-12-10-checkout-picker/README.md) | One `repo · branch` picker, collapsed rail, visible Open in, AI-first commit, 12 controls | Calm, but branches and worktrees took extra switching to find. Replaced by the work-first redesign |
+| [2026-12-12-one-page](archive/2026-12-12-one-page/README.md) | One page prototype and application captures before the review changes | The owner requested faster overviews across projects and a way to handle leftover edits. Participant evaluation is open. |
 
 ## Rule for new design directions
 The same rule applies to the working prototype in `redesign/ui/`: archive it before a new direction replaces it.

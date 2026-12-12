@@ -10,7 +10,7 @@ The web interface runs in a Windows desktop app with local filesystem and Git ac
 
 ## Stack
 
-The handoff specifies Tauri 2, Rust, Svelte 5, TypeScript, Vite, the system Git CLI, and SQLite. Phase 0 measures the Windows shell and compares diff viewers before the design becomes app code.
+The Windows client uses Tauri 2, Rust, Svelte 5, TypeScript, Vite, the system Git CLI, SQLite and a lazy-loaded Pierre diff viewer.
 
 ## Users
 
@@ -26,7 +26,8 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 - Put the changes and diff first. Use progressive disclosure for secondary actions and show a unified diff by default.
 - Use Git blob IDs to carry review state with the content across commits and rebases.
 - Run background Git reads without optional locks. Git writes require an explicit action, and cleanup requires fresh evidence.
-- Use local agent tooling for commit messages and hand-offs. Preserve the user's agent workflow and credentials.
+- Distinguish unread work from uncommitted files. Keep reviewed local edits easy to find.
+- Run AI only on a click using the chosen writer or reviewer. Keep direct APIs limited to drafts. Return feedback to the user's coding tool.
 
 ## Accessibility & Inclusion
 

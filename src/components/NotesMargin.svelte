@@ -56,7 +56,7 @@
     if (!composeKey) return;
     draft = '';
     empty = false;
-    void tick().then(() => field?.focus({ preventScroll: true }));
+    void tick().then(() => field?.focus({ preventScroll: window.innerWidth > 810 }));
   });
 
   // Cards sit beside their lines, and move when the lines do.
@@ -129,9 +129,6 @@
     <h2>Notes for {route.tool}</h2>
     {#if notes.length || findings.length}
       <span class="count">{[notes.length ? plural(notes.length, 'note') : '', findings.length ? `${findings.length} flagged by ${reviewer}` : ''].filter(Boolean).join(' · ')}</span>
-    {/if}
-    {#if !notes.length && !findings.length && !compose}
-      <p>Click a line of code to leave a note for {route.tool}. Notes collect here, each with its file and line, and go to {route.tool} together.</p>
     {/if}
   </div>
   <div class="notes" bind:this={box} style={`min-height: ${bottom}px`}>

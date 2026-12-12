@@ -365,7 +365,7 @@ async function checkShell(page, fixture, screenshotDir) {
     .and(side.locator(`[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`));
   await expect(row, 'Recent work should list the dirty T3 worktree').toBeVisible(wait);
   await expect(row.locator('.name')).toHaveText('dirty', wait);
-  await expect(side.locator('.side-head .count')).toHaveText(/^[1-9]\d* to review$/, wait);
+  await expect(side.locator('.work-filters .count')).toHaveText(/^To review\s*[1-9]\d*$/, wait);
   await row.click(wait);
   const folderOf = page.locator('.branch-trigger');
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
@@ -770,7 +770,6 @@ async function checkNotes(page, appData, screenshotDir) {
     }
   };
   const margin = page.getByRole('complementary', { name: /^Notes for / });
-  await expect(margin).toBeVisible(wait);
   const line = page.locator('.review-page .viewport:not(.waiting) [data-line-type="change-addition"]').first();
   await line.click(wait);
   const field = margin.getByRole('textbox');

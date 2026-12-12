@@ -214,8 +214,8 @@
   const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
   const previousCheckout = $derived(choices.find(({ checkout, repository }) =>
     checkout.id === previousCheckoutId && checkout.available && repository.available));
-  const nextChangingCheckout = $derived.by(() => {
-    const order = workOrder(work);
+  const nextReviewId = $derived.by(() => {
+    const order = workOrder(work, writingIds);
     const index = targetId ? order.indexOf(targetId) : -1;
     return order.slice(index + 1).concat(order.slice(0, Math.max(index, 0))).find((id) => id !== targetId);
   });
@@ -780,9 +780,9 @@
   }
 
   const actions = $derived([
-    { label: 'Switch checkout', run: () => picker.show(target?.repository.id), enabled: Boolean(choices.length) },
+    { label: 'Switch checkout', run: () => picker.show(target?.repository.id), shortcut: 'Ctrl+P', enabled: Boolean(choices.length) },
     { label: 'Previous checkout', run: () => { if (previousCheckout) selectCheckout(previousCheckout.checkout.id); }, enabled: Boolean(previousCheckout), shortcut: 'Ctrl+Shift+L' },
-    { label: 'Next changing checkout', run: () => { if (nextChangingCheckout) selectCheckout(nextChangingCheckout); }, enabled: Boolean(nextChangingCheckout) },
+    { label: 'Next folder to review', run: openNextReview, shortcut: 'Ctrl+Shift+J', enabled: Boolean(nextReviewId) },
     { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
     { label: 'Clone repository', run: () => clone.show(), enabled: desktop && !initializing },
     { label: 'Hide current repository', run: () => { if (target) return setHidden(target.repository, true); }, enabled: Boolean(target) },
@@ -795,8 +795,23 @@
     { label: 'Free up space', run: showCleanup, enabled: desktop },
   ].filter((action) => action.enabled && action.label.toLowerCase().includes(commandQuery.trim().toLowerCase())));
 
+  function openNextReview() {
+    if (nextReviewId) openWork(nextReviewId);
+  }
+
   function handleKeys(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+    if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p' && choices.length) {
+      event.preventDefault();
+      picker.show(target?.repository.id);
+      return;
+    }
+    if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'j' && nextReviewId
+        && !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) {
+      event.preventDefault();
+      openNextReview();
+      return;
+    }
     if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'l' && previousCheckout) {
       event.preventDefault();
       selectCheckout(previousCheckout.checkout.id);
@@ -834,7 +849,7 @@
           title={`${target.repository.path} · switch to other work`}
           onclick={() => { if (checkoutTrigger) workMenu.show(checkoutTrigger); }}
         >
-          <b>{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
+          <FolderGit2 /><b>{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
           <ChevronDown />
         </button>
         <button
@@ -849,6 +864,7 @@
           <span class="branch">{#if branchSlash}<span class="prefix">{targetName.slice(0, branchSlash)}</span>{/if}{targetName.slice(branchSlash)}</span>
           <ChevronDown />
         </button>
+        {#if target.checkout.tool}<span class="where">{toolNames[target.checkout.tool]}</span>{/if}
         {#if where}<span class="where">{where}</span>{/if}
       </div>
     {:else}
@@ -881,7 +897,6 @@
     <WorkSidebar
       {work}
       selectedId={page === 'review' ? targetId : undefined}
-      selectedRepositoryId={page === 'review' ? target?.repository.id : undefined}
       checking={initializing || workBusy}
       writing={writingIds}
       settingsOpen={page === 'settings'}
@@ -1014,6 +1029,8 @@
                 {theme}
                 {colorblind}
                 context={`${target.repository.name} · ${checkoutLabel(target.checkout)}\n${target.checkout.path}`}
+                nextReview={nextReviewId ? work.all.get(nextReviewId) : undefined}
+                onNextReview={openNextReview}
                 updated={pendingFiles}
                 onRefresh={applyStatus}
                 onPage={(next) => pages.set(target.checkout.id, next)}
@@ -1099,7 +1116,7 @@
             <p role="status">Repositories will appear as they’re found.</p>
           {:else}
             <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
-            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Choose a project folder or a parent folder to discover its repositories and linked worktrees.'}</p>
+            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Add the folder where you keep your projects. We’ll find the repositories inside it and the worktrees your coding tools use, even in other folders.'}</p>
             <div class="empty-actions">
               <button class="button primary" onclick={chooseFolder} disabled={choosing}>
                 <FolderPlus /> {choosing ? 'Opening picker…' : 'Add folder'}

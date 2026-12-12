@@ -37,7 +37,7 @@ describe('the one-page review', () => {
   it('groups files: Uncommitted first, then each commit, with generated files apart and not counted', () => {
     const list = sections(sample(), NOW);
     expect(list.map((section) => section.title)).toEqual(['Uncommitted', 'Add a cart', 'Add coupons']);
-    expect(list[0].sub).toBe('not committed yet');
+    expect(list[0].sub).toBe('2 files');
     expect(list[1].sub).toBe('committed 2 h ago');
     expect(list[1].sha).toBe('ccccccc');
     expect(list[2].files.map((item) => item.path)).toEqual(['src/coupon.ts']);
@@ -48,7 +48,7 @@ describe('the one-page review', () => {
 
   it('says how many generated files an Uncommitted section folds', () => {
     const list = sections(page([{ kind: 'uncommitted', files: [file('a.ts'), file('yarn.lock', { generated: true })] }]), NOW);
-    expect(list[0].sub).toBe('2 files: 1 to read, 1 generated and folded below · not committed yet');
+    expect(list[0].sub).toBe('2 files · 1 generated');
   });
 
   it('folds a commit once every file in it is reviewed', () => {
@@ -99,15 +99,15 @@ describe('the one-page review', () => {
     expect(chipText(order, undefined)).toBe('All 4 files reviewed');
     expect(doneMessage(done, order)).toEqual({
       title: 'All 4 files are reviewed',
-      text: '2 files are not committed yet. Commit at the top right commits them.',
+      text: '2 files are still uncommitted.',
     });
     const committed = allSeen(page([commit('c'.repeat(40), 'One', [file('a.ts', { source: 'committed' })])]));
     expect(doneMessage(committed, readingOrder(sections(committed, NOW)))).toEqual({
       title: 'The file is reviewed',
-      text: 'The commits are ready to push or to open as a pull request on main.',
+      text: 'No uncommitted files. Compared with main.',
     });
     const onBase = { ...committed, base: null };
-    expect(doneMessage(onBase, readingOrder(sections(onBase, NOW)))?.text).toBe('Nothing is left to do here.');
+    expect(doneMessage(onBase, readingOrder(sections(onBase, NOW)))?.text).toBe('No uncommitted files.');
     expect(doneMessage(sample(), readingOrder(sections(sample(), NOW)))).toBeUndefined();
   });
 

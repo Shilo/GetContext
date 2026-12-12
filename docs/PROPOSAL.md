@@ -1,6 +1,6 @@
 # Proposal: a lightweight, multi-repo Git client for the AI-agent era
 
-*Status: design spike **v0.2**, 2026-11-30. Synthesized from the five research docs in [`research/`](research/) and revised after the adversarial review in [`research/06-challenge-review.md`](research/06-challenge-review.md) (see §10, decision log). **Amended 2026-12-10** by the [work-first redesign](design/REDESIGN.md) the owner approved: see the [last table of §10](#work-first-redesign-2026-12-10). The redesign is prototyped and not built; [STATUS.md](STATUS.md) says what the app does today.*
+*Status: design spike **v0.2**, 2026-11-30. Synthesized from the five research docs in [`research/`](research/) and revised after the adversarial review in [`research/06-challenge-review.md`](research/06-challenge-review.md) (see §10, decision log). **Amended 2026-12-10** by the [work-first redesign](design/REDESIGN.md) the owner approved: see the [last table of §10](#work-first-redesign-2026-12-10). The five steps are implemented, with [parallel review amendments on 2026-12-12](design/PARALLEL-REVIEW.md). [STATUS.md](STATUS.md) says what the app does today.*
 
 > **Pitch:** *Every repo under your folders, and every worktree your agents spin up, in one calm, fast window. See what changed, read it, commit it, push it. No VS Code required.*
 
@@ -17,7 +17,7 @@
 | "Auto-discovering repos from a parent folder is the novel idea." | Fork, Tower, SourceGit, GitKraken and Sourcetree (Mac) already offer a **one-shot scan**. Nobody keeps discovery **live** or shows changes **across** repos. ([01 §1, §7](research/01-competitive-landscape.md)) | Discovery is table stakes, but make it live and instant (177 repos in **0.2 s** here). The wedge is what sits on top of it. |
 | "The human reviews diffs per commit." | Agent tools moved review to **uncommitted worktree changes**. Here, **45 of 142 checkouts** and **39 of 91 agent worktrees** are dirty. ([02 §2](research/02-ai-workflow.md)) | Uncommitted changes are as important as history, so the **commit path belongs in v1**. |
 | "Organize by repo and branch." | There are **91 linked worktrees across 10 repos**: 74% T3 Code, then Claude and Codex. Codex keeps worktrees in `~/.codex/worktrees`, **outside any parent folder**. | Model it as **Root folder → Repo → Worktree**. List worktrees by reading `.git/worktrees`, not by walking the disk. Show them as "repo · branch" rows. |
-| "Integrate with AI tools." | Every vendor ships its own orchestrator, and each review pane sees only **its own** sessions. Agents almost never appear as the git *author*. Trailers are inconsistent: about 26% of commits per repo carry an AI marker (median), 66% by commit count. | **Agent-agnostic.** Detect agents, never launch or host them. Integrate through clipboard prompts and "Open in…" launchers. **No built-in LLM.** |
+| "Integrate with AI tools." | [Agent tools already offer review](research/12-parallel-review.md). A local checkout can include changes from several sessions. Git authorship and trailers are unreliable signals for identifying the tool. | **Agent-agnostic.** Use local Git state for navigation, give feedback via clipboard and Open in, and run selected AI routes only on a click. |
 | "Is GitButler or GitKraken already this?" | GitButler uses the same stack but is single-project, built on virtual branches, and Fair Source. GitKraken is per-repo and heavy. | The open space: **multi-repo + worktree-aware + lightweight + "what's new" state**. |
 | "Tauri is far lighter than Electron." | On Windows, WebView2 *is* Chromium, so idle RAM is about the same as Electron. Tauri's real wins are a **~4–10 MB installer** and a **Rust core**. VS Code here used **945 MB working set / 2.18 GB private**. | Keep Tauri. Make it light through **architecture**, and **measure** before setting a budget. |
 
@@ -45,10 +45,10 @@
 | # | Feature | Notes |
 |---|---|---|
 | 1 | **Root folders + live discovery** | Add 1..n folders. Pass 1 stops at each repo root and streams results. Worktrees are read from `.git/worktrees`, submodules from `.gitmodules`. Root folders are watched for new or removed repos. Ignored nested repos are hidden; "Scan inside repos" is a manual action. |
-| 2 | **Sidebar: Recent work** (redesign) | Every piece of work with unread files that changed in the last 3 days, grouped by repository, at most 5 rows each. A row shows a tool letter, the branch or the work's name, its age and what is left to read; never hex folder names. The repository heading opens the main folder. "Older uncommitted work" and "Other repositories" are folded lines. Open on first run, then as the user left it; collapsed, a rail with Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
-| 3 | **Work view** (default, redesign) | Header `repo ▾ · branch ▾`: the repository name opens Recent work, the branch name switches this folder's branch. Tabs **Review · History · Files**. |
+| 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
+| 3 | **Work view** (default, redesign) | Header `repo ▾ · branch ▾`: the repository name opens Recent work, the branch name opens folder details and linked checkout navigation. Branch switching remains pending. Tabs **Review · History · Files**. |
 | 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
-| 5 | **✦ The next step: AI-first commit, then pull request** (commit at the user's request after v0.2; one button and pull request from the redesign) | One button at the top right: "✦ Commit N files", then "✦ Open pull request", then the pull request's status. The user's agent CLI writes the message, title and description; `gh` opens the pull request. **Edit message** (amend, while unpushed) and **Undo** follow a commit. Writing by hand, choosing files and "push only" are in the menu beside the button, and manual fields are the default only if no agent CLI is installed. The button waits while an agent is still writing, with "Commit anyway". Lock-aware; hook output shown. See [FEATURES §1.5](FEATURES.md), [CONCERNS §2](CONCERNS.md) and [§2b](CONCERNS.md). |
+| 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Commit anyway". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
@@ -89,7 +89,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Git install | **System Git for Windows ≥ 2.37**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
 | Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
-| Fonts | **Bahnschrift** for the UI and **Cascadia Code** for code, falling back to Segoe UI Variable and Consolas. Both ship with Windows 11, so nothing is bundled (redesign, 2026-12-10). | Lightness, native rendering, and a UI face that reads at small sizes | Bundled JetBrains Mono; bundling variable UI fonts |
+| Fonts | **Segoe UI Variable** for the UI and **Cascadia Code** for code, with Segoe UI, Cascadia Mono and Consolas fallbacks (2026-12-12). | Native rendering, no font payload and readable narrow rows | Bahnschrift and bundled fonts |
 | Packaging | NSIS per-user installer, Azure Artifact Signing, tauri-plugin-updater on GitHub Releases, winget via CI | Windows-first | — |
 
 **Budgets:** installer ≤ 10 MB; initial frontend ≤ 150 KB gzip; warm launch ≤ 1 s to cached projects; hot-repo refresh ≤ 100 ms p50. The idle target remains baseline + 60 MiB and ≤ 25% of like-for-like VS Code private working set. The [first shell run](spikes/tauri/README.md) measured 69.88 MiB and a 380.13 MiB VS Code snapshot, making roughly 95 MiB the stricter comparison on that session. Record the workload with the final app measurements. Measure post-reboot launch separately.
@@ -136,9 +136,9 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 **Review and next step (redesign, 2026-12-10):**
 
 - The Review is `git diff <merge-base>` against the base branch, plus untracked files from `git status`. The spike confirmed it is one continuous view across a commit ([research 10 §6.3](research/10-redesign-research.md)).
-- A piece of work is in Recent work when it has unread files and changed in the last 3 days. The window is one constant to tune.
+- A piece of work is in To review when it has unread files and changed in the last 3 days. The window is one constant to tune.
 - "Still writing" comes from the watcher: recent file events in that folder. While it holds, the next-step button waits and the branch menu will not switch that folder.
-- AI actions (commit message, pull request text, review findings, reading order) spawn the user's agent CLI on a click. Pull requests go through `gh pr create`.
+- AI actions use the chosen route on a click. Drafts can use a CLI or a direct API. Review and reading order use a read-only CLI. Pull requests go through `gh pr create`.
 - Pull request state is read through `gh` when a checkout is opened or fetched. Nothing polls in the background.
 - The manual pull request form offers generation when a verified CLI is available. It fills the fields and waits for a separate publish action.
 
@@ -188,22 +188,22 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 *Rewritten 2026-12-10 for the redesign. The earlier layout is in the [simplicity review](design/SIMPLICITY.md) and the [archive](design/archive/2026-12-10-checkout-picker/README.md).*
 
 - **Layout:** the owner chose "One page" ([REDESIGN §11](design/REDESIGN.md)).
-  - A top bar with `repo ▾ · branch ▾`, Search, the remote action, Open in, and the next-step button at the right.
-  - A Recent work sidebar, 304 px wide, or a 64 px rail when collapsed.
-  - One page for the open work, with the tabs Review · History · Files and a file menu in its bar.
-  - A 328 px margin beside the code for notes and AI findings, with the hand-off button under them.
+  - A 48 px top bar with `repo ▾ · branch ▾`, the remote action when applicable, Open in and Commands.
+  - A Recent work sidebar, 288 px wide, or a 64 px rail when collapsed.
+  - One page for the open work, with Review · History · Files, contextual review help and the next step on the right.
+  - The file overview uses the free 328 px margin at 1340 px and above. Notes and findings take priority. The file menu contains the same overview at other sizes and when the margin is occupied.
 - **Default screen:** the last work the user had open, on Review, with Recent work beside it. On first run the sidebar is open.
 - **Visual language:** *a calm reading surface with one loud thing on it.*
   - Navy-tinted neutrals in dark and light. No third theme.
   - **The next step is the only high-contrast (inverse) button on screen.**
-  - **One lettered disc per agent tool:** T for T3 Code (blue), C for Claude (orange), X for Codex (violet), an empty ring for none.
+  - **One lettered disc per agent tool:** T for T3 Code (blue), C for Claude (orange), X for Codex (violet), a branch icon for other folders.
   - **Amber means one of two things:** "changed since you read it" or "an agent is still writing".
-  - **Green and red are the diff only.** Blue is for notes and focus.
+  - Green and red identify additions and removals. Blue identifies selection, focus, notes and the primary action.
   - The dot in the sidebar is static. Only a status the user is waiting on moves.
-  - The colorblind diff mode (teal additions, orange deletions) is not drawn in this palette yet.
+  - Settings offers teal additions and orange deletions.
 - **Keyboard:**
   - Everything is reachable by mouse; shortcuts are accelerators, listed in the `?` sheet and in the palette.
-  - `J/K` between files, `Enter` on a code line to start a note, arrow keys in menus, `Ctrl+P` file, `Ctrl+K` / `Ctrl+Shift+P` palette. The rest of the list is not settled for the redesign.
+  - `J/K` between files, `Enter` on a code line to start a note, arrow keys in menus, `Ctrl+P` checkout search, `Ctrl+Shift+J` next review, `Ctrl+K` / `Ctrl+Shift+P` palette. The rest of the list is not settled for the redesign.
   - **Push has no default chord.** **Ctrl+Z is never git-undo.**
 - **Prototype:** [`design/redesign/ui/`](design/redesign/ui/index.html) (interactive, dark and light, simulated data). [Control counts and test results](design/REDESIGN.md#11-the-ui-round).
 
@@ -352,3 +352,17 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 | Fonts | Segoe UI Variable and bundled JetBrains Mono → **Bahnschrift and Cascadia Code**, both part of Windows 11 | Part of the chosen UI; nothing to bundle |
 | Session titles on rows | Open → **later, optional** | The design works on what Git knows |
 | AI routes (2026-12-11) | Claude Code subscription only, "no stored key" → **a chosen route per task: Claude Code, Codex, OpenCode, or the DeepSeek or OpenAI API for drafts; Claude Code or OpenCode for review. Keys only in Windows Credential Manager; no fallback between routes** | The owner asked for working Claude, Codex, OpenCode and DeepSeek paths in subscription and key modes. [Decision record](spikes/ai-commit/MODULAR-AI.md) |
+
+### Parallel review (2026-12-12)
+
+| Changed | From → To | Reason |
+|---|---|---|
+| Finding work | Two bottom disclosures → To review and Uncommitted filters, with Ctrl+P for all checkouts | Reviewed local edits were disappearing until they aged out. The filters answer different questions. |
+| Moving on | Palette-only next changing checkout → Next review and Ctrl+Shift+J | Move through multiple projects by explicit choice and skip recent writes. |
+| Reading | Empty margin → file overview on wide windows, compact menu otherwise | Show scope, reviewed count, generated paths and file states before deep reading, without model calls. |
+| Density | Repeated mark buttons → current, hover, focus and touch access | Preserve direct action on the active file. Use Segoe UI Variable for UI and Cascadia for code. |
+| Partial commits | Manual message only → optional draft on the exact prepared selection | Review and commit leftover files without including unrelated paths. Explicit form confirmation remains mandatory. |
+| Conflicts | Conflict-only state could suggest publication → blocked next step | A conflict is unresolved even when no path can be committed. |
+| Loading the viewer | Static import for note keys → shared line helper | Keep the diff renderer out of the entry script until a diff is mounted. |
+
+See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).

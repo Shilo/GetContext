@@ -47,6 +47,7 @@ type MockControls = {
   statusReads: string[];
   /** Request IDs the drafts started with, and the IDs Stop cancelled. */
   draftRequests: number[];
+  draftPaths: string[][];
   cancelledRequests: number[];
   workReads: string[][];
   patchReads: number;
@@ -87,6 +88,7 @@ async function openSearch(page: Page) {
 }
 
 interface MockOptions {
+  parallel?: boolean;
   /** The commit's source file starts unread instead of reviewed. */
   unreadCommit?: boolean;
   /** Review states by path, as the store would report them. */
@@ -122,9 +124,19 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     if (options.tool !== undefined) firstRepo.checkouts[1].tool = options.tool;
     let roots = cached ? [root] : [];
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
+    if (options.parallel) {
+      firstRepo.checkouts.push({ ...firstRepo.checkouts[1], id: 'forms', branch: 'claude/signup-validation',
+        path: 'C:\\Agents\\web-app\\signup', tool: 'claude' });
+      duplicateRepo.name = 'payments';
+      duplicateRepo.path = 'C:\\Work\\payments';
+      duplicateRepo.checkouts[0].path = duplicateRepo.path;
+      duplicateRepo.checkouts.push({ ...firstRepo.checkouts[1], id: 'billing', branch: null,
+        path: 'C:\\Agents\\payments\\retry', tool: 'codex' });
+    }
     const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark', ...saved } : {};
     const statusReads: string[] = [];
     const draftRequests: number[] = [];
+    const draftPaths: string[][] = [];
     const cancelledRequests: number[] = [];
     const workReads: string[][] = [];
     let patchReads = 0;
@@ -310,6 +322,13 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         workReads.push(ids);
         await held;
         for (const id of ids) {
+          if (options.parallel && (id === 'billing' || id === 'forms' || id === 'work-main')) {
+            const from = repositories.flatMap(repo => repo.checkouts).find(item => item.id === id)!;
+            update({ checkoutId: id, branch: from.branch, head: '42', toReview: id === 'work-main' ? 0 : 2,
+              uncommitted: id === 'forms' ? 0 : 1, firstUncommitted: id === 'billing' ? 'src/retry.ts' : null,
+              subject: null, lastChanged: Math.floor(Date.now() / 1000) - (id === 'work-main' ? 864000 : id === 'billing' ? 9000 : 3600) });
+            continue;
+          }
           const count = id === 'agent' ? files.length : 0;
           update({
             checkoutId: id, branch: id === 'agent' ? status.branch : 'main', head: '42', toReview: pageOf(id).toReview, uncommitted: count,
@@ -322,16 +341,21 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     };
     // Committing moves the chosen files into a commit at a new HEAD; Undo moves them back.
     let receipt: CommitReceipt | undefined;
+    const prepared = new Map<number, string[]>();
     window.__IGC_TEST_COMMIT__ ??= {
-      prepare: async (_id, chosen) => ({
-        id: made.length + 1,
-        files: chosen.map((item) => ({ path: encode(item.file.path), staged: false, patches: [{ source: 'unstaged' as const, text: '+x\n' }] })),
-      }),
-      confirm: async (_id, _confirmation, message) => {
-        const paths = files.map((file) => file.path);
+      prepare: async (_id, chosen) => {
+        const id = prepared.size + 1;
+        prepared.set(id, chosen.map(item => item.file.path));
+        return {
+          id,
+          files: chosen.map((item) => ({ path: encode(item.file.path), staged: item.staged, patches: [{ source: 'unstaged' as const, text: '+x\n' }] })),
+        };
+      },
+      confirm: async (_id, confirmation, message) => {
+        const paths = prepared.get(confirmation)!;
         const next = (made.length + 7).toString(16).padStart(40, 'c');
         made.push({ oid: next, subject: message.split('\n')[0], paths });
-        files = [];
+        files = files.filter(file => !paths.includes(file.path));
         head = next;
         ahead += 1;
         receipt = { oid: next, subject: message.split('\n')[0], message, hookWarnings: [] };
@@ -372,6 +396,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       draftCommit: async (_id, _confirmation, _route, request) => {
         calls.push(['draft commit']);
         draftRequests.push(request);
+        draftPaths.push(prepared.get(_confirmation)!);
         if (options.draftHold) await new Promise<void>((resolve) => { releaseDraft = resolve; });
         return { text: 'Polish the navigation\n\nThe header reads better.', fallback: null };
       },
@@ -403,7 +428,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       openPullRequest: async (_id, number) => { calls.push(['open', number]); },
     };
     window.mock = {
-      draftRequests,
+      draftRequests, draftPaths,
       cancelledRequests,
       write: () => invalidate({ checkoutIds: ['agent'], rootIds: [], writingIds: ['agent'] }),
       calls,
@@ -670,7 +695,7 @@ test('Recent work lists what there is to review and opens the row or the reposit
   await mockTransport(page, true);
   const side = page.getByRole('complementary', { name: 'Recent work' });
   await expect(side.getByRole('heading', { name: 'Recent work' })).toBeVisible();
-  await expect(side.getByText('1 to review', { exact: true })).toBeVisible();
+  await expect(side.getByRole('button', { name: 'To review 1' })).toBeVisible();
   // One call reads each repository's checkouts together, the main folder first.
   await expect.poll(() => page.evaluate(() => window.mock.workReads[0])).toEqual(['main', 'agent', 'work-main']);
 
@@ -693,17 +718,16 @@ test('Recent work lists what there is to review and opens the row or the reposit
   await row.click();
   await expect(branch).toHaveText('t3/nav-polish');
 
-  // A repository with nothing to review waits behind a folded line.
-  const other = side.getByRole('button', { name: 'Other repositories 1' });
-  await expect(other).toHaveAttribute('aria-expanded', 'false');
-  await other.click();
-  await side.getByRole('button', { name: /^web-app \(in Work\)/ }).click();
+  // Quiet repositories remain available by exact path from the header.
+  await openSearch(page);
+  await page.getByRole('combobox', { name: 'Search all checkouts' }).fill(duplicateRepo.path);
+  await page.keyboard.press('Enter');
   await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.path));
 
   // A second file changes what the row says without a new catalog read.
   await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
   await expect(row).toContainText('2 to review · 2 uncommitted');
-  await expect(side.getByText('1 to review', { exact: true })).toBeVisible();
+  await expect(side.getByRole('button', { name: 'To review 1' })).toBeVisible();
 });
 
 test('the sidebar opens as it was left, and the header menus work beside the rail', async ({ page }) => {
@@ -726,7 +750,7 @@ test('the sidebar opens as it was left, and the header menus work beside the rai
   await expect(menu).toBeHidden();
   await expect(branch).toHaveText('main');
   await page.locator('.repo-trigger').click();
-  await expect(menu.getByRole('button', { name: 'Search 1 other repository…' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /Search all repositories/ })).toBeVisible();
   await menu.getByRole('button', { name: /^nav-polish/ }).click();
   await expect(branch).toHaveText('t3/nav-polish');
 
@@ -836,9 +860,14 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   await expect(tab).toHaveText('Review');
   // With everything read, the page says what is left to do here.
   await expect(page.getByRole('status').filter({ hasText: 'All 3 files are reviewed' }))
-    .toContainText('2 files are not committed yet. Commit at the top right commits them.');
+    .toContainText('2 files are still uncommitted.');
   // Marking asks Recent work to count again: with nothing left to review, the row leaves the list.
   await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ })).toHaveCount(0, { timeout: 10_000 });
+
+  const sidebar = page.getByRole('complementary', { name: 'Recent work' });
+  await sidebar.getByRole('button', { name: 'Uncommitted 1' }).click();
+  await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toContainText('2 uncommitted');
+  await sidebar.getByRole('button', { name: 'To review 0' }).click();
 
   // Unfolding the commit and unmarking brings the file back.
   await commit.click();
@@ -861,7 +890,7 @@ test('opening and scrolling mark nothing: marking is explicit', async ({ page })
 });
 
 test('J and K step between files, and the file menu jumps to one', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 420 });
+  await page.setViewportSize({ width: 1140, height: 420 });
   await mockTransport(page, true, {}, { unreadCommit: true });
   const chip = page.locator('.file-chip');
   await expect(chip).toHaveText('File 1 of 2 · layout.ts');
@@ -885,7 +914,7 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   await chip.click();
   const menu = page.getByRole('dialog', { name: 'Files in this review' });
   await expect(menu.getByRole('heading')).toHaveText(['Uncommitted', 'Build navigation']);
-  await expect(menu.getByText('package-lock.json')).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: /package-lock.json.*Generated/ })).toBeVisible();
   await menu.getByRole('button', { name: /^nav\.ts/ }).click();
   await expect(menu).toBeHidden();
   await expect(chip).toHaveText('File 2 of 2 · nav.ts');
@@ -1311,9 +1340,9 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockTransport(page, true, {}, { notes: true, unreadCommit: true });
   const side = margin(page);
-  await expect(side.getByRole('heading', { name: 'Notes for T3 Code' })).toBeVisible();
-  await expect(side).toContainText('Click a line of code to leave a note for T3 Code.');
-  expect((await side.boundingBox())?.width).toBe(328);
+  const outline = page.getByRole('complementary', { name: 'Changes overview' });
+  await expect(outline).toContainText('Click a line to leave a note for T3 Code.');
+  expect((await outline.boundingBox())?.width).toBe(328);
 
   await addNote(page, 'src/layout.ts', 2, 'Name this after what it lays out.');
   await addNote(page, 'src/nav.ts', 3, 'Return the label from a shared helper.');
@@ -1365,7 +1394,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
 
   await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toBe(expected);
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied. Opening T3 Code.');
-  await expect(margin(page)).toContainText('Click a line of code to leave a note for T3 Code.');
+  await expect(outline).toContainText('Click a line to leave a note for T3 Code.');
   await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
   // T3 Code opens at the folder (verified 2026-12-10); the message is pasted.
@@ -1442,13 +1471,14 @@ test('where the app can open the tool at the folder, the button copies and opens
   await page.setViewportSize({ width: 1200, height: 800 });
   await mockTransport(page, true, { theme: 'light' }, { notes: true, tool: 'cursor' });
   // Below about 1240 px the margin narrows, and the page bar keeps its controls.
-  expect((await margin(page).boundingBox())?.width).toBe(288);
+  await expect(margin(page)).toHaveCount(0);
   await expect(nextStepArea(page).locator('.go-main')).toBeVisible();
   await expect(page.locator('.file-chip')).toBeVisible();
   // The default 1200 px window leaves the page about 600 px: section subtitles still show.
   await expect(page.locator('.sec .sub').first()).toBeVisible();
   await page.screenshot({ path: shot(info, 'notes-1200-light.png') });
   await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
+  expect((await margin(page).boundingBox())?.width).toBe(288);
   const send = margin(page).getByRole('button', { name: 'Copy 1 note, open Cursor' });
   await expect(margin(page).locator('.send p')).toContainText('Copies the note with file and line. Paste into Cursor’s chat.');
   await send.click();
@@ -1534,11 +1564,11 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   const countControls = () => page.evaluate(() => {
     const count = (selector: string) => [...document.querySelectorAll(selector)].filter((element) => {
       const rect = element.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
+      return getComputedStyle(element).opacity !== '0' && rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight;
     }).length;
     return {
       toolbar: count('.toolbar button:not(.window-controls button)'),
-      sidebar: count('.side-head button, .side-foot button, .fold-row, .rail button'),
+      sidebar: count('.side-head button, .side-foot button, .work-filters button, .rail button'),
       reviewBar: count('.page-bar button'),
       workRows: count('.side .work-list button'),
       fileHeaders: count('.file > button'),
@@ -1549,7 +1579,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await page.getByRole('button', { name: 'Hide sidebar' }).click();
   const collapsed = await countControls();
   console.log('Review control inventory', { open, collapsed });
-  expect([open.reviewBar, collapsed.reviewBar]).toEqual([8, 8]);
+  expect([open.reviewBar, collapsed.reviewBar]).toEqual([7, 7]);
   await page.getByRole('button', { name: /^Show recent work/ }).click();
   await page.getByRole('button', { name: 'Ask Claude to review' }).click();
   // The first run names the tool and what it may read, once.
@@ -1670,3 +1700,118 @@ test('leaving Review cancels an in-flight reviewer', async ({ page }) => {
   await expect(page.getByLabel('AI writes commit messages and pull requests, and reviews when asked')).toBeVisible();
   await expect.poll(() => aiCalls(page), { timeout: 2500 }).toContain('cancel');
 });
+
+
+test('selected files get their own AI draft, and only confirmation commits that selection', async ({ page }, info) => {
+  await mockTransport(page, true, {}, { extraFile: true, assist: 'Claude Code' });
+  await page.getByRole('button', { name: 'Other ways to commit' }).click();
+  await page.getByRole('button', { name: 'Choose which files to commit…' }).click();
+  const form = page.getByRole('dialog', { name: 'Commit changes' });
+  const layout = form.getByRole('checkbox', { name: 'src/layout.ts' });
+  await layout.uncheck();
+  const generate = form.getByRole('button', { name: /^Generate message/ });
+  await generate.click();
+  expect(await calls(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(form.getByLabel('Summary')).toHaveValue('Polish the navigation');
+  await expect(form.getByLabel('Description')).toHaveValue('The header reads better.');
+  expect(await page.evaluate(() => window.mock.draftPaths)).toEqual([['src/header.ts']]);
+  await layout.check();
+  await expect(form.getByLabel('Summary')).toHaveValue('');
+  await layout.uncheck();
+  await generate.click();
+  await expect(form.getByLabel('Summary')).toHaveValue('Polish the navigation');
+  await page.screenshot({ path: info.outputPath('selected-commit.png') });
+  expect(await calls(page)).toEqual([['draft commit'], ['draft commit']]);
+  await form.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect(nextStepArea(page).locator('.go-main')).toHaveText('Commit 1 file');
+  await expect(page.locator('.sec').first()).toContainText('Uncommitted');
+  await expect(page.locator('[data-wrap]').first()).toHaveAttribute('aria-label', 'src/layout.ts');
+});
+
+test('stopping a selected draft ignores a late answer and preserves the selection', async ({ page }) => {
+  await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { extraFile: true, assist: 'Claude Code', draftHold: true });
+  await page.getByRole('button', { name: 'Other ways to commit' }).click();
+  await page.getByRole('button', { name: 'Choose which files to commit…' }).click();
+  const form = page.getByRole('dialog', { name: 'Commit changes' });
+  const header = form.getByRole('checkbox', { name: 'src/header.ts' });
+  await header.uncheck();
+  await form.getByRole('button', { name: /^Generate message/ }).click();
+  await expect(header).toBeDisabled();
+  await form.getByRole('button', { name: 'Stop' }).click();
+  await expect(header).not.toBeChecked();
+  await expect(form.getByLabel('Summary')).toHaveValue('');
+  expect(await calls(page)).toEqual([['draft commit'], ['cancel draft', 'number']]);
+});
+
+test('overview opens exact files, including generated ones, and fits the minimum window', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTransport(page, true, { theme: 'dark' }, reviewOptions);
+  await page.evaluate(() => window.mock.finish());
+  const sidebar = page.getByRole('complementary', { name: 'Recent work' });
+  await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toBeVisible();
+  const overview = page.getByRole('complementary', { name: 'Changes overview' });
+  await expect(overview).toContainText('0 of 3 reviewed · 1 generated');
+  await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath('overview-dark.png') });
+  await overview.getByRole('button', { name: /package-lock.json/ }).click();
+  await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toBeVisible();
+  await page.setViewportSize({ width: 500, height: 460 });
+  await expect(overview).toHaveCount(0);
+  await page.locator('.page-scroll').evaluate(el => { el.scrollTop = 0; });
+  await expect(page.getByRole('button', { name: 'Overview' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('review-500.png') });
+  await page.locator('.file-chip').click();
+  const search = page.getByRole('searchbox', { name: 'Find a changed file' });
+  await search.fill('src/nav');
+  await search.press('Enter');
+  await expect(page.locator('[data-wrap$="nav.ts"] .fold')).toBeFocused();
+  await expect(page.locator('[data-wrap$="nav.ts"] .fold')).toHaveAttribute('aria-expanded', 'true');
+  await codeLine(page, 'src/nav.ts', 2).click();
+  await expect(margin(page).getByRole('textbox')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(margin(page)).toHaveCount(0);
+  for (const width of [500, 690, 810, 901, 1024, 1200, 1339, 1440]) {
+    await page.setViewportSize({ width, height: 690 });
+    expect(await page.evaluate(() => ['.toolbar', '.page-bar', '.page-scroll'].filter(selector => {
+      const el = document.querySelector(selector)!;
+      return el.scrollWidth > el.clientWidth + 1;
+    })), String(width)).toEqual([]);
+  }
+  expect(await page.evaluate(() => [window.mock.viewedCalls, window.mock.aiCalls.length, window.mock.calls.length])).toEqual([0, 0, 0]);
+});
+
+test('next review moves from an empty folder to another checkout without writing', async ({ page }) => {
+  await mockTransport(page, true);
+  await page.locator('.side .group').click();
+  await page.getByRole('button', { name: /Next review.*nav-polish/ }).click();
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
+  await page.locator('.side .group').click();
+  await page.keyboard.press('Control+Shift+j');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
+  expect(await calls(page)).toEqual([]);
+});
+
+for (const theme of ['dark', 'light']) {
+  test('parallel work separates older edits from unread files in ' + theme, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockTransport(page, true, { theme }, { ...reviewOptions, parallel: true });
+    await page.evaluate(() => window.mock.finish());
+    const side = page.getByRole('complementary', { name: 'Recent work' });
+    await expect(side.getByRole('button', { name: 'To review 3' })).toBeVisible();
+    await expect(side.locator('.work .name')).toHaveText(['nav-polish', 'signup-validation', 'retry.ts · no branch']);
+    await expect(side.getByRole('button', { name: /^retry.ts/ })).toContainText('no branch');
+    await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
+    await page.screenshot({ path: info.outputPath('parallel-' + theme + '.png') });
+    await side.getByRole('button', { name: 'Uncommitted 3' }).click();
+    await expect(side.locator('.work .name')).toHaveText(['nav-polish', 'retry.ts · no branch', 'main']);
+    await expect(side.locator('.work').last()).toContainText('10 days');
+    await page.keyboard.press('Control+p');
+    const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+    await expect(search).toBeFocused();
+    await search.fill('Codex');
+    await search.press('Enter');
+    await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folder('C:\\Agents\\payments\\retry'));
+    expect(await calls(page)).toEqual([]);
+  });
+}

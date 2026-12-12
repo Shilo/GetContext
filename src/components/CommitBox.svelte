@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { X } from '@lucide/svelte';
+  import { onDestroy } from 'svelte';
+  import type { NextStepClient, RouteInfo } from '../next-step-client';
+  import { newRequest, splitDraft } from '../next-step-client';
+  import { Sparkles, X } from '@lucide/svelte';
   import type { CheckoutStatus } from '../client';
   import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory, CommitPreview } from '../commit-client';
@@ -8,10 +11,13 @@
   import { inStack } from '../message-stack';
 
   /** The manual commit: the message form, file choices, Edit message, and the message after a commit. */
-  let { checkoutId, status, client, onComplete, onPush, last = $bindable() }: {
+  let { checkoutId, status, client, next, writer, authorize, onComplete, onPush, last = $bindable() }: {
     checkoutId: string;
     status: CheckoutStatus;
     client: CommitClient;
+    next: NextStepClient;
+    writer: RouteInfo | null;
+    authorize: (route: RouteInfo, run: () => void) => void;
     onComplete: () => void;
     /** Pushes after a commit; resolves to why it could not. */
     onPush: (head: string, branch: string | null) => Promise<string | undefined>;
@@ -35,6 +41,45 @@
   const receipt = $derived(last?.receipt);
   let frozen = $state.raw<CheckoutStatus>();
   let request = 0;
+  let drafting = $state<number>();
+  let generated = $state.raw<{ title: string; body: string; tool: string }>();
+  const locked = $derived(busy || drafting !== undefined);
+
+  function stopDraft() {
+    if (drafting === undefined) return;
+    void next.cancelDraft(drafting).catch(() => {
+      draftFallback = 'Couldn’t reach the writer to stop it. Its answer will be ignored.';
+    });
+    drafting = undefined;
+  }
+  onDestroy(stopDraft);
+
+  function generate() {
+    const route = writer;
+    const preview = prepared;
+    if (!route || !preview || locked || draftSubject || draftBody) return;
+    authorize(route, async () => {
+      if (!dialog?.open || prepared !== preview || writer?.key !== route.key || locked || draftSubject || draftBody) return;
+      const id = newRequest();
+      drafting = id;
+      draftFallback = '';
+      try {
+        const result = await next.draftCommit(checkoutId, preview.id, route.key, id);
+        if (drafting !== id || !dialog?.open || prepared !== preview) return;
+        if (!result.text) {
+          draftFallback = result.fallback || 'Couldn’t generate a message. Write one below.';
+          return;
+        }
+        generated = { ...splitDraft(result.text), tool: route.tool };
+        draftSubject = generated.title;
+        draftBody = generated.body;
+      } catch (failure) {
+        if (drafting === id) draftFallback = message(failure);
+      } finally {
+        if (drafting === id) drafting = undefined;
+      }
+    });
+  }
   const files = $derived(groupFiles(status));
   const frozenFiles = $derived(frozen ? groupFiles(frozen) : []);
   const writingAllowed = $derived(Boolean(status.branch && !status.operation && !status.files.some((file) => file.kind === 'conflict')));
@@ -76,14 +121,23 @@
   }
 
   async function prepare() {
+    if (generated) {
+      if (draftSubject === generated.title && draftBody === generated.body) {
+        draftSubject = '';
+        draftBody = '';
+      } else if (draftSubject || draftBody) {
+        draftFallback = 'The selected files changed. Check your edited message before committing.';
+      }
+      generated = undefined;
+    }
     const id = ++request;
     prepared = undefined;
+    error = '';
     if (!frozen || !included.length) {
       preparing = false;
       return;
     }
     preparing = true;
-    error = '';
     try {
       const review = await client.prepare(checkoutId, selectionOf(frozenFiles, included, workingFiles), frozen);
       if (id === request) prepared = review;
@@ -105,7 +159,7 @@
   }
 
   async function submit() {
-    if (busy || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)) return;
+    if (locked || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)) return;
     const target = prepared;
     const previous = receipt;
     busy = true;
@@ -119,7 +173,7 @@
         const outcome = await client.confirm(checkoutId, target.id, text);
         if (outcome.state === 'complete') {
           last = {
-            receipt: outcome.receipt, files: target.files.length, wrote: 'You', pushed: false, notice: '',
+            receipt: outcome.receipt, files: target.files.length, wrote: generated?.tool ?? 'You', pushed: false, notice: '',
             canUndo: Boolean(frozen?.head) && !workingFiles.some((path) => included.includes(path)),
           };
           if (thenPush) {
@@ -148,6 +202,7 @@
   }
 
   function closeReview() {
+    stopDraft();
     ++request;
     prepared = undefined;
     preparing = false;
@@ -202,16 +257,20 @@
       <label>Commit message <textarea bind:value={draftMessage} rows="8"></textarea></label>
     {:else}
       {#if draftFallback}<p class="muted" role="status">{draftFallback}</p>{/if}
-      <label>Summary <input bind:value={draftSubject} maxlength="200" /></label>
-      <label>Description <textarea bind:value={draftBody} rows="3"></textarea></label>
       <details class="file-options" open={chooseOpen}>
         <summary>Choose files · {included.length} selected</summary>
+        {#if frozenFiles.length > 2}
+          <button class="button" disabled={locked} onclick={() => {
+            included = included.length ? [] : frozenFiles.map(file => file.path);
+            void prepare();
+          }}>{included.length ? 'Clear selection' : 'Select all'}</button>
+        {/if}
         {#each frozenFiles as file (file.path)}
           <div class="file-option">
-            <label class="file-choice"><input type="checkbox" checked={included.includes(file.path)} onchange={() => toggle(file.path)} disabled={busy} /> <span class="path">{file.path}</span></label>
+            <label class="file-choice"><input type="checkbox" checked={included.includes(file.path)} onchange={() => toggle(file.path)} disabled={locked} /> <span class="path">{file.path}</span></label>
             {#if file.staged && file.working}
               <select aria-label={`Version of ${file.path}`} value={workingFiles.includes(file.path) ? 'working' : 'staged'}
-                disabled={busy || !included.includes(file.path)} onchange={(event) => changeSource(file.path, event.currentTarget.value === 'working')}>
+                disabled={locked || !included.includes(file.path)} onchange={(event) => changeSource(file.path, event.currentTarget.value === 'working')}>
                 <option value="staged">Staged</option>
                 <option value="working">Working file</option>
               </select>
@@ -219,6 +278,20 @@
           </div>
         {/each}
       </details>
+      {#if writer && !draftSubject && !draftBody}
+        <div class="draft-actions">
+          {#if drafting !== undefined}
+            <span role="status">Writing message…</span>
+            <button class="button bordered" onclick={stopDraft}>Stop</button>
+          {:else}
+            <button class="button bordered" onclick={generate} disabled={!prepared || locked}>
+              <Sparkles /> Generate message with {writer.tool}
+            </button>
+          {/if}
+        </div>
+      {/if}
+      <label>Summary <input bind:value={draftSubject} maxlength="200" disabled={locked} /></label>
+      <label>Description <textarea bind:value={draftBody} rows="3" disabled={locked}></textarea></label>
       {#if prepared}
         {#key prepared.id}
           <section class="commit-review" aria-label="Prepared changes">
@@ -244,12 +317,12 @@
     {/if}
     {#if error}
       <p class="warning-text" role="alert">{error}</p>
-      {#if !editing && !prepared}<button class="button bordered" type="button" onclick={prepare}>Prepare again</button>{/if}
+      {#if !editing && !prepared && included.length}<button class="button bordered" type="button" onclick={prepare}>Prepare again</button>{/if}
     {/if}
     <footer>
       {#if preparing}<span class="muted" role="status">Reading selected changes…</span>{/if}
       <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
-      <button class="button primary" type="button" onclick={submit} disabled={busy || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
+      <button class="button primary" type="button" onclick={submit} disabled={locked || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
         {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : 'Commit'}
       </button>
     </footer>
@@ -258,7 +331,7 @@
 
 <style>
   .file-option { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  footer, header { display: flex; gap: 8px; align-items: center; }
+  .draft-actions, footer, header { display: flex; gap: 8px; align-items: center; }
   .commit-dialog {
     inset: 0;
     margin: auto;
@@ -269,7 +342,7 @@
     background: var(--floating);
     box-shadow: var(--shadow);
   }
-  .commit-content { display: grid; gap: 12px; }
+  .commit-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   header { justify-content: space-between; }
   footer { justify-content: flex-end; }
   label { display: grid; gap: 5px; }

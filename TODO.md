@@ -1,14 +1,11 @@
 # To do next, and open concerns
 
-Updated 2026-12-11. This is the one list of what is left. Details live in the linked docs: [STATUS](docs/STATUS.md) says what is verified, [CONCERNS](docs/CONCERNS.md) explains each concern, and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
-
-**Paused (2026-12-11):** the owner paused new tasks after the AI routes merged on `main` (`53470a5`). Don't start anything from this list until they resume work; the "Needs the owner" items come first.
+Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
 
 ## Needs the owner
 
 - [ ] **Your OpenCode sessions.** About 100 of your OpenCode sessions were hidden during testing on 2026-12-11, before the "delete only the IDs I created" rule. A copy taken beforehand is at `C:\Users\shilo\opencode-recovery-2026-12-11`. Decide whether to restore them.
 - [ ] **Verify the keyed AI routes.** Save an Anthropic key and an OpenAI key in Settings › AI and run one draft on each: Claude Code with a key, Codex with a key, and the OpenAI API. Only invalid keys have been tested so far.
-- [ ] **Choose the clutter direction** in the [clutter comparison](docs/design/redesign/CLUTTER.md).
 - [ ] **OpenCode in the app ignores your global OpenCode settings**, apart from what they turn off. Since 2026-12-11 the app runs OpenCode with its own empty config folder, so your plugins (the GitKraken hook), agents, MCP servers, instructions and custom providers don't load. Your provider denies and disabled models are still honoured. A provider connected only through an environment variable or a custom provider entry won't work in the app until you connect it with `opencode auth login`. Say if you'd rather have it work differently.
 - [ ] Decide whether a pull request gets a one-line preview before it is published ([CONCERNS §2b](docs/CONCERNS.md)).
 - [ ] Decide light-mode word-diff contrast (the 1.25:1 separation is the weakest token; research 05 §5.3).
@@ -28,7 +25,8 @@ Updated 2026-12-11. This is the one list of what is left. Details live in the li
 
 ## Release gates (from STATUS)
 
-- [ ] Five-second comprehension and pointer-only tests with real participants, including Add folder versus Clone repository. Every run so far used AI participants.
+- [ ] Run the [participant check](docs/design/PARALLEL-REVIEW.md#participant-check) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
+- [ ] Recheck the 48 px toolbar, compact notes tray and selected-file draft with the native Windows app on disposable data.
 - [ ] Installed launch in an isolated Windows profile, and a cold start after reboot.
 - [ ] Notes hand-off: open Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.
 - [ ] Free up space deletion: proof of rebuildability, alternate data streams and extended attributes, agent lifecycle for whole worktrees, and the Recycle Bin replacement and symlink races. No delete code before the cleanup safety spikes, and never on real repositories.
@@ -36,9 +34,9 @@ Updated 2026-12-11. This is the one list of what is left. Details live in the li
 - [ ] Branch switching and branch creation.
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
 
-## Performance budgets (missed on base and on this branch)
+## Performance budgets
 
-- [ ] Initial frontend: 258 kB gzip against a 150 kB budget.
+- [ ] Recheck the 150 kB initial resource budget in WebView2. The [production entry JS and CSS](docs/STATUS.md#parallel-review-update-december-12-2026) now total 105 kB gzip. Include the deferred viewer if loaded during startup.
 - [ ] Hot checkout status: about 150 ms p50 against 100 ms.
 - [ ] Idle memory is just above the VS Code reference measured on this machine.
 - [ ] The benchmark ends orphaned WebView2 processes after 25 s, because WebView2 158 kept the fixture's debug-port browser alive. Check whether a later runtime fixes it.

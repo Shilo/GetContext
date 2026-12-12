@@ -164,7 +164,7 @@
     busy = 'Writing message…';
     try {
       const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
-      // A Stop during preparation reaches the draft too: the request starts cancelled.
+      if (!wanted(id, folder)) return;
       const draft = await client.draftCommit(folder, preview.id, route.key, id);
       if (gone || checkoutId !== folder) return;
       if (!draft.text || !wanted(id, folder)) {
@@ -401,7 +401,7 @@
         title={commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
         {#if commitTool}<Sparkles />{/if} Commit {plural(step.files, 'file')}
       </button>
-      <button class="caret" aria-label="Other ways to commit" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
+      <button class="caret" aria-label="Other ways to commit" title="Choose files, write a message, or commit and push" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>
     </span>
   {:else if step.kind === 'pullRequest'}
     {#if step.unread}<span class="status warn">{plural(step.unread, 'file')} not reviewed</span>{/if}
@@ -410,14 +410,14 @@
         title={`${step.push ? `Pushes ${plural(step.commits, 'commit')}. ` : ''}${prTool ? `${prTool} writes the title and description.` : 'You write the title and description.'}`}>
         {#if prTool}<Sparkles />{/if} Open pull request
       </button>
-      <button class="caret" aria-label="Other ways to do this" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
+      <button class="caret" aria-label="Other ways to do this" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>
     </span>
   {:else if step.kind === 'push'}
     <span class="go">
       <button class="go-main" onclick={() => pushOnly(step.commits)} title={step.enable ?? 'Pushes this branch to its remote'}>
         <ArrowUp /> Push {plural(step.commits, 'commit')}
       </button>
-      {#if step.enable}<button class="caret" aria-label="About pull requests" aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>{/if}
+      {#if step.enable}<button class="caret" aria-label="About pull requests" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>{/if}
     </span>
   {:else if step.kind === 'open'}
     <span class="status pr-status" title={step.pullRequest.title}>
@@ -429,6 +429,7 @@
 </span>
 
 <CommitBox bind:this={commitBox} {checkoutId} {status} client={commitClient} bind:last
+  writer={commitRoute} next={client} authorize={withNotice}
   onComplete={() => onComplete('commit')} onPush={push} />
 
 {#if opened && !opened.dismissed}

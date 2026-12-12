@@ -7,7 +7,7 @@
   import type { Entry } from '../review-page';
   import type { LineMark, ViewerLine } from '../diff/viewer';
 
-  let { checkoutId, item, scope, revision, client, theme, colorblind, open, plain = false, scrollRoot, context,
+  let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
     onFold, onMark, notify, onLine, marks }: {
     checkoutId: string;
     item: Entry;
@@ -18,6 +18,7 @@
     theme: 'light' | 'dark' | 'system';
     colorblind: boolean;
     open: boolean;
+    current?: boolean;
     /** A generated file shown from its folded group: no marks. */
     plain?: boolean;
     scrollRoot: HTMLElement | undefined;
@@ -227,7 +228,7 @@
   }
 </script>
 
-<section class={['filewrap', { shut: !open }]} data-wrap={item.key} bind:this={wrap} aria-label={item.path}>
+<section class={['filewrap', { shut: !open, current }]} data-wrap={item.key} bind:this={wrap} aria-label={item.path}>
   <div class={['file', { seen: seen && !plain }]}>
     <button class="fold" onclick={onFold} aria-expanded={open} title={open ? 'Fold this file' : 'Unfold this file'}>
       {#if open}<ChevronDown />{:else}<ChevronRight />{/if}

@@ -5,16 +5,12 @@ import { parseDiff } from './patch';
 import type { DiffInput } from './patch';
 import { rowLines, selectionText } from './selection';
 import type { DiffLayout } from './selection';
+import { lineKey, type ViewerLine } from './line';
+export type { ViewerLine } from './line';
 
 export interface ViewerOptions {
   theme: 'light' | 'dark' | 'system';
   layout: DiffLayout;
-}
-
-/** A line of the diff: deletions count on the old file. */
-export interface ViewerLine {
-  side: SelectionSide;
-  line: number;
 }
 
 /**
@@ -28,8 +24,6 @@ export interface LineNotes {
   onLine(line: ViewerLine): void;
   marks(): ReadonlyMap<string, LineMark>;
 }
-
-export const lineKey = (line: ViewerLine) => `${line.side}\0${line.line}`;
 
 export interface ViewerControls {
   openFind(query?: string): void;

@@ -2,7 +2,7 @@
    the page bar, its menu, and the message after a commit or pull request.
    Colours follow docs/design/redesign/ui/app.css (.go, .status, .pulse). */
 .shell {
-  --go: light-dark(#131722, #eef1f6);
+  --go: light-dark(#2458cc, #94b7ff);
   --on-go: light-dark(#ffffff, #0b0e14);
 }
 
@@ -13,7 +13,7 @@
 .next-step .status svg { width: 14px; height: 14px; }
 .next-step .button svg { width: 15px; height: 15px; }
 .pulse, .writing-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; }
-.pulse { animation: step-pulse 1.6s ease-in-out infinite; }
+.pulse { animation: step-pulse 1.6s ease-in-out 1; }
 @keyframes step-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 

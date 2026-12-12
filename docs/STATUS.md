@@ -1,5 +1,13 @@
 # Project status
 
+## Parallel review update, December 12, 2026
+
+The [review design and visual audit](design/PARALLEL-REVIEW.md) covers both work filters, navigation, the file overview, selected-file drafting, conflict handling and the control counts. [Research](research/12-parallel-review.md) records the evidence. Earlier measurements below refer to their respective builds.
+
+- **Frontend** passed `npm run check`, 60 Vitest tests and a Vite production build. All 50 Playwright scenarios passed in headless Edge using simulated native, Git and AI responses. The layout check covered 500, 690, 810, 901, 1024, 1200, 1339 and 1440 px. Eight affected scenarios passed again after separating the renderer. The narrower test caught Enter folding the file it had just opened. It now checks focus, expansion and the note editor.
+- **Build size** measured with Node `gzipSync` on each script and stylesheet linked directly from the production HTML. Before extracting the line key helper, JS was 249,232 bytes and CSS 11,658 bytes. Afterwards JS was 92,966 bytes and CSS 11,658 bytes, totaling 104,624 bytes. Vite still warns about the deferred 551 kB raw viewer chunk. A checkout that opens directly on a diff may need it immediately. This is a bundle split, with no measured claim about native startup, memory or installer size.
+- **Open checks** include the [participant tasks](design/PARALLEL-REVIEW.md#participant-check), the 12-control target, the Windows caption and tray, the native initial resource measurement and a live selected-file draft on disposable data. The Windows acceptance script has updated UI assertions. No native, provider, credential or publication tests ran in this pass.
+
 ## Work-first redesign audit on main
 
 All five steps were present at `f820ea9`. The audit passed the frontend type check, 59 Vitest tests, 37 fake-backend Playwright scenarios in headless Edge, the Windows core and app suites, and Clippy. The core ran 91 unit tests (90 passed, one ignored), plus its integration suites. The app ran 19 unit tests (18 passed, one ignored). The WebView2 pass is a prior result.

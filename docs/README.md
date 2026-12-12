@@ -1,13 +1,16 @@
-# Design spike: docs index
+# Intuitive Git Client documentation
 
-Research and design for a lightweight, AI-era Git client that reviews agent-written code across many repos. No app code exists yet. **To implement the project, start with [../HANDOFF.md](../HANDOFF.md).** The project guide for AI agents is [../AGENTS.md](../AGENTS.md) (`CLAUDE.md` imports it). It covers status, rules, the user's original brief and next steps.
+The Windows app is in integration and hardening. Start with the [user guide](../README.md), [current status](STATUS.md) and [remaining work](../TODO.md). The [project guide](../AGENTS.md) explains decisions and the reading order.
 
 | Doc | What it covers |
 |---|---|
 | [FEATURES.md](FEATURES.md) | **Start here.** Every feature by status, the AI-native features (including AI-first commit and T3 Code), and how to judge new ideas |
 | [CONCERNS.md](CONCERNS.md) | **Open concerns and to-dos:** simplicity review (visual clutter / cognitive load), AI commit, T3 Code, risks, unanswered questions, backlog |
 | [PROPOSAL.md](PROPOSAL.md) | **The authoritative decisions (v0.2):** positioning, scope, stack, architecture, concurrency rules, error states, roadmap, risks, decision log |
-| [design/](design/README.md) | The working [mockup.html](design/mockup.html) (a baseline, not final) and the **archive** of past attempts with screenshots and user feedback ([v0.2 three-pane](design/archive/2026-11-30-v0.2-three-pane/README.md)) |
+| [Design index](design/README.md) | [Current review design and screenshots](design/PARALLEL-REVIEW.md), earlier prototypes, tests and archives |
+| [Parallel review research](research/12-parallel-review.md) | Primary sources and product decisions behind the review update |
+| [Work-first research](research/10-redesign-research.md) | Earlier product and workflow evidence following the [challenge round](research/09-challenge-round.md) |
+| [Remote environments](research/11-remote-environments.md) | Deferred indefinitely |
 | [research/01-competitive-landscape.md](research/01-competitive-landscape.md) | About 25 Git GUIs and AI-era tools, a comparison matrix, gaps, patterns to steal |
 | [research/02-ai-workflow.md](research/02-ai-workflow.md) | How Claude Code, Codex, Cursor, T3 and others use git; measured data from this machine. *Partly superseded; see its banner* |
 | [research/03-app-shell-and-frontend.md](research/03-app-shell-and-frontend.md) | Tauri vs Electron vs native; web-only feasibility; Svelte; the diff and highlighting stack; bundle sizes; packaging |

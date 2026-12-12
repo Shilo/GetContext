@@ -30,6 +30,7 @@ export interface WorkRow {
   name: string;
   /** The folder, shown only when two rows of a repository would read the same. */
   folder: string;
+  branchless: boolean;
   letter: ToolLetter;
   tool: AgentTool | null;
   when: string;
@@ -54,22 +55,11 @@ export interface WorkGroup {
   more: WorkRow[];
 }
 
-export interface QuietRepository {
-  id: string;
-  name: string;
-  qualifier: string;
-  path: string;
-  checkoutId?: string;
-  when: string;
-  available: boolean;
-}
-
 export interface RecentWork {
   groups: WorkGroup[];
-  /** Uncommitted work that last changed before the window. */
-  older: WorkRow[];
-  /** Repositories with nothing in the list above. */
-  quiet: QuietRepository[];
+  /** All folders with local edits, independent of age or review marks. */
+  uncommitted: WorkGroup[];
+  dirtyCount: number;
   /** Every checkout that counts as recent work, including rows past the limit. */
   count: number;
   /** A row for every available checkout, listed or not. */
@@ -125,13 +115,11 @@ export function workName(checkout: Checkout, summary: WorkSummary | undefined): 
   return head ? `No branch · ${head.slice(0, 7)}` : 'No commits';
 }
 
-function detailOf(summary: WorkSummary | undefined, branchless: boolean, folder: string): string {
+function detailOf(summary: WorkSummary | undefined): string {
   const parts: string[] = [];
   if (summary?.toReview) parts.push(`${summary.toReview} to review`);
   if (summary?.uncommitted) parts.push(`${summary.uncommitted} uncommitted`);
   if (summary && !parts.length) parts.push('Nothing to review');
-  if (branchless) parts.push('no branch');
-  if (folder) parts.push(`folder ${folder}`);
   return parts.join(' · ');
 }
 
@@ -155,7 +143,8 @@ function rowsOf(repository: Repository, label: string, summaries: ReadonlyMap<st
       letter: toolLetter(checkout.tool),
       tool: checkout.tool,
       when: whenOf(summary?.lastChanged, now),
-      detail: detailOf(summary, !currentBranch(checkout, summary), folder),
+      detail: detailOf(summary),
+      branchless: !currentBranch(checkout, summary),
       path: checkout.path,
       main: checkout.main,
       toReview: summary?.toReview ?? 0,
@@ -183,8 +172,8 @@ export function recentWork(
 ): RecentWork {
   const shown = repositories.filter((repository) => !repository.hidden);
   const groups: WorkGroup[] = [];
-  const older: WorkRow[] = [];
-  const quiet: QuietRepository[] = [];
+  const uncommitted: WorkGroup[] = [];
+  let dirtyCount = 0;
   const all = new Map<string, WorkRow>();
   let count = 0;
 
@@ -198,45 +187,32 @@ export function recentWork(
     const fresh = rows.filter((row) => row.toReview > 0 && withinWindow(row, now)).sort(newestFirst);
     const mainCheckout = repository.checkouts.find((checkout) => checkout.main && usable.has(checkout.id));
     count += fresh.length;
-    older.push(...rows.filter((row) => row.uncommitted > 0 && row.lastChanged != null && !withinWindow(row, now)));
+    const dirty = rows.filter((row) => row.uncommitted > 0).sort(newestFirst);
+    dirtyCount += dirty.length;
 
-    if (!fresh.length) {
-      const first = mainCheckout ?? repository.checkouts.find((checkout) => usable.has(checkout.id)) ?? repository.checkouts[0];
-      quiet.push({
-        id: repository.id, name: repository.name, qualifier, path: repository.path, checkoutId: first?.id,
-        when: usable.size ? whenOf(first && summaries.get(first.id)?.lastChanged, now) : '',
-        available: usable.size > 0,
+    function addGroup(groups: WorkGroup[], matches: WorkRow[]) {
+      if (!matches.length) return;
+      const listed = matches.slice(0, REPOSITORY_ROW_LIMIT);
+      const current = matches.find((row) => row.id === currentId);
+      if (current && !listed.includes(current)) listed.push(current);
+      groups.push({
+        id: repository.id, name: repository.name, qualifier, path: repository.path,
+        main: mainCheckout && {
+          id: mainCheckout.id,
+          label: currentBranch(mainCheckout, summaries.get(mainCheckout.id)) ?? workName(mainCheckout, summaries.get(mainCheckout.id)),
+        },
+        rows: listed,
+        more: matches.slice(REPOSITORY_ROW_LIMIT).filter((row) => row !== current),
       });
-      continue;
     }
-
-    const listed = fresh.slice(0, REPOSITORY_ROW_LIMIT);
-    let more = fresh.slice(REPOSITORY_ROW_LIMIT);
-    // The open checkout stays visible in its repository, without counting as recent work.
-    const current = rows.find((row) => row.id === currentId);
-    if (current && !listed.includes(current) && !(current.main && !fresh.includes(current))) {
-      more = more.filter((row) => row !== current);
-      listed.push(current);
-    }
-    groups.push({
-      id: repository.id,
-      name: repository.name,
-      qualifier,
-      path: repository.path,
-      main: mainCheckout && {
-        id: mainCheckout.id,
-        label: currentBranch(mainCheckout, summaries.get(mainCheckout.id)) ?? workName(mainCheckout, summaries.get(mainCheckout.id)),
-      },
-      rows: listed,
-      more,
-    });
+    addGroup(groups, fresh);
+    addGroup(uncommitted, dirty);
   }
 
-  const newest = (group: WorkGroup) => Math.max(...[...group.rows, ...group.more].map((row) => row.lastChanged ?? 0));
-  groups.sort((a, b) => newest(b) - newest(a) || a.name.localeCompare(b.name));
-  older.sort(newestFirst);
-  quiet.sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
-  return { groups, older, quiet, count, all };
+  const newest = (a: WorkGroup, b: WorkGroup) => newestFirst(a.rows[0], b.rows[0]) || a.name.localeCompare(b.name);
+  groups.sort(newest);
+  uncommitted.sort(newest);
+  return { groups, uncommitted, dirtyCount, count, all };
 }
 
 /**
@@ -244,21 +220,24 @@ export function recentWork(
  * the pointer is over the list: nothing moves, joins or leaves under it.
  */
 export function holdOrder(shown: RecentWork, latest: RecentWork): RecentWork {
-  const groups = new Map(latest.groups.map((group) => [group.id, group]));
-  const refresh = (rows: WorkRow[]) => rows.flatMap((row) => latest.all.get(row.id) ?? []);
+  function refresh(before: WorkGroup[], after: WorkGroup[]) {
+    if (!before.length) return after;
+    const groups = new Map(after.map((group) => [group.id, group]));
+    const update = (rows: WorkRow[]) => rows.flatMap((row) => latest.all.get(row.id) ?? []);
+    return before.map((group) => ({
+      ...group, main: groups.get(group.id)?.main ?? group.main,
+      rows: update(group.rows), more: update(group.more),
+    })).filter((group) => group.rows.length || group.more.length);
+  }
   return {
-    groups: shown.groups.map((group) => ({
-      ...group, main: groups.get(group.id)?.main ?? group.main, rows: refresh(group.rows), more: refresh(group.more),
-    })),
-    older: refresh(shown.older),
-    quiet: shown.quiet,
-    count: latest.count,
-    all: latest.all,
+    ...latest,
+    groups: refresh(shown.groups, latest.groups),
+    uncommitted: refresh(shown.uncommitted, latest.uncommitted),
   };
 }
 
-/** The checkouts with work to review, in the order the list shows them. */
-export function workOrder(work: RecentWork): string[] {
+/** Navigate the actual review queue, skipping folders still changing. */
+export function workOrder(work: RecentWork, writing?: ReadonlySet<string>): string[] {
   return work.groups.flatMap((group) => [...group.rows, ...group.more])
-    .filter((row) => row.toReview > 0).map((row) => row.id);
+    .filter((row) => row.toReview > 0 && !writing?.has(row.id)).map((row) => row.id);
 }
