@@ -358,12 +358,21 @@ pub async fn scan_root(
     app: AppHandle,
     root_id: i64,
     updates: Channel<ScanUpdate>,
+    cleanup: Option<bool>,
 ) -> Result<ScanResult, String> {
     let cancel = CancelScan(Arc::default());
     let worker_cancel = cancel.0.clone();
-    tauri::async_runtime::spawn_blocking(move || run_scan(&app, root_id, &updates, worker_cancel))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        run_scan(
+            &app,
+            root_id,
+            &updates,
+            worker_cancel,
+            cleanup.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn run_scan(
@@ -371,6 +380,7 @@ fn run_scan(
     root_id: i64,
     updates: &Channel<ScanUpdate>,
     cancel: Arc<AtomicBool>,
+    cleanup: bool,
 ) -> Result<ScanResult, String> {
     let catalog = app.state::<Catalog>();
     let _guard = catalog.scan(root_id, cancel.clone())?;
@@ -383,12 +393,16 @@ fn run_scan(
         .into_iter()
         .find(|root| root.id == root_id)
         .ok_or("The folder was removed from the client")?;
+    if cleanup && !igc_core::cleanup::volume::local(Path::new(&root.path)) {
+        return Err("Free up space only checks fixed local drives.".into());
+    }
     // Arm a newly added root before traversing it. The catalog can stream its
     // first checkout while discovery is still working through other folders.
     super::live::ensure_root_watched(app, root_id);
     let git = catalog.git().map_err(|e| e.to_string())?;
     let scan = Scan {
         root_id,
+        cleanup,
         store: &store,
         updates,
         cancel: &cancel,
@@ -471,6 +485,7 @@ fn queue_candidate(
 
 struct Scan<'a> {
     root_id: i64,
+    cleanup: bool,
     store: &'a Mutex<Store>,
     updates: &'a Channel<ScanUpdate>,
     cancel: &'a AtomicBool,
@@ -511,6 +526,20 @@ impl Scan<'_> {
         let read = |cwd: &Path, args: &[&OsStr]| {
             if self.cancelled() {
                 return Err("Discovery was cancelled".to_owned());
+            }
+            // A cleanup rescan also refreshes the catalog. Apply the local
+            // registration gate before Git inspects each discovery candidate.
+            if self.cleanup && args.first() == Some(&OsStr::new("rev-parse")) {
+                use igc_core::cleanup::preflight;
+                match std::fs::symlink_metadata(cwd.join(".git")) {
+                    Ok(_) => {
+                        preflight::checkout(cwd)?;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        preflight::registrations(cwd)?
+                    }
+                    Err(_) => return Err(preflight::REGISTRATION.into()),
+                }
             }
             git.read(cwd, args).map_err(|e| e.to_string())
         };
@@ -1116,6 +1145,7 @@ mod tests {
         let cancel = AtomicBool::default();
         let scan = Scan {
             root_id: 1,
+            cleanup: false,
             store: &store,
             updates: &updates,
             cancel: &cancel,

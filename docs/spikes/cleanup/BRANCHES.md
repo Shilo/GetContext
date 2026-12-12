@@ -36,6 +36,12 @@ cargo test --locked --manifest-path crates/igc-core/Cargo.toml --lib git::cleanu
 cargo clippy --locked --manifest-path crates/igc-core/Cargo.toml --lib --tests
 ```
 
-Eleven focused tests passed. They cover serialization and restore collisions, moved base and tip, same-tip log changes, discarded commits, recent creation and checkout, protected names, configured branches and dependencies, conflicting defaults, linked checkouts and operations, foreign locks, hook suppression, malformed restore inputs, packed refs, identity mismatch, and abort while Git holds both locks. Clippy and the focused rustfmt check passed. The tests use empty commits and verify clean status including ignored paths, stashes and unreachable objects before teardown. A linked checkout is removed through Git.
+Sixteen focused tests passed. They cover serialization and restore collisions, moved base and tip, same-tip log changes, discarded commits, recent creation and checkout, protected names, configured branches and dependencies, conflicting defaults, linked checkouts and operations, foreign locks, hook suppression, malformed restore inputs, packed refs, identity mismatch, and abort while Git holds both locks. Clippy and the focused rustfmt check passed. The tests use empty commits and verify clean status including ignored paths, stashes and unreachable objects before teardown. A linked checkout is removed through Git.
 
 Two projects with an identical remote URL produced the same per-scan hint and distinct branch ownership proofs. Planning, execution and recovery compare the proof with the approved checkout identity. Windows checks reject named streams and extended attributes on refs and logs. Precondition failures stop without offering restoration. If a commit request might have reached Git before the acknowledgement failed, history keeps the outcome unconfirmed and permits create-only recovery.
+
+## Follow-up Windows review
+
+On the earlier build, Git acknowledged deletion with a locked reflog still present. It also pruned a nested branch's empty parent directory along with its NTFS alternate stream. Both fixtures returned success to the caller. The [independent review](../../research/15-cleanup-review.md) links to the corresponding Git for Windows code.
+
+The revised tests protect streams on both ref and log parents, hard links, read-only files and an already locked log. A late lock after Git prepared the transaction still allowed removal of the name. The postcondition check identified the surviving log, which the test preserved. A partial result stops the batch and disables restore for that entry. A separate test interrupted the proof loop and verified that no partial set of branch proofs escaped.

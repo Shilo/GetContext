@@ -26,6 +26,7 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 ## Release gates (from STATUS)
 
 - [x] Rebuild [Free up space](docs/design/CLEANUP.md) around a scoped scan, explained protections, source evidence, exact confirmation, per-item outcomes and disposable Windows tests.
+- [x] [Challenge cleanup](docs/research/15-cleanup-review.md) on Windows, check branch outcomes and metadata, filter by target drive and review all eligible folders without selecting branches.
 - [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
 - [x] Verify Windows worktree discovery, a mixed staged and working selection, the resulting commit, History and Files on isolated real Git data. [Results](docs/STATUS.md#workflow-audit-december-12-2026)
 - [ ] Verify Narrator and display scaling, keyboard focus when a row stops qualifying, and the eight-to-nine-file transition with new users.

@@ -4,7 +4,7 @@ Run from the project root after `npm ci`. The test needs an interactive Windows 
 
 The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
 
-The focused `--cleanup` mode uses an isolated app profile, a generated main repository, two linked checkouts, an unmatched agent folder and a synthetic Codex ownership record. It exercises the actual local cleanup commands, including cancellation, a late ignored file, mixed branch and worktree removal and restoring a recorded name after reload. Set both TEMP and TMP to a private, empty test folder on local NTFS. No network, user repository, installed agent session or external handoff is needed.
+The focused `--cleanup` mode uses an isolated app profile, a generated main repository, two linked checkouts, an unmatched agent folder and a synthetic Codex ownership record. It exercises the actual local cleanup commands, including the worktree review shortcut, cancellation, a late ignored file, mixed branch and worktree removal and restoring a recorded name after reload. Set both TEMP and TMP to a private, empty test folder on local NTFS. No network, user repository, installed agent session or external handoff is needed.
 
 ```powershell
 # Run just the disposable cleanup scenario.

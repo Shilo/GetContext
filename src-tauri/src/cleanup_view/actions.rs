@@ -66,6 +66,7 @@ impl Entry {
 }
 
 struct Batch {
+    scan_id: u32,
     scanned: Instant,
     checkout: Option<String>,
     candidates: HashMap<String, Entry>,
@@ -86,8 +87,18 @@ impl Plans {
         *self.0.lock().map_err(|_| EXPIRED)? = None;
         Ok(())
     }
+    // The pane owns the file inventories and any opt-in thread associations.
+    // A delayed close from an earlier visit must not revoke a newer scan.
+    pub(super) fn release(&self, scan_id: u32) {
+        if let Ok(mut lock) = self.0.lock()
+            && lock.as_ref().is_some_and(|batch| batch.scan_id == scan_id)
+        {
+            *lock = None;
+        }
+    }
     pub(super) fn publish(
         &self,
+        scan_id: u32,
         entries: Vec<Entry>,
         checkout: Option<String>,
     ) -> Result<(), String> {
@@ -97,6 +108,7 @@ impl Plans {
             .map(|e| (e.item.id.clone(), e))
             .collect();
         *self.0.lock().map_err(|_| EXPIRED)? = Some(Batch {
+            scan_id,
             scanned: Instant::now(),
             checkout,
             candidates,
@@ -193,6 +205,7 @@ pub struct Receipt {
 #[serde(rename_all = "snake_case")]
 enum Outcome {
     Unconfirmed,
+    Partial,
     Completed,
     Stopped,
     Restored,
@@ -358,7 +371,9 @@ fn execute(
         Action::Branch(plan) if plan.belongs_to(&repo.selected) => {
             cleanup_branches::remove(git, plan)
                 .map_err(|err| {
-                    if err.unconfirmed {
+                    if err.partial {
+                        *failure = Outcome::Partial;
+                    } else if err.unconfirmed {
                         *failure = Outcome::Unconfirmed;
                     }
                     err.message
@@ -428,6 +443,9 @@ pub async fn apply_cleanup(
                         .err()
                         .filter(|e| e.starts_with("Removal incomplete"))
                         .cloned(),
+                    Action::Branch(_) if failure == Outcome::Partial => {
+                        result.as_ref().err().cloned()
+                    }
                     Action::Branch(_) => None,
                 };
                 if let Err(error) = record.save(&store) {
@@ -534,6 +552,7 @@ mod tests {
         protected.item.eligible = false;
         plans
             .publish(
+                1,
                 vec![
                     partial,
                     protected,
@@ -554,6 +573,7 @@ mod tests {
         let plans = Plans::default();
         plans
             .publish(
+                2,
                 vec![
                     entry("t", Kind::Worktree),
                     entry("b", Kind::Branch),
@@ -585,11 +605,25 @@ mod tests {
     }
 
     #[test]
+    fn leaving_the_page_discards_only_its_own_inventory_and_review() {
+        let plans = Plans::default();
+        plans
+            .publish(42, vec![entry("one", Kind::Worktree)], None)
+            .unwrap();
+        plans.release(41);
+        let review = plans.prepare(vec!["one".into()]).unwrap();
+        plans.release(42);
+        assert!(plans.0.lock().unwrap().is_none());
+        assert!(plans.take(&review.token, None).is_err());
+        assert!(plans.prepare(vec!["one".into()]).is_err());
+    }
+
+    #[test]
     fn old_scans_and_expired_reviews_cannot_be_applied() {
         let plans = Plans::default();
         let prepare = || plans.prepare(vec!["one".into()]);
         plans
-            .publish(vec![entry("one", Kind::Worktree)], None)
+            .publish(3, vec![entry("one", Kind::Worktree)], None)
             .unwrap();
         let review = prepare().unwrap();
         plans

@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Item, Receipt, ResultRow } from '../../src/cleanup-client';
 
 // This transport never touches disk or Git. The native suite exercises the real boundary.
-export async function cleanupTransport(page: Page, hold = false) {
+export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 'many' = false) {
   await page.addInitScript((hold) => {
     const project = 'C:\\Projects\\web-app';
     const item: Item = {
@@ -21,6 +21,9 @@ export async function cleanupTransport(page: Page, hold = false) {
       origin: { tool: index ? 'Claude' : 'T3 Code', evidence: 'Branch prefix suggests this tool', session: null },
       updated_secs: 1794016800, reason: 'Merged into main. No checkout uses this branch.',
     }));
+    if (hold === 'many') {
+      for (let i = 0; i < 10; i++) branches.push({ ...branches[0], id: 'last' + i, branch: 'topic/last-' + i });
+    }
     const leftover: Item = { ...managed, id: 'd', kind: 'leftover', path: 'D:\\Projects\\old-worktree', repository: '',
       origin: null, oid: null, bytes: 623111, reason: 'No matching Git registration in this scan.' };
     const history: Receipt[] = [];
@@ -29,19 +32,31 @@ export async function cleanupTransport(page: Page, hold = false) {
     window.__IGC_TEST_CLEANUP__ = {
       scan(send, _selected, metadata) {
         const done = Promise.resolve().then(() => {
-          send({ event: 'scope', repositories: 2, drives: [{ drive: 'C:', total: 1e12, available: 40000000000 }] });
+          send({ event: 'scope', repositories: 2, drives: [
+            { drive: 'C:', total: 1e12, available: 40000000000 },
+            { drive: 'D:', total: 5e11, available: 234000000000 },
+          ] });
           send({ event: 'checkout', item, builds: [] });
-          if (hold) return;
+          if (hold === true) return;
           if (metadata) {
             managed.origin!.session = 'abcd-1234';
             managed.origin!.evidence = 'This worktree’s Git metadata lists a Codex thread';
           }
           send({ event: 'checkout', item: managed, builds: [build] });
           send({ event: 'checkout', item: leftover, builds: [] });
+          if (hold === 'branches') {
+            send({ event: 'progress', phase: 'branches', count: 1 });
+            return;
+          }
           send({ event: 'branches', items: branches });
           send({ event: 'finished', outcome: 'complete' });
         });
-        return { done, cancel: async () => send({ event: 'finished', outcome: 'cancelled' }) };
+        return { done, cancel: async () => send({ event: 'finished', outcome: 'cancelled' }),
+          skipBranches: async () => {
+            send({ event: 'issue', path: 'Local branches', message: 'Remaining branch checks were skipped.' });
+            send({ event: 'finished', outcome: 'complete' });
+          },
+        };
       },
       prepare: async (ids) => {
         approved = all.filter((item) => item.eligible && ids.includes(item.id));

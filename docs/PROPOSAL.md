@@ -390,5 +390,8 @@ See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](resear
 | Branches | Deferred → compare expected tips, verify ancestry and reflog history, then permit create-only recovery | A local ref can be tidied with little effect on disk usage. Old reflog entries do not return. |
 | Agent lifecycle | Generic app labels → probable host with evidence, opt-in Codex thread association, managed folders protected | A name cannot prove inactivity. Owners can share, snapshot or reuse worktrees. |
 | Confirmation | Display-only scan → expiring native plans, explicit review, one-use confirmation, stop on failure, local receipts | Background discovery and other Git writers can change what the user reviewed. |
+| Bulk review | Direct shortcuts for matching results by type or all eligible folders on the chosen drive. Branches require a separate choice. | Branch deletion has little storage benefit. A project and its checkout can live on different drives. |
+| Scan scope | Check registration pointers before enumeration, avoid split-index reads and allow skipping remaining branch proofs. | Git can probe other drives or touch shared index files. Completed disk checks remain useful when branch enumeration runs long. |
+| Branch outcomes | Guard the parent directories and leaf files and verify both the ref and log after the transaction. | [Windows tests](research/15-cleanup-review.md#five-findings-checked) reproduced metadata loss and a partial change despite a successful Git response. |
 
 [Interaction design](design/CLEANUP.md) · [Sources](research/14-agent-cleanup.md) · [Safety limits](CONCERNS.md#4b-free-up-space)

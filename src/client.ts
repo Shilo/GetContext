@@ -86,7 +86,7 @@ export interface GitClient {
   setPreference(preference: Preference, value: string): Promise<void>;
   listRepositories(): Promise<Repository[]>;
   setRepositoryHidden(repositoryId: string, hidden: boolean): Promise<void>;
-  scanRoot(rootId: number, onUpdate: (message: ScanUpdate) => void): Promise<ScanResult>;
+  scanRoot(rootId: number, onUpdate: (message: ScanUpdate) => void, cleanup?: boolean): Promise<ScanResult>;
   checkoutStatus(checkoutId: string): Promise<CheckoutStatus>;
   watch(callback: (event: Invalidation) => void): Promise<() => void>;
 }
@@ -114,9 +114,9 @@ export function createClient(): GitClient {
     setPreference: (preference, value) => invoke('set_preference', { preference, value }),
     listRepositories: () => invoke('list_repositories'),
     setRepositoryHidden: (repositoryId, hidden) => invoke('set_repository_hidden', { repositoryId, hidden }),
-    scanRoot(rootId, onUpdate) {
+    scanRoot(rootId, onUpdate, cleanup = false) {
       const updates = new Channel<ScanUpdate>(onUpdate);
-      return invoke('scan_root', { rootId, updates });
+      return invoke('scan_root', { rootId, updates, cleanup });
     },
     checkoutStatus: (checkoutId) => invoke('checkout_status', { checkoutId }),
     watch: (callback) => listen<Invalidation>('git-invalidated', (event) => callback(event.payload)),

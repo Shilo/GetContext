@@ -2,9 +2,9 @@
 
 **Settings → Free up space** and the **Ctrl+K** palette open the same page. This keeps the everyday review window unchanged. The page loads separately. In a busy workspace the first question is usually “What takes up space, and what can I safely do about it?”
 
-[Dark](screenshots/cleanup/cleanup-dark.png) · [Light](screenshots/cleanup/cleanup-light.png) · [Confirmation](screenshots/cleanup/cleanup-confirm.png) · [Narrow window](screenshots/cleanup/cleanup-narrow.png)
+[Dark](screenshots/cleanup-review/cleanup-dark.png) · [Light](screenshots/cleanup-review/cleanup-light.png) · [All folders](screenshots/cleanup-review/cleanup-all.png) · [Branch confirmation](screenshots/cleanup-review/cleanup-confirm.png) · [Narrow window](screenshots/cleanup-review/cleanup-narrow.png)
 
-These captures use invented projects and sizes. The [previous native view](redesign/screenshots/step3/native/) and [earlier prototype](archive/2026-11-30-v0.2-cleanup-baseline/README.md) remain available.
+These captures use invented projects and sizes. The [first version of this page](screenshots/cleanup/), [previous native view](redesign/screenshots/step3/native/) and [earlier prototype](archive/2026-11-30-v0.2-cleanup-baseline/README.md) remain available.
 
 ## Scan
 
@@ -12,7 +12,7 @@ Opening this page starts a local read after discovery. **Scan locations** lists 
 
 The [earlier disk survey](../research/08-cleanup-disk-spike-results.md) found 70 unmatched folders and 22 seemingly clean worktrees with ignored data that could be unique. Git branches typically cost little space. The page therefore separates [available capacity](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getdiskfreespaceexw) on each represented drive from logical file lengths. A build folder contributes to the enclosing worktree once. Hard links, compressed files, multiple volumes and overlapping roots can make file lengths differ from disk allocation. A partial size is a lower bound for that folder.
 
-Progress distinguishes registration checks, folders and local branches. Stop keeps partial findings visible with actions disabled. Skipped checks have their own paths and reasons. The scan has limits on elapsed time, file count, depth, branch count and individual Git operations. Cancellation waits for the current bounded operation. A missed registration cannot authorize folder cleanup. A failed branch check for one repository can leave other independently verified projects actionable.
+Progress distinguishes registration checks, folders and local branches. **Stop scan** keeps partial findings visible with actions disabled. **Skip remaining branches** finishes with the checked folders and fully verified branch groups available. A branch timeout has the same effect. Skipped discovery and Git checks include paths and reasons. The scan limits elapsed time, file count, depth, branch count and individual Git operations. Cancellation waits for the current bounded operation. The [follow-up review](../research/15-cleanup-review.md) explains which registration and index layouts are skipped.
 
 ## Choose
 
@@ -24,7 +24,11 @@ Results put the largest folders first within each group. Nothing starts selected
 | Remove worktrees | Permanent removal of the inspected files and registration of a verified ordinary linked checkout. No Recycle Bin. | Local branch, primary checkout and other worktrees. |
 | Delete local branches | Removes unused local branch names and their reflogs after verifying ancestry. | Primary history, working files, index, remote branches and Git configuration. |
 
-**Select all** applies to every matching result in that group, including rows behind **Show more**. The selection bar counts results hidden by search. Choose multiple groups to review one combined batch. Sorting and membership stay fixed until a rescan. A worktree and its contained files cannot be selected twice. There is no global switch that turns a compression choice into permission to delete branches.
+On multiple drives, choose where the **target folder** lives. A project on C can have a worktree on D. Changing drives clears the selection. Searching for a drive path also checks the target. The summary separates all measured files on the chosen drive, including protected items, from eligible file lengths in the current results. Neither predicts free space.
+
+**Review by type** offers a direct button for each available action. **Review all folders** combines build compression and worktree removal when both are available. It leaves out branches. If there is only one type, a single button names it. Every shortcut respects the drive and search and opens a review. **Edit selection** turns a proposed batch into editable checkmarks.
+
+**Select all** applies to every matching result in that group, including rows behind **Show more**. Selecting individual rows replaces the shortcuts with a selection bar. Text search keeps selections. **Show selected** reveals all of them, including items hidden by search or pagination. Select across groups to include local branches deliberately. Sorting and membership stay fixed until a rescan. A worktree and its contained files cannot be selected twice.
 
 **Kept out of cleanup** groups the reasons to leave items alone. These include main projects, possible copies, hidden repositories, unmatched folders, managed sessions, recent changes, ignored or untracked data, unavailable storage, active checkouts and uncertain Git history. Recognized managed worktrees remain eligible only for separately proven, in-place build compression. A local origin match is a clue to another copy. URL comparison uses a temporary per-scan hash of a single supported origin, without contacting the server or sending the URL to the page. Protocol aliases and custom URL formats can miss a match. Whole repositories cannot be deleted here.
 
@@ -36,7 +40,7 @@ The optional checkbox in **Scan locations** enables a fresh scan of Codex owners
 
 ## Confirm and recover
 
-The confirmation gives **Cancel** initial focus. Escape backs out of a pending choice. Each group states the consequences and lists the paths, counts or commits. The native side issues opaque selection identifiers and accepts a one-use confirmation for the reviewed order. Scans expire after 30 minutes and confirmations after 10 minutes. A changed active checkout, replaced plan or dismissed confirmation invalidates the choice. No arbitrary paths, shell commands or flags are accepted from the page.
+The confirmation gives **Cancel** initial focus. Escape cancels the review and returns focus to the button that opened it. The action counts, irreversible effects and interruption warning stay above the scrolling list. The final button names the operations. Each group states the consequences and lists the paths, counts or commits. The native side issues opaque selection identifiers and accepts a one-use confirmation for the reviewed order. Scans expire after 30 minutes and confirmations after 10 minutes. A changed active checkout, replaced plan or dismissed confirmation invalidates the choice. No arbitrary paths, shell commands or flags are accepted from the page.
 
 Each action is checked again under the repository write guard. Compression runs first, branch transactions next and worktree removals last because removing a worktree changes branch safety evidence. The app releases only its own file watcher handles for the target checkout and private Git directory during removal. The watcher resumes and reconciles on return. **Stop after current item** leaves later entries alone. An error stops the batch. Completed entries stay changed.
 
@@ -44,6 +48,7 @@ An attempt is recorded in local SQLite before mutation. **Cleanup history** incl
 
 - **Compression stopped.** Already compressed files stay usable. The summary counts verified results. Rescan to see what still qualifies.
 - **Worktree removal stopped.** Preserve any remaining files. Inspect the listed folder and registration from the primary checkout with `git worktree list --porcelain`. Check the retained branch and any private metadata before trying to repair or recreate the checkout. A late writer can leave a partially removed checkout. The app never forces completion or overwrites survivors.
+- **Branch removal partly completed.** A branch and its reflog can have different outcomes. Keep any surviving log or branch and check the project. The app stops the batch and offers no automatic retry or restore for a partial change.
 - **Branch removal completed or unconfirmed.** Check whether the name still exists. **Restore branch** requires an additional confirmation. It creates an absent local branch at the recorded tip only while that commit remains reachable from the same primary branch. It cannot replace an existing name or restore the original reflog.
 
 See the [Windows tree experiment](../spikes/cleanup/TREES.md), [compression measurements](../spikes/cleanup/COMPRESSION.md), [branch transaction tests](../spikes/cleanup/BRANCHES.md) and [remaining safety limits](../CONCERNS.md#4b-free-up-space). Cooperative local tools and trusted repositories are assumed. No age criterion can detect every paused custom session.

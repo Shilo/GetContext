@@ -2,12 +2,13 @@
   import { ChevronDown, Clipboard, CornerUpRight } from '@lucide/svelte';
   import { canSelect, formatBytes, label, name, type Item } from '../cleanup-client';
 
-  let { rows, selected, toggle, onReview, disabled }: {
+  let { rows, selected, toggle, onReview, disabled, selectedOnly = false }: {
     rows: Item[];
     selected: ReadonlySet<string>;
     toggle: (rows: Item[], value: boolean) => void;
     onReview: (checkout: string) => void;
     disabled: boolean;
+    selectedOnly?: boolean;
   } = $props();
 
   let limit = $state(8);
@@ -41,7 +42,7 @@
 </script>
 
 <ul>
-  {#each rows.slice(0, limit) as item (item.id)}
+  {#each selectedOnly ? rows : rows.slice(0, limit) as item (item.id)}
     {@const checked = selected.has(item.id)}
     {@const repo = name(item.repository)}
     <li class={{ checked }}>
@@ -100,7 +101,7 @@
     </li>
   {/each}
 </ul>
-{#if limit < rows.length}
+{#if !selectedOnly && limit < rows.length}
   <button class="button more" onclick={() => { limit += 50; }}>Show {Math.min(rows.length - limit, 50)} more</button>
 {/if}
 

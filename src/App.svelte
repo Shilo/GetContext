@@ -214,6 +214,10 @@
   });
   const scanning = $derived([...scans.values()].some((scan) => scan.running));
   const scanWarnings = $derived([...scans.values()].filter((scan) => scan.warning).length);
+  const discoveryIssues = $derived(roots.flatMap((root) => {
+    const warning = scans.get(root.id)?.warning;
+    return warning ? [{ path: root.path, message: warning }] : [];
+  }));
   const previousCheckout = $derived(choices.find(({ checkout, repository }) =>
     checkout.id === previousCheckoutId && checkout.available && repository.available));
   const nextReviewId = $derived.by(() => {
@@ -497,7 +501,7 @@
         if (disposed || !roots.some((root) => root.id === id)) return;
         if (update.kind === 'repository') mergeRepository(update.repository);
         if (update.kind === 'warning') warning ??= `${update.path} · ${update.message}`;
-      });
+      }, page === 'cleanup');
       if (!result.complete) warning ??= 'The scan did not finish.';
     } catch (error) {
       warning = message(error);
@@ -1021,7 +1025,7 @@
         <p class="muted" role="status">Opening Free up space…</p>
       {:then module}
         <module.default onBack={() => { page = cleanupReturnPage; }} onReview={openWork}
-          {roots} selectedCheckout={targetId} onAdd={chooseFolder}
+          {roots} {discoveryIssues} selectedCheckout={targetId} onAdd={chooseFolder}
           onRefresh={() => Promise.all(roots.map((root) => scan(root.id))).then(() => {})}
           discoveryBusy={initializing || scanning} />
       {:catch}

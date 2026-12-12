@@ -321,13 +321,16 @@ impl<'a> Planner<'a> {
         item.reason = blocked
             .unwrap_or("Git could not verify this worktree.")
             .into();
-        if let (Some(git), Some(i), Some(r), Some(_)) = (self.git, index, reg, admin)
+        if let (Some(git), Some(i), Some(r), Some(dir)) = (self.git, index, reg, admin)
             && item.origin.is_some()
             && !r.locked
             && !r.prunable
             && !self.hidden.contains(&i)
         {
-            item.caution = managed_caution(git, &row.path);
+            item.caution = match igc_core::cleanup::preflight::independent_index(dir) {
+                Ok(()) => managed_caution(git, &row.path),
+                Err(reason) => Some(reason.into()),
+            };
         }
         if let (None, Some(git), Some(repo), Some(reg)) = (blocked, self.git, repo, reg) {
             let proof = if item.origin.is_some() {
@@ -400,12 +403,34 @@ impl<'a> Planner<'a> {
     pub fn branches(
         &mut self,
         cancelled: impl Fn() -> bool,
+        skip: impl Fn() -> bool,
         send: &impl Fn(Update) -> Result<(), String>,
     ) -> ScanOutcome {
         let Some(git) = self.git else {
             return ScanOutcome::Complete;
         };
-        let started = Instant::now();
+        let deadline = Instant::now() + Duration::from_secs(240);
+        let interrupted = || cancelled() || skip() || Instant::now() >= deadline;
+        // Only completed repositories contribute branch proofs. Finishing this
+        // optional phase early never invalidates the complete disk inventory.
+        let finish = || {
+            if cancelled()
+                || send(Update::Issue {
+                    path: "Local branches".into(),
+                    message: if skip() {
+                        "Remaining branch checks were skipped. Only fully checked items are shown."
+                    } else {
+                        "The branch check reached its limit. Only fully checked items are shown."
+                    }
+                    .into(),
+                })
+                .is_err()
+            {
+                ScanOutcome::Cancelled
+            } else {
+                ScanOutcome::Complete
+            }
+        };
         let mut count = 0usize;
         for &index in &self.checked {
             if cancelled()
@@ -417,15 +442,19 @@ impl<'a> Planner<'a> {
             {
                 return ScanOutcome::Cancelled;
             }
-            if started.elapsed() >= Duration::from_secs(240) {
-                return ScanOutcome::TimeLimit;
+            if interrupted() || count == 50_000 {
+                return finish();
             }
             let repo = &self.repos[index];
             let root = &repo.selected.root;
             if repo.selected.bare {
                 continue;
             }
-            let rows = match cleanup_branches::inventory(git, root) {
+            let result = cleanup_branches::inventory_while(git, root, 50_000 - count, interrupted);
+            if interrupted() {
+                return finish();
+            }
+            let rows = match result {
                 Ok(rows) => rows,
                 Err(message) => {
                     if send(Update::Issue {
@@ -440,9 +469,6 @@ impl<'a> Planner<'a> {
                 }
             };
             count += rows.len();
-            if count > 50_000 {
-                return ScanOutcome::EntryLimit;
-            }
             let mut items = Vec::with_capacity(rows.len());
             for branch in rows {
                 let mut item = Item::new(Kind::Branch, root, Some(repo));

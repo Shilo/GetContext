@@ -31,9 +31,15 @@ const SCAN_LIMITS: ScanLimits = ScanLimits {
     quiet_period: Duration::from_secs(24 * 60 * 60),
 };
 
-static ACTIVE_SCAN: Mutex<Option<(u32, Arc<AtomicBool>)>> = Mutex::new(None);
+#[derive(Default)]
+struct Controls {
+    cancelled: AtomicBool,
+    skip_branches: AtomicBool,
+}
 
-struct ScanSession(Arc<AtomicBool>);
+static ACTIVE_SCAN: Mutex<Option<(u32, Arc<Controls>)>> = Mutex::new(None);
+
+struct ScanSession(Arc<Controls>);
 
 impl ScanSession {
     fn begin(id: u32) -> Result<Self, String> {
@@ -41,13 +47,17 @@ impl ScanSession {
         if active.is_some() {
             return Err("A disk scan is still running. Try again in a moment.".into());
         }
-        let cancelled = Arc::new(AtomicBool::new(false));
-        *active = Some((id, Arc::clone(&cancelled)));
-        Ok(Self(cancelled))
+        let controls = Arc::new(Controls::default());
+        *active = Some((id, Arc::clone(&controls)));
+        Ok(Self(controls))
     }
 
     fn cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.0.cancelled.load(Ordering::Relaxed)
+    }
+
+    fn skip_branches(&self) -> bool {
+        self.0.skip_branches.load(Ordering::Relaxed)
     }
 }
 
@@ -135,17 +145,20 @@ pub async fn scan_cleanup(
             },
         );
         if outcome == ScanOutcome::Complete {
-            outcome = planner.branches(|| session.cancelled(), &send);
+            outcome = planner.branches(|| session.cancelled(), || session.skip_branches(), &send);
         }
         if session.cancelled() {
             outcome = ScanOutcome::Cancelled;
         }
         if outcome == ScanOutcome::Complete {
-            plans.publish(planner.ready, selected_checkout)?;
+            plans.publish(scan_id, planner.ready, selected_checkout)?;
+            if session.cancelled() {
+                plans.release(scan_id);
+                outcome = ScanOutcome::Cancelled;
+            }
         }
         drop(session);
-        send(Update::Finished { outcome })?;
-        Ok(())
+        send(Update::Finished { outcome }).inspect_err(|_| plans.release(scan_id))
     })
     .await
     .map_err(|error| format!("Disk scan failed: {error}"))?
@@ -184,12 +197,28 @@ fn tool_home(app: &AppHandle) -> Result<Option<PathBuf>, String> {
 }
 
 #[tauri::command]
-pub fn cancel_cleanup(scan_id: u32) {
+pub fn cancel_cleanup(
+    scan_id: u32,
+    skip_branches: Option<bool>,
+    plans: tauri::State<'_, actions::Plans>,
+) {
+    let skip = skip_branches.unwrap_or(false);
+    cancel_session(scan_id, skip);
+    if !skip {
+        plans.release(scan_id);
+    }
+}
+
+fn cancel_session(scan_id: u32, skip: bool) {
     if let Ok(active) = ACTIVE_SCAN.lock()
-        && let Some((id, cancelled)) = active.as_ref()
+        && let Some((id, controls)) = active.as_ref()
         && *id == scan_id
     {
-        cancelled.store(true, Ordering::Relaxed);
+        if skip {
+            controls.skip_branches.store(true, Ordering::Relaxed);
+        } else {
+            controls.cancelled.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -308,6 +337,11 @@ fn registrations_for(
         if is_reparse(&marker) || !(marker.is_dir() || marker.is_file()) {
             return Err("The checkout's Git marker is a link or an unexpected file type.".into());
         }
+        if cleanup::preflight::checkout(&root)? != selected.common_dir {
+            return Err("The Git directory changed. Scan the project again.".into());
+        }
+    } else {
+        cleanup::preflight::registrations(&selected.common_dir)?;
     }
     let identity = read(
         &root,
@@ -458,9 +492,12 @@ mod tests {
     fn cancel_targets_only_the_active_scan() {
         let scan = ScanSession::begin(41).unwrap();
         assert!(ScanSession::begin(42).is_err());
-        cancel_cleanup(42);
+        cancel_session(42, false);
+        assert!(!scan.skip_branches());
+        cancel_session(41, true);
+        assert!(scan.skip_branches());
         assert!(!scan.cancelled());
-        cancel_cleanup(41);
+        cancel_session(41, false);
         assert!(scan.cancelled());
         drop(scan);
         assert!(!ScanSession::begin(42).unwrap().cancelled());

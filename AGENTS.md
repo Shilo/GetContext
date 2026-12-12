@@ -4,7 +4,7 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
-- [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. See [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
+- [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. See the [follow-up safety and usability review](docs/research/15-cleanup-review.md), [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
 
 - The [workflow audit](docs/design/WORKFLOW-AUDIT.md) updates the [first pass](docs/design/PARALLEL-REVIEW.md). More than eight unread files start folded. Changed files can be revisited. Failed summaries remain visible. Draft exactly the selected version against HEAD and keep every asynchronous result with its checkout. [Evidence](docs/research/13-ai-workflow-audit.md) and [Windows verification](docs/STATUS.md#workflow-audit-december-12-2026) record the decisions, budgets and open checks.
 

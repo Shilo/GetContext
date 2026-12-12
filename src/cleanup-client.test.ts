@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSelect, formatBytes, label, matches, measured, sections, type Item } from './cleanup-client';
+import { canSelect, formatBytes, label, matches, measured, sameSelection, sections, targetDrive, type Item } from './cleanup-client';
 
 const tree: Item = {
   id: 'one', kind: 'worktree', path: 'D:\\Agents\\one', repository: 'C:\\projects\\web', branch: 'topic',
@@ -8,6 +8,30 @@ const tree: Item = {
 };
 
 describe('cleanup inventory', () => {
+  it('uses the actual target drive for a path search and excludes branches from folder review', () => {
+    const work = { ...tree, eligible: true };
+    const branch: Item = { ...work, id: 'branch', kind: 'branch', path: tree.repository, bytes: null };
+    expect(targetDrive(work)).toBe('D:');
+    expect(targetDrive(branch)).toBe('C:');
+    expect(matches(work, 'C:\\')).toBe(false);
+    expect(matches(work, 'D:/agents web')).toBe(true);
+    expect(sections([work, branch], 'C:').eligible).toEqual([branch]);
+    expect(sections([work, branch], '').storage).toEqual([work]);
+  });
+
+  it('accepts native ordering and rejects duplicate, protected, omitted and substituted entries', () => {
+    const first = { ...tree, eligible: true };
+    const other = { ...first, id: 'two' };
+    const ids = ['one', 'two'];
+    expect(sameSelection(ids, [other, first])).toBe(true);
+    expect(sameSelection(ids, [other, other])).toBe(false);
+    expect(sameSelection(ids, [tree, other])).toBe(false);
+    expect(sameSelection(ids, [first])).toBe(false);
+    expect(sameSelection(ids, [first, { ...other, id: 'extra' }])).toBe(false);
+    expect(sameSelection(['one', 'one'], [first, first])).toBe(false);
+    expect(sameSelection([], [])).toBe(false);
+  });
+
   it('counts the containing worktree once, flags partial data and excludes branch names', () => {
     const build: Item = { ...tree, id: 'output', kind: 'build', bytes: 4096, eligible: true };
     const unmatched: Item = { ...tree, id: 'old', kind: 'leftover', bytes: 2048, partial: true };

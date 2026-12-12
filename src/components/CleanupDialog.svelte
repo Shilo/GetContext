@@ -11,7 +11,7 @@
     review?: Review;
     selectionChanged: boolean;
     selectedCheckout?: string;
-    onDone: (changed: boolean) => void;
+    onDone: (changed: boolean, edit?: boolean) => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
@@ -31,15 +31,19 @@
   const groups = $derived((['build', 'branch', 'worktree'] as ActionKind[]).map((kind) => ({
     ...actions[kind], kind, rows: review?.items.filter((row) => row.kind === kind) ?? [],
   })).filter((g) => g.rows.length));
-  const removing = $derived(groups.some((g) => g.kind !== 'build'));
+  const deletesBranches = $derived(groups.some((g) => g.kind === 'branch'));
+  const removesTrees = $derived(groups.some((g) => g.kind === 'worktree'));
+  const removing = $derived(deletesBranches || removesTrees);
   const success = $derived(results.filter((r) => r.ok).length);
   const resultById = $derived(new Map(results.map((row) => [row.id, row])));
   const total = $derived(review?.items.length ?? 0);
-  const confirmLabel = $derived(groups.length > 1 ? groups[0].kind === 'build' ? 'Compress and delete' : 'Delete branches and worktrees'
+  const confirmLabel = $derived(groups.length === 3 ? 'Compress files, delete branches and remove worktrees'
+    : groups.length === 2 ? deletesBranches && removesTrees ? 'Delete branches and remove worktrees'
+      : deletesBranches ? 'Compress files and delete branches' : 'Compress files and remove worktrees'
     : groups[0]?.kind === 'branch' ? `Delete ${total} local ${total === 1 ? 'branch' : 'branches'}`
     : groups[0]?.kind === 'worktree' ? `Remove ${total} ${total === 1 ? 'worktree' : 'worktrees'}`
     : 'Compress files');
-  const states = { completed: 'Completed', restored: 'Branch restored', stopped: 'Stopped · check the project', unconfirmed: 'Outcome unknown · check the project' };
+  const states = { completed: 'Completed', restored: 'Branch restored', partial: 'Partly completed · check the project', stopped: 'Stopped · check the project', unconfirmed: 'Outcome unknown · check the project' };
 
   onMount(() => {
     if (!review) {
@@ -116,7 +120,7 @@
     finally { busy = false; }
   }
 
-  function close() {
+  function close(edit = false) {
     if (phase === 'running' || (phase === 'restore' && busy)) return;
     if (phase === 'restore') {
       phase = 'history';
@@ -125,11 +129,12 @@
       return;
     }
     dialog.close();
-    onDone(changed);
+    onDone(changed, edit);
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="cleanup-action-title" oncancel={(event) => { event.preventDefault(); close(); }}>
+<dialog bind:this={dialog} aria-labelledby="cleanup-action-title" aria-describedby={phase === 'review' ? 'review-summary' : undefined}
+  oncancel={(event) => { event.preventDefault(); close(); }}>
   <div class="layout">
     <div class="title">
       <h2 id="cleanup-action-title" tabindex="-1" bind:this={heading}>
@@ -141,16 +146,25 @@
         {:else}Cleanup stopped{/if}
       </h2>
       {#if phase === 'review'}
-        {#if groups.length > 1}
-          <p class="overview">{groups.map((group) => `${group.title} (${group.rows.length})`).join(' · ')}</p>
-        {/if}
-        <p>Each item will be checked again. If a check fails, the remaining items stay untouched.</p>
+        <div id="review-summary">
+          {#if groups.length > 1}
+            <p class="overview">{groups.map((group) => `${group.title} (${group.rows.length})`).join(' · ')}</p>
+          {/if}
+          {#if removing}
+            <p class="risk">
+              {#if removesTrees}Worktree folders bypass the Recycle Bin. Their branches stay.{/if}
+              {#if deletesBranches}Deleting a branch erases the record of where it pointed (its reflog).{/if}
+            </p>
+          {/if}
+          <p>Each item is checked again. If one fails, completed changes stay and later items are skipped.</p>
+        </div>
       {:else if phase === 'history'}<p>Saved locally. Restore recreates the branch name at its saved commit.</p>
       {:else if phase === 'running' || phase === 'receipt'}
         <p role="status">{success} of {total} completed{phase === 'receipt' && total > results.length && !error ? ` · ${total - results.length} skipped` : ''}</p>
       {/if}
     </div>
-    <div class="scroll">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the full list of affected paths.) -->
+    <div class="scroll" role="region" aria-label="Cleanup details" tabindex="0">
       {#if phase === 'history'}
         {#each records as record (record.id)}
           <div class="record">
@@ -189,7 +203,7 @@
                 <p>
                   {#if row.bytes !== null}{formatBytes(row.bytes)} · {row.files.toLocaleString()} {row.files === 1 ? 'file' : 'files'}{/if}
                   {#if row.kind !== 'build' && row.oid}
-                    {#if row.bytes !== null} · {/if}Commit <code>{row.oid.slice(0, 12)}</code>{#if row.base} · Merged into {row.base}{/if}
+                    {row.bytes !== null ? ' · ' : ''}Commit <code>{row.oid.slice(0, 12)}</code>{#if row.base}{' · '}Merged into {row.base}{/if}
                   {/if}
                 </p>
               </div>
@@ -217,7 +231,10 @@
       {#if phase === 'running'}
         <button class="button bordered" onclick={stop} disabled={stopping}>{stopping ? 'Stopping…' : 'Stop after current item'}</button>
       {:else}
-        <button class="button bordered" onclick={close} bind:this={cancelButton} disabled={phase === 'restore' && busy}>
+        {#if phase === 'review' && total > 1}
+          <button class="button edit" disabled={selectionChanged} onclick={() => close(true)}>Edit selection</button>
+        {/if}
+        <button class="button bordered" onclick={() => close()} bind:this={cancelButton} disabled={phase === 'restore' && busy}>
           {phase === 'review' || phase === 'restore' ? 'Cancel' : changed ? 'Done and rescan' : 'Close'}
         </button>
         {#if phase === 'review'}
@@ -240,6 +257,7 @@
   h3 { font-size: 15px; margin: 0; }
   p { color: var(--muted); margin-top: 4px; }
   .overview { color: var(--label); font-weight: 600; }
+  .risk { color: var(--remove-text); font-weight: 600; }
   .scroll { overflow-y: auto; padding: 14px 24px; border-block: 1px solid var(--line); }
   section + section { margin-top: 18px; }
   section > p { margin-bottom: 7px; }
@@ -254,6 +272,17 @@
   .error { padding: 10px 24px 0; }
   .record :global(svg) { width: 16px; height: 16px; vertical-align: middle; margin-right: 4px; }
   footer { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; padding: 14px 24px; }
+  .edit { margin-right: auto; color: var(--accent); }
+  footer .primary { white-space: normal; justify-content: center; min-width: 0; padding-block: 6px; }
+  @media (max-width: 540px), (max-height: 600px) {
+    .title, .scroll, footer { padding: 10px 14px; }
+    .title p, footer .button { font-size: 13px; }
+    footer { gap: 6px; }
+  }
+  @media (max-height: 470px) {
+    .layout { overflow-y: auto; }
+    .scroll { flex-shrink: 0; }
+  }
   .button.primary.danger { background: light-dark(oklch(48% .17 25), oklch(51% .17 25)); }
   .button.primary.danger:hover { background: oklch(43% .16 25); }
 </style>

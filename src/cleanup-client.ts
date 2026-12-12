@@ -29,7 +29,7 @@ export interface Item {
 export type Receipt = Pick<Item, 'id' | 'path' | 'kind' | 'oid' | 'branch'> & {
   at: number;
   detail?: string | null;
-  state: 'completed' | 'unconfirmed' | 'stopped' | 'restored';
+  state: 'completed' | 'unconfirmed' | 'partial' | 'stopped' | 'restored';
 };
 export type Review = { token: string; items: Item[] };
 export type ResultRow = { id: string; ok: boolean; message: string };
@@ -45,7 +45,7 @@ export type CleanupUpdate =
 
 interface Operation<T> { done: Promise<T>; cancel: () => Promise<void> }
 interface CleanupClient {
-  scan: (onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions?: boolean) => Operation<void>;
+  scan: (onUpdate: (update: CleanupUpdate) => void, selectedCheckout?: string, matchSessions?: boolean) => Operation<void> & { skipBranches: () => Promise<void> };
   prepare: (ids: string[]) => Promise<Review>;
   dismiss: (token: string) => Promise<void>;
   apply: (token: string, onResult: (result: ResultRow) => void, selectedCheckout?: string) => Operation<ResultRow[]>;
@@ -81,6 +81,7 @@ export function scanCleanup(onUpdate: (update: CleanupUpdate) => void, selectedC
   return {
     done: invoke<void>('scan_cleanup', { scanId, selectedCheckout, matchSessions, onUpdate: new Channel<CleanupUpdate>(onUpdate) }),
     cancel: () => invoke<void>('cancel_cleanup', { scanId }),
+    skipBranches: () => invoke<void>('cancel_cleanup', { scanId, skipBranches: true }),
   };
 }
 
@@ -98,9 +99,23 @@ export function formatBytes(value: number): string {
 export const actions = {
   build: { title: 'Compress build files', note: 'Keep the files in place', consequence: 'Windows will compress only the eligible files counted below. Files stay usable. Savings aren’t guaranteed and builds may take longer.' },
   worktree: { title: 'Remove worktrees', note: 'Keep the branches', consequence: 'These working folders and their Git registrations will be permanently removed. The branches stay. Close any sessions using these folders. An interruption can leave a partially removed checkout.' },
-  branch: { title: 'Delete local branches', note: 'Little disk space saved', consequence: 'This deletes local branch names and the records of where they pointed (reflogs). Remotes stay unchanged. Cleanup history can recreate a name while the commit remains on the primary branch.' },
+  branch: { title: 'Delete local branches', note: 'Little disk space saved', consequence: 'Remote branches stay unchanged. Cleanup history can recreate a name while its saved commit remains on the primary branch.' },
 } as const;
 export const actionOrder = Object.keys(actions) as ActionKind[];
+const plurals: Record<ActionKind, [string, string]> = {
+  build: ['build folder', 'build folders'], worktree: ['worktree', 'worktrees'], branch: ['local branch', 'local branches'],
+};
+
+export function reviewLabel(kind: ActionKind, count: number, filtered: boolean) {
+  return `Review ${count} ${filtered ? 'matching ' : ''}${plurals[kind][count === 1 ? 0 : 1]}`;
+}
+
+/** Native execution may reorder the rows, but must return each requested item exactly once. */
+export function sameSelection(ids: readonly string[], items: Item[]) {
+  const pending = new Set(ids);
+  return ids.length > 0 && pending.size === ids.length && items.length === ids.length
+    && items.every((item) => canSelect(item) && pending.delete(item.id));
+}
 export const nouns: Record<Kind, string> = {
   build: 'Build folder', worktree: 'Worktree', branch: 'Local branch', leftover: 'Unmatched folder', repository: 'Repository',
 };
@@ -115,11 +130,18 @@ export function label(item: Pick<Item, 'kind' | 'path' | 'branch'>): string {
   return name(item.path);
 }
 
+/** The primary project and its linked checkout can be on different drives. */
+export function targetDrive(item: Item) {
+  return /^[a-z]:[\\/]/i.test(item.path) ? item.path.slice(0, 2).toUpperCase() : '';
+}
+
 export function matches(item: Item, query: string) {
   const terms = query.toLowerCase().trim().split(/\s+/);
   const haystack = [item.path, item.branch, item.repository, item.origin?.tool, item.origin?.session,
     item.reason, item.caution, item.oid, ...item.related, nouns[item.kind]].filter(Boolean).join(' ').toLowerCase();
-  return terms.every((term) => haystack.includes(term));
+  return terms.every((term) => /^[a-z]:/.test(term)
+    ? item.path.toLowerCase().replaceAll('/', '\\').startsWith(term.replaceAll('/', '\\'))
+    : haystack.includes(term));
 }
 
 export function canSelect(item: Item): item is Item & { kind: ActionKind } {
@@ -141,7 +163,8 @@ export function sections(items: Item[], query: string) {
     { title: 'Local branches kept', rows: protectedRows.filter((item) => item.kind === 'branch') },
     { title: 'Main repositories', rows: protectedRows.filter((item) => item.kind === 'repository' && !item.related.length) },
   ].filter((group) => group.rows.length);
-  return { groups, kept, eligible: groups.flatMap((g) => g.rows) };
+  const storage = groups.filter((group) => group.kind !== 'branch').flatMap((group) => group.rows);
+  return { groups, kept, storage, eligible: groups.flatMap((g) => g.rows) };
 }
 
 /** Do not count a build a second time inside its containing checkout. */

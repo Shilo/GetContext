@@ -34,7 +34,9 @@ Git 2.56.0.windows.4 on local NTFS, with TEMP, TMP and the Cargo target director
 cargo test --locked --manifest-path crates/igc-core/Cargo.toml --lib git::cleanup_trees -- --test-threads=2
 ```
 
-All 17 focused tests passed. A real fast-forward merge followed by removal retained the topic tip. Git recreated the same linked checkout from that branch with its tracked contents intact. Synthetic fixtures also covered ambiguous bases, conflicting cached defaults, managed locations, permanent branches, staging, hidden index state, busy files, hard links, streams, nested markers, locked or detached registrations and unmerged history.
+All 18 focused tests passed. A real fast-forward merge followed by removal retained the topic tip. Git recreated the same linked checkout from that branch with its tracked contents intact. Synthetic fixtures also covered ambiguous bases, conflicting cached defaults, managed locations, permanent branches, staging, hidden index state, busy files, hard links, streams, nested markers, locked or detached registrations and unmerged history.
+
+A checkout with a real split index was skipped before dependent Git reads. Its shared index timestamp stayed unchanged. [Read boundaries](../../research/15-cleanup-review.md#five-findings-checked)
 
 An apparently clean checkout retained [resolve-undo entries](https://git-scm.com/docs/git-ls-files) for an already resolved conflict. Cleanup rejects that index even when the ordinary stage-zero listing and working files exactly match HEAD.
 

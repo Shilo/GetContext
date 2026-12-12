@@ -97,9 +97,7 @@ export async function checkCleanup(page, ipc, fixture, summary) {
   await expect(pane.locator('input:checked')).toHaveCount(0);
   await expect(pane.getByText('Unmatched folders', { exact: false })).toBeVisible(wait);
   await expect(pane.getByText(thread, { exact: true })).toHaveCount(0);
-  const trees = pane.getByRole('region', { name: 'Remove worktrees' });
-  await trees.getByRole('checkbox', { name: /finished\/ui/ }).check(wait);
-  await pane.getByRole('button', { name: 'Review 1 selected' }).click(wait);
+  await pane.getByRole('button', { name: 'Review 1 worktree' }).click(wait);
   await expect(dialog).toContainText(fixture.ordinary);
   const late = path.join(fixture.ordinary, '.env');
   const timestamp = fs.statSync(fixture.ordinary).mtime;
@@ -135,12 +133,12 @@ export async function checkCleanup(page, ipc, fixture, summary) {
   await dialog.getByRole('button', { name: 'Cancel' }).click(wait);
   assert.equal(run('rev-parse', topic), head);
   await group.getByRole('checkbox', { name: /Select all/ }).check(wait);
-  await trees.getByRole('checkbox', { name: /finished\/ui/ }).check(wait);
+  await pane.getByRole('checkbox', { name: /finished\/ui/ }).check(wait);
   await pane.getByRole('button', { name: 'Review 3 selected' }).click(wait);
   assert.equal(run('rev-parse', topic), head);
   await expect(dialog).toContainText(fixture.ordinary);
   assert(fs.existsSync(fixture.ordinary));
-  await dialog.getByRole('button', { name: 'Delete branches and worktrees' }).click(wait);
+  await dialog.getByRole('button', { name: 'Delete branches and remove worktrees' }).click(wait);
   await expect(dialog).toContainText('3 of 3 completed', wait);
   assert.equal(run('branch', '--format=%(refname:short)').replaceAll('\r', ''), 'finished/ui\nmain');
   assert.equal(run('rev-parse', 'finished/ui'), head);
