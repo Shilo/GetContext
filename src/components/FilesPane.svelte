@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '@lucide/svelte';
-  import { childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
+  import { navigateRows, childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
   import { bytesOf, textOf, type BinaryResponse, type FileMetadata, type ReviewClient, type ReviewRef, type ReviewTree, type TreeEntry } from '../review-client';
   import './review-pane.css';
 
@@ -160,7 +160,7 @@
         <p class="review-pane-meta ref-note" role="alert">{errorMessage(error, 'Could not list refs.')}</p>
       {/await}
     </div>
-    <div class="review-pane-scroll" id={`${id}-tree`} tabindex="-1">
+    <div class="review-pane-scroll" id={`${id}-tree`} tabindex="-1" {@attach navigateRows}>
       {#await root}
         <p class="review-pane-message" role="status">Loading files…</p>
       {:then tree}

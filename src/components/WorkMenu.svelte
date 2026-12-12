@@ -5,8 +5,9 @@
   import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, incomplete, onRetry, selectedId, checking, writing, onOpen, onSearch }: {
+  let { work, dirty = $bindable(false), incomplete, onRetry, selectedId, checking, writing, onOpen, onSearch }: {
     work: RecentWork;
+    dirty?: boolean;
     writing?: ReadonlySet<string>;
     selectedId: string | undefined;
     checking: boolean;
@@ -49,7 +50,7 @@
     <div class="pop-content">
       <h2>Recent work</h2>
       <div class="scroll">
-        <WorkList work={shown} {checking} {incomplete} {onRetry} {selectedId} {writing} onOpen={(id) => choose(() => onOpen(id))} />
+        <WorkList work={shown} bind:dirty {checking} {incomplete} {onRetry} {selectedId} {writing} onOpen={(id) => choose(() => onOpen(id))} />
       </div>
       <button class="menu-item" onclick={() => choose(onSearch)}>
         <Search />

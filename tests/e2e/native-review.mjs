@@ -22,7 +22,8 @@ export function reviewFixture() {
     run(cwd, 'config', 'user.email', 'review@example.invalid');
     put(world, path.join(cwd, 'layout.ts'), 'export const size = 10;\n');
     run(cwd, 'add', 'layout.ts');
-    run(cwd, 'commit', '-m', 'Base');
+    // Keep initial project history outside the first-run review window.
+    git(world, cwd, ['commit', '-m', 'Base'], { date: '2001-01-01T12:00:00Z' });
   }
   run(repo, 'worktree', 'add', '--detach', linked, 'HEAD');
   const retry = path.join(linked, 'retry.ts');
@@ -84,13 +85,14 @@ export async function checkReview(page, ipc, fixture, summary) {
   await expect(page.getByRole('region', { name: 'retry.ts', exact: true })).toBeVisible(wait);
   await expect(page.locator('.commit-button')).toHaveCount(0, wait);
   await side.locator('.work').filter({ hasText: '2 uncommitted' }).click(wait);
-  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', new RegExp('storefront$'), wait);
+  await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', new RegExp('storefront$'), wait);
   await expect(page.locator('.viewport:not(.waiting)').first()).toBeVisible(wait);
   const review = await initialFrontend(page);
   summary.reviewGzipBytes = review.gzipBytes;
   assert(review.assets.some(({ asset }) => asset.includes('/viewer-')));
   await page.getByRole('button', { name: 'Other ways to commit' }).click(wait);
-  await page.getByRole('button', { name: /Choose which files/ }).click(wait);
+  await expect(page.getByRole('button', { name: /Choose which files/ })).toBeFocused(wait);
+  await page.keyboard.press('Enter');
   const form = page.getByRole('dialog', { name: 'Commit changes' });
   await expect(form).toContainText('storefront', wait);
   await form.getByRole('checkbox', { name: 'other.txt' }).uncheck(wait);
@@ -111,4 +113,17 @@ export async function checkReview(page, ipc, fixture, summary) {
   await page.getByRole('tab', { name: 'Files', exact: true }).click(wait);
   await expect(page.getByRole('button', { name: 'layout.ts', exact: true })).toBeVisible(wait);
   summary.selectedCommit = true;
+
+  // A generated-only checkout has no unread files. Its note must survive a fresh UI.
+  const billing = repositories.find(r => r.name === 'billing').checkouts.find(c => c.main);
+  await page.evaluate(checkoutId => window.__TAURI_INTERNALS__.invoke('add_review_note', {
+    checkoutId, path: 'package-lock.json', side: 'additions', line: 1, text: 'Check this lockfile.', from: null,
+  }), billing.id);
+  await page.reload(wait);
+  const pending = side.locator('.pending-list').getByRole('button', { name: /billing/ });
+  await pending.click(wait);
+  await expect(page.locator('.margin')).toContainText('Check this lockfile.', wait);
+  await page.getByRole('button', { name: /Remove the note/ }).click(wait);
+  await expect(pending).toHaveCount(0, wait);
+  summary.pendingNoteRecovered = true;
 }

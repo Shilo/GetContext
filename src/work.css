@@ -59,16 +59,13 @@
 .chip b, .chip .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip .qual { font-weight: 400; color: var(--ink2); }
 .chip .prefix { color: var(--ink2); }
-.repo-trigger { flex: 0 1 auto; }
-.crumb .repo-trigger > svg:first-child { color: var(--focus); width: 18px; height: 18px; }
+.checkout-trigger { flex: 0 1 auto; }
+.crumb .checkout-trigger > svg:first-child { color: var(--focus); width: 18px; height: 18px; }
 .crumb .chip { padding-inline: 6px; }
 .crumb .chip > svg { flex: none; }
-.crumb .branch-trigger { font-size: 13px; }
-.crumb .branch-trigger::before { content: "/"; margin-right: 6px; color: var(--ink2); }
-.tool.n { color: var(--ink2); box-shadow: none; }
-.tool.n:empty { display: none; }
-.where { flex-shrink: 4; }
-.branch-trigger { flex: 0 2 auto; }
+.checkout-trigger .branch { font-size: 13px; }
+.checkout-trigger .detached { color: var(--amber-text); font-size: 12px; }
+.crumb .where { flex-shrink: 4; }
 .where { color: var(--ink2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
 
 /* ── recent work ── */
@@ -82,20 +79,28 @@
 .side-note { padding: 14px 8px; color: var(--ink2); font-size: 13px; line-height: 18px; }
 .work-list { padding-bottom: 14px; }
 .work-list button { border: 0; border-radius: 6px; background: none; text-align: left; }
-.work-list .group { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 16px; padding: 6px 9px; }
-.group > svg { color: var(--ink2); }
-.group .repo { margin-right: auto; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group .qual { font-weight: 400; color: var(--ink2); }
-.group .main { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 50%; color: var(--ink2); font-size: 12px; }
-.group .main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group .main svg { width: 12px; height: 12px; }
-.group:hover:enabled .repo { text-decoration: underline; text-underline-offset: 3px; }
+.work-list .work-group { display: flex; align-items: center; gap: 8px; margin-top: 16px; min-height: 32px; padding-left: 9px; }
+.work-group > svg { color: var(--ink2); }
+.work-group .repo { margin-right: auto; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-group .qual { font-weight: 400; color: var(--ink2); }
+.work-group .group { display: inline-flex; align-items: center; gap: 5px; flex: none; width: auto; max-width: 50%; padding: 4px 8px; min-height: 28px; border: 1px solid var(--rule); color: var(--ink2); font-size: 12px; }
+.work-group .group span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-group .group svg { width: 12px; height: 12px; }
 .group[aria-current="true"], .work[aria-current="true"] { background: var(--row-selected); color: var(--selected-label); }
-.group[aria-current="true"] .main { color: var(--ink); font-weight: 600; }
 .work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 8px 10px; }
 .work:hover:enabled:not([aria-current]) { background: var(--row-hover); }
 .work .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.work[aria-current] { box-shadow: inset 3px 0 var(--focus); }
+.work[aria-current] .name { font-weight: 600; }
+.work .pending, .pending-list h3 { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; font-size: 12px; }
+.work .pending { grid-column: 2 / -1; }
+.pending-list { margin-top: 10px; padding-block: 8px; border-block: 1px solid var(--rule); }
+.pending-list h3 { margin: 0 10px 5px; }
+.pending-list button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 34px; gap: 8px; padding: 6px 10px; }
+.pending-list button:hover { background: var(--hover); }
+.pending-list button[aria-current] { background: var(--selected); }
+.pending-list button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pending-list button span:last-child { flex: none; font-size: 12px; color: var(--ink2); }
+.rail-notes { color: var(--accent); font-size: 11px; }
 .work .revised { grid-column: 2 / -1; color: var(--amber-text); font-size: 12px; }
 .work-list .filter-scope { margin: 10px 10px 0; color: var(--ink2); font-size: 12px; }
 .work-list .partial { color: var(--amber-text); }
@@ -139,7 +144,7 @@
 .work-pop .mono { font-family: var(--code); }
 .work-pop .scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
 .work-pop .work-list { padding: 0 0 6px; }
-.work-pop .work-list .group:first-child { margin-top: 4px; }
+.work-pop .work-list .work-group:first-child { margin-top: 4px; }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
 button.menu-item:hover { background: var(--row-hover); }
 .menu-item > svg { color: var(--ink2); }
@@ -149,7 +154,7 @@ button.menu-item:hover { background: var(--row-hover); }
 
 @media (max-width: 1100px) { .where { display: none; } }
 @media (max-width: 760px) {
-  .chip .qual, .commands-trigger span, .crumb .branch-trigger::before, .crumb .repo-trigger > svg:first-child { display: none; }
+  .commands-trigger span, .crumb kbd, .crumb .checkout-trigger > svg:first-child { display: none; }
   .toolbar .button { gap: 4px; padding-inline: 6px; }
   .toolbar { gap: 3px; }
   .crumb .chip { gap: 3px; padding-inline: 3px; font-size: 12px; }

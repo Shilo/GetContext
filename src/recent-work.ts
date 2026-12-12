@@ -15,6 +15,7 @@ export interface WorkSummary {
   head: string | null;
   toReview: number;
   revised?: number;
+  noteCount?: number;
   uncommitted: number;
   firstUncommitted: string | null;
   subject: string | null;
@@ -37,6 +38,8 @@ export interface WorkRow {
   when: string;
   detail: string;
   revised: number;
+  noteCount: number;
+  draft?: boolean;
   path: string;
   main: boolean;
   toReview: number;
@@ -150,6 +153,7 @@ function rowsOf(repository: Repository, label: string, summaries: ReadonlyMap<st
       when: whenOf(summary?.lastChanged, now),
       detail: detailOf(summary),
       revised: summary?.revised ?? 0,
+      noteCount: summary?.noteCount ?? 0,
       branchless: !currentBranch(checkout, summary),
       path: checkout.path,
       main: checkout.main,
@@ -175,6 +179,8 @@ export function recentWork(
   summaries: ReadonlyMap<string, WorkSummary>,
   now: number,
   currentId?: string,
+  notes?: ReadonlyMap<string, readonly unknown[]>,
+  drafts?: ReadonlyMap<string, { text: string }>,
 ): RecentWork {
   const shown = repositories.filter((repository) => !repository.hidden);
   const groups: WorkGroup[] = [];
@@ -189,7 +195,12 @@ export function recentWork(
       .filter((checkout) => repository.available && checkout.available).map((checkout) => checkout.id));
     const label = qualifier ? `${repository.name} (in ${qualifier})` : repository.name;
     const rows = rowsOf(repository, label, summaries, now).filter((row) => usable.has(row.id));
-    for (const row of rows) all.set(row.id, row);
+    for (const row of rows) {
+      // Live edits take precedence over a summary already in flight.
+      row.draft = Boolean(drafts?.get(row.id)?.text.trim());
+      row.noteCount = notes?.get(row.id)?.length ?? row.noteCount;
+      all.set(row.id, row);
+    }
     const fresh = rows.filter((row) => row.toReview > 0 && withinWindow(row, now)).sort(newestFirst);
     const mainCheckout = repository.checkouts.find((checkout) => checkout.main && usable.has(checkout.id));
     count += fresh.length;

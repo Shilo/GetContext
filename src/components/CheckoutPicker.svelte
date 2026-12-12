@@ -2,11 +2,16 @@
   import { tick } from 'svelte';
   import { ArrowLeft, ChevronRight, FolderGit2, GitBranch, Search } from '@lucide/svelte';
   import { checkoutLabel, choicesFor, searchCheckouts, toolNames } from '../checkouts';
+  import type { RecentWork, WorkSummary } from '../recent-work';
   import type { Repository } from '../client';
 
-  let { repositories, selectedId, onSelect }: {
+  let { repositories, summaries, work, writing, selectedId, onSelect, onCommands }: {
     repositories: readonly Repository[];
     selectedId: string | undefined;
+    work: RecentWork;
+    summaries: ReadonlyMap<string, WorkSummary>;
+    writing: ReadonlySet<string>;
+    onCommands: () => void;
     onSelect: (id: string) => void;
   } = $props();
 
@@ -41,6 +46,13 @@
   export function show(initialRepositoryId?: string) {
     pressedBackdrop = false;
     snapshot = repositories.filter((repo) => !repo.hidden)
+      .map(repo => ({
+        ...repo,
+        checkouts: repo.checkouts.map(checkout => {
+          const last = summaries.get(checkout.id);
+          return last ? { ...checkout, branch: last.branch, head: last.head } : checkout;
+        }),
+      }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
     repositoryId = initialRepositoryId ?? snapshot[0]?.id;
     highlightedId = selectedId;
@@ -67,6 +79,7 @@
 
   async function enterRepository(id: string) {
     repositoryId = id;
+    highlightedId = catalog.find(repo => repo.id === id)?.checkouts[0]?.id;
     await browse();
   }
 
@@ -136,6 +149,7 @@
         <button class="button" bind:this={browseButton} onclick={browse}>
           {#if browsing}<ArrowLeft /> Back to checkouts{:else}<FolderGit2 /> Browse repositories{/if}
         </button>
+        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>Commands <kbd>Ctrl K</kbd></button>
       </div>
 
       {#if !browsing}
@@ -182,6 +196,7 @@
       {:else}
         <div class="picker-results" id="checkout-results" role="listbox" aria-labelledby="picker-heading" bind:this={results}>
           {#each matches as { repository, checkout }, index (checkout.id)}
+            {@const row = work.all.get(checkout.id)}
             <button
               type="button"
               role="option"
@@ -200,12 +215,18 @@
               <span class="picker-meta">
                 {[
                   !repository.available || !checkout.available ? 'Unavailable' : checkout.id === selectedId ? 'Current' : '',
+                  writing.has(checkout.id) ? 'Files changed just now' : '',
+                  row?.draft ? 'Draft note' : '',
+                  row?.noteCount ? `${row.noteCount} ${row.noteCount === 1 ? 'note' : 'notes'}` : '',
+                  row?.toReview ? `${row.toReview} to review` : '',
+                  row?.uncommitted ? `${row.uncommitted} uncommitted` : '',
                   checkout.tool ? toolNames[checkout.tool] : checkout.main ? 'Main checkout' : '',
                 ].filter(Boolean).join(' · ')}
               </span>
             </button>
           {/each}
         </div>
+        <p class="picker-help">Open a folder to review it. Its Git branch stays unchanged.</p>
         {#if !matches.length}<p class="picker-empty" role="status">No matching checkouts.</p>{/if}
       {/if}
     </div>

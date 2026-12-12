@@ -310,7 +310,10 @@ kbd {
 .search-field:focus-within { border-color: var(--accent); }
 .search-field input { flex: 1; align-self: stretch; width: 0; color: var(--label); background: none; border: 0; padding: 0; outline: 0; }
 .search-field input::placeholder { color: var(--muted); }
-.picker-tools { margin-block-end: 7px; }
+.picker-tools { margin-block-end: 7px; display: flex; justify-content: space-between; flex-wrap: wrap; }
+.picker-help { font-size: 12px; padding: 10px 8px 2px; color: var(--muted); }
+.picker-label strong { overflow-wrap: anywhere; }
+.checkout-picker .picker-meta { max-width: 35%; font-size: 12px; line-height: 18px; }
 .picker-heading { padding: 10px 8px 4px; font-size: 12px; color: var(--muted); }
 .picker-results, .command-list { min-height: 0; overflow-y: auto; }
 .command-list { margin-block-start: 6px; }

@@ -2,13 +2,13 @@
 
 *The single place for what is unresolved. Updated 2026-12-12. [TODO](../TODO.md) tracks outstanding work. When an item is resolved, move the decision into [PROPOSAL.md](PROPOSAL.md) or [FEATURES.md](FEATURES.md) and mark it done here.*
 
-The [workflow audit](design/WORKFLOW-AUDIT.md) addresses incomplete summaries, late results crossing checkouts, missing commit ownership, outdated findings, note preview drift and intermediate staged text reaching a working-file draft. Verify the first-run choice, list threshold, focus after row removal, highlights, Narrator and display scaling with people. The control target and resource cost of restoring a visible diff remain open. [Measurements](STATUS.md#workflow-audit-december-12-2026)
+The [workflow audit](design/WORKFLOW-AUDIT.md) addresses incomplete summaries, late results crossing checkouts, missing commit ownership, outdated findings, note preview drift and intermediate staged text reaching a working-file draft. Verify the first-run choice, list threshold, focus after row removal, highlights, Narrator and display scaling with people. The cost of restoring a visible diff remains open. [Measurements](STATUS.md#workflow-audit-december-12-2026)
 
 ---
 
 ## 1. Visual clutter and cognitive load: can it be simpler without losing function? **(participant testing open)**
 
-**December 12 review.** [Parallel review](design/PARALLEL-REVIEW.md) adopts the current-file action recommendation and uses the notes column for navigation when empty on wide screens. Filter counts are folders, file counts are paths. Validate that people distinguish these and can find an already-reviewed edit. The persistent control target is still exceeded. Test the cost of the extra choices against scan time and wrong-folder mistakes before removing direct access to AI help or hand-off.
+**December 12 review.** [Parallel review](design/PARALLEL-REVIEW.md) adopts the current-file action recommendation and uses the notes column for navigation when empty on wide screens. Filter counts are folders, file counts are paths. Validate that people distinguish these and can find an already-reviewed edit. [Return to review](design/RETURN-TO-REVIEW.md) now meets the 12-control target in the wide default fixture. Check discoverability of Commands and Fetch, the two-step Ask menu and notes on a clean folder. Content controls and conditional actions still add targets. Test the cost of the extra choices against scan time and wrong-folder mistakes before removing direct access to AI help or hand-off.
 
 **Redesign update (2026-12-10):** the owner approved the work-first redesign and chose its layout. It tests better on finding parallel work and it puts more on screen than the target below allows. See [the redesign's standing against this concern](#work-first-redesign-approved-2026-12-10).
 

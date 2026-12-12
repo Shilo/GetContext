@@ -2,7 +2,7 @@
   import { ArrowUp, Check, ChevronDown, ExternalLink, Sparkles, X } from '@lucide/svelte';
   import { onDestroy } from 'svelte';
   import CommitBox from './CommitBox.svelte';
-  import { menuKeys } from './menu';
+  import { openMenu, menuKeys } from './menu';
   import type { CheckoutStatus } from '../client';
   import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory } from '../commit-client';
@@ -102,8 +102,7 @@
     const width = 340;
     menuPlace = `left:${Math.round(Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8)))}px;top:${Math.round(box.bottom + 6)}px`;
     menuOpen = true;
-    menu.showModal();
-    menu.querySelector<HTMLButtonElement>('button')?.focus();
+    openMenu(menu);
   }
 
   function choose(action: () => void) {
@@ -394,9 +393,9 @@
   {:else if step.kind === 'blocked'}
     <span class="status">{step.text}</span>
   {:else if step.kind === 'writing'}
-    <span class="status writing" role="status"><i class="pulse"></i>{step.tool} is still writing</span>
+    <span class="status writing" role="status"><i class="pulse"></i>Files changed just now</span>
     <button class="button bordered" onclick={onAnyway}
-      title={`Commit what is there now, without waiting for ${step.tool} to stop`}>Commit anyway</button>
+      title="Skip the wait for a pause in file changes">Commit anyway</button>
   {:else if step.kind === 'commit'}
     <span class="go">
       <button class="go-main commit-button" onclick={() => commit()}
@@ -456,9 +455,9 @@
   {#if menuOpen}
     <div class="pop-content">
       {#if step.kind === 'commit'}
-        <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>Commit and push</span></button>
-        <button class="menu-item" onclick={() => choose(() => commitBox.start())}><span>Write the message myself…</span></button>
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>Choose which files to commit…</span></button>
+        <button class="menu-item" onclick={() => choose(() => commitBox.start())}><span>Write the message myself…</span></button>
+        <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>Commit and push</span></button>
         <p class="hint">{commitTool ? `The main button lets ${commitTool} write the message. You can edit or undo it afterwards.` : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly(step.commits))}><span>Push only</span></button>

@@ -17,13 +17,16 @@
 @keyframes step-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
 
-/* The only high-contrast (inverse) button on screen. */
+/* While reading, draw attention to the file or feedback instead of a Git write. */
 .go { display: inline-flex; border-radius: 7px; background: var(--go); color: var(--on-go); font-weight: 600; font-size: 14px; }
 .go button { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 14px; border: 0; border-radius: 7px 0 0 7px; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
 .go button:only-child { border-radius: 7px; }
 .go .caret { padding: 5px 9px; border-radius: 0 7px 7px 0; border-left: 1px solid color-mix(in srgb, var(--on-go) 25%, transparent); }
 .go button:hover { background: color-mix(in srgb, var(--on-go) 12%, transparent); }
 .go button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.reading .go { background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font-weight: 500; }
+.reading .go button:hover { background: var(--row-hover); }
+.reading .go .caret { border-color: var(--rule); }
 .go svg { width: 15px; height: 15px; }
 
 .step-menu { width: 340px; }

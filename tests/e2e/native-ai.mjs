@@ -150,8 +150,8 @@ try {
     await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function');
     // Wait for the scan to list the fixture, then open it from search.
     await until(async () => (await invoke('list_repositories')).length > 0, 60_000, 'Fixture listed');
-    await page.locator('.repo-trigger').click(wait);
-    await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click(wait);
+    await page.locator('.checkout-trigger').click(wait);
+
     const search = page.getByRole('combobox', { name: 'Search all checkouts' });
     await search.fill(repo, wait);
     await search.press('Enter', wait);
@@ -305,7 +305,8 @@ try {
     const before = head();
     const status = git(repo, 'status', '--porcelain');
     const started = Date.now();
-    await page.getByRole('button', { name: `Ask ${SHORT(tool)} to review`, exact: true }).click(wait);
+    await page.getByRole('button', { name: `Ask ${SHORT(tool)}`, exact: true }).click(wait);
+    await page.getByRole('button', { name: /^Review changes/ }).click(wait);
     await continueNotice(`${tool} reads this`);
     const finding = page.getByRole('group', { name: new RegExp(`^${SHORT(tool)} flagged cart\\.ts:`) }).first();
     await expect(finding).toBeVisible({ timeout: 200_000 });

@@ -170,8 +170,8 @@ async function hotRefresh(page, checkoutId) {
 }
 
 async function reviewScroll(page, fixture, files) {
-  await page.locator('.repo-trigger').click({ timeout });
-  await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click({ timeout });
+  await page.locator('.checkout-trigger').click({ timeout });
+
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(fixture.content.path, { timeout });
   await search.press('Enter', { timeout });
@@ -261,7 +261,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
     const warm = [];
     for (let n = 0; n < runs; n++) {
       warm.push(await launch(executable, fixture, appData, profile,
-        (page) => page.locator('.repo-trigger'),
+        (page) => page.locator('.checkout-trigger'),
         async (page, pid, readyAt) => {
           if (n !== runs - 1) return {};
           const idle = [];

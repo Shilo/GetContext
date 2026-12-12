@@ -25,7 +25,7 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## Release gates (from STATUS)
 
-- [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
+- [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The [current wide fixture](docs/design/RETURN-TO-REVIEW.md) has 12 persistent controls expanded and 10 collapsed. Test discovery of Fetch and AI review, and returning to feedback on clean work. Check focus after a row disappears. Evaluate whether readers also need to restore a previous History selection, Files ref and expanded directories.
 - [x] Verify Windows worktree discovery, a mixed staged and working selection, the resulting commit, History and Files on isolated real Git data. [Results](docs/STATUS.md#workflow-audit-december-12-2026)
 - [ ] Verify Narrator and display scaling, keyboard focus when a row stops qualifying, and the eight-to-nine-file transition with new users.
 - [ ] Recheck the 48 px toolbar, compact notes tray and selected-file draft with the native Windows app on disposable data.

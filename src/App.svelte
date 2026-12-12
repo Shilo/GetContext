@@ -5,13 +5,14 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
-    GitBranch, GitFork, PanelLeft, RefreshCw, Search, Settings2, SquareTerminal, X,
+    GitBranch, GitFork, PanelLeft, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CleanupPane from './components/CleanupPane.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
-  import BranchMenu from './components/BranchMenu.svelte';
+  import { openMenu, menuKeys } from './components/menu';
+  import type { ReadingPlace } from './review-page';
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
   import HistoryReview from './components/HistoryReview.svelte';
@@ -34,11 +35,11 @@
   import { createNotesClient } from './notes-client';
   import { createAiReviewClient } from './ai-review-client';
   import type { AiState } from './ai-review';
-  import type { Note } from './notes';
+  import type { Note, NoteTarget } from './notes';
   import { createReviewClient } from './review-client';
   import type { HandoffTool, ReviewClient, ReviewPage as WorkPage, SyncAction } from './review-client';
   import { changedFiles, unreadCount } from './review-page';
-  import { currentBranch, readWorkBatches, recentWork, toolLetter, workName, workOrder } from './recent-work';
+  import { currentBranch, readWorkBatches, recentWork, workName, workOrder } from './recent-work';
   import type { WorkSummary } from './recent-work';
 
   type Page = 'review' | 'settings' | 'compare' | 'cleanup';
@@ -64,6 +65,9 @@
   const notesClient = createNotesClient();
   /** Each checkout's notes on lines, read from the store when it is first shown. */
   const notesBy = new SvelteMap<string, Note[]>();
+  const drafts = new SvelteMap<string, { target: NoteTarget; text: string; revision: number }>();
+  const places = new Map<string, ReadingPlace>();
+  let localEdits = $state(false);
   const aiClient = createAiReviewClient();
   /** What Claude said about each checkout: on screen only, never stored. */
   const aiBy = new SvelteMap<string, AiState>();
@@ -117,7 +121,6 @@
   let notice = $state('');
   let clone: ReturnType<typeof CloneRepository>;
   let checkoutTrigger: HTMLButtonElement | undefined = $state();
-  let branchTrigger: HTMLButtonElement | undefined = $state();
   let workButton: HTMLButtonElement | undefined = $state();
   let cloneParent = $state('');
   let selectionRevision = 0;
@@ -140,7 +143,6 @@
   let clock = $state(Date.now());
   let picker: ReturnType<typeof CheckoutPicker>;
   let workMenu: ReturnType<typeof WorkMenu>;
-  let branchMenu: ReturnType<typeof BranchMenu>;
   let commands: HTMLDialogElement;
   let handoff: HTMLDialogElement;
   let copyPath = $state('');
@@ -161,7 +163,8 @@
     ?? choices[0]);
   const targetId = $derived(target?.checkout.id);
   const firstRun = $derived(!target && !roots.length && page === 'review');
-  const work = $derived(recentWork(repositories, summaries, clock, targetId));
+  const work = $derived(recentWork(repositories, summaries, clock, targetId, notesBy, drafts));
+  const pendingNotes = $derived([...work.all.values()].reduce((sum, row) => sum + row.noteCount, 0));
   // A narrow window has no room for the list beside the review, whatever was chosen.
   const sideOpen = $derived(sidebar === 'open' && !narrow);
   const review = $derived(targetId ? reviews.get(targetId) : undefined);
@@ -226,7 +229,7 @@
   const targetBranch = $derived(!target ? null
     : displayedStatus ? displayedStatus.branch : currentBranch(target.checkout, targetSummary));
   const targetName = $derived(target ? targetBranch ?? workName(target.checkout, targetSummary) : '');
-  // "t3/" reads apart from the rest, as the tool's letter already says who made it.
+  // Keep the full branch name, with a quieter prefix.
   const branchSlash = $derived(targetBranch ? targetBranch.indexOf('/') + 1 : 0);
   const repoQualifier = $derived(target ? repoPathQualifier(target.repository, shownRepositories) : undefined);
   const where = $derived(target ? [
@@ -587,6 +590,26 @@
     }
   }
 
+  // A history mark can describe a different patch than the aggregate review.
+  // Ask Git for the matching states without replacing a pending working tree.
+  async function reconcileHistoryMark(id: string) {
+    const previous = pages.get(id);
+    if (!previous || !reviewClient.page) return;
+    try {
+      const fresh = await reviewClient.page(id);
+      if (previous !== pages.get(id) || fresh.head !== previous.head || fresh.before !== previous.before) return;
+      const committed = new Map(fresh.sections.flatMap(section => section.files)
+        .filter(file => file.source === 'committed').map(file => [JSON.stringify(file.path), file]));
+      const next = { ...previous, sections: previous.sections.map(section => ({
+        ...section, files: section.files.map(file => file.source === 'committed'
+          ? committed.get(JSON.stringify(file.path)) ?? file : file),
+      })) };
+      pages.set(id, { ...next, toReview: unreadCount(next) });
+    } catch {
+      notice = 'Couldn’t update review marks. Refresh changes to try again.';
+    }
+  }
+
   function applyStatus() {
     if (!targetId) return;
     if (review?.pending && !review.error) {
@@ -601,6 +624,7 @@
     if (!next) return;
     // Working files can change without a new HEAD or status code.
     if (pages.has(id)) aiBy.delete(id);
+    places.delete(id);
     pages.set(id, next);
     revisions.set(id, (revisions.get(id) ?? 0) + 1);
   }
@@ -679,7 +703,17 @@
     else showWork();
   }
 
+  let returnFocus: HTMLElement | null = null;
+  function closeSettings() {
+    page = preferenceReturnPage;
+    void tick().then(() => {
+      if (returnFocus?.isConnected) returnFocus.focus();
+      else checkoutTrigger?.focus();
+    });
+  }
+
   function showSettings() {
+    if (page !== 'settings') returnFocus = document.activeElement as HTMLElement | null;
     if (page !== 'settings' && !(page === 'cleanup' && cleanupReturnPage === 'settings')) preferenceReturnPage = page;
     page = 'settings';
   }
@@ -739,7 +773,7 @@
     handoffId = target.checkout.id;
     handoffTool = target.checkout.tool ? toolNames[target.checkout.tool] : '';
     copyPath = target.checkout.path;
-    handoff.showModal();
+    openMenu(handoff);
   }
 
   async function copyCheckoutPath() {
@@ -769,15 +803,17 @@
   async function syncCheckout(action = syncAction) {
     const id = targetId;
     const token = reviewedSync?.token;
+    const destination = [target?.repository.name, targetName, target?.checkout.path].filter(Boolean).join(' · ');
+    const feedback = (text: string) => targetId === id ? text : `${destination} — ${text}`;
     if (!action || !id || !token || syncing) return;
     syncing = id;
     try {
       await reviewClient.sync(id, action, token);
-      notice = action === 'push' ? 'Commits pushed.' : action === 'fetch' ? 'Upstream fetched.' : 'Checkout updated.';
+      notice = feedback(action === 'push' ? 'Commits pushed.' : action === 'fetch' ? 'Upstream fetched.' : 'Checkout updated.');
       refreshStatus(id);
       if (action !== 'push') void readPullRequest(id);
     } catch (error) {
-      notice = message(error);
+      notice = feedback(message(error));
     } finally {
       syncing = undefined;
     }
@@ -835,7 +871,7 @@
     }
     if (event.ctrlKey || event.metaKey || event.altKey ||
         (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
-    if (event.key.toLowerCase() === 'r' && page === 'review' && tab === 'Review' && review?.pending) applyStatus();
+    if (event.key.toLowerCase() === 'r' && page === 'review' && review?.pending) applyStatus();
   }
 </script>
 
@@ -845,28 +881,15 @@
   <header class={['toolbar', { 'integrated-toolbar': integratedTitleBar }]}>
     {#if target}
       <div class="crumb">
-        <button
-          class="chip repo-trigger"
-          bind:this={checkoutTrigger}
-          aria-haspopup="dialog"
-          aria-controls="work-menu"
-          title={`${target.repository.path} · switch to other work`}
-          onclick={() => { if (checkoutTrigger) workMenu.show(checkoutTrigger); }}
-        >
-          <FolderGit2 /><b>{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
-          <ChevronDown />
-        </button>
-        <button
-          class="chip branch-trigger"
-          bind:this={branchTrigger}
-          aria-haspopup="dialog"
-          aria-controls="branch-menu"
-          title={`The branch of this folder · ${target.checkout.path}`}
-          onclick={() => { if (branchTrigger) branchMenu.show(branchTrigger); }}
-        >
-          <span class={['tool', toolLetter(target.checkout.tool).toLowerCase() || 'n']} aria-hidden="true">{toolLetter(target.checkout.tool)}</span>
+        <button class="chip checkout-trigger" bind:this={checkoutTrigger} aria-haspopup="dialog" aria-controls="checkout-picker"
+          aria-keyshortcuts="Control+P" title={`Switch checkout · ${target.checkout.path}`}
+          onclick={() => picker.show(target?.repository.id)}>
+          <FolderGit2 />
+          <b class="repo-name">{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
+          <GitBranch />
           <span class="branch">{#if branchSlash}<span class="prefix">{targetName.slice(0, branchSlash)}</span>{/if}{targetName.slice(branchSlash)}</span>
-          <ChevronDown />
+          {#if !targetBranch}<span class="detached">No branch</span>{/if}
+          <ChevronDown /><kbd>Ctrl P</kbd>
         </button>
         {#if target.checkout.tool}<span class="where">{toolNames[target.checkout.tool]}</span>{/if}
         {#if where}<span class="where">{where}</span>{/if}
@@ -878,12 +901,11 @@
 
     <div class="toolbar-actions">
       {#if target}
-        {#if syncAction && step?.kind !== 'push'}
+        {#if syncAction && syncAction !== 'fetch' && step?.kind !== 'push'}
           <button class="button" onclick={() => syncCheckout()} disabled={Boolean(syncing || !reviewedSync?.token)}
             title={displayedStatus?.operation ?? reviewedSync?.error ?? displayedStatus?.upstream ?? ''}>
             {#if syncAction === 'push'}<ArrowUp /> Push {displayedStatus?.ahead ?? ''}
-            {:else if syncAction === 'pull_fast_forward'}<ArrowDown /> Pull {displayedStatus?.behind ?? ''}
-            {:else}<RefreshCw /> Fetch{/if}
+            {:else}<ArrowDown /> Pull {displayedStatus?.behind ?? ''}{/if}
           </button>
         {/if}
         <button class="button outlined" aria-haspopup="dialog" aria-controls="handoff-dialog" onclick={showHandoff}>
@@ -891,9 +913,9 @@
         </button>
       {/if}
       {#if firstRun}<button class="button" onclick={showSettings}><Settings2 /> Settings</button>{/if}
-      <button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title="Commands (Ctrl+K)" onclick={showCommands}>
+      {#if !target}<button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title="Commands (Ctrl+K)" onclick={showCommands}>
         <Search /> <span>Commands</span> <kbd>Ctrl K</kbd>
-      </button>
+      </button>{/if}
     </div>
     {#if integratedTitleBar}<WindowControls onError={(value) => { notice = value; }} />{/if}
   </header>
@@ -901,7 +923,7 @@
   {#if firstRun}
     <div class="welcome-rail"></div>
   {:else if sideOpen}
-    <WorkSidebar
+    <WorkSidebar bind:dirty={localEdits}
       {work} {incomplete} onRetry={refreshAllWork}
       selectedId={page === 'review' ? targetId : undefined}
       checking={initializing || workBusy}
@@ -917,12 +939,13 @@
       <button
         class="rail-button"
         bind:this={workButton}
-        aria-label={`Show recent work, ${work.count} to review`}
+        aria-label={`Show recent work, ${work.count} to review${pendingNotes ? `, ${pendingNotes} notes to share` : ''}`}
         aria-haspopup={narrow ? 'dialog' : undefined}
         title="Show recent work (Ctrl+\)"
         onclick={showWork}
       >
         <PanelLeft />{#if work.count}<span class="badge">{work.count}</span>{/if}<span>Work</span>
+        {#if pendingNotes}<span class="rail-notes">{pendingNotes} {pendingNotes === 1 ? 'note' : 'notes'}</span>{/if}
       </button>
       <span class="grow"></span>
       <button class="rail-button" aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
@@ -934,8 +957,8 @@
   <main class="main-content" aria-label="Workspace content">
     {#if page === 'settings'}
       <div class="settings-page">
-        <button class="button back-button" onclick={() => { page = preferenceReturnPage; }}><ArrowLeft /> Back</button>
-        <h1>Settings</h1>
+        <button class="button back-button" onclick={closeSettings}><ArrowLeft /> Back</button>
+        <h1 tabindex="-1" {@attach (node) => { node.focus(); }}>Settings</h1>
 
         {#if desktop}
           <button class="button bordered" onclick={showCleanup}>Free up space</button>
@@ -1024,6 +1047,8 @@
         available={target.checkout.available && target.repository.available}
         count={targetPage ? unreadCount(targetPage) : undefined}
         {tab}
+        pending={pendingFiles !== undefined}
+        onRefresh={applyStatus}
         onTab={(value) => { tab = value; }}
       >
         {#snippet reviewPage(tabBar)}
@@ -1032,6 +1057,7 @@
               {@const id = target.checkout.id}
               <ReviewPage
                 checkoutId={id}
+                {places} {drafts}
                 page={targetPage}
                 revision={revisions.get(target.checkout.id) ?? 0}
                 client={reviewClient}
@@ -1096,12 +1122,12 @@
           {/if}
         {/snippet}
         {#snippet otherView(view, checkout)}
-          {#key `${checkout.id}\0${view}`}
+          {#key `${checkout.id}\0${view}\0${revisions.get(checkout.id) ?? 0}`}
             {#if view === 'History'}
               <HistoryPane checkoutId={checkout.id} client={reviewClient}>
                 {#snippet renderPatch(item)}
                   {#key item.patch}
-                    <HistoryReview {item} client={reviewClient} {theme} {colorblind} />
+                    <HistoryReview {item} onMarked={reconcileHistoryMark} client={reviewClient} {theme} {colorblind} />
                   {/key}
                 {/snippet}
               </HistoryPane>
@@ -1167,13 +1193,10 @@
       onComplete={completeClone} onOpen={openClonedCheckout} />
   </div>
 
-  <CheckoutPicker bind:this={picker} {repositories} selectedId={targetId} onSelect={selectCheckout} />
-  <WorkMenu bind:this={workMenu} {work} {incomplete} onRetry={refreshAllWork} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy} writing={writingIds}
+  <CheckoutPicker bind:this={picker} {repositories} {summaries} {work} writing={writingIds} onCommands={showCommands} selectedId={targetId} onSelect={selectCheckout} />
+  <WorkMenu bind:this={workMenu} bind:dirty={localEdits} {work} {incomplete} onRetry={refreshAllWork} selectedId={page === 'review' ? targetId : undefined} checking={initializing || workBusy} writing={writingIds}
     onOpen={openWork} onSearch={() => picker.show()} />
-  <BranchMenu bind:this={branchMenu} path={target?.checkout.path ?? ''} branch={targetBranch} name={targetName}
-    repository={target?.repository.name ?? ''} others={(target?.repository.checkouts.length ?? 1) - 1}
-    writer={targetId && writingIds.has(targetId) ? targetTool : undefined}
-    onFolders={() => picker.show(target?.repository.id)} />
+
 
   <dialog class="popover commands-popover" aria-label="Commands" bind:this={commands} onkeydown={commandKeys} onclick={(event) => { if (event.target === commands) commands.close(); }}>
     <div class="popover-content">
@@ -1190,8 +1213,11 @@
     </div>
   </dialog>
 
-  <dialog class="popover handoff-popover" id="handoff-dialog" aria-label="Open in" bind:this={handoff} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
+  <dialog class="popover handoff-popover" id="handoff-dialog" aria-label="Open in" bind:this={handoff} onkeydown={(event) => menuKeys(event, handoff)} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
     <div class="popover-content handoff-content">
+      {#if handoffTool === 'T3 Code' || handoffTool === 'Codex'}
+        <button class="picker-row" onclick={() => openCheckout(handoffTool === 'Codex' ? 'codex' : 't3_code')}><FolderOpen /> {handoffTool}</button>
+      {/if}
       <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> Copy checkout path{handoffTool ? ` for ${handoffTool}` : ''}</button>
       <button class="picker-row" onclick={() => openCheckout('vs_code')}><FolderOpen /> Visual Studio Code</button>
       <button class="picker-row" onclick={() => openCheckout('cursor')}><FolderOpen /> Cursor</button>

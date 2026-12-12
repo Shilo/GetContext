@@ -1,6 +1,6 @@
 # Design
 
-Start with [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
+Start with [Return to review](RETURN-TO-REVIEW.md), [current captures](screenshots/return-to-review/) and [interruption research](../research/14-interrupted-review.md). See also [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
 
 | Path | What it is |
 |---|---|

@@ -1,3 +1,13 @@
+import { tick } from 'svelte';
+
+/** Conditional menu actions mount after Svelte applies the opening state. */
+export function openMenu(dialog: HTMLDialogElement) {
+  dialog.showModal();
+  void tick().then(() => {
+    if (dialog.open) dialog.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+  });
+}
+
 /** Where a menu of the given width opens: under its button, inside the window. */
 export function under(anchor: HTMLElement, width: number): string {
   const box = anchor.getBoundingClientRect();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowRight, ListTree, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
   import { innerWidth } from 'svelte/reactivity/window';
@@ -27,14 +27,16 @@
   import {
     chipText, doneMessage, nextUnread, plural, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
-  import type { Entry, Section } from '../review-page';
+  import type { Entry, Section, ReadingPlace } from '../review-page';
   import '../review-page.css';
   import '../notes.css';
   import '../ai-review.css';
 
-  let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
+  let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
     notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
+    places: Map<string, ReadingPlace>;
+    drafts: SvelteMap<string, { target: NoteTarget; text: string; revision: number }>;
     page: ReviewPage;
     /** Changes when a newer read of the page is shown. */
     revision: number;
@@ -83,14 +85,20 @@
   // are, generated files never. A fold the reader chose holds while what it
   // was chosen on holds: a newer read of the page keeps a reviewed file
   // folded, and keeps one the reader unfolded open.
-  const chosen = new SvelteMap<string, { open: boolean; on: string }>();
+  // This component is keyed by checkout. Capture its identity before a switch.
+  const originId = untrack(() => checkoutId);
+  const resume = untrack(() => {
+    const saved = places.get(originId);
+    return saved?.revision === revision ? saved : undefined;
+  });
+  const chosen = new SvelteMap<string, { open: boolean; on: string }>(resume?.folds);
   const blocks: Record<string, ReturnType<typeof FileBlock>> = $state({});
   let scroller = $state<HTMLElement>();
   let menu: HTMLDialogElement;
   let chip: HTMLButtonElement | undefined = $state();
   let menuPlace = $state('');
   let menuOpen = $state(false);
-  let at = $state<string>();
+  let at = $state<string | undefined>(resume?.at);
   let marking = $state<string>();
   let frame = 0;
   // A jump moves the page itself; the spy leaves the jumped-to file named.
@@ -98,7 +106,8 @@
 
   // Notes on lines: the line a note is being written for, the line whose
   // card is pointed at, and a counter that moves the cards with the page.
-  let compose = $state.raw<NoteTarget>();
+  const editing = $derived(drafts.get(originId));
+  const compose = $derived(editing?.target);
   /** A note started from the keyboard gives the keyboard back to its diff. */
   let composeByKeys = false;
   let lit = $state.raw<NoteTarget>();
@@ -124,7 +133,7 @@
 
   const list = $derived(sections(page));
   // Choose once per visit. Incoming edits never switch the reading mode.
-  let compact = $state(untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
+  let compact = $state(resume?.compact ?? untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
   const walk = $derived(aiState?.walk);
   /** The page in Claude's order while it guides, else as delivered. */
   function layoutOf(sectioned: Section[]) {
@@ -163,6 +172,16 @@
   const sectionOn = (section: Section) => sectionDone(section) ? 'done' : 'open';
   const sectionOpen = (section: Section) => isOpen(`sec\0${section.key}`, !sectionDone(section), sectionOn(section));
   const fileOpen = (item: Entry) => isOpen(item.key, !scan && item.file.state !== 'seen', item.file.state);
+
+  function toggleFile(item: Entry) {
+    const open = fileOpen(item);
+    if (scan && !open) {
+      void jump(item.key, true);
+      return;
+    }
+    at = item.key;
+    fold(item.key, open, item.file.state);
+  }
 
   function revisit() {
     const index = revised.findIndex(item => item.key === at && fileOpen(item));
@@ -276,8 +295,13 @@
   /** A click on a line, or Enter on it, starts a note there; a second one lets it go. */
   function startNote(path: string, line: ViewerLine, keyboard = false) {
     const target = { path, side: line.side, line: line.line };
+    if (editing?.text.trim()) {
+      notify('Add or cancel your current note before choosing another line.');
+      return;
+    }
     composeByKeys = keyboard;
-    compose = sameTarget(compose, target) ? undefined : target;
+    if (sameTarget(compose, target)) drafts.delete(originId);
+    else drafts.set(originId, { target, text: '', revision });
   }
 
   /** The block that shows a file's notes: its first, in page order. */
@@ -293,15 +317,16 @@
   }
 
   async function addNote(text: string): Promise<boolean> {
-    const target = compose;
-    if (!target) return false;
+    const initial = editing;
+    if (!initial) return false;
+    const target = initial.target;
     const origin = checkoutId;
     const apply = onNotes;
     try {
       const note = await notesClient.add(origin, target, text);
       apply(origin, current => [...current, note]);
+      if (drafts.get(origin) === initial) drafts.delete(origin);
       if (gone) return true;
-      if (sameTarget(compose, target)) compose = undefined;
       if (composeByKeys) blockOf(target.path)?.focusLines();
       return true;
     } catch (error) {
@@ -371,6 +396,10 @@
           openError = error instanceof Error ? error.message : String(error);
         }
       }
+      if (openError) {
+        notify(`${sentMessage(destination, sent.length, openError)} Notes kept for retry.`);
+        return;
+      }
       const ids = sent.map((note) => note.id);
       const result = sentMessage(destination, sent.length, openError);
       try {
@@ -401,7 +430,7 @@
     const started = revision;
     const todo = unreadNow;
     const route = ask === 'review' ? aiTool : walkTool;
-    if (!todo.length || aiState?.busy || !route) return;
+    if (gone || !todo.length || aiState?.busy || !route) return;
     const id = newRequest();
     aiRequest = id;
     aiStopped = false;
@@ -462,10 +491,31 @@
     }
   }
 
+  onMount(() => {
+    // Restore only the file anchor. Diff heights can change as the viewer loads.
+    const draftFile = order.find(item => item.path === compose?.path);
+    if (draftFile && resume) {
+      void jump(draftFile.key);
+      return;
+    }
+    const key = resume?.at;
+    if (key) {
+      const handle = requestAnimationFrame(() => {
+        const element = blocks[key]?.element();
+        if (!scroller || !element || at !== key) return;
+        quietUntil = performance.now() + 250;
+        scroller.scrollTop += top(element);
+      });
+      return () => cancelAnimationFrame(handle);
+    }
+  });
+
   /** Leaving the page (another folder, tab or Settings) stops the reviewer: nothing reads on unseen. */
   let gone = false;
   onDestroy(() => {
     gone = true;
+    if (!editing?.text.trim()) drafts.delete(originId);
+    places.set(originId, { revision, at, compact, folds: [...chosen] });
     cancelAnimationFrame(frame);
     if (aiRequest !== undefined && aiState?.busy) void stopClaude();
   });
@@ -524,7 +574,7 @@
 
 <svelte:window onkeydown={keys} onresize={() => { layout += 1; }} />
 
-<div class="review-page">
+<div class={['review-page', { reading: unreadNow.length > 0 || hasNotes }]}>
   <div class="page-bar">
     {@render tabs()}
     {#if page.sections.length && !outline}
@@ -545,13 +595,13 @@
 
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
-    <div class={['sheet', { one: !page.sections.length || (!hasNotes && !outline) }]} {@attach (node) => {
+    <div class={['sheet', { one: !hasNotes && (!page.sections.length || !outline) }]} {@attach (node) => {
       const moved = () => { layout += 1; };
       node.addEventListener('igc-layout', moved);
       return () => node.removeEventListener('igc-layout', moved);
     }}>
     <div class={['page', { scanning: scan }]} bind:this={pageElement}>
-      {#if !walk && order.length && (!outline || order.length > 3 || revised.length)}
+      {#if !walk && unreadNow.length && (!outline || order.length > 3 || revised.length)}
         <div class="reading-bar">
           {#if !outline}
             <span class="reading-scope">{page.base ? `Against ${page.base}` : 'Recent changes'}</span>
@@ -571,7 +621,10 @@
       {/if}
       {#if !page.sections.length}
         <div class="blank">
-          {#if page.base}
+          {#if hasNotes}
+            <h2>No changes left in this review</h2>
+            <p>Check the file and line references before copying your feedback.</p>
+          {:else if page.base}
             <h2>No changes against {page.base}</h2>
             <p>This folder matches its base branch. New work from an agent will show up here.</p>
           {:else}
@@ -584,7 +637,7 @@
         <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
           current={item.key === current?.key} {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
           onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
-          onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
+          onFold={() => toggleFile(item)} onMark={(reviewed) => mark(item, reviewed)} />
       {/snippet}
       {#snippet sectionBlock(section: Section)}
         {@const open = sectionOpen(section)}
@@ -657,11 +710,11 @@
       {/if}
       {#if done}
         <div class="blank small" role="status">
-          <h2>{done.title}</h2>
+          <h2>{shownNotes.length ? 'Feedback ready to copy' : done.title}</h2>
           <p>{done.text}</p>
         </div>
       {/if}
-      {#if nextReview && (done || !order.length)}
+      {#if nextReview && !hasNotes && (done || !order.length)}
         <div class="next-review">
           <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts="Control+Shift+J">
             Next review <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
@@ -680,7 +733,9 @@
           // The card goes from under the pointer, so its line lets go too.
           if (lit && sameTarget(lit, findingTarget(finding, deletedPaths.has(finding.path)))) lit = undefined;
         }} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
-        onAdd={addNote} onCancel={() => { const target = compose; compose = undefined; if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
+        draft={editing?.text ?? ''} stale={Boolean(editing && editing.revision !== revision)}
+        onDraft={(text) => { if (editing) drafts.set(originId, { ...editing, text }); }}
+        onAdd={addNote} onCancel={() => { const target = compose; drafts.delete(originId); if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
         onRemove={removeNote} onSend={sendNotes} prompt={prompt} onLit={(target) => { lit = target; }} />
     {/if}
     </div>

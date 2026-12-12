@@ -27,7 +27,7 @@
 
 ## 2. Product principles
 
-1. **Work first, in a familiar frame.** The app opens on a "Recent work" list across all repos. Each piece of work has the tabs Review · History · Files under a `repo ▾ · branch ▾` header. Power features (palette, J/K keys) are there but never required.
+1. **Work first, in a familiar frame.** The app opens on a "Recent work" list across all repos. Each piece of work has the tabs Review · History · Files under a `repo · branch ▾` header. Power features (palette, J/K keys) are there but never required.
 2. **Read first, and the next step is one click.** Reading diffs is the main activity. One button is always the next step (commit, then pull request), written by the user's agent CLI. Push, pull and fetch stay visible.
 3. **A review mark follows the content.** "Mark reviewed" folds a file away. The mark survives the agent committing the file, and the file comes back if the agent edits it again.
 4. **Zero config.** Add a folder and repos stream in. No import, account or tour.
@@ -46,7 +46,7 @@
 |---|---|---|
 | 1 | **Root folders + live discovery** | Add 1..n folders. Pass 1 stops at each repo root and streams results. Worktrees are read from `.git/worktrees`, submodules from `.gitmodules`. Root folders are watched for new or removed repos. Ignored nested repos are hidden; "Scan inside repos" is a manual action. |
 | 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
-| 3 | **Work view** (default, redesign) | Header `repo ▾ · branch ▾`: the repository name opens Recent work, the branch name opens folder details and linked checkout navigation. Branch switching remains pending. Tabs **Review · History · Files**. |
+| 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. Branch switching remains pending. Tabs **Review · History · Files**. |
 | 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
 | 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Commit anyway". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
@@ -56,11 +56,11 @@
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
 | 11 | **Review marks + Recent work** | Per-file review marks keyed by **git blob ID** (see §5), set by "Mark reviewed". A commit is reviewed when its files are, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as reviewed. Recent work replaces "What's new". |
 | 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates. Copy `@path:line` or the current selection as a ready-to-paste prompt. **Notes on lines** (redesign, was v1.1) collect beside the code and go to the agent's tool with one button, as one prompt in `path:line` form. |
-| 13 | **"Writing now" indicator** | A static dot and the words "writing now" on work whose files changed recently, driven by real file events (recursive watcher per worktree). The header names the tool that is still writing. Inferred: Git cannot say an agent is done. |
+| 13 | **Recent file changes** | Filesystem events update the row and briefly pause the commit action. The worktree tool is a hint. The writer and session state remain unknown. |
 | 14 | **Shell basics** | Command palette (Ctrl+K, with Ctrl+Shift+P as an alias), dark/light/system themes, colorblind diffs, a Settings view, a "Git not installed" onboarding screen, and an error-state table (§5). |
 | 15 | **Free up space, Step 1** (proposed for v1; user to confirm) | A "Free up space" page that finds agent worktrees and leftover folders and sizes them. Its primary action is **removing rebuildable dependencies and build output** (64% of worktree bytes here). Its second action removes the **Finished** tier (provably lossless, not in use) in one click. It includes a cleanup log, palette entry and Settings entry. Never `--force`; junction-safe. Step 2 (Idle tier, squash detection, branch tidying, Restore) is v1.1. See [FEATURES §1.8](FEATURES.md) and research [07](research/07-stale-worktrees-and-branches-cleanup.md) and [08](research/08-cleanup-disk-spike-results.md). |
 | 16 | **Clone repository** | Clone from a URL into an explicit Windows destination. Save the checkout directly into the catalog. [Clone design](design/CLONE.md) |
-| 17 | **AI help with reading, on a click** (redesign) | "Ask Claude to review" runs the user's agent CLI over the unread changes and puts findings beside the lines, to add to the notes or dismiss. "Walk me through it" has the CLI order the files, with a sentence on each. Nothing runs without the click. See [FEATURES §1.3](FEATURES.md). |
+| 17 | **AI help with reading, on a click** (redesign) | Ask → Review changes runs the user's agent CLI over the unread changes and puts findings beside the lines, to add to the notes or dismiss. "Walk me through it" has the CLI order the files, with a sentence on each. Nothing runs without the click. See [FEATURES §1.3](FEATURES.md). |
 | 18 | **Branch switch** (redesign, was v1.1) | From the branch name in the header, which says which folder will change. Refused while an agent is writing there. |
 
 ### v1.1
@@ -137,7 +137,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 
 - The Review is `git diff <merge-base>` against the base branch, plus untracked files from `git status`. The spike confirmed it is one continuous view across a commit ([research 10 §6.3](research/10-redesign-research.md)).
 - A piece of work is in To review when it has unread files and changed in the last 3 days. The window is one constant to tune.
-- "Still writing" comes from the watcher: recent file events in that folder. While it holds, the next-step button waits and the branch menu will not switch that folder.
+- A recent event in that folder pauses the next step with an explicit override. Opening another existing checkout is safe.
 - AI actions use the chosen route on a click. Drafts can use a CLI or a direct API. Review and reading order use a read-only CLI. Pull requests go through `gh pr create`.
 - Pull request state is read through `gh` when a checkout is opened or fetched. Nothing polls in the background.
 - The manual pull request form offers generation when a verified CLI is available. It fills the fields and waits for a separate publish action.
@@ -188,7 +188,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 *Rewritten 2026-12-10 for the redesign. The earlier layout is in the [simplicity review](design/SIMPLICITY.md) and the [archive](design/archive/2026-12-10-checkout-picker/README.md).*
 
 - **Layout:** the owner chose "One page" ([REDESIGN §11](design/REDESIGN.md)).
-  - A 48 px top bar with `repo ▾ · branch ▾`, the remote action when applicable, Open in and Commands.
+  - A 48 px top bar with `repo · branch ▾`, Pull or Push when applicable and Open in. Find Commands inside the switcher or via Ctrl+K.
   - A Recent work sidebar, 288 px wide, or a 64 px rail when collapsed.
   - One page for the open work, with Review · History · Files, contextual review help and the next step on the right.
   - The file overview uses the free 328 px margin at 1340 px and above. Notes and findings take priority. The file menu contains the same overview at other sizes and when the margin is occupied.
@@ -197,7 +197,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
   - Navy-tinted neutrals in dark and light. No third theme.
   - **The next step is the only high-contrast (inverse) button on screen.**
   - **One lettered disc per agent tool:** T for T3 Code (blue), C for Claude (orange), X for Codex (violet), a branch icon for other folders.
-  - **Amber means one of two things:** "changed since you read it" or "an agent is still writing".
+  - **Amber means one of two things:** "changed since you read it" or recent file activity.
   - Green and red identify additions and removals. Blue identifies selection, focus, notes and the primary action.
   - The dot in the sidebar is static. Only a status the user is waiting on moves.
   - Settings offers teal additions and orange deletions.
@@ -238,7 +238,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | The redesign measured 15 persistent app controls with the sidebar open and 14 collapsed in the browser fixture, against a target of about 12 | Compare reducing repeated file actions and test with people. [Clutter review](design/redesign/CLUTTER.md) |
 | Pull requests need `gh`, a sign-in and the network, in an app that is otherwise local | On a click only; state read on open or fetch; Push remains without `gh` |
 | AI review costs the user's subscription and takes tens of seconds | On a click only, with progress and Stop |
-| "Still writing" is inferred from file events | "Commit anyway" is always offered; session state is an optional later overlay |
+| File activity can have many causes | "Commit anyway" is always offered; session state is an optional later overlay |
 
 ---
 
@@ -366,6 +366,18 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 | Loading the viewer | Static import for note keys → shared line helper | Keep the diff renderer out of the entry script until a diff is mounted. |
 
 See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).
+
+### Return to review (2026-12-12)
+
+The [current design](design/RETURN-TO-REVIEW.md) amends the workflow audit and earlier header and interaction specifications. See [interrupted review research](research/14-interrupted-review.md).
+
+| Decision | Reason |
+| --- | --- |
+| One repository and branch switcher above Review, History and Files. Commands inside the switcher and on Ctrl+K. | The old menus duplicated work and suggested an in-place branch change. Search actual folders and keep branch identity visible. |
+| Preserve both work filters. Show unsent notes and drafts inline or in a separate group. | A fully reviewed, clean checkout can still need a correction. Store counts with summaries and load note text for the selected checkout only. |
+| Remember a file anchor and fold choices for the displayed revision. Hold drafts in memory and flag them after refresh. | Returning to another project should preserve reading intent without retaining new copies of patches. |
+| Emphasize review and handoff while keeping one-click commit. Make review tasks explicit in one menu. | A user can finish by asking for changes, saving a stray file, publishing or simply moving on. Copying text still requires a manual paste. |
+| Reconcile History marks against the aggregate comparison and refresh all views on accepted changes. | The same path can describe different patches. Never assume a per-commit mark covers all local work. |
 
 ### Workflow audit (2026-12-12)
 

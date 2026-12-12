@@ -512,6 +512,13 @@ impl Store {
             .optional()
     }
 
+    /// Count pending feedback without reading its text into the work list.
+    pub fn note_count(&self, checkout: &str) -> Result<i64> {
+        self.db
+            .prepare_cached("SELECT count(*) FROM review_notes WHERE checkout = ?1")?
+            .query_row([checkout], |row| row.get(0))
+    }
+
     /// A checkout's notes, oldest first.
     pub fn notes(&self, checkout: &str) -> Result<Vec<ReviewNote>> {
         let mut stmt = self.db.prepare_cached(
@@ -698,6 +705,9 @@ mod tests {
         drop(store);
 
         let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.note_count("one")?, 2);
+        assert_eq!(store.note_count("two")?, 1);
+        assert_eq!(store.note_count("empty")?, 0);
         assert_eq!(store.notes("one")?, vec![first.clone(), second.clone()]);
         assert_eq!(store.notes("two")?, vec![other.clone()]);
         // A note is removed only from its own checkout.
@@ -706,6 +716,7 @@ mod tests {
         // Sending clears the sent notes, not one added meanwhile.
         let late = store.add_note("one", "src/c.ts", NoteSide::Additions, 1, "Later")?;
         assert_eq!(store.clear_notes("one", &[second.id, other.id])?, 1);
+        assert_eq!(store.note_count("one")?, 1);
         assert_eq!(store.notes("one")?, vec![late]);
         assert_eq!(store.notes("two")?, vec![other]);
         // Only the file, line, side and note are stored.

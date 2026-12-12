@@ -4,6 +4,8 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
+- **[Return to review](docs/design/RETURN-TO-REVIEW.md)** updates the workflow audit. One repository and branch control opens checkout search. Keep feedback discoverable across both filters and restore unfinished reading per checkout. Review and copying notes take visual precedence while one-click committing remains available. [Research](docs/research/14-interrupted-review.md) and [checks](docs/STATUS.md) cover scope and remaining gates.
+
 - The [workflow audit](docs/design/WORKFLOW-AUDIT.md) updates the [first pass](docs/design/PARALLEL-REVIEW.md). More than eight unread files start folded. Changed files can be revisited. Failed summaries remain visible. Draft exactly the selected version against HEAD and keep every asynchronous result with its checkout. [Evidence](docs/research/13-ai-workflow-audit.md) and [Windows verification](docs/STATUS.md#workflow-audit-december-12-2026) record the decisions, budgets and open checks.
 
 - **[Parallel review](docs/design/PARALLEL-REVIEW.md)** updates the implemented One page layout. Recent work separates unread folders from all uncommitted folders. Ctrl+P searches checkouts and Ctrl+Shift+J moves to the next recent review outside the write window. The review overview shares space with notes. Selected-file drafting reuses the prepared commit and always waits for confirmation in that form. [Research](docs/research/12-parallel-review.md) and [verification](docs/STATUS.md) supersede older mockup details.
@@ -88,7 +90,7 @@ In their words: "i approve of everything you recommend", then "build layout A wi
   - writes happen only on a user click;
   - lock files are never auto-deleted.
 - **Never write into user repos or global git config** (`safe.directory`, `fsmonitor`, commit-graph) without an explained opt-in. Store hashes, never copies of file contents.
-- **Simplicity first:** a familiar default (`repo ▾ · branch ▾` over Review · History · Files), with power features behind the palette. **Every new always-visible control must be justified** against the visual-clutter concern. Follow Nielsen's "aesthetic and minimalist design" and progressive disclosure, and meet the success criteria in CONCERNS §1.
+- **Simplicity first:** a familiar default (`repo · branch ▾` over Review · History · Files), with power features behind the palette. **Every new always-visible control must be justified** against the visual-clutter concern. Follow Nielsen's "aesthetic and minimalist design" and progressive disclosure, and meet the success criteria in CONCERNS §1.
 - **Stack** (PROPOSAL §4):
   - Tauri 2 with a thin Rust core;
   - Svelte 5 (runes) + plain Vite + TypeScript, **no SvelteKit**;

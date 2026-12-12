@@ -96,7 +96,7 @@ describe('the one-page review', () => {
     });
     const done = allSeen(sample());
     const order = readingOrder(sections(done, NOW));
-    expect(chipText(order, undefined)).toBe('All 4 files reviewed');
+    expect(chipText(order, undefined)).toBe('Overview');
     expect(doneMessage(done, order)).toEqual({
       title: 'All 4 files are reviewed',
       text: '2 files are still uncommitted.',

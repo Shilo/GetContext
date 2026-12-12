@@ -8,13 +8,16 @@
   import type { Finding } from '../ai-review';
   import { plural } from '../review-page';
 
-  let { notes, findings = [], compose, route, letter, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
+  let { notes, findings = [], compose, draft, stale, onDraft, route, letter, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
     onKeep, onDismiss, reviewer = "Claude" }: {
     notes: readonly Note[];
     /** The reviewer's findings still to decide on, each with the line it sits on. */
     findings?: readonly { finding: Finding; target: NoteTarget }[];
     /** The line a note is being written for. */
     compose: NoteTarget | undefined;
+    draft: string;
+    stale: boolean;
+    onDraft: (value: string) => void;
     route: Route;
     /** The tool's letter, as the header shows it. */
     letter: string;
@@ -40,7 +43,7 @@
   let box: HTMLElement;
   let dialog: HTMLDialogElement;
   let field: HTMLTextAreaElement | undefined = $state();
-  let draft = $state('');
+  let saving = $state(false);
   let empty = $state(false);
   let preview = $state.raw<{ text: string; notes: readonly Note[] }>();
   let places = $state.raw(new Map<string, { top: number; moved: boolean }>());
@@ -54,9 +57,13 @@
   // A new line to write about starts an empty note, with the cursor in it.
   $effect(() => {
     if (!composeKey) return;
-    draft = '';
     empty = false;
-    void tick().then(() => field?.focus({ preventScroll: window.innerWidth > 810 }));
+    // Returning to a draft should not pull focus away from the switcher.
+    void tick().then(() => {
+      if (!field || field.value) return;
+      const margin = field.closest('.margin');
+      field.focus({ preventScroll: Boolean(margin && getComputedStyle(margin).position !== 'sticky') });
+    });
   });
 
   // Cards sit beside their lines, and move when the lines do.
@@ -97,11 +104,13 @@
       field?.focus();
       return;
     }
-    if (await onAdd(draft)) draft = '';
+    if (saving) return;
+    saving = true;
+    try { await onAdd(draft); } finally { saving = false; }
   }
 
   function keys(event: KeyboardEvent) {
-    if (event.isComposing) return;
+    if (event.isComposing || saving) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void add();
@@ -165,13 +174,14 @@
       {@const at = places.get('compose')}
       <div class={['note', 'compose', { moved: at?.moved }]} data-card="compose" style={style('compose')}>
         <h3>Note for {route.tool} <span title={compose.path}>{lineLabel(compose)}{compose.side === 'deletions' ? ' (removed)' : ''}</span></h3>
-        <textarea bind:this={field} bind:value={draft} rows="3" placeholder={`What should ${route.tool} change here?`}
+        {#if stale}<p class="warning-text">Changes refreshed. Check this line before adding your note.</p>{/if}
+        <textarea bind:this={field} value={draft} readonly={saving} rows="3" placeholder={`What should ${route.tool} change here?`}
           aria-label={`Note for ${route.tool} on ${lineLabel(compose)}`} aria-invalid={empty || undefined} onkeydown={keys}
-          oninput={() => { empty = false; }}></textarea>
+          oninput={(event) => { empty = false; onDraft(event.currentTarget.value); }}></textarea>
         {#if empty}<p class="warning-text" role="status">Type the note first.</p>{/if}
         <div class="row">
-          <button class="button small strong" onclick={add}>Add note</button>
-          <button class="button small plain" onclick={onCancel}>Cancel</button>
+          <button class="button small strong" disabled={saving} onclick={add}>Add note</button>
+          <button class="button small plain" disabled={saving} onclick={onCancel}>Cancel</button>
           <span class="keys"><kbd>Enter</kbd> adds</span>
         </div>
       </div>
@@ -191,7 +201,8 @@
 <dialog bind:this={dialog} class="popover step-dialog prompt-dialog" aria-labelledby="prompt-heading"
   onclick={(event) => { if (event.target === dialog) dialog.close(); }}>
   <div class="step-form">
-    <h2 id="prompt-heading">What {route.tool} will get</h2>
+    <h2 id="prompt-heading">Prompt to copy for {route.tool}</h2>
+    <p>Paste this into the right conversation. The app won’t send it for you.</p>
     <pre class="prompt" tabindex="-1">{preview?.text}</pre>
     <footer>
       <button class="button" onclick={() => dialog.close()}>Close</button>

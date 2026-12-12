@@ -8,27 +8,27 @@ Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a
 
 1. In **Recent work**, choose **To review** for folders with unread changes from the last three days. Choose **Uncommitted** for local edits of any age, including files you already reviewed. The two counts are folders. Each row counts files.
 2. Open a row to read local edits followed by commits. Use the overview beside the diff or the file menu above it to jump to a path. **J** and **K** step between files. Apply the refresh cue when ready to see incoming edits.
-3. Click a line to leave a note. Preview the combined prompt before copying it back to your coding tool. The hand-off button says whether it also opens that folder.
-4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. **Ctrl+P** searches all checkouts by repository, branch, tool or path.
+3. Click a line to write a note. Switch projects and return to the same file and draft while the app stays open. **Add note** saves it locally. **Notes to share** keeps feedback reachable even after the last file is reviewed. Preview the prompt, copy it and paste it into the right conversation. If the coding tool fails to open, the notes stay available.
+4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. Click the repository and branch or press **Ctrl+P** to search all checkouts by repository, branch, tool or path. Choosing one opens its existing folder and leaves Git branches alone.
 
 A large review opens as a file list when more than eight files are unread. Choose **Revisit** to jump to a file changed since you read it, or **Expand unread diffs** to read continuously. **Partial results** means some folders could not be checked. Use **Retry** before relying on the counts.
 
-[See the workflow in dark and light themes](docs/design/WORKFLOW-AUDIT.md) · [Research and decisions](docs/research/13-ai-workflow-audit.md)
+[See the workflow in dark and light themes](docs/design/RETURN-TO-REVIEW.md) · [Research and decisions](docs/research/14-interrupted-review.md)
 
 ## Commit only what you intend
 
 **Commit N files** includes all eligible changed paths. When the configured AI writer is available, clicking it drafts and commits in one flow. Otherwise the message form opens. For a subset, open the arrow beside Commit and choose **Choose which files to commit**. Check the selected paths and staged or working versions. Generate a message for just that selection or write it yourself, then confirm the folder, branch and file count on the form. For a partially staged file, choosing the working version compares it directly to HEAD. A normal commit stays local.
 
-**Settings → AI** controls the writer and reviewer. Review findings and a guided reading order are optional. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
+**Settings → AI** controls the writer and reviewer. Open **Ask** beside the reviewer’s name to choose a review or guided reading order. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
 
 ## Other tools
 
-- **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews.
-- **Ctrl+\\** toggles the sidebar. The repository menu also lists work and links to all checkouts.
+- **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews. Use arrow keys to move through a list, then Enter to open the selection. **R** applies a pending refresh in all three views.
+- **Ctrl+\\** toggles the sidebar. The rail reopens Recent work with the same filter.
 - **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
-- **Free up space** inventories known worktrees and build folders. It reports measured file lengths and reasons a folder needs review.
+- **Free up space** inventories known worktrees and build folders. It reports incomplete scans and measured sizes. Removal is unavailable.
 
-Use **Ctrl+K** to find commands. Settings has light, dark, and system themes, and a colorblind diff palette. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
+Choose **Commands** in the checkout switcher or press **Ctrl+K** for Fetch and other actions. Settings has light, dark, and system themes, and a colorblind diff palette. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
 
 ## Run on Windows
 

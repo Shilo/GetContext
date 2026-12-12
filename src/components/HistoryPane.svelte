@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { GitCommitHorizontal } from '@lucide/svelte';
-  import { pathKey, errorMessage, type HistoryPatch } from './review-pane';
+  import { navigateRows, pathKey, errorMessage, type HistoryPatch } from './review-pane';
   import { textOf, type CommitRow, type HistoryPage, type RangeFiles, type ReviewChange, type ReviewClient } from '../review-client';
   import './review-pane.css';
 
@@ -67,7 +67,7 @@
     <section class="review-pane-list" aria-label="Commits">
       <div class="review-pane-scroll">
         {#if commits.length}
-          <ul class="review-pane-rows">
+          <ul class="review-pane-rows" {@attach navigateRows}>
             {#each commits as row (row.oid)}
               <li>
                 <button type="button" class="review-pane-row commit-row" aria-current={row.oid === commit?.oid ? 'true' : undefined}
@@ -116,7 +116,7 @@
               <span>Base {#if result.range.before}<code title={result.range.before}>{result.range.before.slice(0, 8)}</code>{:else}· empty tree{/if}</span>
             </div>
             {#if result.files.length}
-              <ul class="review-pane-rows change-rows" aria-label="Changed files">
+              <ul class="review-pane-rows change-rows" aria-label="Changed files" {@attach navigateRows}>
                 {#each result.files as row (pathKey(row.path))}
                   {@const name = textOf(row.path)}
                   {@const previous = row.old_path ? textOf(row.old_path) : undefined}

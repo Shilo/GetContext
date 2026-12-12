@@ -7,12 +7,14 @@
 
   type ReviewTab = 'Review' | 'History' | 'Files';
 
-  let { checkout, available, count, tab, onTab, reviewPage, otherView }: {
+  let { checkout, available, count, tab, pending, onRefresh, onTab, reviewPage, otherView }: {
     checkout: Checkout;
     available: boolean;
     /** Files to review, shown on the Review tab. */
     count: number | undefined;
     tab: ReviewTab;
+    pending: boolean;
+    onRefresh: () => void;
     onTab: (value: ReviewTab) => void;
     /** The Review page. It draws the page bar, with these tabs in it. */
     reviewPage: Snippet<[Snippet]>;
@@ -58,7 +60,12 @@
   {#if available && tab === 'Review'}
     {@render reviewPage(tabBar)}
   {:else}
-    <div class="page-bar">{@render tabBar()}</div>
+    <div class="page-bar">
+      {@render tabBar()}
+      {#if available && pending}
+        <button class="refresh-button" onclick={onRefresh} aria-keyshortcuts="R">Refresh changes <kbd>R</kbd></button>
+      {/if}
+    </div>
     <div class="other-view" id="review-panel" role="tabpanel" aria-labelledby={`review-tab-${tab}`} tabindex="0">
       {#if !available}
         <div class="review-placeholder">

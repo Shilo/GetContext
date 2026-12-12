@@ -39,8 +39,8 @@
 .note .warning-text { margin-top: 4px; }
 
 .send { position: sticky; bottom: 0; z-index: 3; padding: 12px 16px 16px; background: var(--panel); border-top: 1px solid var(--rule); }
-.send .button.wide { width: 100%; justify-content: center; gap: 8px; min-height: 34px; border-color: var(--rule); background: var(--ground); color: var(--ink); font-weight: 600; }
-.send .button.wide:hover:enabled { background: var(--row-hover); }
+.send .button.wide { width: 100%; justify-content: center; gap: 8px; min-height: 34px; border-color: var(--go); background: var(--go); color: var(--on-go); font-weight: 600; }
+.send .button.wide:hover:enabled { background: color-mix(in srgb, var(--go) 92%, var(--on-go)); }
 .send p { margin: 8px 0 0; color: var(--ink2); line-height: 18px; }
 .send .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .send .link:hover { color: var(--focus); }

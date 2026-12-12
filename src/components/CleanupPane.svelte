@@ -131,7 +131,10 @@
 
   <div class="content">
     <div class="overview">
-      {#if inventory.candidates.length}
+      {#if error || (outcome && (outcome !== 'complete' || inventory.issues.length > 0 || inventory.incompleteSizes))}
+        <h2>Disk usage is incomplete</h2>
+        <p>{inventory.checked} folders checked · {formatBytes(inventory.candidateBytes)} measured in build folders</p>
+      {:else if inventory.candidates.length}
         <h2>{formatBytes(inventory.candidateBytes)} {inventory.incompleteSizes ? 'measured in' : 'in'} build-folder candidates</h2>
       {:else if phase !== 'idle'}
         <h2>Checking disk usage…</h2>
@@ -141,7 +144,7 @@
         <h2>Worktree disk usage</h2>
       {/if}
       <p>Sizes show logical file lengths. Reclaimable space is unknown.</p>
-      <p>Read-only scan of known worktrees and Claude, Codex, and T3 Code worktree folders.</p>
+      <p>This view only measures folders. It can’t remove files or worktrees.</p>
       <div class="scan-status">
         <p role="status">
           {#if error}

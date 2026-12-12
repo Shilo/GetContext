@@ -63,6 +63,8 @@
 .file .button.small { min-height: 28px; padding: 3px 10px; font-size: 13px; }
 .file .button.icon { padding-inline: 6px; }
 .file .button.small svg { width: 14px; height: 14px; }
+.filewrap.current .mark:not(.pressed):enabled { color: var(--selected-label); background: var(--selected); border-color: transparent; font-weight: 600; }
+.filewrap.current .mark:not(.pressed):enabled:hover { background: var(--go); color: var(--on-go); }
 .file .mark.pressed { color: var(--ink2); }
 .file [aria-pressed="true"]:not(.mark) { color: var(--selected-label); background: var(--selected); }
 @container (max-width: 620px) {
@@ -91,6 +93,7 @@
 .generated-files .filewrap:first-of-type { margin-top: -1px; }
 
 .blank { display: grid; justify-items: center; gap: 10px; padding: 96px 24px; text-align: center; font-family: var(--ui); }
+.blank:has(+ .next-review) { padding-bottom: 6px; }
 .blank.small { padding: 40px 24px 0; }
 .blank h2 { font-size: 16px; color: var(--ink); }
 .blank p { color: var(--ink2); max-width: 46ch; }

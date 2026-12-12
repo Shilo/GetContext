@@ -8,6 +8,47 @@ export interface HistoryPatch {
   patch: BinaryResponse<PatchMetadata>;
 }
 
+/** One Tab stop per list. Arrow movement never requests a new patch or blob. */
+export function navigateRows(container: HTMLElement) {
+  const selector = 'button.review-pane-row:enabled';
+  let active: HTMLButtonElement | undefined;
+  const rows = () => [...container.querySelectorAll<HTMLButtonElement>(selector)];
+  function update() {
+    const buttons = rows();
+    if (!active || !container.contains(active)) {
+      active = buttons.find(button => button.hasAttribute('aria-current')) ?? buttons[0];
+    }
+    for (const button of buttons) button.tabIndex = button === active ? 0 : -1;
+  }
+  function focus(event: FocusEvent) {
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement) || !button.matches(selector)) return;
+    if (active) active.tabIndex = -1;
+    active = button;
+    active.tabIndex = 0;
+  }
+  function move(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey ||
+      !(event.target instanceof HTMLButtonElement) || !event.target.matches(selector)) return;
+    const buttons = rows();
+    const index = buttons.indexOf(event.target);
+    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: buttons.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    buttons[Math.max(0, Math.min(buttons.length - 1, next))]?.focus();
+  }
+  const observer = new MutationObserver(update);
+  observer.observe(container, { childList: true, subtree: true });
+  update();
+  container.addEventListener('focusin', focus);
+  container.addEventListener('keydown', move);
+  return () => {
+    observer.disconnect();
+    container.removeEventListener('focusin', focus);
+    container.removeEventListener('keydown', move);
+  };
+}
+
 export const pathKey = (path: number[]): string => path.join(',');
 
 export function childPath(directory: number[], name: number[]): number[] {

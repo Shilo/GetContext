@@ -21,9 +21,8 @@
 
   function compare(refs: { name: number[] }[], index: string) {
     const ref = refs[Number(index)];
-    if (!ref || index === '') return;
     selection = undefined;
-    comparison = client.rangeFiles(checkoutId, head, ref.name);
+    comparison = index === '' || !ref ? undefined : client.rangeFiles(checkoutId, head, ref.name);
   }
 </script>
 

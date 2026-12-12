@@ -1,6 +1,14 @@
 import type { PageFile, PageSection, PatchScope, ReviewIdentity, ReviewPage, ViewedState } from './review-client';
 import { textOf } from './review-client';
 
+/** Lightweight session state. Never keep a diff, blob or viewer alive across checkouts. */
+export interface ReadingPlace {
+  revision: number;
+  at?: string;
+  compact: boolean;
+  folds: [string, { open: boolean; on: string }][];
+}
+
 /** One file where the page shows it. A path can appear once per page. */
 export interface Entry {
   key: string;
@@ -97,7 +105,7 @@ export function chipText(order: Entry[], at: string | undefined): string {
   const todo = order.filter((item) => toRead(item.file));
   const current = order.find((item) => item.key === at) ?? todo[0] ?? order[0];
   if (!current) return '';
-  if (!todo.length) return `All ${plural(order.length, 'file')} reviewed`;
+  if (!todo.length) return 'Overview';
   if (!toRead(current.file)) return `${current.name} · reviewed`;
   return `File ${todo.indexOf(current) + 1} of ${todo.length} · ${current.name}`;
 }
