@@ -1,6 +1,6 @@
 # Simpler review
 
-December 12, 2026 · [Evidence](../research/16-review-clutter.md) · [Previous design](WORKTREE-READER.md) · [Current captures](screenshots/quiet-review/) · [First-click exercise](first-click.html)
+December 12, 2026 · [Evidence](../research/16-review-clutter.md) · [Previous design](WORKTREE-READER.md) · [Current captures](screenshots/quiet-review/) · [First-click exercise](first-click.html?previous)
 
 The previous version kept the file index above the diff but devoted a full row to navigation. It repeated the current file, progress, comparison base and a next-file action. Small workspaces also repeated each tool’s name and both counts. The owner asked to reduce clutter while keeping parallel work easy to review.
 
@@ -40,4 +40,4 @@ In the native test, six repositories and 37 linked worktrees produced 39 folders
 
 ## Remaining question
 
-A compact interface can hide a useful action. No independent participant results were available for this pass. The [offline exercise](first-click.html) compares the old and new captures locally, without telemetry. Automated clicks validate the exercise itself. [Protocol and limitations](../research/16-review-clutter.md#protocol-for-people) cover the five-second task and subsequent live checks.
+A compact interface can hide a useful action. No independent participant results were available for this pass. The [offline exercise](first-click.html?previous) compares the old and new captures locally, without telemetry. Automated clicks validate the exercise itself. [Protocol and limitations](../research/16-review-clutter.md#protocol-for-people) cover the five-second task and subsequent live checks.

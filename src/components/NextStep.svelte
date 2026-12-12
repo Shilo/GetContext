@@ -62,6 +62,8 @@
   let anchor = $state<HTMLElement>();
 
   const commitRoute = $derived(usable(assist?.commitDraft));
+  // Review shows the working tree. A staged version may contain different text.
+  const mixedVersions = $derived(groupFiles(status).some(file => file.staged && file.working));
   const prRoute = $derived(usable(assist?.pullRequestDraft));
   const commitTool = $derived(commitRoute?.tool ?? null);
   const prTool = $derived(prRoute?.tool ?? null);
@@ -146,12 +148,21 @@
 
   async function commit(thenPush = false) {
     if (busy) return;
-    if (!commitRoute) {
-      commitBox.start({ push: thenPush });
+    if (step.kind !== 'commit') return;
+    if (!commitRoute || mixedVersions) {
+      commitBox.start({ push: thenPush, versions: mixedVersions });
       return;
     }
     const route = commitRoute;
-    withNotice(route, () => void aiCommit(thenPush, route));
+    const snapshot = status;
+    withNotice(route, () => {
+      if (gone) return;
+      if (step.kind !== 'commit' || snapshot !== status || route.key !== commitRoute?.key) {
+        notify('The checkout or writer changed. Check your files before committing.');
+        return;
+      }
+      void aiCommit(thenPush, route);
+    });
   }
 
   /** The agent CLI writes the message from exactly the files committed, then the app commits. */
@@ -395,14 +406,18 @@
   {:else if step.kind === 'writing'}
     <span class="status writing" role="status"><i class="pulse"></i>Files changed just now</span>
     <button class="button bordered" onclick={onAnyway}
-      title="Skip the wait for a pause in file changes">Commit anyway</button>
+      title="Show commit options until the next save or checkout switch">Skip wait</button>
   {:else if step.kind === 'commit'}
     <span class="go">
       <button class="go-main commit-button" onclick={() => commit()}
-        title={commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
-        Commit {plural(step.files, 'file')}
+        title={mixedVersions ? 'Choose between staged and working versions before committing.'
+          : commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
+        {mixedVersions ? 'Check versions…' : step.files === 1 ? 'Commit 1 file' : `Commit all ${step.files} files`}
       </button>
-      <button class="caret" aria-label="Other ways to commit" title="Choose files, write a message, or commit and push" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>
+      <button class="caret" title="Choose files, write a message, or commit and push"
+        aria-haspopup="dialog" aria-expanded={menuOpen} onclick={showMenu}>
+        {step.files > 1 ? 'Choose files' : 'Options'}<ChevronDown aria-hidden="true" />
+      </button>
     </span>
   {:else if step.kind === 'pullRequest'}
     {#if step.unread}<span class="status warn">{plural(step.unread, 'file')} not reviewed</span>{/if}
@@ -456,9 +471,9 @@
     <div class="pop-content">
       {#if step.kind === 'commit'}
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>Choose which files to commit…</span></button>
-        <button class="menu-item" onclick={() => choose(() => commitBox.start())}><span>Write the message myself…</span></button>
-        <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>Commit and push</span></button>
-        <p class="hint">{commitTool ? `The main button lets ${commitTool} write the message. You can edit or undo it afterwards.` : why}</p>
+        <button class="menu-item" onclick={() => choose(() => commitBox.start({ versions: mixedVersions }))}><span>Write the message myself…</span></button>
+        <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? 'Check versions and push…' : 'Commit and push'}</span></button>
+        <p class="hint">{mixedVersions ? 'Staged and working versions differ. Check which version to include before drafting.' : commitTool ? `${commitTool} writes the message for all files when you use the main button.` : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly(step.commits))}><span>Push only</span></button>
         <button class="menu-item" onclick={() => choose(() => writeYourself('create', suggestedTitle()))}><span>Write the title and description myself…</span></button>

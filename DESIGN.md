@@ -24,8 +24,9 @@ Segoe UI Variable at 14 px for the interface, 17 px semibold for section subject
 
 - A 48 px identity bar precedes the views and actions. A 276 px sidebar collapses to a 64 px rail, 52 px at the smallest widths. Keep folder qualifiers visible when names repeat.
 - Use compact 34 px work rows when either queue exceeds eight. Keep notes, draft and changed-since-review warnings visible. Search includes hidden siblings. Keep the full checkout picker independent.
-- The active Review tab and its disclosure arrow are one target. Open it for path search, progress and navigation. Keep current unread and changed counts on the tab. On wide windows the diff uses the free space. Only notes and findings need a margin. Put them below the reader when its available width is 815 px or less.
+- The active Review tab, Changed files label and arrow are one target. Browse repo opens the full tree. Open it for path search, progress and navigation. Keep current unread and changed counts on the tab. On wide windows the diff uses the free space. Only notes and findings need a margin. Put them below the reader when its available width is 815 px or less.
 - Separate patches with whitespace, a tinted sticky header and a distinct active mark. Fold large scans into a continuous path list. Keep generated paths reachable. Never acknowledge code on scroll.
 - Preserve focus, current file and unfinished feedback through interruptions. Use explicit verbs for copying, opening, reviewing and committing. Keep destructive and provider actions out of navigation.
+- Label the all-file write separately from Choose files. Keep the commit dialog footer visible at short heights. Put search in the file choices only above eight paths. Display a hidden selection count while filtering and a draft exclusion warning when copying saved feedback.
 
-[Comparison, caveats and captures](docs/design/QUIET-REVIEW.md) · [Product](PRODUCT.md)
+[Comparison, caveats and captures](docs/design/REVIEW-ACTIONS.md) · [Product](PRODUCT.md)

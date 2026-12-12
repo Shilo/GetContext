@@ -24,7 +24,7 @@ export interface StepInput {
   base: string | null;
   /** Files are still changing in this folder, by the watcher. */
   writing: boolean;
-  /** "Commit anyway" was clicked for this folder. */
+  /** The wait for the last file event was skipped for this visit. */
   anyway: boolean;
   /** The tool that made this work, as people call it. */
   tool: string;

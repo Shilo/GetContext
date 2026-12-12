@@ -25,7 +25,8 @@
 .note::before { content: ""; position: absolute; right: 100%; top: 17px; width: 17px; border-top: 1px solid var(--note-rule); }
 .note.moved::before { display: none; }
 .note h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 13px; font-weight: 600; }
-.note h3 span { margin-left: auto; font: 400 12px var(--code); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note h3 span:not(:first-child) { margin-left: auto; }
+.note h3 span { font: 400 12px var(--code); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .note p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .note .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .note .button.small { min-height: 28px; padding: 3px 10px; font-size: 13px; }

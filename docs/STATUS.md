@@ -13,9 +13,23 @@ The [new page and five captures](design/CLEANUP.md) replace the inventory-only v
 
 Open checks include first-time comprehension, assistive technology, large generated roots on a nearly full drive and interruption beyond the tested failure points. No live agent sessions, user checkout cleanup, installer changes, real remote operations or process cleanup were involved. [Safety limits](CONCERNS.md#4b-free-up-space)
 
+## Review actions, December 12, 2026
+
+[Decisions and paired screenshots](design/REVIEW-ACTIONS.md) · [Independent critiques and research](research/17-review-actions.md) · [14 new captures](design/screenshots/review-actions/) · [Current exercise](design/first-click.html)
+
+| Check | Result |
+| --- | --- |
+| Source and build | Svelte check passed with zero errors and warnings. The official autofixer found zero issues in all eight edited components and offered advisory suggestions. Impeccable detect returned no findings. Vitest passed 64 tests in nine files. Production Vite and the embedded debug Tauri build passed. Vite still warns about deferred chunks over 500 kB. |
+| Edge | All 69 tests passed in one full run. The first focused run exposed Enter switching to a duplicate match after focus moved. Preventing default activation fixed it. The next nine focused checks passed. Five focused confirmation and sizing checks then passed. Synthetic clicks verified both exercise variants and the separate all-file target score. |
+| Safety | An incoming save during the first writer disclosure blocked the automatic commit. Switching folders and another save both reset Skip wait. With mixed versions even an authorized writer reached the version form first. A search hiding one selected path drafted only that file. Copying saved notes left the unsaved draft in place. These browser tests used simulated IPC. |
+| Real Git and WebView2 | The focused Windows review run used six disposable repositories and 37 linked worktrees. Zero scan warnings, page errors or console errors. Twelve full rows fit at 1200 × 800. The first diff was 914 px wide. The queue appeared in 4666 ms. Eight switches took 664, 627, 604, 598, 618, 602, 616 and 586 ms, median 610 ms. The sample is too small for a performance claim. |
+| Native behavior | Eight incoming edits, explicit refresh, detached checkout, version selection, commit, History, Browse repo and saved-note recovery passed. Git read back the chosen working version without the staged intermediate text and reported the extra file as untracked. Gzip-equivalent resources measured 111,218 bytes on welcome and 920,374 for review. |
+
+No changes to Rust, no repeated Rust library suite, no external AI or publishing runs in this pass. The previous subscription check below applies to the previous build. Independent humans, Narrator and Windows scaling remain unverified. The model walkthroughs supplied design hypotheses only.
+
 ## Simpler review, December 12, 2026
 
-[Decisions and comparison](design/QUIET-REVIEW.md) · [Research](research/16-review-clutter.md) · [14 new captures](design/screenshots/quiet-review/) · [First-click exercise](design/first-click.html)
+[Decisions and comparison](design/QUIET-REVIEW.md) · [Research](research/16-review-clutter.md) · [14 new captures](design/screenshots/quiet-review/) · [First-click exercise](design/first-click.html?previous)
 
 | Check | Evidence |
 | --- | --- |

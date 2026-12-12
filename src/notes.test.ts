@@ -8,7 +8,7 @@ describe('the send button says what will really happen', () => {
       const route = routeFor(tool);
       expect(route).toEqual({ tool: name, open });
       expect(sendLabel(route, 2)).toBe(`Copy 2 notes, open ${name}`);
-      expect(sendHint(route, 2)).toBe(`Copies the notes with file and line. Paste into ${name}’s chat.`);
+      expect(sendHint(route)).toBe(`Paste into ${name}’s chat.`);
     }
   });
 
@@ -16,15 +16,15 @@ describe('the send button says what will really happen', () => {
     const route = routeFor('claude');
     expect(route).toEqual({ tool: 'Claude', open: null });
     expect(sendLabel(route, 1)).toBe('Copy 1 note for Claude');
-    expect(sendHint(route, 2)).toBe('Copies the notes with file and line. Paste into Claude’s chat.');
+    expect(sendHint(route)).toBe('Paste into Claude’s chat.');
   });
 
   it('copies and opens where the Open in path already opens the tool at the folder', () => {
     const route = routeFor('cursor');
     expect(route).toEqual({ tool: 'Cursor', open: 'cursor' });
     expect(sendLabel(route, 2)).toBe('Copy 2 notes, open Cursor');
-    expect(sendHint(route, 1)).toBe('Copies the note with file and line. Paste into Cursor’s chat.');
-    expect(sentMessage(route, 2)).toBe('2 notes copied. Opening Cursor.');
+    expect(sendHint(route)).toBe('Paste into Cursor’s chat.');
+    expect(sentMessage(route, 2)).toBe('2 notes copied. Paste into Cursor’s chat.');
     expect(sentMessage(route, 2, 'Cursor isn’t installed.')).toBe('2 notes copied. Cursor isn’t installed.');
   });
 

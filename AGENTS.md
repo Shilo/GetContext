@@ -6,7 +6,9 @@ Read this file first. It says what the project is, where it stands, and which de
 
 - [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. See the [follow-up safety and usability review](docs/research/15-cleanup-review.md), [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
 
-- **[Simpler review](docs/design/QUIET-REVIEW.md)** is the current layout. Keep the active Review tab as the entry to the file list, progress and reading actions. The desktop default has 12 persistent buttons including the commit split. Keep both sidebar filters and show one file count per row. [Usability research](docs/research/16-review-clutter.md) and [checks](docs/STATUS.md) record the limits.
+- **[Review actions](docs/design/REVIEW-ACTIONS.md)** is current. Keep Changed files on the active Review tab and Browse repo for the full tree. Choosing a subset of multiple paths starts empty. Mixed staged and working versions require a preview before drafting or committing. Skip wait expires on the next save, checkout switch or commit. [Expert reviews and evidence](docs/research/17-review-actions.md) explain the choices.
+
+- **[Simpler review](docs/design/QUIET-REVIEW.md)** established the control budget. Keep the active Review tab as the entry to the file list, progress and reading actions. The desktop default has 12 persistent buttons including the commit split. Keep both sidebar filters and show one file count per row. [Usability research](docs/research/16-review-clutter.md) and [checks](docs/STATUS.md) record the limits.
 
 - **[Worktree reader](docs/design/WORKTREE-READER.md)** established the two columns. Keep the work list full height, the searchable file overview above the diff and the margin for feedback. See [layout research](docs/research/15-review-layout.md), [visual system](DESIGN.md) and [Windows comparison](docs/STATUS.md).
 
@@ -76,9 +78,9 @@ Read this file first. It says what the project is, where it stands, and which de
 
 In their words: "i approve of everything you recommend", then "build layout A with your work-first AI-first design". The steer behind it: "everything AI first while allowing the user to review AI commits and unstaged changes".
 
-- **Work first.** The app opens on Recent work across all repos, grouped by repository. One continuous Review per piece of work, with the tabs Review · History · Files.
+- **Work first.** The app opens on Recent work across all repos, grouped by repository. One continuous Review per piece of work, with the tabs Review · History · Browse repo.
 - **AI-first Git actions, always on a click.** One next-step button: commit, then pull request (through `gh`), then its status. Review findings and a reading order on request. All of it through the user's agent CLI. **Nothing commits, pushes or opens a pull request without a click.**
-- **The next step waits while an agent is still writing**, with "Commit anyway".
+- **The next step waits after a file change**. Skip wait reveals the options without committing.
 - **Only dark and light.** The UI is layout A in [docs/design/redesign/ui/](docs/design/redesign/ui/index.html).
 - **When showing design options:** one side-by-side sheet, one thing varied at a time, both themes, and one recommendation.
 

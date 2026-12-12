@@ -26,7 +26,7 @@
 
 <div class="outline">
   <div class="summary">
-    <div class="total"><FileDiff /> Changes</div>
+    <div class="total"><FileDiff /> Changed files</div>
     <div class="scope" title={base ?? undefined}>{base ? `Compared with ${base}` : 'Local edits and recent commits'}</div>
     {#if files.length}
       <progress max={files.length} value={reviewed} aria-label="Review progress"></progress>
@@ -56,7 +56,7 @@
           <span class="name"><b>{item.name}</b>{#if item.directory}<small>{item.directory}</small>{/if}</span>
           {#if item.file.generated}<span>Generated</span>
           {:else if !toRead(item.file)}<Check aria-label="Reviewed" />
-          {:else if changed}<span>Changed since you read it</span>
+          {:else if changed}<span>Changed since review</span>
           {:else}<span class="kind" data-kind={item.file.status}>{item.file.status === 'added' ? 'New' : item.file.status}</span>{/if}
         </button>
       {/each}

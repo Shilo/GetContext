@@ -4,6 +4,12 @@
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
+**Implemented in [Review actions](design/REVIEW-ACTIONS.md)**
+
+- Review exposes Changed files beside its unread count. Browse repo opens the full tree. Collapsed worktree groups identify hidden revisions. Enter on an ambiguous filter focuses the first result.
+- Choosing a subset of several files starts empty. More than eight paths enable search. A path with staged and working changes requires the version form before any draft or write. An unsaved note stays separate from copied feedback.
+- Skip wait reveals the controls until a new save in that folder, a checkout switch or commit.
+
 **Implemented in [Simpler review](design/QUIET-REVIEW.md)**
 
 - One worktree count follows the active filter. Folder names, duplicate qualifiers, changed files, feedback and recent activity warnings remain visible. Other details are in hover text and the accessible name.
@@ -99,21 +105,21 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 
 ### 1.5 The next step: AI-first commit and pull request: **v1** (commit), **v1 · redesign** (one button, pull request)
 - **Why:** the user rarely wants to write commit summaries by hand, and with agents the message, the pull request title and its description are all delegated. What stays human is the decision. Most Git clients put empty text fields first and treat automation as an extra. This app **inverts that**: automatic is the default, and manual writing is the progressive-disclosure path.
-- **One button at the top right of the Review is always the next step.** It is the only high-contrast button on screen.
+- **One button at the top right of the Review is always the next step.** Review and feedback take visual priority while work remains.
 
   | State of the work | Button | In the menu beside it |
   |---|---|---|
-  | Recent file changes | "Files changed just now", with **Commit anyway** | |
-  | Uncommitted files | **✦ Commit N files** | Choose which files · Write the message myself · Commit and push |
+  | Recent file changes | "Files changed just now", with **Skip wait** | |
+  | Uncommitted files | **Commit 1 file**, **Commit all N files** or **Check versions** | Choose which files · Write the message myself · Commit and push |
   | Committed, not pushed, on its own branch | **✦ Open pull request**. It says "N files not reviewed" when some are | Push only · Write the title and description myself |
   | Pull request open | Its number and checks, and **Open on GitHub** | |
   | Main folder with commits to push | **Push N commits** | |
 
-- **Commit:**
+- **Commit when each path has one version:**
   1. Clicking uses the configured writer from Settings → AI. The writer receives the included patch and writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled. Context from commit history and convention files is planned.
   2. The app commits immediately. Hooks run normally.
   3. A message shows what was committed, with **Edit message** and **Undo** for eligible app commits. The backend checks HEAD, the reflog and local remote-tracking refs. Publishing elsewhere can escape those local checks. See [CONCERNS §2](CONCERNS.md#2-ai-commit-new-feature-see-features-15-concerns).
-- **Selected files.** Choose which files to commit opens the prepared patch and staged or working version selection. An optional draft fills an empty message without committing. Changing the selection clears an untouched draft or warns about edited text. Confirm separately.
+- **Selected files.** Choose which files to commit starts empty for several paths. Select a path to prepare a patch. Check versions opens the form with all paths included when there are partial stages. An optional draft fills an empty message without committing. Changing the selection clears an untouched draft or warns about edited text. Confirm separately.
 - **Pull request:**
   1. The chosen writer writes the title and description from the branch's commits.
   2. The app pushes the branch and runs `gh pr create`.

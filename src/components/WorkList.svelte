@@ -31,6 +31,9 @@
     return rows.length ? [{ ...group, rows, matches: rows, more: [] }] : [];
   }));
 
+  let results: HTMLDivElement;
+  const matches = $derived(groups.reduce((sum, group) => sum + group.matches.length, 0));
+
   // Repositories whose rows past the limit are showing.
   const expanded = new SvelteSet<string>();
   const pending = $derived.by(() => {
@@ -48,7 +51,7 @@
     onclick={() => onOpen(row.id)}
   >
     <span class={['tool', row.letter ? row.letter.toLowerCase() : 'n']} aria-hidden="true">{#if row.letter}{row.letter}{:else}<GitBranch />{/if}</span>
-    <span class="name">{row.name}{#if row.branchless}<span class="qual">&nbsp;· no branch</span>{/if}</span>
+    <span class="name"><span>{row.name}</span>{#if row.branchless}<span class="qual">&nbsp;· no branch</span>{/if}</span>
     {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>just changed</span>{:else}<span class="when">{row.when}</span>{/if}
     <span class="file-count" aria-hidden="true">{dirty ? row.uncommitted : row.toReview}</span>
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
@@ -63,9 +66,9 @@
 <div class="work-controls">
 <div class="work-filters" role="group" aria-label="Filter folders">
   <button class="count" aria-pressed={!dirty} onclick={() => { dirty = false; }}
-    title={`Folders with unread changes in the last ${RECENT_WORK_DAYS} days`}>To review <span>{work.count}</span></button>
+    title={`Folders with unread changes in the last ${RECENT_WORK_DAYS} days`}>To review <span>{checking && !work.count ? '…' : work.count}</span></button>
   <button aria-pressed={dirty} onclick={() => { dirty = true; }}
-    title="All folders with uncommitted changes, even after review">Uncommitted <span>{work.dirtyCount}</span></button>
+    title="All folders with uncommitted changes, even after review">Uncommitted <span>{checking && !work.dirtyCount ? '…' : work.dirtyCount}</span></button>
 </div>
 {#if dense}
   <label class="folder-filter"><Search />
@@ -77,16 +80,23 @@
           event.stopPropagation();
           query = '';
         } else if (event.key === 'Enter' && terms.length) {
+          // Cancel Enter before moving focus so it cannot also activate the row.
+          event.preventDefault();
           const first = pending[0] ?? groups[0]?.rows[0];
-          if (first) onOpen(first.id);
+          if (matches + pending.length > 1) {
+            results.querySelector<HTMLButtonElement>('.pending-list button, button.work')?.focus();
+          } else if (first) onOpen(first.id);
         }
       }} />
   </label>
 {/if}
 </div>
-<div class={['work-list', { dense }]}>
+<div bind:this={results} class={['work-list', { dense }]}>
   {#if groups.length}
-    <p class="filter-scope">{dirty ? 'All local edits' : `Last ${RECENT_WORK_DAYS} days`}<span>Files</span></p>
+    <p class="filter-scope">
+      {terms.length ? `${matches} matching ${matches === 1 ? 'folder' : 'folders'}` : dirty ? 'Folders · all dates' : `Folders · last ${RECENT_WORK_DAYS} days`}
+      <span>{dirty ? 'Local files' : 'Unread files'}</span>
+    </p>
   {/if}
   {#if checking === 'paused' && (incomplete || (!groups.length && !terms.length))}
     <p class="side-note" role="status">Recent work resumes when you leave cleanup.</p>
@@ -134,10 +144,13 @@
     </div>
     {#each group.rows as row (row.id)}{@render workRow(row)}{/each}
     {#if group.more.length}
+      {@const revised = group.more.filter(row => row.revised).length}
       <button class="more" aria-expanded={expanded.has(group.id)} onclick={() => {
         if (!expanded.delete(group.id)) expanded.add(group.id);
       }}>
-        {expanded.has(group.id) ? 'Show fewer' : `+${group.more.length} more with changes`}
+        {#if expanded.has(group.id)}Show fewer
+        {:else if revised}+{group.more.length} more · <span class="revised">{revised} changed since review</span>
+        {:else}+{group.more.length} more with changes{/if}
       </button>
       {#if expanded.has(group.id)}
         {#each group.more as row (row.id)}{@render workRow(row)}{/each}

@@ -21,7 +21,7 @@ describe('the next step', () => {
     expect(nextStep(input({ status: status({ files }) }))).toEqual({ kind: 'commit', files: 2 });
   });
 
-  it('waits while an agent is still writing, until Commit anyway', () => {
+  it('waits after a save until the user skips the wait', () => {
     const files = [file('a.ts')];
     expect(nextStep(input({ status: status({ files }), writing: true }))).toEqual({ kind: 'writing', tool: 'T3 Code', files: 1 });
     expect(nextStep(input({ status: status({ files }), writing: true, anyway: true }))).toEqual({ kind: 'commit', files: 1 });

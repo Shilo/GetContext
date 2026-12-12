@@ -95,12 +95,14 @@ export async function checkReview(page, ipc, fixture, summary) {
   const review = await initialFrontend(page);
   summary.reviewGzipBytes = review.gzipBytes;
   assert(review.assets.some(({ asset }) => asset.includes('/viewer-')));
-  await page.getByRole('button', { name: 'Other ways to commit' }).click(wait);
+  await expect(page.getByRole('button', { name: 'Check versions…' })).toBeVisible(wait);
+  await page.getByRole('button', { name: 'Choose files', exact: true }).click(wait);
   await expect(page.getByRole('button', { name: /Choose which files/ })).toBeFocused(wait);
   await page.keyboard.press('Enter');
   const form = page.getByRole('dialog', { name: 'Commit changes' });
   await expect(form).toContainText('storefront', wait);
-  await form.getByRole('checkbox', { name: 'other.txt' }).uncheck(wait);
+  await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(0, wait);
+  await form.getByRole('checkbox', { name: 'layout.ts' }).check(wait);
   const patch = form.locator('.commit-review');
   await expect(patch).toContainText('intermediate', wait);
   await form.getByLabel('Version of layout.ts').selectOption('working', wait);
@@ -115,7 +117,7 @@ export async function checkReview(page, ipc, fixture, summary) {
   assert.equal(run(repo, 'status', '--porcelain'), '?? other.txt');
   await page.getByRole('tab', { name: 'History' }).click(wait);
   await expect(page.locator('.commit-row').first()).toContainText('Adjust layout size', wait);
-  await page.getByRole('tab', { name: 'Files', exact: true }).click(wait);
+  await page.getByRole('tab', { name: 'Browse repo', exact: true }).click(wait);
   await expect(page.getByRole('button', { name: 'layout.ts', exact: true })).toBeVisible(wait);
   summary.selectedCommit = true;
 

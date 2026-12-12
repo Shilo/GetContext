@@ -6,18 +6,20 @@ Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a
 
 ## Pick up where an agent left off
 
-1. In **Recent work**, choose **To review** for folders with unread changes from the last three days. Choose **Uncommitted** for local edits of any age, including files you already reviewed. The two counts are folders. The number beside a folder counts files in the selected filter. Hover for the last activity, tool and both counts. When either list exceeds eight folders, filter by project, path or tool. Press Escape to clear the filter.
-2. Open a row to read local edits followed by commits. Click the active **Review ▾** tab to find a path, see progress or show **Unread only**. With the tab focused, press **Enter** or **↓**. **N** opens the next unread file without marking anything. **J** and **K** step between files. Apply the refresh cue when ready to see incoming edits.
+1. In **Recent work**, choose **To review** for folders with unread changes from the last three days. Choose **Uncommitted** for local edits of any age, including files you already reviewed. The two counts are folders. The number beside a folder counts files in the selected filter. Hover for the last activity, tool and both counts. When either list exceeds eight folders, filter by project, path or tool. Press Enter to open a unique match or focus the first of several matches. Escape clears the filter.
+2. Open a row to read local edits followed by commits. Click **Changed files** on the active **Review** tab to find a path, see progress or show **Unread only**. With the tab focused, press **Enter** or **↓**. **N** opens the next unread file without marking anything. **J** and **K** step between files. Apply the refresh cue when ready to see incoming edits.
 3. Click a line to write a note. Switch projects and return to the same file and draft while the app stays open. **Add note** saves it locally. **Notes to share** keeps feedback reachable even after the last file is reviewed. Preview the prompt, copy it and paste it into the right conversation. If the coding tool fails to open, the notes stay available.
 4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. Click the repository and branch or press **Ctrl+P** to search all checkouts by repository, branch, tool or path. Choosing one opens its existing folder and leaves Git branches alone.
 
-A large review opens as a file list when more than eight files are unread. Open **Review ▾** and choose **Revisit** to jump to a file changed since you read it, or **Expand unread diffs** to read continuously. **Partial results** means some folders could not be checked. Use **Retry** before relying on the counts.
+A large review opens as a file list when more than eight files are unread. Open **Changed files** and choose **Revisit** to jump to a file changed since you read it, or **Expand unread diffs** to read continuously. **Partial results** means some folders could not be checked. Use **Retry** before relying on the counts.
 
-[See the workflow in dark and light themes](docs/design/RETURN-TO-REVIEW.md) · [Research and decisions](docs/research/14-interrupted-review.md)
+[See the workflow in dark and light themes](docs/design/REVIEW-ACTIONS.md) · [Research and decisions](docs/research/17-review-actions.md)
 
 ## Commit only what you intend
 
-**Commit N files** includes all eligible changed paths. When the configured AI writer is available, clicking it drafts and commits in one flow. Otherwise the message form opens. For a subset, open the arrow beside Commit and choose **Choose which files to commit**. Check the selected paths and staged or working versions. Generate a message for just that selection or write it yourself, then confirm the folder, branch and file count on the form. For a partially staged file, choosing the working version compares it directly to HEAD. A normal commit stays local.
+- For a single stray file among several edits, open **Choose files ▾** and select **Choose which files to commit**. Start with nothing checked. For more than eight paths, search by name. Filtering keeps any earlier selections. Check the folder, branch and preview, generate a message or type your own, then confirm the count.
+- **Commit 1 file** or **Commit all N files** drafts and commits locally when the configured writer is available. Otherwise the message form opens. **Check versions** opens the form when a path has both staged and working edits. Staged is the default. Choosing Working file compares the version on disk directly with HEAD.
+- After a recent save, **Skip wait** reveals commit options without writing. A new save, switching checkouts or completing a commit resets it.
 
 **Settings → AI** controls the writer and reviewer. Open **Ask** beside the reviewer’s name to choose a review or guided reading order. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
 
@@ -31,7 +33,7 @@ Check any paused sessions first. Recognized agent worktrees, unmatched folders a
 
 ## Other tools
 
-- **History** shows commits and their patches. **Files** browses a chosen revision, with text and image previews. Use arrow keys to move through a list, then Enter to open the selection. **R** applies a pending refresh in all three views.
+- **History** shows commits and their patches. **Browse repo** shows files from a chosen revision, with text and image previews. Use arrow keys to move through a list, then Enter to open the selection. **R** applies a pending refresh in all three views.
 - **Ctrl+\\** toggles the sidebar. The rail reopens Recent work with the same filter.
 - **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
 

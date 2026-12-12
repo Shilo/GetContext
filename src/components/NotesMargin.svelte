@@ -48,6 +48,7 @@
   let bottom = $state(0);
   let frame = 0;
 
+  const unsaved = $derived(Boolean(compose && draft.trim()));
   const label = $derived(sendLabel(route, notes.length));
   const composeKey = $derived(compose ? targetKey(compose) : undefined);
   const lineLabel = (target: NoteTarget) => `${baseName(target.path)}:${target.line}`;
@@ -148,7 +149,7 @@
       <div class={['note', { moved: at?.moved }]} data-card={note.id} style={style(String(note.id))} role="group"
         aria-label={`${fromClaude(note) ? 'Note from an AI review' : 'Your note'} on ${lineLabel(note)}`}
         onpointerenter={() => onLit(note)} onpointerleave={() => onLit(undefined)}>
-        <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From AI review{:else}Your note{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
+        <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From AI review{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
         <p>{note.text}</p>
         <div class="row">
           <button class="button small plain" aria-label={`Remove the note on ${lineLabel(note)}`} onclick={() => onRemove(note)}>Remove</button>
@@ -187,10 +188,11 @@
   </div>
   {#if notes.length}
     <div class="send">
-      <button class="button wide send-notes" disabled={sending} onclick={() => onSend()}>
+      <button class="button wide send-notes" disabled={sending || saving} aria-describedby={unsaved ? 'draft-excluded' : undefined} onclick={() => onSend()}>
         {label}
       </button>
-      <p>{sendHint(route, notes.length)} <button class="link" onclick={showPrompt}>See the prompt</button></p>
+      {#if unsaved}<p id="draft-excluded" role="status">Your draft won’t be copied. Use Add note to include it.</p>{/if}
+      <p>{sendHint(route)} <button class="link" disabled={saving || sending} onclick={showPrompt}>Preview prompt</button></p>
     </div>
   {/if}
 </aside>
