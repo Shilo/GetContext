@@ -21,6 +21,7 @@ fn main() {
             "set_viewed",
             "recent_work",
             "review_page",
+            "review_snapshot",
             "review_blob",
             "sync_checkout",
             "review_sync_target",

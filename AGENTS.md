@@ -4,6 +4,8 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
+- **[Worktree reader](docs/design/WORKTREE-READER.md)** is the current layout. Keep the work list full height, the searchable file overview above the diff and the margin for feedback. See [layout research](docs/research/15-review-layout.md), [visual system](DESIGN.md) and [Windows comparison](docs/STATUS.md).
+
 - **[Return to review](docs/design/RETURN-TO-REVIEW.md)** updates the workflow audit. One repository and branch control opens checkout search. Keep feedback discoverable across both filters and restore unfinished reading per checkout. Review and copying notes take visual precedence while one-click committing remains available. [Research](docs/research/14-interrupted-review.md) and [checks](docs/STATUS.md) cover scope and remaining gates.
 
 - The [workflow audit](docs/design/WORKFLOW-AUDIT.md) updates the [first pass](docs/design/PARALLEL-REVIEW.md). More than eight unread files start folded. Changed files can be revisited. Failed summaries remain visible. Draft exactly the selected version against HEAD and keep every asynchronous result with its checkout. [Evidence](docs/research/13-ai-workflow-audit.md) and [Windows verification](docs/STATUS.md#workflow-audit-december-12-2026) record the decisions, budgets and open checks.

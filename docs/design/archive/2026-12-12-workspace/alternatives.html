@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review workspace · layout study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 'Segoe UI',system-ui,sans-serif}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+h2{font-size:14px;margin:0 0 4px}p{font-size:13px;margin:5px 0 10px}article{min-width:0}
+.view{container-type:inline-size;margin-bottom:10px;outline:1px solid #8684a55c;overflow:hidden}
+.app{display:flex;flex-direction:column;aspect-ratio:1.45;font:1.8cqw/1.4 'Segoe UI',sans-serif;letter-spacing:normal;background:var(--paper);color:var(--ink)}
+.dark{--paper:#1b1b22;--ink:#f1eff9;--nav:#13131b;--soft:#24242e;--muted:#b8b6c6;--line:#373641;--selected:#373259;--focus:#c0b6ff;--add:#19372d;--del:#43272f}
+.light{--paper:#fff;--ink:#262535;--nav:#f2f2f8;--soft:#f8f8fb;--muted:#656374;--line:#dedde8;--selected:#e6e2ff;--focus:#5241ba;--add:#dcf4e7;--del:#ffe6ea}
+header,footer,.tabs,.status,.path,.branch,.row,.strip{display:flex;align-items:center;gap:1.3cqw;white-space:nowrap}
+header,.tabs,.status{padding:1.45cqw 2cqw;border-bottom:1px solid var(--line)}
+header{font-size:2.1cqw}i{font-style:normal;margin-left:auto}small,.status,.branch{color:var(--muted);font-size:1.66cqw}
+section{display:flex;flex:1;min-height:0}aside{width:27%;background:var(--nav);border-right:1px solid var(--line);padding:1.8cqw 1.1cqw}
+.reader{flex:1;min-width:0}strong{color:var(--focus)}
+.path{padding:1cqw;background:var(--soft);border-bottom:1px solid var(--line)}
+.file{border:1px solid var(--line);border-radius:.8cqw;overflow:hidden;margin:1cqw 2cqw}
+pre{font:1.65cqw/1.8 Consolas,monospace;margin:0;padding:1cqw 0}pre span{display:block;padding-left:1.3cqw}del,ins{text-decoration:none;display:block;padding-left:1.3cqw}ins{background:var(--add)}del{background:var(--del)}
+h3{font-size:2.05cqw;margin:1.6cqw 2cqw .8cqw}
+.tabs{gap:2cqw}.branch{font-weight:600;margin:1.7cqw 0 .5cqw 1cqw}
+.row{padding:.85cqw .8cqw;border-radius:.6cqw}.active{color:var(--focus);background:var(--selected);font-weight:600}
+.strip{padding:1cqw 1.5cqw;background:var(--nav);border-bottom:1px solid var(--line)}
+hr{border:0;border-bottom:1px solid var(--line);margin:1.6cqw 0}
+@media(max-width:820px){main{grid-template-columns:1fr 1fr}article:last-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:0 12px}article:last-child h2,article:last-child p{grid-column:1/-1}}
+@media(max-width:520px){main,article:last-child{display:block}}
+</style>
+<main></main>
+<script>
+const work = '<b>Recent work</b><div class="branch">To review 12　 Local 8</div><hr>' +
+  ['storefront','billing','gateway','mobile'].map((name,i)=>'<div class="branch">'+name+'</div>'+
+    ['cart-total','shipping','retry'].map((task,n)=>'<div class="row '+(!i&&!n?'active':'')+'">'+['T','C','X'][n]+'　'+task+'<i>'+[3,2,1][n]+'</i></div>').join('')).join('');
+const files = '<b>Changes</b><div class="branch">1 of 3 reviewed</div><hr><div class="branch">Uncommitted</div><div class="row active">cart.ts</div><div class="row">cart.test.ts</div><div class="branch">Handle empty orders</div><div class="row">total.ts　✓</div>';
+const edits = '<h3>Uncommitted　<small>2 files</small></h3>'+['cart.ts','cart.test.ts'].map((file,i)=>'<div class="file"><div class="path">⌄　src/<b>'+file+'</b><i></i><strong>Mark reviewed</strong></div><pre>'+(i?'<span>  9    test("empty order", () => {</span><ins> 10 +    expect(total([])).toBe(0)</ins><span> 11    })</span>':'<span> 12    export function total(items) {</span><del> 13 −    return sum(items)</del><ins> 13 +    return round(sum(items))</ins><span> 14    }</span>')+'</pre></div>').join('');
+const strip='<div class="strip"><b>12 folders ▾</b><strong>storefront / cart-total</strong>　billing / retry　gateway / shipping　…</div>';
+const variants=[
+ ['A · Work across the top','The file list stays open. Parallel projects compete for horizontal space.'],
+ ['B · Stacked navigation','Work and files share one column. The lists have to scroll separately.'],
+ ['C · Work beside the reader','Keep work visible. Show file progress across the reader. Open the full index on demand.']
+];
+document.querySelector('main').innerHTML=variants.map(([title,why],i)=>'<article><h2>'+title+'</h2><p>'+why+'</p>'+['light','dark'].map(theme=>
+ '<div class="view"><div class="app '+theme+'"><header><b>storefront</b>　⑂ t3/cart-total ⌄<i>Open in ⌄</i></header>' +
+ (i===0?strip:'')+'<section><aside>'+(i===0?files:i===1?work.slice(0,work.indexOf('<div class="branch">billing'))+'<hr>'+files:work)+'</aside><div class="reader"><div class="tabs"><strong>Review</strong> History　Files<i>Ask Claude ⌄　 Commit 2 files ⌄</i></div>'+(i===2?'<div class="status"><b>Changes ⌄</b>　1 of 3 reviewed　·　against main<i>Next unread →</i></div>':'')+edits+'</div></section></div></div>').join('')+'</article>').join('');
+</script>
+</html>

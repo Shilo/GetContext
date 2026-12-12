@@ -365,7 +365,7 @@ async function checkShell(page, fixture, screenshotDir) {
   const side = page.getByRole('complementary', { name: 'Recent work' });
   const dirty = fixture.worktrees.dirty.path;
   const row = side.locator('.work-list .work').filter({ has: page.locator('.tool.t') })
-    .and(side.locator(`[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`));
+    .and(side.locator(`[title$="${dirty.replaceAll('\\', '\\\\')}"]`));
   await expect(row, 'Recent work should list the dirty T3 worktree').toBeVisible(wait);
   await expect(row.locator('.name')).toHaveText('dirty', wait);
   await expect(side.locator('.work-filters .count')).toHaveText(/^To review\s*[1-9]\d*$/, wait);
@@ -385,8 +385,8 @@ async function checkShell(page, fixture, screenshotDir) {
   const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
     { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
-  await expect.poll(async () => Number(/(\d+)/.exec(await views.getByRole('tab', { name: /Review/ }).innerText())?.[1] ?? 0),
-    { ...wait, message: 'The Review tab and the row should count the same files' }).toBe((await rowCounts(row)).review);
+  await expect.poll(async () => page.locator('.reading-bar progress').evaluate(el => el.max - el.value),
+    { ...wait, message: 'Review progress and the row should count the same files' }).toBe((await rowCounts(row)).review);
 
   // The branch button or main row opens the main folder, and the row brings the worktree back.
   const mainFolder = fixture.repos.studio;

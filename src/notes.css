@@ -2,11 +2,11 @@
    lines and the hand-off under them. Sizes and colours follow
    docs/design/redesign/ui/app.css (.sheet, .margin, .note, .send, .prompt). */
 .shell {
-  --note: light-dark(#e9eeff, #172038);
-  --note-rule: light-dark(#b9c8fb, #2c3d6e);
-  --ground: light-dark(#ffffff, #0f131b);
-  --mark: light-dark(color-mix(in srgb, #2456d6 9%, transparent), color-mix(in srgb, #5b8cff 16%, transparent));
-  --pick: light-dark(color-mix(in srgb, #2456d6 13%, transparent), color-mix(in srgb, #5b8cff 22%, transparent));
+  --note: light-dark(#f0edff, #2d2943);
+  --note-rule: var(--selected-line);
+  --ground: var(--editor);
+  --mark: light-dark(color-mix(in srgb, var(--accent) 9%, transparent), color-mix(in srgb, var(--accent) 16%, transparent));
+  --pick: light-dark(color-mix(in srgb, var(--accent) 13%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
   --margin-width: 328px;
 }
 

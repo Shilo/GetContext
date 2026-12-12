@@ -31,78 +31,34 @@ kbd {
   white-space: nowrap;
 }
 
+.shell[data-theme="light"] { color-scheme: light; }
+.shell[data-theme="dark"] { color-scheme: dark; }
 .shell {
-  color-scheme: light;
-  --rail: oklch(96.6% .006 265);
-  --surface: oklch(98.6% .003 265);
-  --editor: oklch(99.8% .001 265);
-  --floating: oklch(99.8% .002 265);
-  --line: oklch(89.4% .01 265);
-  --hover: oklch(93.5% .011 265);
-  --label: oklch(24% .022 265);
-  --muted: oklch(44% .026 265);
-  --accent: oklch(48% .17 256);
-  --accent-fill: oklch(49% .17 256);
-  --selected: oklch(92% .041 252);
-  --selected-line: oklch(83% .065 254);
-  --selected-label: oklch(39% .134 256);
-  --add-text: oklch(39% .12 151);
-  --remove-text: oklch(43% .159 25);
-  --add-bg: oklch(95% .04 151);
-  --remove-bg: oklch(95% .029 25);
-  --changed: oklch(42% .108 74);
-  --changed-bg: oklch(93.8% .057 80);
-  --shadow: 0 14px 36px oklch(22% .023 265 / .2);
-}
-
-.shell[data-theme="dark"] {
-  color-scheme: dark;
-  --rail: oklch(17.8% .006 265);
-  --surface: oklch(20.7% .007 265);
-  --editor: oklch(21.8% .008 265);
-  --floating: oklch(24.9% .01 265);
-  --line: oklch(30.5% .012 265);
-  --hover: oklch(27.8% .012 265);
-  --label: oklch(94.3% .008 265);
-  --muted: oklch(73% .022 265);
-  --accent: oklch(75% .12 255);
-  --accent-fill: oklch(49% .17 256);
-  --selected: oklch(30.2% .054 255);
-  --selected-line: oklch(41% .079 255);
-  --selected-label: oklch(82% .094 252);
-  --add-text: oklch(82% .133 151);
-  --remove-text: oklch(79% .128 25);
-  --add-bg: oklch(29% .051 151);
-  --remove-bg: oklch(30% .057 25);
-  --changed: oklch(82% .114 78);
-  --changed-bg: oklch(34% .046 77);
-  --shadow: 0 14px 36px oklch(8% .011 265 / .45);
-}
-
-@media (prefers-color-scheme: dark) {
-  .shell[data-theme="system"] {
-    color-scheme: dark;
-    --rail: oklch(17.8% .006 265);
-    --surface: oklch(20.7% .007 265);
-    --editor: oklch(21.8% .008 265);
-    --floating: oklch(24.9% .01 265);
-    --line: oklch(30.5% .012 265);
-    --hover: oklch(27.8% .012 265);
-    --label: oklch(94.3% .008 265);
-    --muted: oklch(73% .022 265);
-    --accent: oklch(75% .12 255);
-    --accent-fill: oklch(49% .17 256);
-    --selected: oklch(30.2% .054 255);
-    --selected-line: oklch(41% .079 255);
-    --selected-label: oklch(82% .094 252);
-    --add-text: oklch(82% .133 151);
-    --remove-text: oklch(79% .128 25);
-    --add-bg: oklch(29% .051 151);
-    --remove-bg: oklch(30% .057 25);
-    --changed: oklch(82% .114 78);
-    --changed-bg: oklch(34% .046 77);
-    --shadow: 0 14px 36px oklch(8% .011 265 / .45);
-  }
+  /* Ink, paper and iris. Diffs reserve green and coral for Git changes. */
+  --rail: light-dark(#f0f0f7, #14141c);
+  --surface: light-dark(#f8f8fc, #22222d);
+  --editor: light-dark(#ffffff, #1b1b24);
+  --floating: light-dark(#ffffff, #282834);
+  --line: light-dark(#dcdde8, #383843);
+  --hover: light-dark(#e8e8f2, #30303d);
+  --label: light-dark(#222233, #f1f0fa);
+  --muted: light-dark(#5b5d74, #b7b7cc);
+  --accent: light-dark(#5341bc, #beb1ff);
+  --accent-fill: light-dark(#5843c2, #644ece);
+  --selected: light-dark(#e3defd, #373154);
+  --selected-line: light-dark(#c0b6fa, #605688);
+  --selected-label: light-dark(#392c8c, #ded7ff);
+  --add-text: light-dark(#116641, #78dfb1);
+  --remove-text: light-dark(#ac353b, #ff9e9e);
+  --add-bg: light-dark(#e3f5ea, #19382e);
+  --remove-bg: light-dark(#ffeded, #42272f);
+  --changed: light-dark(#844b08, #ffcd7c);
+  --changed-bg: light-dark(#fff0d8, #422f1a);
+  --shadow: 0 14px 36px light-dark(#23203824, #07060d70);
+  --fs-code: 14px;
+  --lh-code: 1.5;
+  --font-mono: var(--code);
+  caret-color: var(--accent);
 }
 
 .shell[data-colorblind="true"] {
@@ -115,7 +71,7 @@ kbd {
 .shell {
   --list-width: clamp(190px, 25vw, 340px);
   display: grid;
-  grid-template: "toolbar toolbar" var(--toolbar-height) "rail main" minmax(0, 1fr) / var(--side) minmax(0, 1fr);
+  grid-template: "rail toolbar" var(--toolbar-height) "rail main" minmax(0, 1fr) / var(--side) minmax(0, 1fr);
   height: 100%;
   color: var(--label);
   background: var(--editor);
@@ -131,7 +87,7 @@ kbd {
   justify-content: space-between;
   gap: 12px;
   padding: 0 12px;
-  background: var(--rail);
+  background: var(--editor);
   border-block-end: 1px solid var(--line);
 }
 .toolbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
@@ -263,7 +219,7 @@ kbd {
 
 .popover {
   position: fixed;
-  inset: calc(var(--toolbar-height) + 4px) auto auto 12px;
+  inset: calc(var(--toolbar-height) + 4px) auto auto min(calc(var(--side) + 10px), max(8px, 100vw - 528px));
   width: min(510px, calc(100vw - 24px));
   max-width: none;
   max-height: calc(100vh - var(--toolbar-height) - 16px);

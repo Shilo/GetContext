@@ -22,6 +22,7 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 
 ## Product Principles
 
+- Give cross-project triage a full-height list. Keep file navigation stable when the first note appears. Reserve foreground reads for the active checkout.
 - Keep saved feedback reachable after review. Restore drafts and the reading position for an interrupted checkout. State what a handoff copies and what still needs a paste.
 - Keep the review focused on one checkout and keep switching to another agent's work easy.
 - Put the changes and diff first. Use progressive disclosure for secondary actions and show a unified diff by default.
@@ -38,6 +39,6 @@ Dark, light and system themes, a colorblind diff palette, keyboard navigation wi
 
 ## Evidence on Hand
 
-[Current decisions and captures](docs/design/RETURN-TO-REVIEW.md), [workflow research](docs/research/13-ai-workflow-audit.md) and [interruption research](docs/research/14-interrupted-review.md) cover the current application.
+[Current decisions and captures](docs/design/WORKTREE-READER.md), [layout research](docs/research/15-review-layout.md), [workflow research](docs/research/13-ai-workflow-audit.md) and [interruption research](docs/research/14-interrupted-review.md) cover the current application.
 
 [The original brief and user feedback](AGENTS.md), [the handoff](HANDOFF.md), [the feature list](docs/FEATURES.md), and [the archived prototypes](docs/design/README.md) record the product decisions.

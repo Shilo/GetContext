@@ -15,7 +15,7 @@ use igc_core::store::{ReviewState, Store};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use super::catalog::{for_checkout, raw_path};
+use super::catalog::{CheckoutStatus, describe_status, for_checkout, raw_path};
 use super::review::{
     binary_response, blocking, path_digest, path_marked, review_baseline, state_of, string_error,
 };
@@ -101,6 +101,29 @@ pub struct PageFile {
     /// For a file changed since it was reviewed: the reviewed version, when
     /// Git still has it, so the page can show only what is new.
     pub reviewed_blob: Option<String>,
+}
+
+/// Resolve the checkout once. The action and the reader share one Git status.
+#[tauri::command]
+pub async fn review_snapshot(
+    app: AppHandle,
+    checkout_id: String,
+) -> Result<(CheckoutStatus, ReviewPage), String> {
+    blocking(move || {
+        let store = app.state::<Mutex<Store>>();
+        let baseline = {
+            let guard = store.lock().map_err(|_| "Review state is unavailable")?;
+            review_baseline(&guard)?
+        };
+        for_checkout(&app, &checkout_id, |git, checkout| {
+            let (status, remote) = git
+                .status_with_remote(&checkout.root)
+                .map_err(string_error)?;
+            let page = build_page(git, checkout, &store, baseline, &status)?;
+            Ok((describe_status(&checkout.git_dir, status, remote), page))
+        })
+    })
+    .await
 }
 
 #[tauri::command]

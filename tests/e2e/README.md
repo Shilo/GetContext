@@ -2,6 +2,8 @@
 
 Run from the project root after `npm ci`. The test needs an interactive Windows session, Git on PATH, and an installed WebView2 Runtime. Playwright attaches to the app's WebView2 over loopback CDP, so a Playwright Chromium download is unnecessary.
 
+For the larger review fixture, set `IGC_REVIEW_FLEET=1` for the `--review` process only. Use the same dedicated temporary root and isolated profile as below. It adds four local repositories with nine linked worktrees each. Branch names simulate three coding tools. It times eight first visits from Enter to the second animation frame after the expected viewer leaves its waiting state, then simulates eight file saves. Check the active diff stays in place until refresh. No provider, network or user project is required. See the [protocol and limitations](../../docs/design/WORKTREE-READER.md).
+
 The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. The initial commits predate the first-run baseline. A note saved through IPC in the generated-only folder must reappear under Notes to share after reload. Remove it through the UI and verify that the shortcut disappears. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
 
 ```powershell

@@ -45,6 +45,8 @@ type MockControls = {
   publish: (repo: Repository) => void;
   updateStatus: (files: FileChange[]) => void;
   statusReads: string[];
+  invalidate: (ids: string[]) => void;
+  releaseStatus: () => void;
   /** Request IDs the drafts started with, and the IDs Stop cancelled. */
   draftRequests: number[];
   draftPaths: string[][];
@@ -121,6 +123,8 @@ interface MockOptions {
   /** The fake Claude reads until Stop. */
   aiHold?: boolean;
   /** The commit draft waits until Stop, then answers anyway, as a late CLI might. */
+  fleet?: boolean;
+  interruptRead?: boolean;
   draftHold?: boolean;
 }
 
@@ -138,6 +142,19 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       duplicateRepo.checkouts.push({ ...firstRepo.checkouts[1], id: 'billing', branch: null,
         path: 'C:\\Agents\\payments\\retry', tool: 'codex' });
     }
+    if (options.fleet) {
+      for (const name of ['gateway', 'mobile', 'storefront', 'notifications', 'dashboard', 'billing']) {
+        const base = 'C:/Projects/' + name;
+        const tasks = ['request-timeout', 'empty-state', 'access-check', 'cache-keys', 'refactor', 'api-tests', 'date-format', 'retry', 'preferences', 'offline', 'sync', 'cleanup'];
+        const checkouts = tasks.map((task, index) => {
+          const tool = (['t3', 'codex', 'claude'] as const)[index % 3];
+          return { ...firstRepo.checkouts[1], id: name + '-' + task, path: base + '/' + task, tool, branch: tool + '/' + task };
+        });
+        repositories.push({ ...firstRepo, name, path: base, id: name, checkouts });
+      }
+    }
+    let releaseStatus = () => {};
+    const deferred = new Promise<void>(resolve => { releaseStatus = resolve; });
     const preferences: Record<string, string> = cached ? { selectedCheckout: 'agent', theme: 'dark', ...saved } : {};
     const statusReads: string[] = [];
     const draftRequests: number[] = [];
@@ -183,6 +200,8 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       },
       checkoutStatus: async (id) => {
         statusReads.push(id);
+        if (options.interruptRead && statusReads.length === 1) queueMicrotask(() => invalidate({ checkoutIds: [id], rootIds: [] }));
+        if (options.interruptRead && statusReads.length === 2) await deferred;
         return id === 'agent' ? { ...status, head, upstream, ahead, hasRemote: Boolean(options.gh), files } : { ...status, branch: 'main', files: [] };
       },
       watch: async (listener) => { invalidate = listener; return () => {}; },
@@ -338,6 +357,13 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         await held;
         if (options.failWork && workReads.length <= 2) return false;
         for (const id of ids) {
+          if (options.fleet && id.includes('-') && id !== 'work-main') {
+            const all = repositories.flatMap(repo => repo.checkouts);
+            const i = all.findIndex(c => c.id === id);
+            update({ checkoutId: id, branch: all[i].branch, head: '42', toReview: i % 7 + 1, uncommitted: i % 4,
+              firstUncommitted: null, subject: null, lastChanged: Math.floor(Date.now() / 1000) - 800 - i * 60 });
+            continue;
+          }
           if (options.parallel && (id === 'billing' || id === 'forms' || id === 'work-main')) {
             const from = repositories.flatMap(repo => repo.checkouts).find(item => item.id === id)!;
             update({ checkoutId: id, branch: from.branch, head: '42', toReview: id === 'work-main' ? 0 : 2, revised: id === 'forms' ? 1 : 0,
@@ -444,6 +470,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       openPullRequest: async (_id, number) => { calls.push(['open', number]); },
     };
     window.mock = {
+      invalidate: ids => invalidate({ checkoutIds: ids, rootIds: [] }), releaseStatus,
       draftRequests, draftPaths,
       cancelledRequests,
       write: () => invalidate({ checkoutIds: ['agent'], rootIds: [], writingIds: ['agent'] }),
@@ -545,9 +572,12 @@ test('interrupted reading returns to the opened path and its unsaved note in the
   await page.locator('.side .group').click();
   await expect(field).toHaveCount(0);
   await expect(page.locator('.side .work')).toContainText('Draft note');
+  await page.evaluate(() => window.mock.invalidate(['agent']));
   await page.keyboard.press('Control+Shift+l');
   await expect(row.locator('.fold')).toHaveAttribute('aria-expanded', 'true');
   await expect(field).toHaveValue('Check the fallback here.');
+  await expect(margin(page)).toContainText('Check this line before adding your note.');
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads.filter(id => id === 'agent').length)).toBe(2);
   await expect(row).toBeInViewport();
   await field.press('Enter');
   await expect(margin(page).getByRole('group', { name: 'Your note on routes.ts:2' })).toBeVisible();
@@ -922,7 +952,7 @@ test('Review is one page beside the sidebar: Uncommitted, then each commit, gene
   await expect(page.getByRole('complementary', { name: 'Recent work' })).toBeVisible();
   await expect(page.locator('.file-list')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: /^Review/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab')).toHaveText(['Review2 files', 'History', 'Files']);
+  await expect(page.getByRole('tab')).toHaveText(['Review', 'History', 'Files']);
   await expect.poll(() => sectionTitles(page)).toEqual(['Uncommitted', 'Build navigation']);
   const column = await page.locator('.review-column').boundingBox();
   const side = await page.getByRole('complementary', { name: 'Recent work' }).boundingBox();
@@ -936,13 +966,13 @@ test('Review is one page beside the sidebar: Uncommitted, then each commit, gene
   await expect(generated).toHaveAttribute('aria-expanded', 'false');
   await expect(generated).toContainText('package-lock.json');
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toHaveCount(0);
-  await expect(page.locator('.file-chip')).toHaveText('File 1 of 2 · layout.ts');
+  await expect(page.locator('.file-chip')).toHaveText('Overview · layout.ts');
   // The row in Recent work counts the same files as the tab.
   await expect(page.getByRole('button', { name: /^nav-polish/ })).toContainText('2 to review · 1 uncommitted');
   await page.screenshot({ path: info.outputPath('review-dark.png') });
   await generated.click();
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toBeVisible();
-  await expect(page.locator('.file-chip')).toHaveText('File 1 of 2 · layout.ts');
+  await expect(page.locator('.file-chip')).toHaveText('Overview · layout.ts');
 
 
   await page.getByRole('region', { name: 'Diff for package-lock.json' }).locator('.viewport:not(.waiting)').waitFor();
@@ -962,13 +992,13 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   const layout = page.locator('[data-wrap$="src/layout.ts"]');
   const chip = page.locator('.file-chip');
   const tab = page.getByRole('tab', { name: /^Review/ });
-  await expect(tab).toHaveText('Review3 files');
+  await expect(page.locator('.progress-count')).toHaveText('0 of 3 reviewed');
   await layout.getByRole('button', { name: 'Mark layout.ts reviewed' }).click();
   // The file folds where it stands and the page moves on to the next unread file.
   await expect(layout.getByRole('button', { name: 'layout.ts is reviewed. Mark as not reviewed' })).toBeVisible();
   await expect(layout.getByRole('region')).toHaveCount(0);
-  await expect(chip).toHaveText('File 1 of 2 · header.ts');
-  await expect(tab).toHaveText('Review2 files');
+  await expect(chip).toHaveText('Overview · header.ts');
+  await expect(page.locator('.progress-count')).toHaveText('1 of 3 reviewed');
   expect(await page.evaluate(() => window.mock.marks['src/layout.ts'])).toBe('seen');
   const uncommitted = page.locator('.sec', { hasText: 'Uncommitted' }).getByRole('button');
   await expect(uncommitted).toHaveAttribute('aria-expanded', 'true');
@@ -977,7 +1007,7 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   // Every file in it is reviewed, so the section folds to one line.
   await expect(uncommitted).toHaveAttribute('aria-expanded', 'false');
   await expect(uncommitted).toContainText('2 files reviewed');
-  await expect(chip).toHaveText('File 1 of 1 · nav.ts');
+  await expect(chip).toHaveText('Overview · nav.ts');
 
   const nav = page.locator('[data-wrap$="src/nav.ts"]');
   await nav.getByRole('button', { name: 'Mark nav.ts reviewed' }).click();
@@ -1000,7 +1030,7 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   // Unfolding the commit and unmarking brings the file back.
   await commit.click();
   await nav.getByRole('button', { name: 'nav.ts is reviewed. Mark as not reviewed' }).click();
-  await expect(chip).toHaveText('File 1 of 1 · nav.ts');
+  await expect(chip).toHaveText('Overview · nav.ts');
   await expect(nav.getByRole('region', { name: 'Diff for src/nav.ts' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ }))
     .toContainText('1 to review · 2 uncommitted', { timeout: 10_000 });
@@ -1021,13 +1051,13 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   await page.setViewportSize({ width: 1140, height: 420 });
   await mockTransport(page, true, {}, { unreadCommit: true });
   const chip = page.locator('.file-chip');
-  await expect(chip).toHaveText('File 1 of 2 · layout.ts');
+  await expect(chip).toHaveText('Overview · layout.ts');
   const scroller = page.locator('.page-scroll');
   await page.locator('body').click({ position: { x: 5, y: 300 } });
   await page.keyboard.press('j');
-  await expect(chip).toHaveText('File 1 of 2 · layout.ts');
+  await expect(chip).toHaveText('Overview · layout.ts');
   await page.keyboard.press('j');
-  await expect(chip).toHaveText('File 2 of 2 · nav.ts');
+  await expect(chip).toHaveText('Overview · nav.ts');
   // The file reaches the top of the page, unless the page ends first.
   const reached = () => page.locator('[data-wrap$="src/nav.ts"]').evaluate((element) => {
     const box = element.closest('.page-scroll')!;
@@ -1036,7 +1066,7 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   });
   await expect.poll(reached).toBe(true);
   await page.keyboard.press('k');
-  await expect(chip).toHaveText('File 1 of 2 · layout.ts');
+  await expect(chip).toHaveText('Overview · layout.ts');
   expect(await scroller.evaluate((element) => element.scrollTop)).toBeLessThan(200);
 
   await chip.click();
@@ -1045,7 +1075,7 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   await expect(menu.getByRole('button', { name: /package-lock.json.*Generated/ })).toBeVisible();
   await menu.getByRole('button', { name: /^nav\.ts/ }).click();
   await expect(menu).toBeHidden();
-  await expect(chip).toHaveText('File 2 of 2 · nav.ts');
+  await expect(chip).toHaveText('Overview · nav.ts');
   await expect.poll(reached).toBe(true);
   // J and K stay out of the way while typing.
   await page.keyboard.press('Control+k');
@@ -1070,7 +1100,7 @@ test('a file changed since it was reviewed comes back, and shows only what is ne
   await expect(nav.getByText('Only what changed since you reviewed this file.')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.mock.blobReads)).toBe(2);
   await expect(nav.getByRole('button', { name: 'Show the whole change' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.file-chip')).toHaveText('File 1 of 2 · layout.ts');
+  await expect(page.locator('.file-chip')).toHaveText('Overview · layout.ts');
   await page.locator('.file-chip').click();
   await expect(page.getByRole('dialog', { name: 'Files in this review' }).getByText('Changed since you read it')).toHaveCount(2);
 });
@@ -1472,13 +1502,15 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockTransport(page, true, {}, { notes: true, unreadCommit: true });
   const side = margin(page);
-  const outline = page.getByRole('complementary', { name: 'Changes overview' });
+  const outline = page.locator('.note-tip');
   await expect(outline).toContainText('Click a line to leave a note for T3 Code.');
-  expect((await outline.boundingBox())?.width).toBe(328);
+  const guide = page.getByRole('navigation', { name: 'Changes overview' });
+  const start = await guide.boundingBox();
 
   await addNote(page, 'src/layout.ts', 2, 'Name this after what it lays out.');
   await addNote(page, 'src/nav.ts', 3, 'Return the label from a shared helper.');
   await expect(side.locator('.margin-head')).toContainText('2 notes');
+  expect(await guide.boundingBox()).toEqual(start);
   // Each line is tinted and labelled; its card sits beside it.
   await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
   await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'note');
@@ -1707,6 +1739,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
       toolbar: count('.toolbar button:not(.window-controls button)'),
       sidebar: count('.side-head button, .side-foot button, .work-filters button, .rail button'),
       reviewBar: count('.page-bar button'),
+      readingGuide: count('.reading-bar button'),
       workRows: count('.side .work-list button'),
       fileHeaders: count('.file > button'),
       sectionToggles: count('.page-scroll .sec button, .page-scroll button.mech'),
@@ -1716,7 +1749,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await page.getByRole('button', { name: 'Hide sidebar' }).click();
   const collapsed = await countControls();
   console.log('Review control inventory', { open, collapsed });
-  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar)).toEqual([12, 10]);
+  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar + count.readingGuide)).toEqual([14, 12]);
   await page.getByRole('button', { name: /^Show recent work/ }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Review changes/ })).toBeFocused();
@@ -1907,14 +1940,18 @@ test('overview opens exact files, including generated ones, and fits the minimum
   await page.evaluate(() => window.mock.finish());
   const sidebar = page.getByRole('complementary', { name: 'Recent work' });
   await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toBeVisible();
-  const overview = page.getByRole('complementary', { name: 'Changes overview' });
+  const overview = page.getByRole('dialog', { name: 'Files in this review' });
+  await page.locator('.file-chip').click();
   await expect(overview).toContainText('0 of 3 reviewed · 1 generated');
   await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
   await page.screenshot({ path: info.outputPath('overview-dark.png') });
+  await overview.getByRole('button', { name: 'Unread only' }).click();
+  await expect(overview.getByRole('button', { name: /package-lock.json/ })).toHaveCount(0);
+  await overview.getByRole('button', { name: 'Unread only' }).click();
   await overview.getByRole('button', { name: /package-lock.json/ }).click();
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toBeVisible();
   await page.setViewportSize({ width: 500, height: 460 });
-  await expect(overview).toHaveCount(0);
+  await expect(overview).not.toBeVisible();
   await page.locator('.page-scroll').evaluate(el => { el.scrollTop = 0; });
   await expect(page.getByRole('button', { name: 'Overview' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('review-500.png') });
@@ -2039,4 +2076,57 @@ test('welcome and settings explain the local and remote choices at compact width
   await expect(page.getByText('Repository folders')).toBeAttached();
   expect(await page.locator('.main-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('settings.png') });
+});
+
+test('large workspace filters beyond five siblings and keeps the correct scope', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockTransport(page, true, { theme: 'dark' }, { ...reviewOptions, fleet: true });
+  await page.evaluate(() => window.mock.finish());
+  const side = page.locator('.side');
+  const filter = side.getByRole('searchbox');
+  await expect(side.getByRole('button', { name: 'To review 73' })).toBeVisible();
+  await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath('busy-dark.png') });
+  await filter.fill('mobile cleanup claude');
+  await expect(side.locator('.work')).toHaveCount(1);
+  await expect(side.locator('.work')).toHaveAttribute('title', /mobile\/cleanup/);
+  await filter.fill('no such folder');
+  await expect(side).toContainText('No matching folders');
+  await filter.press('Escape');
+  await expect(side.locator('.work')).toHaveCount(31);
+  await filter.fill('mobile cleanup');
+  await filter.press('Enter');
+  await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', /mobile\/cleanup/);
+  expect(await calls(page)).toEqual([]);
+});
+
+test('next unread skips reviewed files, wraps and never marks on navigation', async ({ page }) => {
+  await mockTransport(page, true, {}, { ...reviewOptions, states: { 'src/header.ts': 'seen' } });
+  await page.getByRole('button', { name: 'Next unread' }).click();
+  await expect(page.locator('[data-wrap$="nav.ts"] .fold')).toBeFocused();
+  await page.keyboard.press('n');
+  await expect(page.locator('[data-wrap$="layout.ts"] .fold')).toBeFocused();
+  expect(await page.evaluate(() => window.mock.viewedCalls)).toBe(0);
+});
+
+test('a fresh event during the first read cannot starve the reader', async ({ page }) => {
+  await mockTransport(page, true, {}, { ...reviewOptions, interruptRead: true });
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads.length)).toBe(2);
+  await expect(page.locator('.file-chip')).toBeVisible();
+  await page.evaluate(() => window.mock.releaseStatus());
+  await expect(page.locator('.refresh-button')).toBeVisible();
+});
+
+test('a sibling event leaves the clean file browser intact and defers inactive reads', async ({ page }) => {
+  await mockTransport(page, true, {}, { browse: true });
+  await page.locator('.side .group').click();
+  await page.getByRole('tab', { name: 'Files', exact: true }).click();
+  await page.locator('.tree-row').first().click();
+  await page.locator('.tree-file').click();
+  await expect(page.getByRole('region', { name: 'File preview' })).toContainText('three, new');
+  await page.evaluate(() => window.mock.invalidate(['agent', 'main']));
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads)).toEqual(['agent', 'main', 'main']);
+  await expect(page.getByRole('region', { name: 'File preview' })).toContainText('three, new');
+  await page.keyboard.press('Control+Shift+l');
+  await expect.poll(() => page.evaluate(() => window.mock.statusReads)).toEqual(['agent', 'main', 'main', 'agent']);
 });

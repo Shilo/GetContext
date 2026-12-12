@@ -1,5 +1,19 @@
 # Project status
 
+## Worktree reader, December 12, 2026
+
+[Layout comparison](design/WORKTREE-READER.md) · [Research](research/15-review-layout.md) · [21 Edge captures](design/screenshots/worktree-reader/) · [Windows fixture](../tests/e2e/worktree-scale.mjs)
+
+| Check | Result |
+| --- | --- |
+| Frontend | Svelte check reported zero errors and warnings. The official Svelte autofixer reported zero issues in eight modified components. Impeccable detect returned no findings on changed frontend sources. Vitest passed all 64 tests with four workers. |
+| Rust | Locked library tests passed for igc-core (115 passed, one ignored) and src-tauri (21 passed, one ignored). Tauri Clippy with warnings denied passed. Rustfmt checked the changed Rust files with the 2024 edition. |
+| Browser | Full Edge run passed all 63 scenarios with simulated transport. Includes both themes, 500 px width, 73 folders, notes and marks across switches, failed reads, live edits, keyboard navigation and selected drafts. The expanded control count including navigation is 14 against a target of 12. |
+| Windows | Vite build and embedded Tauri debug build passed. The [native comparison](design/WORKTREE-READER.md#windows-comparison) measured 12 visible rows, a 912 px viewer and a 644 ms median across eight first switches. No scan warnings, page or console errors. Eight simulated saves, selected local commit, History, Files and recovered feedback passed. The slowest switch increased by 35 ms. |
+| Resources | Welcome loads 110,837 gzip-equivalent bytes under the 150,000 target. Rendered Review loads 920,007 bytes. Vite warns about deferred chunks including the minified 550.57 kB viewer. |
+
+No participant sessions, Narrator or DPI testing, installed release build, live model, real project scan, remote writes, agent handoffs, deletion tests or long soak in this comparison. The [participant protocol](design/WORKTREE-READER.md#participant-check) remains open.
+
 ## Return to review, December 12, 2026
 
 The [design and 19 captures](design/RETURN-TO-REVIEW.md) and [interruption research](research/14-interrupted-review.md) extend the workflow audit at `3a74490`. Earlier measurements below belong to their own builds.

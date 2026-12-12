@@ -2,8 +2,8 @@
    the page bar, its menu, and the message after a commit or pull request.
    Colours follow docs/design/redesign/ui/app.css (.go, .status, .pulse). */
 .shell {
-  --go: light-dark(#2458cc, #94b7ff);
-  --on-go: light-dark(#ffffff, #0b0e14);
+  --go: var(--accent);
+  --on-go: light-dark(#ffffff, #19152b);
 }
 
 .next-step { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-family: var(--ui); }

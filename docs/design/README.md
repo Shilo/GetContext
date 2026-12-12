@@ -1,6 +1,6 @@
 # Design
 
-Start with [Return to review](RETURN-TO-REVIEW.md), [current captures](screenshots/return-to-review/) and [interruption research](../research/14-interrupted-review.md). See also [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
+Start with [Worktree reader](WORKTREE-READER.md), [current captures](screenshots/worktree-reader/), [design system](../../DESIGN.md) and [research](../research/15-review-layout.md). Earlier decisions include [Return to review](RETURN-TO-REVIEW.md), [its captures](screenshots/return-to-review/) and [interruption research](../research/14-interrupted-review.md). See also [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
 
 | Path | What it is |
 |---|---|
@@ -28,6 +28,7 @@ Start with [Return to review](RETURN-TO-REVIEW.md), [current captures](screensho
 | [2026-11-30-v0.2-three-pane](archive/2026-11-30-v0.2-three-pane/README.md) | Three panes (sidebar · list · diff), tabs, visible commit box, cross-repo "What's new" | Function is right, but too much on screen. The **collapsed icon-rail sidebar is the preferred default**. The sidebar categories are confusing |
 | [2026-11-30-v0.2-cleanup-baseline](archive/2026-11-30-v0.2-cleanup-baseline/README.md) | Handoff baseline with unified diff, Settings in the rail, and Free up space | The simplicity review carries forward the feedback on the three-pane attempt. The cleanup screen awaits evaluation |
 | [2026-12-10-checkout-picker](archive/2026-12-10-checkout-picker/README.md) | One `repo · branch` picker, collapsed rail, visible Open in, AI-first commit, 12 controls | Calm, but branches and worktrees took extra switching to find. Replaced by the work-first redesign |
+| [2026-12-12-workspace](archive/2026-12-12-workspace/README.md) | Three arrangements in light and dark | Keep the workspace list tall and move path navigation above the reader |
 | [2026-12-12-one-page](archive/2026-12-12-one-page/README.md) | One page prototype and application captures before the review changes | The owner requested faster overviews across projects and a way to handle leftover edits. Participant evaluation is open. |
 
 ## Rule for new design directions

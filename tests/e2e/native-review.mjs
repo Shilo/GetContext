@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
+import { parallelEdits, checkParallel } from './worktree-scale.mjs';
 import { initialFrontend } from './frontend-assets.mjs';
 import { git, put, temp } from '../fixtures/common.mjs';
 
@@ -34,7 +35,8 @@ export function reviewFixture() {
   put(world, path.join(repo, 'other.txt'), 'Keep this local\n');
   put(world, path.join(other, 'package-lock.json'), '{}\n');
   const head = run(repo, 'rev-parse', 'HEAD');
-  return { world, root, fakeHome, repo, linked, head, run, dispose() {
+  const fleet = process.env.IGC_REVIEW_FLEET === '1' ? parallelEdits(world, root, fakeHome) : undefined;
+  return { world, root, fakeHome, repo, linked, head, run, fleet, dispose() {
     assert.equal(fs.realpathSync(world), world);
     assert.equal(path.dirname(world), temp());
     assert(path.basename(world).startsWith('igc-review-'));
@@ -54,6 +56,7 @@ export function reviewFixture() {
     assert.equal(fs.readFileSync(path.join(repo, 'other.txt'), 'utf8'), 'Keep this local\n');
     assert.equal(fs.readFileSync(path.join(repo, 'layout.ts'), 'utf8'), 'export const size = 24;\n');
     assert.equal(fs.readFileSync(path.join(other, 'package-lock.json'), 'utf8'), '{}\n');
+    fleet?.dispose();
     fs.unlinkSync(retry);
     run(repo, 'worktree', 'remove', linked);
     fs.rmSync(world, { recursive: true, maxRetries: 4 });
@@ -69,18 +72,20 @@ export async function checkReview(page, ipc, fixture, summary) {
   summary.welcomeAssets = welcome.assets.map(asset => asset.asset);
   assert(!welcome.assets.some(({ asset }) => asset.includes('/viewer-')));
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('set_preference', { preference: 'aiDrafts', value: 'off' }));
+  const started = performance.now();
   const root = await ipc('addRoot', fixture.root);
   const scan = await ipc('scan', root.id);
   assert(scan.result.complete);
   summary.repositories = scan.paths.length;
-  assert.equal(summary.repositories, 2);
+  assert.equal(summary.repositories, 2 + (fixture.fleet?.projects ?? 0));
   const repositories = await ipc('listRepositories');
   summary.linkedWorktrees = repositories.flatMap(r => r.checkouts.filter(item => !item.main)).length;
-  assert.equal(summary.linkedWorktrees, 1);
+  assert.equal(summary.linkedWorktrees, 1 + (fixture.fleet?.trees.length ?? 0));
   await page.reload(wait);
   const side = page.locator('.side');
   await side.getByRole('button', { name: /^Uncommitted/ }).click(wait);
-  await expect(side.locator('.work')).toHaveCount(3, wait);
+  if (fixture.fleet) await checkParallel(page, fixture.fleet, summary, started);
+  else await expect(side.locator('.work')).toHaveCount(3, wait);
   await side.locator('.work').filter({ hasText: 'no branch' }).click(wait);
   await expect(page.getByRole('region', { name: 'retry.ts', exact: true })).toBeVisible(wait);
   await expect(page.locator('.commit-button')).toHaveCount(0, wait);

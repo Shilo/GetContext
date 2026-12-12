@@ -50,7 +50,7 @@
         onclick={() => onTab(item)}
         onkeydown={tabKeys}
       >
-        {item}{#if item === 'Review' && count && available}<span class="n">{count} {count === 1 ? 'file' : 'files'}</span>{/if}
+        {item}{#if item === 'Review' && tab !== item && count && available}<span class="n">{count} {count === 1 ? 'file' : 'files'}</span>{/if}
       </button>
     {/each}
   </div>

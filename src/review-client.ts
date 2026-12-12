@@ -110,6 +110,7 @@ export interface ReviewClient {
    */
   recentWork?(checkoutIds: string[], update: (item: WorkSummary) => void): Promise<boolean>;
   /** Everything the work changed against its base branch, in page order. */
+  snapshot?(checkoutId: string): Promise<[CheckoutStatus, ReviewPage]>;
   page?(checkoutId: string): Promise<ReviewPage>;
   /** A blob by object ID: the reviewed side of "Show only what is new". */
   blob?(checkoutId: string, object: string): Promise<BinaryResponse<FileMetadata>>;
@@ -135,6 +136,7 @@ export function createReviewClient(): ReviewClient {
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
     setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
     recentWork: (checkoutIds, update) => invoke('recent_work', { checkoutIds, updates: new Channel(update) }),
+    snapshot: (checkoutId) => invoke('review_snapshot', { checkoutId }),
     page: (checkoutId) => invoke('review_page', { checkoutId }),
     blob: (checkoutId, object) => payload('review_blob', { checkoutId, object }),
   };

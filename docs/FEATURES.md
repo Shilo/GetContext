@@ -4,6 +4,12 @@
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
+**Implemented in [Worktree reader](design/WORKTREE-READER.md)**
+
+- Filter large queues by project, folder or tool, including work beyond a repository’s initial five siblings. Each count in the compact list follows the active filter.
+- Open Overview from the same place at every width. Search paths or choose Unread only. Press N to open the next unread path without marking anything. Progress remains visible when notes open.
+- Refresh the active checkout on filesystem events. Reopen an affected inactive checkout with a fresh read. Keep drafts and flag changed context.
+
 **Implemented in [Return to review](design/RETURN-TO-REVIEW.md)**
 
 - One searchable repository and branch switcher, with a separate main-folder action where needed. Commands and Fetch remain available through the switcher and Ctrl+K.
@@ -60,7 +66,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 ### 1.3 Review: one continuous read, with marks that survive a commit: **v1 · redesign**
 - **Why:** with many agents across many repos, the question is "what have I not read yet?" Agent work arrives partly committed and partly not, so the read cannot be split between a Changes tab and History.
 - **What:**
-  - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. The overview shows scope, review progress and all paths including generated files. It occupies the unused notes margin on wide screens and opens from the file button elsewhere. Selecting a path opens the file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
+  - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. The overview shows scope, review progress and all paths including generated files. Open it above the diff at every width. The margin holds notes and findings when needed. Selecting a path opens the file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
   - **Mark reviewed** folds a file where it stands and moves to the next unread file. A commit whose files are all reviewed folds to one line. Marking is explicit: nothing is marked by opening or scrolling.
   - A review mark is keyed by **git blob ID** (file content), so:
     - **reviewing uncommitted work carries over when the agent commits it**, and you never re-read it;

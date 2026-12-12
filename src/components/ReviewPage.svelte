@@ -163,7 +163,6 @@
   const current = $derived(order.find(item => item.key === at) ?? unreadNow[0] ?? order[0]);
   const hasNotes = $derived(Boolean(shownNotes.length || findings.length || compose));
   const scan = $derived(compact && !walk);
-  const outline = $derived(!scan && !hasNotes && !walk && (innerWidth.current ?? 0) >= 1340);
   const chipLabel = $derived(chipText(order, at));
   const isOpen = (key: string, byDefault: boolean, on: string) => {
     const choice = chosen.get(key);
@@ -172,6 +171,15 @@
   const sectionOn = (section: Section) => sectionDone(section) ? 'done' : 'open';
   const sectionOpen = (section: Section) => isOpen(`sec\0${section.key}`, !sectionDone(section), sectionOn(section));
   const fileOpen = (item: Entry) => isOpen(item.key, !scan && item.file.state !== 'seen', item.file.state);
+
+  // A folded unread file is a destination, including the first row of a large scan.
+  const startHere = $derived(current && toRead(current.file)
+    && (!fileOpen(current) || !list.some(section => section.key === current?.section && sectionOpen(section))));
+  const destination = $derived(startHere ? current : nextUnread(order, current?.key));
+
+  function goUnread() {
+    if (destination) void jump(destination.key, true);
+  }
 
   function toggleFile(item: Entry) {
     const open = fileOpen(item);
@@ -263,9 +271,14 @@
   /** J and K step through the files the page shows, in order. */
   function keys(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key !== 'j' && event.key !== 'k') return;
+    if (event.key !== 'j' && event.key !== 'k' && event.key !== 'n') return;
     if (document.querySelector('dialog[open]')) return;
     if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (event.key === 'n') {
+      event.preventDefault();
+      goUnread();
+      return;
+    }
     const wraps = [...(scroller?.querySelectorAll<HTMLElement>('[data-wrap]') ?? [])]
       .filter((element) => !element.closest('.generated-files')).map((element) => element.dataset.wrap ?? '');
     if (!wraps.length) return;
@@ -499,6 +512,11 @@
       return;
     }
     const key = resume?.at;
+    if (key && resume?.compact === undefined) {
+      if (order.some(item => item.key === key && toRead(item.file))) void jump(key);
+      else at = undefined;
+      return;
+    }
     if (key) {
       const handle = requestAnimationFrame(() => {
         const element = blocks[key]?.element();
@@ -577,12 +595,6 @@
 <div class={['review-page', { reading: unreadNow.length > 0 || hasNotes }]}>
   <div class="page-bar">
     {@render tabs()}
-    {#if page.sections.length && !outline}
-      <button class="chip quiet file-chip" bind:this={chip} aria-haspopup="dialog" aria-controls="file-menu"
-        title={`Changes overview · ${chipLabel || 'Generated files'} · J and K step through files`} onclick={showMenu}>
-        <ListTree /><span>{(innerWidth.current ?? 0) <= 1120 ? 'Overview' : chipLabel || 'Generated files'}</span><ChevronDown />
-      </button>
-    {/if}
     <span class="grow"></span>
     {#if (aiTool || walkTool) && (unreadNow.length || aiState?.busy)}
       <AiHelp reviewTool={aiTool} {walkTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
@@ -593,32 +605,43 @@
     {@render actions?.()}
   </div>
 
+  {#if page.sections.length}
+    <nav class="reading-bar" aria-label="Changes overview">
+      <button class="chip quiet file-chip" bind:this={chip} aria-haspopup="dialog" aria-controls="file-menu"
+        title={`Find a changed file · ${chipLabel || 'Generated files'} · J and K step through files`} onclick={showMenu}>
+        <ListTree /><span>{(innerWidth.current ?? 0) <= 1120 ? 'Overview' : chipLabel || 'Generated files'}</span><ChevronDown />
+      </button>
+      {#if order.length}
+        <span class="progress-count">
+          <progress max={order.length} value={order.length - unreadNow.length} aria-label="Review progress"></progress>
+          {order.length - unreadNow.length} of {order.length} reviewed</span>
+      {/if}
+      <span class="reading-scope" title={page.base ?? undefined}>{page.base ? `Against ${page.base}` : 'Recent changes'}</span>
+      <span class="grow"></span>
+      {#if !walk && revised.length}
+        <button class="revisit" onclick={revisit}>Revisit {plural(revised.length, 'changed file')}</button>
+      {/if}
+      {#if !walk && !hasNotes && unreadNow.length && (order.length > 3 || scan)}
+        <button class="scan-toggle" aria-pressed={scan} onclick={toggleScan}>
+          {scan ? 'Expand unread diffs' : 'Scan file names'}
+        </button>
+      {/if}
+      {#if destination}
+        <button class="next-unread" onclick={goUnread} aria-keyshortcuts="N" title={`${destination.path} · N`}>
+          {startHere ? 'Open unread' : 'Next unread'}<ArrowRight />
+        </button>
+      {/if}
+    </nav>
+  {/if}
+
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
-    <div class={['sheet', { one: !hasNotes && (!page.sections.length || !outline) }]} {@attach (node) => {
+    <div class={['sheet', { one: !hasNotes }]} {@attach (node) => {
       const moved = () => { layout += 1; };
       node.addEventListener('igc-layout', moved);
       return () => node.removeEventListener('igc-layout', moved);
     }}>
     <div class={['page', { scanning: scan }]} bind:this={pageElement}>
-      {#if !walk && unreadNow.length && (!outline || order.length > 3 || revised.length)}
-        <div class="reading-bar">
-          {#if !outline}
-            <span class="reading-scope">{page.base ? `Against ${page.base}` : 'Recent changes'}</span>
-            <span>{order.length - unreadNow.length} of {order.length} reviewed</span>
-          {/if}
-          {#if revised.length}
-            <button class="revisit" onclick={revisit}>Revisit {plural(revised.length, 'changed file')}</button>
-          {/if}
-          {#if !hasNotes && (order.length > 3 || scan)}
-            <button class="scan-toggle" aria-pressed={scan} onclick={toggleScan}>
-              <ListTree />{scan ? 'Expand unread diffs' : 'Scan file names'}
-            </button>
-          {:else if !hasNotes && !outline}
-            <span class="note-tip">Click a line to leave a note for {route.tool}.</span>
-          {/if}
-        </div>
-      {/if}
       {#if !page.sections.length}
         <div class="blank">
           {#if hasNotes}
@@ -649,6 +672,9 @@
             <span class="sub">{complete ? `${plural(section.files.length, 'file')} reviewed` : section.sub}</span>
             {#if section.sha}<span class="sha">{section.sha}</span>{/if}
           </button>
+          {#if section === list[0] && open && !hasNotes && !scan && !walk && !complete}
+            <span class="note-tip">Click a line to leave a note for {route.tool}.</span>
+          {/if}
         </h2>
         {#if open}
           {#each section.files as item (item.key)}
@@ -722,11 +748,7 @@
         </div>
       {/if}
     </div>
-    {#if outline && page.sections.length}
-      <aside class="review-outline" aria-label="Changes overview">
-        <ReviewOutline {list} current={current?.key} base={page.base} tool={route.tool} onChoose={(key) => void jump(key, true)} />
-      </aside>
-    {:else if hasNotes}
+    {#if hasNotes}
       <NotesMargin notes={shownNotes} {findings} {reviewer} onKeep={(finding) => void keepFinding(finding)}
         onDismiss={(finding) => {
           onAi(checkoutId, (state) => dismiss(state, finding));
@@ -756,6 +778,6 @@
   onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
-    <ReviewOutline {list} current={current?.key} base={page.base} tool={route.tool} onChoose={choose} popup />
+    <ReviewOutline {list} current={current?.key} base={page.base} onChoose={choose} />
   {/if}
 </dialog>

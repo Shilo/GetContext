@@ -5,7 +5,7 @@ import { textOf } from './review-client';
 export interface ReadingPlace {
   revision: number;
   at?: string;
-  compact: boolean;
+  compact?: boolean;
   folds: [string, { open: boolean; on: string }][];
 }
 
@@ -100,14 +100,14 @@ export function step(order: Entry[], key: string | undefined, direction: 1 | -1)
   return order[Math.max(0, Math.min(order.length - 1, index + direction))];
 }
 
-/** The page bar's file menu: "File 2 of 5 · cart.ts". */
+/** The page bar's file menu: "Overview · cart.ts". */
 export function chipText(order: Entry[], at: string | undefined): string {
   const todo = order.filter((item) => toRead(item.file));
   const current = order.find((item) => item.key === at) ?? todo[0] ?? order[0];
   if (!current) return '';
   if (!todo.length) return 'Overview';
   if (!toRead(current.file)) return `${current.name} · reviewed`;
-  return `File ${todo.indexOf(current) + 1} of ${todo.length} · ${current.name}`;
+  return `Overview · ${current.name}`;
 }
 
 /** The count the Review tab, the file menu and Recent work all show. */

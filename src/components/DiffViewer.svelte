@@ -269,9 +269,10 @@
     color-scheme: light dark;
     color: var(--text, light-dark(#20232d, #e0e3ed));
     background: var(--surface-1, light-dark(#fbfbfe, #1a1c25));
+    --diffs-bg-override: var(--editor);
     --diffs-font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
-    --diffs-font-size: 13px;
-    --diffs-line-height: 20px;
+    --diffs-font-size: 14px;
+    --diffs-line-height: 21px;
     /* A scrollbar only under code with a line too long to fit, not an empty strip under every file. */
     --diffs-overflow-override: auto;
     --diffs-scrollbar-gutter-override: 0px;

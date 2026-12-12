@@ -189,21 +189,21 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 
 - **Layout:** the owner chose "One page" ([REDESIGN §11](design/REDESIGN.md)).
   - A 48 px top bar with `repo · branch ▾`, Pull or Push when applicable and Open in. Find Commands inside the switcher or via Ctrl+K.
-  - A Recent work sidebar, 288 px wide, or a 64 px rail when collapsed.
+  - A 276 px Recent work sidebar or a 64 px rail that narrows to 52 px on small windows.
   - One page for the open work, with Review · History · Files, contextual review help and the next step on the right.
-  - The file overview uses the free 328 px margin at 1340 px and above. Notes and findings take priority. The file menu contains the same overview at other sizes and when the margin is occupied.
+  - The searchable overview opens above the patch at every width. Notes and findings share a contextual margin or a lower shelf.
 - **Default screen:** the last work the user had open, on Review, with Recent work beside it. On first run the sidebar is open.
 - **Visual language:** *a calm reading surface with one loud thing on it.*
-  - Navy-tinted neutrals in dark and light. No third theme.
-  - **The next step is the only high-contrast (inverse) button on screen.**
-  - **One lettered disc per agent tool:** T for T3 Code (blue), C for Claude (orange), X for Codex (violet), a branch icon for other folders.
+  - Graphite and pale gray surfaces with iris selection in [both themes](../DESIGN.md).
+  - Keep commit available and quiet during review. Emphasize review or copying notes when those tasks are active.
+  - **One letter per agent tool:** T for T3 Code (teal), C for Claude (orange), X for Codex (violet), a branch icon for other folders.
   - **Amber means one of two things:** "changed since you read it" or recent file activity.
-  - Green and red identify additions and removals. Blue identifies selection, focus, notes and the primary action.
+  - Green and red identify additions and removals. Iris identifies selection, focus and the primary action.
   - The dot in the sidebar is static. Only a status the user is waiting on moves.
   - Settings offers teal additions and orange deletions.
 - **Keyboard:**
   - Everything is reachable by mouse; shortcuts are accelerators, listed in the `?` sheet and in the palette.
-  - `J/K` between files, `Enter` on a code line to start a note, arrow keys in menus, `Ctrl+P` checkout search, `Ctrl+Shift+J` next review, `Ctrl+K` / `Ctrl+Shift+P` palette. The rest of the list is not settled for the redesign.
+  - `J/K` between files, `N` for the next unread file, `Enter` on a code line to start a note, arrow keys in menus, `Ctrl+P` checkout search, `Ctrl+Shift+J` next review, `Ctrl+K` / `Ctrl+Shift+P` palette. The rest of the list is not settled for the redesign.
   - **Push has no default chord.** **Ctrl+Z is never git-undo.**
 - **Prototype:** [`design/redesign/ui/`](design/redesign/ui/index.html) (interactive, dark and light, simulated data). [Control counts and test results](design/REDESIGN.md#11-the-ui-round).
 
@@ -367,9 +367,17 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 
 See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).
 
+### Worktree reader (2026-12-12)
+
+[Decision and native comparison](design/WORKTREE-READER.md) · [Research](research/15-review-layout.md)
+
+- Keep one full-height work list. Either scope exceeding eight folders enables dense rows and a field that can find hidden siblings.
+- Use Overview, progress and a next unread action across the page. Keep the right margin available for notes. Explicit marking and selected commit confirmation remain independent.
+- One foreground request shares a status read between checkout actions and Review. Defer inactive review reads until selection. Background summaries still cover every affected checkout. Filesystem events can request a follow-up without discarding the first usable result.
+
 ### Return to review (2026-12-12)
 
-The [current design](design/RETURN-TO-REVIEW.md) amends the workflow audit and earlier header and interaction specifications. See [interrupted review research](research/14-interrupted-review.md).
+The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow audit and earlier header and interaction specifications. See [interrupted review research](research/14-interrupted-review.md).
 
 | Decision | Reason |
 | --- | --- |

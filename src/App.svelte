@@ -412,7 +412,15 @@
       }
       rootIds.filter((id) => roots.some((root) => root.id === id)).forEach((id) => void scan(id));
       for (const id of checkoutIds) {
-        if (id === targetId || displayedStatuses.has(id) || reviews.has(id)) void loadStatus(id);
+        if (id === targetId) void loadStatus(id);
+        else {
+          // A shared ref event can name every sibling. Keep foreground slots for the reader.
+          displayedStatuses.delete(id);
+          reviews.delete(id);
+          pages.delete(id);
+          aiBy.delete(id);
+          if (readingStatus.has(id)) queuedStatus.add(id);
+        }
       }
       queueWork(checkoutIds);
     }).then((stop) => {
@@ -567,22 +575,29 @@
       do {
         queuedStatus.delete(id);
         try {
-          const next = await client.checkoutStatus(id);
-          const nextPage = await reviewClient.page?.(id);
-          if (disposed || queuedStatus.has(id)) continue;
+          const [next, nextPage] = reviewClient.snapshot
+            ? await reviewClient.snapshot(id)
+            : [await client.checkoutStatus(id), await reviewClient.page?.(id)];
+          if (disposed || (queuedStatus.has(id) && id !== targetId)) break;
+          // An event during the first read requests a follow-up, without starving first paint.
           const previous = displayedStatuses.get(id);
           // Status cannot detect a second edit to an already-modified path.
           if (!applyingStatus.has(id) && previous && (previous.files.length || next.files.length || previous.head !== next.head)) {
             reviews.set(id, { pending: next, page: nextPage });
           } else {
             displayedStatuses.set(id, next);
-            showPage(id, nextPage);
+            const current = pages.get(id);
+            const sameBase = previous && previous.branch === next.branch && previous.head === next.head
+              && !previous.files.length && !next.files.length && current && nextPage
+              && current.before === nextPage.before && current.base === nextPage.base;
+            if (sameBase && !applyingStatus.has(id)) pages.set(id, nextPage);
+            else showPage(id, nextPage);
             reviews.delete(id);
           }
         } catch (error) {
           if (!disposed && !queuedStatus.has(id)) reviews.set(id, { ...reviews.get(id), error: message(error) });
         }
-      } while (!disposed && queuedStatus.has(id));
+      } while (!disposed && id === targetId && queuedStatus.has(id));
     } finally {
       readingStatus.delete(id);
       queuedStatus.delete(id);
@@ -624,9 +639,13 @@
     if (!next) return;
     // Working files can change without a new HEAD or status code.
     if (pages.has(id)) aiBy.delete(id);
-    places.delete(id);
+    const revision = (revisions.get(id) ?? 0) + 1;
+    const saved = places.get(id);
+    // A watcher evicted this inactive checkout. Keep its anchor, never its old patch or folds.
+    if (!pages.has(id) && saved) places.set(id, { revision, at: saved.at, folds: [] });
+    else places.delete(id);
     pages.set(id, next);
-    revisions.set(id, (revisions.get(id) ?? 0) + 1);
+    revisions.set(id, revision);
   }
 
   function refreshStatus(checkoutId: string) {
@@ -960,10 +979,6 @@
         <button class="button back-button" onclick={closeSettings}><ArrowLeft /> Back</button>
         <h1 tabindex="-1" {@attach (node) => { node.focus(); }}>Settings</h1>
 
-        {#if desktop}
-          <button class="button bordered" onclick={showCleanup}>Free up space</button>
-        {/if}
-
         {#if hiddenRepositories.length}
           <section class="settings-section" aria-labelledby="hidden-heading">
             <h2 id="hidden-heading">Hidden repositories</h2>
@@ -1031,6 +1046,13 @@
             {:else}
               <p class="muted">Add a parent folder to discover its Git repositories.</p>
             {/each}
+          </section>
+          <section class="settings-section" aria-labelledby="storage-heading">
+            <h2 id="storage-heading">Storage</h2>
+            <div class="setting-row">
+              <span>Inspect worktrees and build folders for cleanup.</span>
+              <button class="button bordered" onclick={showCleanup}>Free up space</button>
+            </div>
           </section>
         {/if}
       </div>
@@ -1156,11 +1178,11 @@
             <p role="status">Repositories will appear as they’re found.</p>
           {:else}
             <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
-            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Review work from Claude, Codex and T3 Code across your projects. Start with the folder where your code lives.'}</p>
+            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Choose a parent folder to review changes across projects and linked worktrees, including work from Claude, Codex and T3 Code.'}</p>
             <div class="empty-actions">
               <button class="start-option" onclick={chooseFolder} disabled={choosing} aria-label={choosing ? 'Opening picker…' : 'Add folder'} aria-describedby="local-help">
                 <FolderPlus /><span><strong>{choosing ? 'Opening picker…' : 'Add folder'}</strong>
-                <small id="local-help">Find repositories and linked worktrees on this computer.</small></span>
+                <small id="local-help">Find one or more repositories on this computer.</small></span>
               </button>
               <button class="start-option" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()} aria-label="Clone repository" aria-describedby="clone-help">
                 <GitFork /><span><strong>Clone repository</strong>
