@@ -9,12 +9,9 @@ use std::ffi::OsString;
 use std::mem::offset_of;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
-use windows_sys::Wdk::Storage::FileSystem::{
-    FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FileStreamInformation, NtQueryInformationFile,
-};
+use windows_sys::Wdk::Storage::FileSystem::{FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE};
 use windows_sys::Win32::Foundation::ERROR_NO_MORE_FILES;
 use windows_sys::Win32::Storage::FileSystem::*;
-use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub(super) struct Stamp {
@@ -140,60 +137,6 @@ fn identity(file: &File) -> Result<FileIdentity> {
     })
 }
 
-fn validate_data(file: &File, dir: bool) -> Result<()> {
-    let mut standard = FILE_STANDARD_INFO::default();
-    // SAFETY: same typed query contract as FileIdInfo.
-    if unsafe {
-        GetFileInformationByHandleEx(
-            file.as_raw_handle(),
-            FileStandardInfo,
-            (&raw mut standard).cast(),
-            size_of_val(&standard) as u32,
-        )
-    } == 0
-        || standard.DeletePending
-        || (!dir && standard.NumberOfLinks != 1)
-    {
-        return Err(UNSAFE.into());
-    }
-    if !crate::artifact_removal::no_extended_attributes(file) {
-        return Err(UNSAFE.into());
-    }
-    {
-        let mut io = IO_STATUS_BLOCK::default();
-        let mut data = [0u64; 64];
-        // SAFETY: synchronous File, aligned initialized buffer, exact capacity.
-        let status = unsafe {
-            NtQueryInformationFile(
-                file.as_raw_handle(),
-                &mut io,
-                data.as_mut_ptr().cast(),
-                size_of_val(&data) as u32,
-                FileStreamInformation,
-            )
-        };
-        if status != 0 {
-            return Err(UNSAFE.into());
-        }
-        if dir {
-            if io.Information != 0 {
-                return Err(UNSAFE.into());
-            }
-        } else {
-            // FILE_STREAM_INFORMATION: exactly one unnamed ::$DATA stream.
-            if io.Information < 38
-                || data[0] != (14u64 << 32)
-                || data[1] != standard.EndOfFile as u64
-                || data[3] != u64::from_le_bytes(*b":\0:\0$\0D\0")
-                || data[4] & 0xffff_ffff_ffff != u64::from_le_bytes(*b"A\0T\0A\0\0\0")
-            {
-                return Err(UNSAFE.into());
-            }
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn checked(path: &Path, dir: bool) -> Result<(File, Stamp)> {
     let file = open(path, dir)?;
     let stamp = stamp(&file, dir)?;
@@ -201,7 +144,7 @@ pub(super) fn checked(path: &Path, dir: bool) -> Result<(File, Stamp)> {
 }
 
 pub(super) fn stamp(file: &File, dir: bool) -> Result<Stamp> {
-    validate_data(file, dir)?;
+    crate::artifact_removal::verify_git_entry(file, dir).map_err(|_| UNSAFE)?;
     let m = file.metadata().map_err(|_| UNSAFE)?;
     if m.is_dir() != dir
         || m.file_attributes() & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE) != 0

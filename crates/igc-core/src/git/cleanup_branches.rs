@@ -14,7 +14,12 @@ const UNKNOWN: &str = "Git could not verify the local branch history.";
 const BUSY: &str = "A checkout is unavailable or a Git operation is in progress.";
 const CONFIG: &str = "This branch has Git settings or another branch depends on it.";
 const LOCK: &str = "Git is using this branch. Try again later.";
+const LOG_REMAINS: &str = "Git removed the branch name but its reflog remains. Keep the log. Review the project before recreating the branch at the saved commit.";
+const REF_REMAINS: &str = "The branch still exists but its reflog is missing. Keep the branch and check its history before retrying.";
+const NOT_CONFIRMED: &str =
+    "Git could not confirm the branch name and its reflog. Check the project before trying again.";
 const LOG_LIMIT: u64 = 4 * 1024 * 1024;
+const INTERRUPTED: &str = "The local branch check was interrupted.";
 const DAY: u64 = 24 * 60 * 60;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -205,23 +210,51 @@ fn exists(path: &Path) -> Result<bool, &'static str> {
     }
 }
 
+#[cfg(windows)]
+fn check_entry(path: &Path, directory: bool, deleting: bool) -> Result<(), &'static str> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::*;
+    let mut options = fs::File::options();
+    options
+        .read(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
+    if deleting {
+        // Only on confirmed writes. Check sharing and permissions without
+        // setting any disposition or changing the permissions on the file.
+        options.access_mode(FILE_READ_ATTRIBUTES | FILE_READ_DATA | DELETE);
+    }
+    let file = options.open(path).map_err(|_| LOCK)?;
+    if file.metadata().map_err(|_| BUSY)?.permissions().readonly() {
+        return Err(BUSY);
+    }
+    crate::artifact_removal::verify_git_entry(&file, directory).map_err(|_| BUSY)
+}
+
 fn regular_path(root: &Path, relative: &str) -> Result<bool, &'static str> {
     let mut path = root.to_owned();
-    for part in relative.split('/') {
+    let mut parts = relative.split('/').peekable();
+    while let Some(part) = parts.next() {
         path.push(part);
         if !exists(&path)? {
             return Ok(false);
+        }
+        #[cfg(windows)]
+        if parts.peek().is_some() {
+            // The files backend prunes empty subfolders of both namespaces.
+            // Check these even for a packed ref or a missing loose file.
+            if ["refs/heads", "logs/refs/heads"].iter().any(|base| {
+                path.strip_prefix(root.join(base))
+                    .is_ok_and(|suffix| !suffix.as_os_str().is_empty())
+            }) {
+                check_entry(&path, true, false)?;
+            }
         }
     }
     if !path.is_file() {
         return Err(BUSY);
     }
     #[cfg(windows)]
-    {
-        let file = fs::File::open(&path).map_err(|_| BUSY)?;
-        let len = file.metadata().map_err(|_| BUSY)?.len();
-        crate::artifact_removal::verify_unnamed_stream(&file, len).map_err(|_| BUSY)?;
-    }
+    check_entry(&path, false, false)?;
     Ok(true)
 }
 
@@ -257,6 +290,7 @@ fn idle(
     repo: &Repository,
     switches: &mut HashMap<String, u64>,
     prepared: bool,
+    interrupted: &dyn Fn() -> bool,
 ) -> Result<(), &'static str> {
     let common = &repo.selected.common_dir;
     regular_path(common, "packed-refs")?;
@@ -280,6 +314,9 @@ fn idle(
         return Err(BUSY);
     }
     for tree in &repo.worktrees {
+        if interrupted() {
+            return Err(INTERRUPTED);
+        }
         if !tree.available() || tree.locked {
             return Err(BUSY);
         }
@@ -339,15 +376,31 @@ fn idle(
     Ok(())
 }
 
-fn snapshot(git: &Git, root: &Path) -> Result<Snapshot, String> {
+fn snapshot(git: &Git, root: &Path, interrupted: &dyn Fn() -> bool) -> Result<Snapshot, String> {
+    if interrupted() {
+        return Err(INTERRUPTED.into());
+    }
+    let common = crate::cleanup::preflight::checkout(root)?;
     git.check_old_partial_clone(root, Instant::now())
         .map_err(|_| UNKNOWN)?;
-    let repo = repositories::inspect(root, |cwd, args| git.read(cwd, args)).map_err(|_| BUSY)?;
+    let repo = repositories::inspect(root, |cwd, args| {
+        if interrupted() {
+            return Err(INTERRUPTED);
+        }
+        git.read(cwd, args).map_err(|_| BUSY)
+    })
+    .map_err(|_| BUSY)?;
+    if repo.selected.common_dir != common {
+        return Err(CHANGED.into());
+    }
     let mut branches = Vec::new();
     let mut configured = HashSet::new();
     let mut defaults = HashSet::new();
     let mut switches = HashMap::new();
-    let mut blocked = idle(&repo, &mut switches, false).err();
+    let mut blocked = idle(&repo, &mut switches, false, interrupted).err();
+    if interrupted() {
+        return Err(INTERRUPTED.into());
+    }
     let refs = query(
         git,
         root,
@@ -360,6 +413,9 @@ fn snapshot(git: &Git, root: &Path) -> Result<Snapshot, String> {
         None,
     )?;
     for line in refs.lines() {
+        if interrupted() {
+            return Err(INTERRUPTED.into());
+        }
         let fields: Vec<_> = line.split('\t').collect();
         let [reference, oid, target, timestamp, kind] = fields[..] else {
             return Err(UNKNOWN.into());
@@ -417,6 +473,9 @@ fn snapshot(git: &Git, root: &Path) -> Result<Snapshot, String> {
         } else {
             blocked = Some("This repository uses settings that need manual review.");
         }
+    }
+    if interrupted() {
+        return Err(INTERRUPTED.into());
     }
     let dependencies = query(
         git,
@@ -494,6 +553,7 @@ impl Snapshot {
         branch: &Local,
         item: &mut BranchItem,
         merged: &HashSet<String>,
+        interrupted: &dyn Fn() -> bool,
     ) -> Result<(), &'static str> {
         self.check(&branch.name)?;
         if !branch.direct {
@@ -511,6 +571,9 @@ impl Snapshot {
         let mut prior = HashSet::new();
         let mut previous = None;
         for line in log.lines() {
+            if interrupted() {
+                return Err(INTERRUPTED);
+            }
             let (old, new, date, _) = log_entry(line)?;
             if old.len() != branch.oid.len()
                 || new.len() != old.len()
@@ -550,6 +613,9 @@ impl Snapshot {
         // update-ref deletes the branch log. Even a reset or amended-away
         // commit retained only there must be proved reachable before removal.
         if !prior.is_empty() {
+            if interrupted() {
+                return Err(INTERRUPTED);
+            }
             let mut revisions = format!("^{base_oid}\n");
             for oid in prior {
                 revisions.push_str(oid);
@@ -580,11 +646,36 @@ fn fingerprint<T: std::hash::Hash>(value: T) -> u64 {
 }
 
 pub fn inventory(git: &Git, root: &Path) -> Result<Vec<BranchItem>, String> {
-    let state = snapshot(git, root)?;
-    items(git, &state, None)
+    inventory_while(git, root, usize::MAX, || false)
 }
 
-fn items(git: &Git, state: &Snapshot, only: Option<&str>) -> Result<Vec<BranchItem>, String> {
+/// One shared deadline for the entire pass, including the potentially
+/// expensive reachability queries for previous tips of individual branches.
+pub fn inventory_while(
+    git: &Git,
+    root: &Path,
+    remaining: usize,
+    interrupted: impl Fn() -> bool,
+) -> Result<Vec<BranchItem>, String> {
+    let state = snapshot(git, root, &interrupted)?;
+    if state.branches.len() > remaining {
+        return Err(
+            "The remaining branch limit is too small for this project. Its branches were skipped."
+                .into(),
+        );
+    }
+    items(git, &state, None, &interrupted)
+}
+
+fn items(
+    git: &Git,
+    state: &Snapshot,
+    only: Option<&str>,
+    interrupted: &dyn Fn() -> bool,
+) -> Result<Vec<BranchItem>, String> {
+    if interrupted() {
+        return Err(INTERRUPTED.into());
+    }
     let (_, repository_id) = repository(&state.repo.selected.common_dir)?;
     let registrations = fingerprint(
         state
@@ -619,11 +710,14 @@ fn items(git: &Git, state: &Snapshot, only: Option<&str>) -> Result<Vec<BranchIt
             collisions.insert(b.name.to_lowercase());
         }
     }
-    Ok(state
+    state
         .branches
         .iter()
         .filter(|branch| only.is_none_or(|name| branch.name == name))
         .map(|branch| {
+            if interrupted() {
+                return Err(INTERRUPTED.into());
+            }
             let mut item = BranchItem {
                 name: branch.name.clone(),
                 oid: branch.oid.clone(),
@@ -642,7 +736,7 @@ fn items(git: &Git, state: &Snapshot, only: Option<&str>) -> Result<Vec<BranchIt
             item.reason = if collisions.contains(&branch.name.to_lowercase()) {
                 "Multiple branches use this name.".into()
             } else {
-                match state.prove(git, branch, &mut item, &merged) {
+                match state.prove(git, branch, &mut item, &merged, interrupted) {
                     Err(reason) => reason.into(),
                     Ok(()) => {
                         item.eligible = true;
@@ -653,20 +747,25 @@ fn items(git: &Git, state: &Snapshot, only: Option<&str>) -> Result<Vec<BranchIt
                     }
                 }
             };
-            item
+            if interrupted() {
+                return Err(INTERRUPTED.into());
+            }
+            Ok(item)
         })
-        .collect())
+        .collect()
 }
 
 #[derive(Debug)]
 pub struct RemovalError {
     pub message: String,
     pub unconfirmed: bool,
+    pub partial: bool,
 }
 
 pub fn remove(git: &Git, item: &BranchItem) -> Result<(), RemovalError> {
     let mut sent = false;
     mutate(git, item, false, &mut sent).map_err(|message| RemovalError {
+        partial: matches!(message.as_str(), LOG_REMAINS | REF_REMAINS),
         message,
         // Never offer to recreate a branch on a rejected precondition.
         // A commit request without an acknowledgement may have succeeded.
@@ -703,7 +802,7 @@ fn mutate(git: &Git, item: &BranchItem, restoring: bool, sent: &mut bool) -> Res
     if id != item.proof.repository_id {
         return Err(CHANGED.into());
     }
-    let state = snapshot(git, root)?;
+    let state = snapshot(git, root, &|| false)?;
     if &state.repo.selected != checkout {
         return Err(CHANGED.into());
     }
@@ -733,7 +832,7 @@ fn mutate(git: &Git, item: &BranchItem, restoring: bool, sent: &mut bool) -> Res
     for tree in &state.repo.worktrees {
         pin(tree.git_dir.as_ref().ok_or(BUSY)?.join("HEAD"))?;
     }
-    let fresh = snapshot(git, root)?;
+    let fresh = snapshot(git, root, &|| false)?;
     if fresh.repo != state.repo {
         return Err(CHANGED.into());
     }
@@ -768,7 +867,7 @@ fn mutate(git: &Git, item: &BranchItem, restoring: bool, sent: &mut bool) -> Res
         }
         format!("create {reference} {}", item.oid)
     } else {
-        if !items(git, &fresh, Some(&item.name))?.contains(item) {
+        if !items(git, &fresh, Some(&item.name), &|| false)?.contains(item) {
             return Err(CHANGED.into());
         }
         format!("delete {reference} {}", item.oid)
@@ -783,9 +882,9 @@ fn mutate(git: &Git, item: &BranchItem, restoring: bool, sent: &mut bool) -> Res
     if restoring {
         cmd.args(["--create-reflog", "-m", "Restore local branch"]);
     }
-    transaction(&mut cmd, &input, sent, || {
+    let result = transaction(&mut cmd, &input, sent, || {
         let mut switches = HashMap::new();
-        idle(&state.repo, &mut switches, true)?;
+        idle(&state.repo, &mut switches, true, &|| false)?;
         if switches != state.switches {
             return Err(CHANGED);
         }
@@ -807,9 +906,65 @@ fn mutate(git: &Git, item: &BranchItem, restoring: bool, sent: &mut bool) -> Res
         } else if Some(fingerprint(read_log(common, &log)?)) != item.proof.log_hash {
             return Err(CHANGED);
         }
+        #[cfg(windows)]
+        if !restoring {
+            for path in [&reference, &log] {
+                if regular_path(common, path)? {
+                    check_entry(&common.join(path), false, true)?;
+                }
+            }
+        }
         Ok(())
-    })
-    .map_err(str::to_owned)
+    });
+    if *sent {
+        // A successful Git commit acknowledgement can accompany a failed
+        // reflog unlink. Check the actual ref (loose or packed) and log while
+        // still holding the writer guard, even after a warning or timeout.
+        verify_result(git, item, &reference, restoring)?;
+    }
+    result.map_err(str::to_owned)
+}
+
+fn verify_result(
+    git: &Git,
+    item: &BranchItem,
+    reference: &str,
+    restoring: bool,
+) -> Result<(), &'static str> {
+    let common = &item.proof.checkout.common_dir;
+    let refs = query(
+        git,
+        common,
+        &[
+            "for-each-ref",
+            "--format=%(refname) %(objectname) %(symref)",
+            reference,
+        ],
+        None,
+    )
+    .map_err(|_| NOT_CONFIRMED)?;
+    let log = format!("logs/{reference}");
+    if restoring {
+        if refs != format!("{reference} {} \n", item.oid)
+            || read_log(common, &log)?
+                .lines()
+                .last()
+                .and_then(|line| log_entry(line).ok())
+                .map(|(_, new, _, _)| new)
+                != Some(&item.oid)
+        {
+            return Err(NOT_CONFIRMED);
+        }
+        return Ok(());
+    }
+    let present = !refs.is_empty() || exists(&common.join(reference))?;
+    let logged = exists(&common.join(&log))?;
+    match (present, logged) {
+        (false, false) => Ok(()),
+        (false, true) => Err(LOG_REMAINS),
+        (true, false) => Err(REF_REMAINS),
+        (true, true) => Err(NOT_CONFIRMED),
+    }
 }
 
 // The commit runner permits hooks. Cleanup instead needs the same single-
@@ -829,11 +984,11 @@ fn transaction(
     let mut process = super::isolation::spawn(cmd, Stdio::piped(), false).map_err(|_| FAILED)?;
     let child = &mut process.child;
     let started = Instant::now();
+    let stderr =
+        super::pipe_reader(child.stderr.take().ok_or(FAILED)?, 65536).map_err(|_| FAILED)?;
     let result = (|| {
         let mut stdin = child.stdin.take().ok_or(FAILED)?;
         let stdout = child.stdout.take().ok_or(FAILED)?;
-        let _stderr =
-            super::pipe_reader(child.stderr.take().ok_or(FAILED)?, 65536).map_err(|_| FAILED)?;
         let (send, recv) = mpsc::sync_channel(3);
         thread::Builder::new()
             .spawn(move || {
@@ -870,7 +1025,10 @@ fn transaction(
     let end = Instant::now() + Duration::from_secs(2);
     while Instant::now() < end {
         if let Ok(Some(status)) = child.try_wait() {
-            return result.and(if status.success() {
+            let quiet = stderr
+                .join()
+                .is_ok_and(|result| result.is_ok_and(|bytes| bytes.is_empty()));
+            return result.and(if status.success() && quiet {
                 Ok(())
             } else {
                 Err(FAILED)
@@ -1029,6 +1187,142 @@ mod tests {
         assert!(!sent);
         assert_eq!(f.approved(), item);
         f.finish();
+    }
+
+    #[test]
+    fn interrupted_proof_never_publishes_half_a_repository() {
+        let f = Fixture::new();
+        let state = snapshot(&f.git, &f.root, &|| false).unwrap();
+        let checks = std::cell::Cell::new(0);
+        let result = items(&f.git, &state, None, &|| {
+            checks.set(checks.get() + 1);
+            checks.get() >= 4
+        });
+        assert_eq!(result.unwrap_err(), INTERRUPTED);
+        assert!(inventory_while(&f.git, &f.root, 1, || false).is_err());
+        assert!(inventory_while(&f.git, &f.root, 2, || false).is_ok());
+        f.finish();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn hard_linked_and_read_only_refs_and_parent_log_streams_are_kept() {
+        let f = Fixture::new();
+        let item = f.approved();
+        let path = f.root.join(".git/refs/heads/topic");
+        let mirror = f.dir.join("other-link");
+        fs::hard_link(&path, &mirror).unwrap();
+        assert!(!f.topic().eligible);
+        assert!(remove(&f.git, &item).is_err());
+        assert_eq!(fs::read(&path).unwrap(), fs::read(&mirror).unwrap());
+        fs::remove_file(mirror).unwrap();
+        let original = path.metadata().unwrap().permissions();
+        let mut locked = original.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&path, locked).unwrap();
+        let result = remove(&f.git, &item);
+        let retained = path.metadata().unwrap().permissions().readonly();
+        fs::set_permissions(&path, original).unwrap();
+        assert!(result.is_err() && retained);
+        f.run(&["branch", "feature/topic"]);
+        let stream = f.root.join(".git/logs/refs/heads/feature:fixture");
+        fs::write(&stream, "log stream").unwrap();
+        assert!(
+            !inventory(&f.git, &f.root)
+                .unwrap()
+                .iter()
+                .find(|b| b.name == "feature/topic")
+                .unwrap()
+                .eligible
+        );
+        assert_eq!(fs::read(stream).unwrap(), b"log stream");
+        f.finish();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn late_log_lock_is_a_partial_change_even_when_git_acknowledges_commit() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        let f = Fixture::new();
+        let item = f.approved();
+        let log = f.root.join(".git/logs/refs/heads/topic");
+        let saved = fs::read(&log).unwrap();
+        let mut cmd = command(&f.git, &f.root);
+        cmd.args(["update-ref", "--no-deref", "--stdin"]);
+        let mut sent = false;
+        let mut pin = None;
+        let input = format!("start\ndelete refs/heads/topic {}\nprepare\n", item.oid);
+        let outcome = transaction(&mut cmd, &input, &mut sent, || {
+            pin = Some(
+                fs::File::options()
+                    .read(true)
+                    .share_mode(FILE_SHARE_READ)
+                    .open(&log)
+                    .unwrap(),
+            );
+            Ok(())
+        });
+        drop(pin);
+        assert!(sent && outcome.is_err());
+        let actual = verify_result(&f.git, &item, "refs/heads/topic", false);
+        // A version that refuses the deletion altogether is also safe.
+        if !f.root.join(".git/refs/heads/topic").exists() {
+            assert_eq!(actual, Err(LOG_REMAINS));
+        } else {
+            assert!(actual.is_err());
+        }
+        assert!(restore(&f.git, &item).is_err());
+        assert_eq!(fs::read(log).unwrap(), saved);
+        f.finish();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn locked_reflog_never_returns_a_successful_removal() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        let f = Fixture::new();
+        let item = f.approved();
+        let log = f.root.join(".git/logs/refs/heads/topic");
+        let before = fs::read(&log).unwrap();
+        let pin = fs::File::options()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&log)
+            .unwrap();
+        let result = remove(&f.git, &item);
+        drop(pin);
+        let exists = f.root.join(".git/refs/heads/topic").exists();
+        let preserved = fs::read(&log).is_ok_and(|bytes| bytes == before);
+        f.finish();
+        assert!(
+            result.is_err() && exists && preserved,
+            "{result:?}, ref present {exists}, log retained {preserved}"
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn stream_on_a_topic_parent_prevents_git_pruning_that_folder() {
+        let f = Fixture::new();
+        f.run(&["branch", "feature/done"]);
+        let approved = inventory(&f.git, &f.root)
+            .unwrap()
+            .into_iter()
+            .find(|b| b.name == "feature/done")
+            .unwrap();
+        assert!(approved.eligible);
+        let stream = f.root.join(".git/refs/heads/feature:fixture");
+        fs::write(&stream, "directory stream").unwrap();
+        let result = remove(&f.git, &approved);
+        let preserved = fs::read(&stream).is_ok_and(|b| b == b"directory stream");
+        let exists = f.root.join(".git/refs/heads/feature/done").exists();
+        f.finish();
+        assert!(
+            result.is_err() && exists && preserved,
+            "{result:?}, ref present {exists}, stream preserved {preserved}"
+        );
     }
 
     #[test]

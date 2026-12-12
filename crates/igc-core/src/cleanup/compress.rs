@@ -583,6 +583,9 @@ mod windows {
         }
         let pins = Pins::new(checkout)?;
         pins.check()?;
+        crate::cleanup::preflight::independent_index(&pins.admin_path)?;
+        let common = pins.admin_path.parent().and_then(Path::parent).ok_or(GIT)?;
+        crate::cleanup::preflight::registrations(common)?;
         let mut hash = Sha256::new();
         for file in pins.root.iter().chain(&pins.admin).chain(&pins.pointers) {
             let id = identity(file).map_err(|_| UNSAFE)?;

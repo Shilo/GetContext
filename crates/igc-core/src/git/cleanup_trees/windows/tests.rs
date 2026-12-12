@@ -85,6 +85,35 @@ impl Fixture {
     }
 }
 
+#[test]
+fn split_index_stays_untouched_by_cleanup_reads() {
+    let f = Fixture::new(false);
+    f.git(&f.linked, &["update-index", "--split-index"]);
+    let admin = PathBuf::from(
+        f.git(&f.linked, &["rev-parse", "--absolute-git-dir"])
+            .trim(),
+    );
+    let shared = fs::read_dir(&admin)
+        .unwrap()
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().starts_with("sharedindex."))
+        .unwrap()
+        .path();
+    let old = SystemTime::now() - Duration::from_secs(172800);
+    fs::File::options()
+        .write(true)
+        .open(&shared)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let before = shared.metadata().unwrap().modified().unwrap();
+    let blocked = crate::cleanup::preflight::independent_index(&admin).is_err();
+    let eligible = f.item().eligible;
+    let unchanged = shared.metadata().unwrap().modified().unwrap() == before;
+    drop(f);
+    assert!(blocked && !eligible && unchanged);
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         // Preserve a failed test's unexpected state for manual inspection.

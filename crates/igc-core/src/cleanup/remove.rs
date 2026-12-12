@@ -13,7 +13,8 @@ use std::ptr::{null, null_mut};
 use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
 use windows_sys::Wdk::Storage::FileSystem::{
     FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT,
-    FILE_SYNCHRONOUS_IO_NONALERT, FileEaInformation, NtCreateFile, NtQueryInformationFile,
+    FILE_SYNCHRONOUS_IO_NONALERT, FileEaInformation, FileStreamInformation, NtCreateFile,
+    NtQueryInformationFile,
 };
 use windows_sys::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError,
@@ -562,6 +563,42 @@ pub(crate) fn no_extended_attributes(file: &File) -> bool {
         )
     };
     result == 0 && io.Information == size_of::<u32>() && size == 0
+}
+
+/// Git can unlink files and prune their now-empty parent directories. Neither
+/// is expendable if NTFS stores data outside the ordinary file contents.
+pub(crate) fn verify_git_entry(file: &File, directory: bool) -> Checked<()> {
+    verify_type(file, directory)?;
+    let info = query!(file, FileStandardInfo, FILE_STANDARD_INFO)?;
+    if info.DeletePending {
+        return Err(StopReason::DeletePending);
+    }
+    if !directory {
+        if info.NumberOfLinks != 1 {
+            return Err(StopReason::MultipleLinks);
+        }
+        return verify_unnamed_stream(file, info.EndOfFile as u64);
+    }
+    if !no_extended_attributes(file) {
+        return Err(StopReason::ContentsChanged);
+    }
+    let mut io = IO_STATUS_BLOCK::default();
+    let mut streams = [0u64; 64];
+    // SAFETY: synchronous file handle, aligned initialized storage. An NTFS
+    // directory with no named streams must return an empty stream listing.
+    let status = unsafe {
+        NtQueryInformationFile(
+            file.as_raw_handle(),
+            &mut io,
+            streams.as_mut_ptr().cast(),
+            size_of_val(&streams) as u32,
+            FileStreamInformation,
+        )
+    };
+    if status != 0 || io.Information != 0 {
+        return Err(StopReason::AlternateData);
+    }
+    Ok(())
 }
 
 pub(crate) fn verify_unnamed_stream(file: &File, logical_bytes: u64) -> Checked<()> {

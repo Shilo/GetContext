@@ -4,6 +4,7 @@
 pub mod compress;
 mod filesystem;
 pub mod origin;
+pub mod preflight;
 mod registration;
 pub mod volume;
 

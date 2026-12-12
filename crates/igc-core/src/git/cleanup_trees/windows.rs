@@ -50,6 +50,7 @@ fn command(git: &Git, cwd: &Path) -> Command {
 }
 
 fn registrations(git: &Git, root: &Path) -> Result<Vec<Registration>> {
+    crate::cleanup::preflight::registrations(&root.join(".git"))?;
     let output = run(
         command(git, root).args(["worktree", "list", "--porcelain", "-z"]),
         "worktree list",
@@ -302,6 +303,7 @@ impl Scan<'_> {
         idle(&common, reference, &full)?;
         pin_refs(&common, reference, &full, &mut self.held)?;
         let metadata = self.admin(&root, &admin, &path, reference, head)?;
+        crate::cleanup::preflight::independent_index(&admin)?;
         self.query(&root, &["merge-base", "--is-ancestor", head, &tip], None)
             .map_err(|_| format!("Git could not prove that this branch is merged into {base}."))?;
         let checkout = self.checkout(&path, &admin, head)?;

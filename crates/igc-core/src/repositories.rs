@@ -362,7 +362,7 @@ pub fn checkout_marker_matches(root: &Path, git_dir: &Path, common_dir: &Path) -
                 && linked_registration_matches(root, git_dir)))
 }
 
-fn read_pointer(path: &Path, prefix: &str) -> Option<PathBuf> {
+pub(crate) fn read_pointer(path: &Path, prefix: &str) -> Option<PathBuf> {
     const MAX: u64 = 128 * 1024;
     let metadata = fs::symlink_metadata(path).ok()?;
     if !regular_file(&metadata) || metadata.len() > MAX {
