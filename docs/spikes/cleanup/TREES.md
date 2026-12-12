@@ -34,7 +34,7 @@ Git 2.56.0.windows.4 on local NTFS, with TEMP, TMP and the Cargo target director
 cargo test --locked --manifest-path crates/igc-core/Cargo.toml --lib git::cleanup_trees -- --test-threads=2
 ```
 
-All 18 focused tests passed. A real fast-forward merge followed by removal retained the topic tip. Git recreated the same linked checkout from that branch with its tracked contents intact. Synthetic fixtures also covered ambiguous bases, conflicting cached defaults, managed locations, permanent branches, staging, hidden index state, busy files, hard links, streams, nested markers, locked or detached registrations and unmerged history.
+All 19 focused tests passed. A real fast-forward merge followed by removal retained the topic tip. Git recreated the same linked checkout from that branch with its tracked contents intact. Synthetic fixtures also covered ambiguous bases, conflicting cached defaults, managed locations, permanent branches, staging, hidden index state, busy files, hard links, streams, nested markers, locked or detached registrations and unmerged history. A unique blob in the checkout’s private `ORIG_HEAD` established why historical IDs need a positive commit-type check before traversal.
 
 A checkout with a real split index was skipped before dependent Git reads. Its shared index timestamp stayed unchanged. [Read boundaries](../../research/15-cleanup-review.md#five-findings-checked)
 

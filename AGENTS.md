@@ -4,7 +4,7 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
-- [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. See the [follow-up safety and usability review](docs/research/15-cleanup-review.md), [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
+- [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. Keep Select all for one or more eligible results in a group. Protect folders with pending feedback and pause Recent work checks during the scan. See the [follow-up safety and usability review](docs/research/15-cleanup-review.md), [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
 
 - **[Review actions](docs/design/REVIEW-ACTIONS.md)** is current. Keep Changed files on the active Review tab and Browse repo for the full tree. Choosing a subset of multiple paths starts empty. Mixed staged and working versions require a preview before drafting or committing. Skip wait expires on the next save, checkout switch or commit. [Expert reviews and evidence](docs/research/17-review-actions.md) explain the choices.
 
