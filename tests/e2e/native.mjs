@@ -509,7 +509,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await folderOf.click(wait);
   const folderMenu = page.getByRole('dialog', { name: 'Switch checkout' });
   await expect(folderMenu).toContainText(dirty, wait);
-  await expect(folderMenu).toContainText('Its Git branch stays unchanged.', wait);
+  await expect(folderMenu).toHaveAccessibleDescription(/Its Git branch stays unchanged/, wait);
   await capture('branch-menu-dark');
   await page.keyboard.press('Escape');
   await capture('rail-dark');

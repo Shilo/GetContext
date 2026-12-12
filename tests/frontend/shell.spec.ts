@@ -631,6 +631,7 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await expect(page.locator('.change-rows .review-pane-row').first()).toBeFocused();
   await page.getByRole('button', { name: 'Viewed' }).click();
   await expect(page.getByRole('tab', { name: /Review/ })).toContainText('1 file');
+  await expect(page.locator('.work[aria-current]')).toBeVisible();
   await rows.first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('history.png') });
   await page.getByRole('tab', { name: /Review/ }).click();
@@ -642,7 +643,8 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await expect(page.locator('.tree-file')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'File preview' })).toContainText('three, new');
-  await expect(page.getByRole('region', { name: 'File preview' })).toContainText('19 B · LF');
+  await expect(page.locator('.file-header')).toContainText('19 B · LF');
+  expect(await page.locator('.file-header').evaluate(el => el.getBoundingClientRect().height)).toBeLessThan(48);
   await page.screenshot({ path: info.outputPath('files.png') });
   await page.evaluate(files => window.mock.updateStatus(files), [firstFile, newFile]);
   await expect(page.getByRole('button', { name: /Refresh changes/ })).toBeVisible();
@@ -918,7 +920,8 @@ test('the sidebar opens as it was left, and the header menus work beside the rai
   await folderOf.click();
   const picker = page.getByRole('dialog', { name: 'Switch checkout' });
   await expect(picker).toContainText(firstRepo.checkouts[1].path);
-  await expect(picker).toContainText('Its Git branch stays unchanged.');
+  await expect(picker).toHaveAccessibleDescription(/Its Git branch stays unchanged/);
+  await expect(picker.getByRole('option', { name: /nav-polish/ })).toHaveAttribute('aria-current', 'true');
   await picker.getByRole('option', { name: /Main checkout/ }).click();
   await expect(branch).toHaveText('main');
   await folderOf.click();
@@ -970,12 +973,14 @@ test('Review is one page beside the sidebar: Uncommitted, then each commit, gene
   const generated = page.getByRole('button', { name: /1 generated file/ });
   await expect(generated).toHaveAttribute('aria-expanded', 'false');
   await expect(generated).toContainText('package-lock.json');
+  await expect(generated).not.toContainText(/Show|Hide/);
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toHaveCount(0);
   await expect(page.locator('.file-chip')).toHaveAttribute('title', /layout\.ts/);
   // The row in Recent work counts the same files as the tab.
   await expect(page.getByRole('button', { name: /^nav-polish/ })).toContainText('2 to review · 1 uncommitted');
   await page.screenshot({ path: info.outputPath('review-dark.png') });
   await generated.click();
+  await expect(generated).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toBeVisible();
   await expect(page.locator('.file-chip')).toHaveAttribute('title', /layout\.ts/);
 
@@ -1557,7 +1562,10 @@ test('cleanup distinguishes likely tools, unmatched folders and explicit thread 
   await pane.getByRole('checkbox', { name: /Look for Codex/ }).check();
   await pane.getByRole('searchbox').fill('abcd-1234');
   const build = pane.getByRole('region', { name: 'Compress build files' });
+  const reason = build.getByText(/Ignored build files/);
+  await expect(reason).toBeHidden();
   await build.getByText('Codex thread', { exact: true }).click();
+  await expect(reason).toBeVisible();
   await expect(build.getByText('Thread ID', { exact: false })).toBeVisible();
   await page.setViewportSize({ width: 500, height: 660 });
   await page.screenshot({ path: shot(info, 'cleanup-narrow.png') });
@@ -1830,12 +1838,29 @@ async function addNote(page: Page, path: string, line: number, text: string) {
   await expect(field).toHaveCount(0);
 }
 
+test.describe('Touch review', () => {
+  test.use({ hasTouch: true });
+  test('the line hint stays available without hover', async ({ page }) => {
+    await page.setViewportSize({ width: 500, height: 580 });
+    await mockTransport(page, true, {}, { notes: true, unreadCommit: true });
+    await expect(page.locator('.note-tip')).toBeVisible();
+    await codeLine(page, 'src/layout.ts', 2).tap();
+    await expect(margin(page).getByRole('textbox')).toBeInViewport();
+  });
+});
+
 test('notes on two files survive switching away and back, preview as the prompt and are cleared when sent', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockTransport(page, true, {}, { notes: true, unreadCommit: true });
   const side = margin(page);
-  const outline = page.locator('.note-tip');
-  await expect(outline).toContainText('Click a line to leave a note');
+  await page.evaluate(() => window.mock.finish());
+  await expect(page.locator('.work[aria-current]')).toBeVisible();
+  const line = codeLine(page, 'src/layout.ts', 2);
+  await line.hover();
+  await expect(page.locator('.note-tip')).toBeHidden();
+  await expect(line).toHaveCSS('cursor', 'pointer');
+  await expect.poll(() => line.evaluate(el => getComputedStyle(el, '::after').content)).toContain('Add note');
+  await page.screenshot({ path: shot(info, 'line-hover.png') });
   const guide = page.locator('.file-chip');
   const start = await guide.boundingBox();
 
@@ -1895,7 +1920,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toBe(expected);
   expect(await page.evaluate(() => window.mock.patchReads)).toBe(readsBeforeCopy);
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied. Paste into T3 Code’s chat.');
-  await expect(outline).toContainText('Click a line to leave a note');
+  await expect(side).toBeHidden();
   await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
   // T3 Code opens at the folder (verified 2026-12-10); the message is pasted.
@@ -2021,6 +2046,7 @@ test('notes in light, with a card pushed down beside a neighbour', async ({ page
   await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ })).toBeVisible();
   await page.mouse.move(1, 1);
   await expect(margin(page).locator('.send')).toContainText('Your draft won’t be copied');
+  await expect(page.locator('.side .work .pending')).toHaveText('2 notes · Draft note');
   await page.screenshot({ path: shot(info, 'notes-light.png') });
   await margin(page).getByRole('button', { name: /Copy 2 notes/ }).click();
   await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toContain('And return it directly.');
@@ -2521,7 +2547,7 @@ test('late notes and review marks stay with their original folder', async ({ pag
 test('welcome and settings explain the local and remote choices at compact width', async ({ page }, info) => {
   await page.setViewportSize({ width: 640, height: 520 });
   await mockTransport(page, false);
-  await expect(page.getByRole('button', { name: 'Add folder' })).toHaveAccessibleDescription(/on this computer/);
+  await expect(page.getByRole('button', { name: 'Add folder' })).toHaveAccessibleDescription(/local projects and linked worktrees in a parent folder/);
   await expect(page.getByRole('button', { name: 'Clone repository' })).toHaveAccessibleDescription(/Git URL/);
   await expect(page.locator('.side')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('welcome.png') });

@@ -4,6 +4,8 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
+- **[Less text across the workspace](docs/design/QUIETER-SCREENS.md)** applies the owner's feedback on familiar controls beyond Review and Commit. Keep routine instructions near the interaction. Retain keyboard and touch cues, checkout identity, write scope and warnings. [Before and after](docs/design/QUIETER-SCREENS.md#same-fixtures-before-and-after).
+
 - [Free up space](docs/design/CLEANUP.md) now supports confirmed Windows cleanup. Keep Select all for one or more eligible results in a group. Protect folders with pending feedback and pause Recent work checks during the scan. See the [follow-up safety and usability review](docs/research/15-cleanup-review.md), [agent lifecycle research](docs/research/14-agent-cleanup.md), the [three safety studies](docs/spikes/cleanup/README.md), [verification](docs/STATUS.md) and [remaining limits](docs/CONCERNS.md#4b-free-up-space). The former inventory-only view and earlier tier mockups are historical.
 
 - **[Review actions](docs/design/REVIEW-ACTIONS.md)** is current. Use the arrows on Review and Commit for their menus. Keep the file list on Review and Browse repo for the full tree. Familiar controls should speak for themselves. Put extra explanations in tooltips, accessible names and menus. Keep the scope of immediate writes visible. Choosing a subset of multiple paths starts empty. Mixed staged and working versions require a preview before drafting or committing. Skip wait expires on the next save, checkout switch or commit. [Expert reviews and evidence](docs/research/17-review-actions.md) explain the choices.

@@ -28,5 +28,6 @@ Segoe UI Variable at 14 px for the interface, 17 px semibold for section subject
 - Separate patches with whitespace, a tinted sticky header and a distinct active mark. Fold large scans into a continuous path list. Keep generated paths reachable. Never acknowledge code on scroll.
 - Preserve focus, current file and unfinished feedback through interruptions. Use explicit verbs for copying, opening, reviewing and committing. Keep destructive and provider actions out of navigation.
 - Use arrows alone to disclose familiar menus. Keep the scope of a write on its button. Give the adjacent arrow a 36 px target, a tooltip and an accessible name. Keep the commit dialog footer visible at short heights. Put search in the file choices only above eight paths. Display a hidden selection count while filtering and a draft exclusion warning when copying saved feedback.
+- Explain a familiar action once. Pair Back with the page title. Show the current checkout with a check and reserve the highlight for keyboard navigation. Keep hover cues beside the code and provide touch and keyboard equivalents. Give icon buttons a tooltip and accessible name.
 
-[Comparison, caveats and captures](docs/design/REVIEW-ACTIONS.md) · [Product](PRODUCT.md)
+[Workspace comparisons](docs/design/QUIETER-SCREENS.md) · [Comparison, caveats and captures](docs/design/REVIEW-ACTIONS.md) · [Product](PRODUCT.md)

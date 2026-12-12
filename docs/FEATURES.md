@@ -62,7 +62,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
   - Each worktree with something to read is a row in **Recent work**, under its repository ([§2](#2-multi-repo-features)). A row shows a letter for the associated tool, when detected (T for T3 Code, C for Claude, X for Codex), the branch, when it last changed, and how many files are waiting.
   - They are never shown as hex folder names, and the word "worktree" stays out of the main UI. A checkout with no branch is named by its work: "coupon.ts and 1 more".
   - Worktrees are found by reading each repo's `.git/worktrees/`, so **Codex worktrees in `~/.codex/worktrees` (outside your folders) still show up**, as do worktrees in any custom location.
-  - A repository shows five matches, plus the selected match if needed, then "+N more with changes".
+  - A repository shows five matches, plus the selected match if needed, then "+N more". The collapsed row flags any hidden changes since review.
   - Detached HEAD (normal for Codex) is labelled "no branch", not treated as an error.
 
 ### 1.2 Live view of agent changes: **v1**

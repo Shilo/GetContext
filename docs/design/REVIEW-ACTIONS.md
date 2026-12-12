@@ -2,6 +2,8 @@
 
 December 12, 2026 · [Expert critiques and sources](../research/17-review-actions.md) · [Checks](../STATUS.md) · [Previous layout](QUIET-REVIEW.md) · [Exercise](first-click.html)
 
+[Later workspace changes and current captures](QUIETER-SCREENS.md) apply the same principle across the app.
+
 ## Current toolbar
 
 The owner found the extra labels distracting. The [two expert reviews](../research/17-review-actions.md) identified possible wrong turns without showing that users would make them. The arrow already signals more choices. Review keeps the unread count and opens the changed-file list. The separate arrow beside Commit opens file selection and other options. Both controls retain hover hints and keyboard access. Commit all still describes the scope of an immediate write.

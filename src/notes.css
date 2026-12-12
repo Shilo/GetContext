@@ -27,14 +27,17 @@
 .note h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 13px; font-weight: 600; }
 .note h3 span:not(:first-child) { margin-left: auto; }
 .note h3 span { font: 400 12px var(--code); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-heading { display: flex; align-items: center; gap: 6px; margin: -5px -6px 1px 0; }
+.note-heading h3 { flex: 1; min-width: 0; margin: 0; }
+.note-heading .remove-note { flex: none; width: 28px; min-height: 28px; justify-content: center; padding: 0; color: var(--ink2); }
+.note-heading .remove-note svg { width: 15px; height: 15px; }
 .note p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .note .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .note .button.small { min-height: 28px; padding: 3px 10px; font-size: 13px; }
 .note .button.plain { margin-left: -6px; color: var(--ink2); }
 .note .button.plain:hover:enabled { color: var(--ink); }
 .note .button.strong { font-weight: 600; border-color: var(--note-rule); background: var(--ground); }
-.note .keys { margin-left: auto; color: var(--ink2); font-size: 12px; }
-.note .keys kbd { font: 11px var(--code); }
+.note .strong kbd { font: 11px var(--code); color: var(--ink2); }
 .note textarea { display: block; width: 100%; min-height: 64px; resize: vertical; padding: 7px 9px; border: 1px solid var(--note-rule); border-radius: 6px; background: var(--ground); color: var(--ink); font: 13px/19px var(--ui); }
 .note textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .note .warning-text { margin-top: 4px; }

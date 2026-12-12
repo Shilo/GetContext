@@ -43,6 +43,13 @@
   });
 </script>
 
+{#snippet feedback(row: WorkRow)}
+  {#if row.noteCount}
+    {row.noteCount} {row.noteCount === 1 ? 'note' : 'notes'}{row.draft ? ' · ' : ''}
+  {/if}
+  {#if row.draft}Draft note{/if}
+{/snippet}
+
 {#snippet workRow(row: WorkRow)}
   <button
     class={['work', { unread: row.toReview > 0 }]}
@@ -56,8 +63,9 @@
     <span class="file-count" aria-hidden="true">{dirty ? row.uncommitted : row.toReview}</span>
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
     {#if row.tool}<span class="tool-name">{toolNames[row.tool]}</span>{/if}
-    {#if row.noteCount}<span class="pending"><MessageSquareText />{row.noteCount} {row.noteCount === 1 ? 'note' : 'notes'} to share</span>{/if}
-    {#if row.draft}<span class="pending"><MessageSquareText />Draft note</span>{/if}
+    {#if row.noteCount || row.draft}
+      <span class="pending"><MessageSquareText />{@render feedback(row)}</span>
+    {/if}
     {#if row.revised}<span class="revised">{row.revised} changed since review</span>{/if}
     {#if row.folder}<span class="sub folder">{row.folder}</span>{/if}
   </button>
@@ -125,7 +133,7 @@
       {#each pending as row (row.id)}
         <button aria-current={row.id === selectedId ? 'true' : undefined} title={row.path} onclick={() => onOpen(row.id)}>
           <span>{row.repository} · {row.name}{row.folder ? ' · ' + row.folder : ''}</span>
-          <span>{row.draft ? 'Draft note' : row.noteCount + (row.noteCount === 1 ? ' note' : ' notes')}</span>
+          <span>{@render feedback(row)}</span>
         </button>
       {/each}
     </section>
@@ -150,7 +158,7 @@
       }}>
         {#if expanded.has(group.id)}Show fewer
         {:else if revised}+{group.more.length} more · <span class="revised">{revised} changed since review</span>
-        {:else}+{group.more.length} more with changes{/if}
+        {:else}+{group.more.length} more{/if}
       </button>
       {#if expanded.has(group.id)}
         {#each group.more as row (row.id)}{@render workRow(row)}{/each}

@@ -3,7 +3,7 @@ import type { AgentTool, Checkout, Repository } from './client';
 
 /** Work that last changed longer ago than this leaves Recent work. */
 export const RECENT_WORK_DAYS = 3;
-/** Rows shown for one repository before "+N more with changes". */
+/** Rows shown for one repository before "+N more". */
 export const REPOSITORY_ROW_LIMIT = 5;
 
 const DAY = 1440;
@@ -56,7 +56,7 @@ export interface WorkGroup {
   /** The repository's main folder, opened by its heading. */
   main?: { id: string; label: string };
   rows: WorkRow[];
-  /** Work past the row limit, behind "+N more with changes". */
+  /** Work past the row limit, behind "+N more". */
   more: WorkRow[];
   /** Original order, unaffected by the display cap. */
   matches: WorkRow[];

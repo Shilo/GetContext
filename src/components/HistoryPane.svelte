@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { GitCommitHorizontal } from '@lucide/svelte';
   import { navigateRows, pathKey, errorMessage, type HistoryPatch } from './review-pane';
   import { textOf, type CommitRow, type HistoryPage, type RangeFiles, type ReviewChange, type ReviewClient } from '../review-client';
   import './review-pane.css';
@@ -71,8 +70,7 @@
             {#each commits as row (row.oid)}
               <li>
                 <button type="button" class="review-pane-row commit-row" aria-current={row.oid === commit?.oid ? 'true' : undefined}
-                  title={row.subject || '(No subject)'} onclick={() => { if (row !== commit) selection = { page, commit: row }; }}>
-                  <GitCommitHorizontal size={15} aria-hidden="true" />
+                  title={`${row.subject || '(No subject)'} · ${formatDate(row.authored_at)} · ${row.oid}`} onclick={() => { if (row !== commit) selection = { page, commit: row }; }}>
                   <span class="commit-text">
                     <span class="review-pane-ellipsis">{row.subject || '(No subject)'}</span>
                     <span class="review-pane-meta review-pane-ellipsis">{row.author_name} · <code>{row.oid.slice(0, 8)}</code></span>
@@ -171,10 +169,6 @@
   .commit-row {
     min-height: 46px;
   }
-  .commit-row :global(svg) {
-    flex: none;
-    color: var(--muted);
-  }
   .commit-text {
     display: grid;
     gap: 3px;
@@ -194,7 +188,7 @@
     background: var(--surface);
   }
   .files-meta {
-    padding: 8px 14px 4px;
+    padding: 5px 14px 0;
   }
   .change-rows {
     max-height: min(9rem, 24vh);

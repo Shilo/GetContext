@@ -643,7 +643,7 @@
             {#if section.sha}<span class="sha">{section.sha}</span>{/if}
           </button>
           {#if section === list[0] && open && !hasNotes && !scan && !walk && !complete}
-            <span class="note-tip">Click a line to leave a note</span>
+            <span class="note-tip">Tap a line to add a note</span>
           {/if}
         </h2>
         {#if open}
@@ -659,7 +659,6 @@
                 {#if genOpen}<ChevronDown />{:else}<ChevronRight />{/if}
                 <span>{plural(section.generated.length, 'generated file')}</span>
                 <span class="names">{section.generated.map((item) => item.name).join(', ')}</span>
-                <span class="show">{genOpen ? 'Hide' : 'Show'}</span>
               </button>
               {#if genOpen}
                 {#each section.generated as item (item.key)}

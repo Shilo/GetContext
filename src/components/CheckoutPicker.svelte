@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ArrowLeft, ChevronRight, FolderGit2, GitBranch, Search } from '@lucide/svelte';
+  import { ArrowLeft, Check, ChevronRight, FolderGit2, Search } from '@lucide/svelte';
   import { checkoutLabel, choicesFor, searchCheckouts, toolNames } from '../checkouts';
   import type { RecentWork, WorkSummary } from '../recent-work';
   import type { Repository } from '../client';
@@ -138,6 +138,7 @@
   id="checkout-picker"
   class="popover checkout-picker"
   aria-label="Switch checkout"
+  aria-describedby={open && !browsing ? 'checkout-help' : undefined}
   onclose={close}
   onkeydown={repositoryKeys}
   onpointerdown={(event) => { pressedBackdrop = isBackdrop(event); }}
@@ -167,6 +168,7 @@
             aria-controls="checkout-results"
             aria-activedescendant={highlightedIndex < 0 ? undefined : `checkout-option-${highlightedIndex}`}
             placeholder="Search all checkouts"
+            title="Open a folder without changing its Git branch"
             spellcheck="false"
             autocomplete="off"
           />
@@ -203,30 +205,32 @@
               tabindex="-1"
               id={`checkout-option-${index}`}
               aria-selected={highlightedId === checkout.id}
-              class="picker-row"
-              class:highlighted={highlightedId === checkout.id}
+              aria-current={checkout.id === selectedId ? 'true' : undefined}
+              class={['picker-row', { highlighted: highlightedId === checkout.id }]}
               onclick={() => choose(checkout.id)}
             >
-              <GitBranch />
+              <span class="current-mark" aria-hidden="true">{#if checkout.id === selectedId}<Check />{/if}</span>
               <span class="picker-label">
                 <strong>{#if query.trim()}{repository.name} · {/if}{checkoutLabel(checkout)}</strong>
                 <span class="path" title={checkout.path}>{checkout.path}</span>
               </span>
               <span class="picker-meta">
                 {[
-                  !repository.available || !checkout.available ? 'Unavailable' : checkout.id === selectedId ? 'Current' : '',
+                  !repository.available || !checkout.available ? 'Unavailable' : '',
                   writing.has(checkout.id) ? 'Files changed just now' : '',
                   row?.draft ? 'Draft note' : '',
                   row?.noteCount ? `${row.noteCount} ${row.noteCount === 1 ? 'note' : 'notes'}` : '',
                   row?.toReview ? `${row.toReview} to review` : '',
                   row?.uncommitted ? `${row.uncommitted} uncommitted` : '',
-                  checkout.tool ? toolNames[checkout.tool] : checkout.main ? 'Main checkout' : '',
                 ].filter(Boolean).join(' · ')}
+                {#if checkout.tool || checkout.main}
+                  <span>{checkout.tool ? toolNames[checkout.tool] : 'Main checkout'}</span>
+                {/if}
               </span>
             </button>
           {/each}
         </div>
-        <p class="picker-help">Open a folder to review it. Its Git branch stays unchanged.</p>
+        <p id="checkout-help" hidden>Open a folder to review it. Its Git branch stays unchanged.</p>
         {#if !matches.length}<p class="picker-empty" role="status">No matching checkouts.</p>{/if}
       {/if}
     </div>

@@ -145,7 +145,7 @@ kbd {
 .start-option small { display: block; font-size: 13px; color: var(--muted); }
 .settings-page { width: min(100%, 780px); margin-inline: auto; padding: clamp(18px, 4vw, 48px); }
 .settings-page h2 { font-size: 17px; }
-.settings-page h1 { margin-block: 12px 18px; }
+.settings-title { display: flex; align-items: center; gap: 8px; margin: 0 0 18px -9px; }
 .settings-page section { overflow-wrap: anywhere; }
 .settings-page select { max-width: 100%; }
 @media (max-height: 520px) {
@@ -153,7 +153,6 @@ kbd {
   .empty-content .empty-icon { display: none; }
   .empty-actions { margin-block-start: 16px; }
 }
-.back-button { margin-inline-start: -9px; margin-block-end: 12px; }
 .settings-section { margin-block-start: 26px; }
 .section-heading, .setting-row, .root-row {
   display: flex;
@@ -267,9 +266,10 @@ kbd {
 .search-field input { flex: 1; align-self: stretch; width: 0; color: var(--label); background: none; border: 0; padding: 0; outline: 0; }
 .search-field input::placeholder { color: var(--muted); }
 .picker-tools { margin-block-end: 7px; display: flex; justify-content: space-between; flex-wrap: wrap; }
-.picker-help { font-size: 12px; padding: 10px 8px 2px; color: var(--muted); }
+.picker-row .current-mark { display: grid; place-items: center; flex: 0 0 18px; color: var(--accent); }
 .picker-label strong { overflow-wrap: anywhere; }
-.checkout-picker .picker-meta { max-width: 35%; font-size: 12px; line-height: 18px; }
+.checkout-picker .picker-meta { max-width: 35%; text-wrap: balance; font-size: 12px; line-height: 18px; }
+.checkout-picker .picker-meta > span { display: block; }
 .picker-heading { padding: 10px 8px 4px; font-size: 12px; color: var(--muted); }
 .picker-results, .command-list { min-height: 0; overflow-y: auto; }
 .command-list { margin-block-start: 6px; }

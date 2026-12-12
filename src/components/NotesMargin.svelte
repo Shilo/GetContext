@@ -1,7 +1,7 @@
 <script lang="ts">
   // The margin beside the Review (layout A): notes on lines, each card beside
   // its line, and one button under them that hands them to the agent's tool.
-  import { Sparkles } from '@lucide/svelte';
+  import { Sparkles, Trash2 } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { baseName, fromClaude, placeCards, sendHint, sendLabel, targetKey } from '../notes';
   import type { Note, NoteTarget, Route } from '../notes';
@@ -149,11 +149,11 @@
       <div class={['note', { moved: at?.moved }]} data-card={note.id} style={style(String(note.id))} role="group"
         aria-label={`${fromClaude(note) ? 'Note from an AI review' : 'Your note'} on ${lineLabel(note)}`}
         onpointerenter={() => onLit(note)} onpointerleave={() => onLit(undefined)}>
-        <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From AI review{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
-        <p>{note.text}</p>
-        <div class="row">
-          <button class="button small plain" aria-label={`Remove the note on ${lineLabel(note)}`} onclick={() => onRemove(note)}>Remove</button>
+        <div class="note-heading">
+          <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From AI review{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
+          <button class="button remove-note" title="Remove note" aria-label={`Remove the note on ${lineLabel(note)}`} onclick={() => onRemove(note)}><Trash2 aria-hidden="true" /></button>
         </div>
+        <p>{note.text}</p>
       </div>
     {/each}
     {#each findings as { finding, target }, index (`${finding.path}\0${finding.line}\0${finding.text}`)}
@@ -172,16 +172,15 @@
     {#if compose}
       {@const at = places.get('compose')}
       <div class={['note', 'compose', { moved: at?.moved }]} data-card="compose" style={style('compose')}>
-        <h3>Note for {route.tool} <span title={compose.path}>{lineLabel(compose)}{compose.side === 'deletions' ? ' (removed)' : ''}</span></h3>
+        <h3><span title={compose.path}>{lineLabel(compose)}{compose.side === 'deletions' ? ' (removed)' : ''}</span></h3>
         {#if stale}<p class="warning-text">Changes refreshed. Check this line before adding your note.</p>{/if}
-        <textarea bind:this={field} value={draft} readonly={saving} rows="3" placeholder={`What should ${route.tool} change here?`}
+        <textarea bind:this={field} value={draft} readonly={saving} rows="3" placeholder="What should change here?"
           aria-label={`Note for ${route.tool} on ${lineLabel(compose)}`} aria-invalid={empty || undefined} onkeydown={keys}
           oninput={(event) => { empty = false; onDraft(event.currentTarget.value); }}></textarea>
         {#if empty}<p class="warning-text" role="status">Type the note first.</p>{/if}
         <div class="row">
-          <button class="button small strong" disabled={saving} onclick={add}>Add note</button>
+          <button class="button small strong" disabled={saving} onclick={add}>Add note <kbd aria-hidden="true">Enter</kbd></button>
           <button class="button small plain" disabled={saving} onclick={onCancel}>Cancel</button>
-          <span class="keys"><kbd>Enter</kbd> adds</span>
         </div>
       </div>
     {/if}
@@ -191,7 +190,7 @@
       <button class="button wide send-notes" disabled={sending || saving} aria-describedby={unsaved ? 'draft-excluded' : undefined} onclick={() => onSend()}>
         {label}
       </button>
-      {#if unsaved}<p id="draft-excluded" role="status">Your draft won’t be copied. Use Add note to include it.</p>{/if}
+      {#if unsaved}<p id="draft-excluded" role="status">Your draft won’t be copied.</p>{/if}
       <p>{sendHint(route)} <button class="link" disabled={saving || sending} onclick={showPrompt}>Preview prompt</button></p>
     </div>
   {/if}

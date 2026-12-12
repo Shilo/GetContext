@@ -182,6 +182,7 @@
       {#if tree.commit && selected?.tree === tree}
         {@const current = selected}
         {@const name = textOf(current.entry.name)}
+        {@const content = current.entry.kind === 'submodule' ? null : client.file(checkoutId, current.path, bytesOf(tree.commit))}
         <header class="review-pane-header file-header">
           <nav aria-label="File path">
             <ol class="breadcrumbs">
@@ -193,15 +194,24 @@
             </ol>
           </nav>
           <div class="review-pane-meta file-meta">
+            {#if content}
+              {#await content then file}
+                {#if !file.metadata.too_large && !file.metadata.binary && !file.metadata.lfs && file.bytes.length}
+                  <span>{formatSize(file.metadata.size)}{file.metadata.line_endings ? ` · ${endings[file.metadata.line_endings]}` : ''}</span>
+                {/if}
+              {:catch}
+                <!-- The preview reports the read error. -->
+              {/await}
+            {/if}
             <code title={tree.commit}>{tree.commit.slice(0, 8)}</code>
             {#if current.entry.kind === 'symlink'}<span>Symbolic link</span>{/if}
           </div>
         </header>
         <div class="review-pane-scroll">
-          {#if current.entry.kind === 'submodule'}
+          {#if !content}
             <p class="review-pane-message">Submodule at <code>{current.entry.oid}</code></p>
           {:else}
-            {#await client.file(checkoutId, current.path, bytesOf(tree.commit))}
+            {#await content}
               <p class="review-pane-message" role="status">Loading file…</p>
             {:then file}
               {@const metadata = file.metadata}
@@ -219,9 +229,6 @@
               {:else if !file.bytes.length}
                 <p class="review-pane-message">Empty file.</p>
               {:else}
-                <div class="review-pane-meta file-properties">
-                  {formatSize(metadata.size)}{metadata.line_endings ? ` · ${endings[metadata.line_endings]}` : ''}
-                </div>
                 <pre class="review-pane-code">{textOf(file.bytes)}</pre>
               {/if}
             {:catch error}
@@ -273,6 +280,10 @@
     padding: 4px 8px;
   }
   .file-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
     padding-block: 8px;
   }
   .breadcrumbs, .file-meta {
@@ -306,10 +317,7 @@
     color: var(--label);
   }
   .file-meta {
-    margin-top: 4px;
-  }
-  .file-properties {
-    padding: 8px 14px 0;
+    margin-inline-start: auto;
   }
   .file-image {
     display: block;

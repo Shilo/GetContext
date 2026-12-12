@@ -87,7 +87,6 @@
 .mech { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 16px 10px 10px; border: 0; border-radius: 0; border-block: 1px solid var(--rule); background: none; color: var(--ink2); font-size: 13px; text-align: left; font-family: var(--ui); }
 .mech svg { width: 16px; height: 16px; flex: none; }
 .mech:hover { color: var(--ink); }
-.mech .show { text-decoration: underline; text-underline-offset: 3px; }
 .mech .names { flex: 1; min-width: 0; font: 12px var(--code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .generated-files { margin-bottom: 16px; }
 .generated-files .filewrap:first-of-type { margin-top: -1px; }
@@ -126,6 +125,9 @@
   .file .path { font-size: 12px; }
 }
 .note-tip { flex: none; font-size: 12px; font-weight: 400; color: var(--ink2); margin-left: auto; }
+@media (hover: hover) and (pointer: fine) {
+  .note-tip { display: none; }
+}
 .scanning .filewrap.shut { border-bottom: 1px solid var(--rule); }
 .scanning .filewrap.shut .file { background: var(--editor); min-height: 36px; padding-block: 2px; border-radius: 0; }
 .scanning .filewrap.shut .file:hover { background: var(--panel); }
@@ -144,6 +146,5 @@
   .page-bar .tab { padding-inline: 6px; }
 }
 @container (max-width: 620px) {
-  .note-tip { display: none; }
   .scanning .filewrap.shut .kind { display: inline; }
 }

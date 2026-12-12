@@ -1,5 +1,13 @@
 # Project status
 
+## Less text across the workspace, December 12, 2026
+
+[Decisions and ten paired captures](design/QUIETER-SCREENS.md) cover the app after the compact menu change. The baseline at `9e4343b` passed 13 focused browser checks. During iteration the hover assertion initially sampled a line during startup. Waiting for the active checkout and testing the rendered cue resolved that failure. The welcome test now checks that Add folder describes local discovery and linked worktrees.
+
+The final run passed 84 Edge tests in 1.9 minutes with two workers, including pointer, emulated touch, keyboard, notes, file selection, scan coverage and cleanup confirmation. All 68 unit tests passed. Svelte reported zero errors and warnings. The production build passed with the existing large chunk warning. The design scanner flagged one image without a static source. Browse repo sets its blob URL when the preview mounts and revokes it on teardown.
+
+These checks used the frontend fixtures. The native checkout test now checks the dialog's accessible description and passed a syntax check. Native Windows integration and participant testing were outside this pass.
+
 ## Free up space, December 12, 2026
 
 The [new page and five captures](design/CLEANUP.md) replace the inventory-only view. [Research](research/14-agent-cleanup.md) covers agent lifecycles, Git safety and session attribution. The [follow-up review](research/15-cleanup-review.md) records the initial five findings and two more rounds of challenges against the integrated application. Opening the page scans locally. Users can confirm individual items or a batch of NTFS file compression, ordinary linked worktree removal and local branch deletion. History can recreate a branch name at its saved commit. No cleanup ran on user projects.

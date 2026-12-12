@@ -45,6 +45,7 @@
   {#each selectedOnly ? rows : rows.slice(0, limit) as item (item.id)}
     {@const checked = selected.has(item.id)}
     {@const repo = name(item.repository)}
+    {@const detail = item.caution ?? (item.kind === 'build' && canSelect(item) ? null : item.reason)}
     <li class={{ checked }}>
       {#if canSelect(item)}
         <input type="checkbox" aria-label={`Select ${repo} ${label(item)} in ${item.path}`} {disabled}
@@ -60,7 +61,13 @@
                 <span class="context">{item.branch ?? item.path.split(/[\\/]/).slice(-3, -1).join('/')}</span>
               {/if}
             </span>
-            <span class="subtitle">{#if item.origin}<span>{item.origin.session ? `${item.origin.tool} thread` : `Likely ${item.origin.tool}`}</span><span class="dot">·</span>{/if}{item.caution ?? item.reason}</span>
+            {#if item.origin || detail}
+              <span class="subtitle">
+                {#if item.origin}<span>{item.origin.session ? `${item.origin.tool} thread` : `Likely ${item.origin.tool}`}</span>{/if}
+                {#if item.origin && detail}<span class="dot">·</span>{/if}
+                {detail ?? ''}
+              </span>
+            {/if}
           </span>
           {#if item.bytes !== null}
             <span class="size">{item.partial ? '≥ ' : ''}{formatBytes(item.bytes)}</span>
@@ -71,7 +78,7 @@
         </summary>
         <div class="evidence">
           <bdi class="location">{item.path}</bdi>
-          {#if item.caution}<p>{item.reason}</p>{/if}
+          {#if detail !== item.reason}<p>{item.reason}</p>{/if}
           {#if item.repository && item.path !== item.repository}<p>Project <bdi>{item.repository}</bdi></p>{/if}
           {#each item.related as path (path)}<p>Same origin <bdi>{path}</bdi></p>{/each}
           {#if item.oid}

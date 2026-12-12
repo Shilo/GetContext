@@ -249,12 +249,12 @@
 
 <section class="cleanup" aria-labelledby="cleanup-title" bind:this={page}>
   <div class="content">
-    <div class="toolbar-row">
-      <button class="button" onclick={onBack}><ArrowLeft /> Back</button>
-      <button class="button" onclick={(event) => { opener = event.currentTarget; dialog = {}; }} disabled={scanning || preparing}><History /> Cleanup history</button>
-    </div>
     <div class="page-title">
-      <h1 id="cleanup-title" tabindex="-1" bind:this={title}>Free up space</h1>
+      <div class="title-group">
+        <button class="button" aria-label="Back" title="Back" onclick={onBack}><ArrowLeft /></button>
+        <h1 id="cleanup-title" tabindex="-1" bind:this={title}>Free up space</h1>
+      </div>
+      <button class="button" onclick={(event) => { opener = event.currentTarget; dialog = {}; }} disabled={scanning || preparing}><History /> Cleanup history</button>
       {#if scanning}
         <div class="progress-actions">
           {#if progress?.phase === 'branches'}
@@ -263,7 +263,7 @@
           <button class="button bordered" disabled={waiting || discovering || stopping} onclick={stop}>{stopping ? 'Stopping…' : 'Stop scan'}</button>
         </div>
       {:else}
-        <button class="button bordered" disabled={preparing || discoveryBusy} onclick={() => refresh(onRefresh)}><RefreshCw /> Scan again</button>
+        <button class="button bordered" title="Scan again" aria-label="Scan again" disabled={preparing || discoveryBusy} onclick={() => refresh(onRefresh)}><RefreshCw /></button>
       {/if}
     </div>
     <div class="scope-row">
@@ -430,10 +430,10 @@
   .cleanup { height: 100%; overflow-y: auto; container-type: inline-size; display: flex; flex-direction: column; background: var(--editor); scroll-padding-block-start: 96px; }
   .content { width: min(100%, 916px); margin-inline: auto; padding-inline: clamp(16px, 5cqi, 48px); }
   .content { flex: 1; padding-block: 15px 32px; }
-  .toolbar-row, .page-title, .scope-row, .group-heading, .review-bar, .drive, .group-heading label, .protected h2, summary, .opt-in, .search, .empty { display: flex; align-items: center; gap: 8px; }
-  .toolbar-row, .page-title, .scope-row { justify-content: space-between; flex-wrap: wrap; }
-  .toolbar-row { margin: 0 -10px 16px; }
-  .toolbar-row button, .scope-row, .scope-row button, .storage, .group-heading label, .explanation, .scope-body, .empty p { font-size: 13px; color: var(--muted); }
+  .title-group, .page-title, .scope-row, .group-heading, .review-bar, .drive, .group-heading label, .protected h2, summary, .opt-in, .search, .empty { display: flex; align-items: center; gap: 8px; }
+  .page-title, .scope-row { justify-content: space-between; flex-wrap: wrap; }
+  .title-group { margin: 0 auto 0 -10px; }
+  .page-title > .button, .scope-row, .scope-row button, .storage, .group-heading label, .explanation, .scope-body, .empty p { font-size: 13px; color: var(--muted); }
   .scope-row { margin-right: -10px; }
   .scope-row button[aria-expanded=true], .reveal { color: var(--accent); }
   h1 { font-size: 26px; outline: none; }

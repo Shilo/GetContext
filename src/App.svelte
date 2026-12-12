@@ -1022,14 +1022,16 @@
   <main class="main-content" aria-label="Workspace content">
     {#if page === 'settings'}
       <div class="settings-page">
-        <button class="button back-button" onclick={closeSettings}><ArrowLeft /> Back</button>
-        <h1 tabindex="-1" {@attach (node) => { node.focus(); }}>Settings</h1>
+        <header class="settings-title">
+          <button class="button" aria-label="Back" title="Back" onclick={closeSettings}><ArrowLeft /></button>
+          <h1 tabindex="-1" {@attach (node) => { node.focus(); }}>Settings</h1>
+        </header>
 
         {#if desktop}
           <section class="settings-section" aria-labelledby="storage-heading">
             <h2 id="storage-heading">Storage</h2>
             <div class="setting-row">
-              <span>Check worktrees, build files and local branches across projects.</span>
+              <span>Build files, worktrees and local branches</span>
               <button class="button bordered" onclick={showCleanup}>Free up space</button>
             </div>
           </section>
@@ -1236,11 +1238,11 @@
             <p role="status">Repositories will appear as they’re found.</p>
           {:else}
             <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
-            <p>{roots.length ? 'Choose another folder or review your scan folders in Settings.' : 'Choose a parent folder to review changes across projects and linked worktrees, including work from Claude, Codex and T3 Code.'}</p>
+            {#if roots.length}<p>Choose another folder or review your scan folders in Settings.</p>{/if}
             <div class="empty-actions">
               <button class="start-option" onclick={chooseFolder} disabled={choosing} aria-label={choosing ? 'Opening picker…' : 'Add folder'} aria-describedby="local-help">
                 <FolderPlus /><span><strong>{choosing ? 'Opening picker…' : 'Add folder'}</strong>
-                <small id="local-help">Find one or more repositories on this computer.</small></span>
+                <small id="local-help">Find local projects and linked worktrees in a parent folder.</small></span>
               </button>
               <button class="start-option" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()} aria-label="Clone repository" aria-describedby="clone-help">
                 <GitFork /><span><strong>Clone repository</strong>
