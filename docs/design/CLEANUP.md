@@ -1,6 +1,18 @@
 # Free up space
 
-**Settings → Free up space** and the **Ctrl+K** palette open the same page. This keeps the everyday review window unchanged. The page loads separately. In a busy workspace the first question is usually “What takes up space, and what can I safely do about it?”
+Choose **Cleanup** at the bottom of the sidebar or above Settings on the narrow rail. **Settings → Free up space** and the **Ctrl+K** palette open the same page.
+
+## Workspace shortcut
+
+The owner flagged how hard cleanup was to find behind Settings. The [storage research](../research/14-agent-cleanup.md) and [safety review](../research/15-cleanup-review.md) describe why the scan covers multiple repositories and linked checkouts. A button on an individual branch would suggest a narrower scope. Putting it next to Commit would mix storage management with code review. A drive icon with one label in the existing footer leaves the reading area and first-run choices alone.
+
+| [Workspace](screenshots/cleanup-entry/workspace-cleanup.png) | [Cleanup](screenshots/cleanup-entry/cleanup-dark.png) | [Narrow rail](screenshots/cleanup-entry/cleanup-narrow.png) |
+| --- | --- | --- |
+| ![Shortcut beside Settings](screenshots/cleanup-entry/workspace-cleanup.png) | ![Selected shortcut alongside scan results](screenshots/cleanup-entry/cleanup-dark.png) | ![Cleanup above Settings](screenshots/cleanup-entry/cleanup-narrow.png) |
+
+This costs one persistent button. The standard desktop review now has 13 with the sidebar or 11 with the rail. The page still loads on demand. The palette accepts “cleanup”, “clean up”, “disk” and “storage”. Opening the page starts a read-only scan. Clicking the active shortcut keeps the current selection. Back returns to the previous view and focuses the shortcut or the original Settings action. Opening a fresh scan starts with an empty selection.
+
+## Earlier captures
 
 [Dark](screenshots/cleanup-main/cleanup-dark.png) · [Light](screenshots/cleanup-main/cleanup-light.png) · [All folders](screenshots/cleanup-main/cleanup-all.png) · [Branch confirmation](screenshots/cleanup-main/cleanup-confirm.png) · [Narrow window](screenshots/cleanup-main/cleanup-narrow.png)
 

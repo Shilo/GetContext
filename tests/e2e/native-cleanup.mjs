@@ -101,14 +101,12 @@ export async function checkCleanup(page, ipc, fixture, summary) {
   summary.scanWarnings = scan.warnings.length;
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('set_preference', { preference: 'aiDrafts', value: 'off' }));
   await page.reload(wait);
-  const open = async () => {
-    await page.getByRole('button', { name: 'Settings', exact: true }).first().click(wait);
-    await page.getByRole('button', { name: 'Free up space' }).click(wait);
-  };
   const pane = page.getByRole('region', { name: 'Free up space' });
   const complete = () => expect(pane.getByText(/Scan complete · 2 repositories/)).toBeVisible(wait);
   const dialog = page.getByRole('dialog');
-  await open();
+  const shortcut = page.getByRole('button', { name: 'Cleanup', exact: true });
+  await shortcut.click(wait);
+  await expect(shortcut).toHaveAttribute('aria-current', 'page', wait);
   await expect(pane.getByText(/Scan complete · 1 repository/)).toBeVisible(wait);
   const unchangedIndex = fixture.addSplitIndex();
   await pane.getByRole('button', { name: 'Scan again' }).click(wait);
@@ -184,7 +182,9 @@ export async function checkCleanup(page, ipc, fixture, summary) {
   await complete();
   unchangedIndex();
   await page.reload(wait);
-  await open();
+  // The original route also reaches the same saved history after restart.
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click(wait);
+  await page.getByRole('button', { name: 'Free up space' }).click(wait);
   await complete();
   await expect(pane.getByText(thread, { exact: true })).toHaveCount(0);
   await pane.getByRole('button', { name: 'Cleanup history' }).click(wait);

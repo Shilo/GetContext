@@ -140,14 +140,15 @@
 .dense .work-group { margin-top: 7px; }
 .file-count { grid-column: 3; grid-row: 1; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .work[aria-current] .file-count { color: var(--accent); }
-.side-foot { display: flex; align-items: center; padding: 6px 8px; border-top: 1px solid var(--rule); }
+.side-foot { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; border-top: 1px solid var(--rule); }
 .side-foot .button { min-height: 30px; gap: 8px; padding: 4px 12px; }
 .side-foot .button[aria-current="page"] { background: var(--row-selected); color: var(--selected-label); }
 
 .rail { grid-area: rail; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: var(--board); border-right: 1px solid var(--rule); }
 .rail .grow { flex: 1; }
 .rail-button { position: relative; width: 100%; display: grid; justify-items: center; gap: 3px; padding: 8px 0 6px; border: 0; border-radius: 6px; background: none; font-size: 12px; line-height: 14px; color: var(--ink2); }
-.rail-button:hover, .rail-button[aria-current="page"] { background: var(--row-hover); color: var(--ink); }
+.rail-button:hover { background: var(--row-hover); color: var(--ink); }
+.rail-button[aria-current="page"] { background: var(--row-selected); color: var(--selected-label); }
 .badge { position: absolute; top: 2px; right: 8px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--chip-hover); color: var(--ink); font: 600 10px/16px var(--ui); text-align: center; }
 
 /* ── menus under the header ── */

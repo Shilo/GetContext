@@ -1504,6 +1504,47 @@ for (const assist of [undefined, 'Claude Code']) {
 const shot = (info: { outputPath: (name: string) => string }, name: string) =>
   process.env.IGC_SHOTS ? `${process.env.IGC_SHOTS}/${name}` : info.outputPath(name);
 
+test('Cleanup opens directly from the sidebar, rail and command palette without applying changes', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await cleanupTransport(page);
+  await mockTransport(page, true, { theme: 'dark' }, reviewOptions);
+  await page.evaluate(() => window.mock.finish());
+  const entry = page.getByRole('button', { name: 'Cleanup', exact: true });
+  const pane = page.getByRole('region', { name: 'Free up space' });
+  const back = pane.getByRole('button', { name: 'Back' });
+  await expect(page.locator('.work[aria-current]')).toBeVisible();
+  await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
+  await expect(page.locator('.side-foot')).toContainText('Cleanup');
+  await page.screenshot({ path: shot(info, 'workspace-cleanup.png') });
+  await entry.press('Enter');
+  await expect(pane.getByRole('heading', { name: 'Free up space' })).toBeFocused();
+  await expect(entry).toHaveAttribute('aria-current', 'page');
+  await expect(pane.getByText(/Scan complete/)).toBeVisible();
+  const group = pane.getByRole('checkbox', { name: 'Select all · Compress build files' });
+  await expect(group).not.toBeChecked();
+  await group.check();
+  await entry.click();
+  await expect(group).toBeChecked();
+  await page.setViewportSize({ width: 500, height: 640 });
+  await expect(page.locator('.rail')).toContainText('Cleanup');
+  await expect(entry).toHaveAttribute('aria-current', 'page');
+  expect(await entry.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await back.click();
+  await expect(entry).toBeFocused();
+  await expect(page.getByRole('tab', { name: /^Review/ })).toBeVisible();
+  await entry.click();
+  await expect(group).not.toBeChecked();
+  await back.click();
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('searchbox', { name: 'Search commands' });
+  await search.fill('cleanup');
+  await search.press('Enter');
+  await expect(pane.getByText(/Scan complete/)).toBeVisible();
+  await back.click();
+  await expect(entry).toBeFocused();
+  expect(await page.evaluate(() => window.mock.calls)).toEqual([]);
+});
+
 async function openCleanup(page: Page, theme: string, hold: Parameters<typeof cleanupTransport>[1] = false) {
   await cleanupTransport(page, hold);
   await mockTransport(page, true, { theme });
@@ -1631,6 +1672,7 @@ test('cleanup waits for active reads and resumes unfinished Recent work without 
   await expect(pane.getByText(/Scan complete/)).toBeVisible();
   expect(await workReads()).toHaveLength(1);
   await pane.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('button', { name: 'Free up space' })).toBeFocused();
   await expect.poll(workReads).toHaveLength(2);
   const [original, resumed] = await workReads();
   expect(resumed).toEqual(original);
@@ -2114,12 +2156,13 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   const open = await countControls();
   // Catch a future toolbar even when it sits outside the known bar selectors.
   const outsideContent = () => page.locator('.shell button:not(.page-scroll *, .work-list *, .window-controls *):visible').count();
-  expect(await outsideContent()).toBeLessThanOrEqual(12);
+  // One workspace-wide Cleanup shortcut beside Settings, never on a file or checkout.
+  expect(await outsideContent()).toBeLessThanOrEqual(13);
   await page.getByRole('button', { name: 'Hide sidebar' }).click();
   const collapsed = await countControls();
-  expect(await outsideContent()).toBeLessThanOrEqual(10);
+  expect(await outsideContent()).toBeLessThanOrEqual(11);
   console.log('Review control inventory', { open, collapsed });
-  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar)).toEqual([12, 10]);
+  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar)).toEqual([13, 11]);
   await page.getByRole('button', { name: /^Show recent work/ }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Review changes/ })).toBeFocused();

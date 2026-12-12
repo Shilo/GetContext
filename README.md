@@ -25,7 +25,7 @@ A large review opens as a file list when more than eight files are unread. Open 
 
 ## Free up space
 
-Open **Settings → Free up space** or press **Ctrl+K** and choose **Free up space**. The read-only scan covers your project folders, registered worktrees and common agent locations. **Scan locations** lets you add a parent folder or look for local Codex thread IDs for this visit. The app never reads chat text.
+Click **Cleanup** at the bottom of the sidebar or above Settings on the narrow rail. You can also use **Settings → Free up space** or press **Ctrl+K** and search for “cleanup”. The read-only scan covers your project folders, registered worktrees and common agent locations. **Scan locations** lets you add a parent folder or look for local Codex thread IDs for this visit. The app never reads chat text.
 
 Expand a result to check the path, evidence and likely tool. Select individual items or all matches in a group, then review the entire selection before confirming. The app can compress eligible ignored build files on NTFS, permanently remove verified ordinary linked checkouts while keeping their branches, and delete unused merged local branches. **Cleanup history** can recreate a branch at its saved commit while that commit remains on the primary branch. It cannot recover the old reflog.
 

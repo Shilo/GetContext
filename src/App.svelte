@@ -5,7 +5,7 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import {
     ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clipboard, FolderGit2, FolderOpen, FolderPlus,
-    GitBranch, GitFork, PanelLeft, Search, Settings2, SquareTerminal, X,
+    GitBranch, GitFork, HardDrive, PanelLeft, Search, Settings2, SquareTerminal, X,
   } from '@lucide/svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
@@ -121,6 +121,7 @@
   let notice = $state('');
   let clone: ReturnType<typeof CloneRepository>;
   let checkoutTrigger: HTMLButtonElement | undefined = $state();
+  let cleanupButton: HTMLButtonElement | undefined = $state();
   let workButton: HTMLButtonElement | undefined = $state();
   let cloneParent = $state('');
   let selectionRevision = 0;
@@ -802,6 +803,14 @@
     page = 'cleanup';
   }
 
+  async function closeCleanup() {
+    page = cleanupReturnPage;
+    await tick();
+    if (page !== cleanupReturnPage) return;
+    if (page === 'settings') document.getElementById('storage-cleanup')?.focus();
+    else cleanupButton?.focus();
+  }
+
   async function setHidden(repository: Repository, hidden: boolean) {
     try {
       await client.setRepositoryHidden(repository.id, hidden);
@@ -897,8 +906,8 @@
     { label: 'Open in', run: showHandoff, enabled: Boolean(target) },
     { label: sideOpen ? 'Hide sidebar' : 'Show sidebar', run: toggleSidebar, enabled: desktop, shortcut: 'Ctrl+\\' },
     { label: 'Settings', run: showSettings, enabled: desktop },
-    { label: 'Free up space', run: showCleanup, enabled: desktop },
-  ].filter((action) => action.enabled && action.label.toLowerCase().includes(commandQuery.trim().toLowerCase())));
+    { label: 'Free up space', keywords: 'cleanup clean up storage disk', run: showCleanup, enabled: desktop },
+  ].filter((action) => action.enabled && `${action.label} ${action.keywords ?? ''}`.toLowerCase().includes(commandQuery.trim().toLowerCase())));
 
   function openNextReview() {
     if (nextReviewId) openWork(nextReviewId);
@@ -941,6 +950,18 @@
 </script>
 
 <svelte:window onkeydown={handleKeys} />
+
+{#snippet workspaceTools(buttonClass: 'button' | 'rail-button')}
+  {#if desktop}
+    <button class={buttonClass} bind:this={cleanupButton} aria-current={page === 'cleanup' ? 'page' : undefined}
+      title="Free up space across projects" onclick={showCleanup}>
+      <HardDrive /><span>Cleanup</span>
+    </button>
+  {/if}
+  <button class={buttonClass} aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
+    <Settings2 /><span>Settings</span>
+  </button>
+{/snippet}
 
 <div class={['shell', { 'side-collapsed': !sideOpen, welcome: firstRun }]} data-theme={theme} data-colorblind={colorblind}>
   <header class={['toolbar', { 'integrated-toolbar': integratedTitleBar }]}>
@@ -993,12 +1014,12 @@
       selectedId={page === 'review' ? targetId : undefined}
       {checking}
       writing={writingIds}
-      settingsOpen={page === 'settings'}
       onOpen={openWork}
       onSearch={() => picker.show()}
       onHide={() => setSidebar('collapsed')}
-      onSettings={showSettings}
-    />
+    >
+      {@render workspaceTools('button')}
+    </WorkSidebar>
   {:else}
     <nav class="rail" aria-label="Workspace">
       <button
@@ -1013,9 +1034,7 @@
         {#if pendingNotes}<span class="rail-notes">{pendingNotes} {pendingNotes === 1 ? 'note' : 'notes'}</span>{/if}
       </button>
       <span class="grow"></span>
-      <button class="rail-button" aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
-        <Settings2 /><span>Settings</span>
-      </button>
+      {@render workspaceTools('rail-button')}
     </nav>
   {/if}
 
@@ -1032,7 +1051,7 @@
             <h2 id="storage-heading">Storage</h2>
             <div class="setting-row">
               <span>Build files, worktrees and local branches</span>
-              <button class="button bordered" onclick={showCleanup}>Free up space</button>
+              <button id="storage-cleanup" class="button bordered" onclick={showCleanup}>Free up space</button>
             </div>
           </section>
         {/if}
@@ -1111,11 +1130,12 @@
       {#await import('./components/CleanupPane.svelte')}
         <p class="muted" role="status">Opening Free up space…</p>
       {:then module}
-        <module.default onBack={() => { page = cleanupReturnPage; }} onReview={openWork}
+        <module.default onBack={closeCleanup} onReview={openWork}
           {roots} {discoveryIssues} {draftCheckouts} selectedCheckout={targetId} onAdd={chooseFolder}
           onRefresh={() => Promise.all(roots.map((root) => scan(root.id))).then(() => {})}
           discoveryBusy={initializing || scanning} readsBusy={workRunning || readingStatus.size > 0} />
       {:catch}
+        <button class="button" onclick={closeCleanup}><ArrowLeft /> Back</button>
         <p role="alert">Couldn’t open Free up space. Reopen the app to try again.</p>
       {/await}
     {:else if page === 'compare' && target && displayedStatus?.head}

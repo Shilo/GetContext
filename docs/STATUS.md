@@ -1,5 +1,13 @@
 # Project status
 
+## Cleanup shortcut, December 12, 2026
+
+[Placement and captures](design/CLEANUP.md#workspace-shortcut) show the new entry point on the integrated review and cleanup screens. The existing cleanup commit `4378150` is an ancestor of the visual pass `d979c6c`. There are no changes to the Rust cleanup engine or its confirmation dialog since that cleanup commit.
+
+All 85 Edge tests passed, including direct entry, keyboard focus, a resize to 500 px, keeping a selection on a second click, starting a fresh scan empty, and finding the command by “cleanup”. The desktop control inventory was 13 expanded and 11 collapsed. All 68 unit tests passed. Svelte reported zero errors and warnings. The production build passed with the existing chunk-size warning. The cleanup page is still loaded separately.
+
+Both [native WebView2 scenarios](../tests/e2e/README.md) passed on one fresh debug build with zero scan warnings, page errors or console errors. Cleanup opened from the shortcut, stopped for late content and pending feedback, preserved split-index timestamps, then removed two local branches and one ordinary worktree after confirmation. Reopening through Settings restored one branch name from history. Review committed only the chosen file version and recovered a pending note after reload. Both scenarios used isolated profiles and disposable repositories.
+
 ## Less text across the workspace, December 12, 2026
 
 [Decisions and ten paired captures](design/QUIETER-SCREENS.md) cover the app after the compact menu change. The baseline at `9e4343b` passed 13 focused browser checks. During iteration the hover assertion initially sampled a line during startup. Waiting for the active checkout and testing the rendered cue resolved that failure. The welcome test now checks that Add folder describes local discovery and linked worktrees.

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { PanelLeft, Settings2 } from '@lucide/svelte';
-  import { untrack } from 'svelte';
+  import { PanelLeft } from '@lucide/svelte';
+  import { untrack, type Snippet } from 'svelte';
   import WorkList from './WorkList.svelte';
   import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, dirty = $bindable(false), incomplete, onRetry, selectedId, checking, settingsOpen, writing, onOpen, onSearch, onHide, onSettings }: {
+  let { work, dirty = $bindable(false), incomplete, onRetry, selectedId, checking, writing, onOpen, onSearch, onHide, children }: {
     work: RecentWork;
     dirty?: boolean;
     writing?: ReadonlySet<string>;
@@ -13,11 +13,10 @@
     checking: boolean | 'paused';
     incomplete: number;
     onRetry: () => void;
-    settingsOpen: boolean;
     onOpen: (id: string) => void;
     onSearch: () => void;
     onHide: () => void;
-    onSettings: () => void;
+    children: Snippet;
   } = $props();
 
   // Keep the relative order of existing matches while the user navigates.
@@ -38,7 +37,5 @@
     onpointerleave={(event) => { if (!event.currentTarget.matches(':focus-within')) held = undefined; }}>
     <WorkList work={shown} bind:dirty {checking} {incomplete} {onRetry} {selectedId} {writing} {onOpen} {onSearch} />
   </div>
-  <div class="side-foot">
-    <button class="button" aria-current={settingsOpen ? 'page' : undefined} onclick={onSettings}><Settings2 /> Settings</button>
-  </div>
+  <div class="side-foot">{@render children()}</div>
 </aside>
