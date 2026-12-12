@@ -231,7 +231,24 @@ impl std::error::Error for WatchClosed {}
 enum Message {
     Native(notify::Result<Event>),
     Replace(Box<WatchPlan>, SyncSender<()>),
+    Pause([PathBuf; 2], SyncSender<()>),
+    Resume([PathBuf; 2]),
     Wake,
+}
+
+/// Release only our own directory handles while an approved cleanup needs
+/// exclusive access. Restore the live plan on every exit, including errors.
+pub struct WatchPause {
+    commands: SyncSender<Message>,
+    paths: [PathBuf; 2],
+}
+
+impl Drop for WatchPause {
+    fn drop(&mut self) {
+        let _ = self
+            .commands
+            .send(Message::Resume(std::mem::take(&mut self.paths)));
+    }
 }
 
 /// Owns the native backend and its batching thread. Dropping the service stops the
@@ -282,6 +299,7 @@ impl WatchService {
                         debounce: Debouncer::default(),
                         backend: None,
                         watches: BTreeMap::new(),
+                        paused: BTreeMap::new(),
                         interval,
                     };
                     worker.replace(plan);
@@ -307,6 +325,19 @@ impl WatchService {
             .send(Message::Replace(Box::new(plan), ack))
             .map_err(|_| WatchClosed)?;
         applied.recv().map_err(|_| WatchClosed)
+    }
+
+    pub fn pause_checkout(&self, checkout: &Path, admin: &Path) -> Result<WatchPause, WatchClosed> {
+        let paths = [checkout.to_owned(), admin.to_owned()];
+        let (ack, applied) = mpsc::sync_channel(1);
+        self.commands
+            .send(Message::Pause(paths.clone(), ack))
+            .map_err(|_| WatchClosed)?;
+        applied.recv().map_err(|_| WatchClosed)?;
+        Ok(WatchPause {
+            commands: self.commands.clone(),
+            paths,
+        })
     }
 
     pub fn shutdown(mut self) {
@@ -401,6 +432,7 @@ struct Worker {
     debounce: Debouncer,
     backend: Option<RecommendedWatcher>,
     watches: BTreeMap<PathBuf, DirectoryIdentity>,
+    paused: BTreeMap<PathBuf, usize>,
     interval: Duration,
 }
 
@@ -438,6 +470,25 @@ impl Worker {
                         self.replace(*plan);
                     }
                     let _ = ack.send(());
+                }
+                Ok(Message::Pause(paths, ack)) => {
+                    for path in paths {
+                        *self.paused.entry(path).or_default() += 1;
+                    }
+                    self.sync_watches();
+                    let _ = ack.send(());
+                }
+                Ok(Message::Resume(paths)) => {
+                    for path in paths {
+                        if let Some(count) = self.paused.get_mut(&path) {
+                            *count -= 1;
+                            if *count == 0 {
+                                self.paused.remove(&path);
+                            }
+                        }
+                    }
+                    self.sync_watches();
+                    self.reconcile(ReconcileReason::PlanChanged);
                 }
                 Ok(Message::Wake) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -514,6 +565,9 @@ impl Worker {
         for path in targets {
             if self.stopping.load(Ordering::Acquire) {
                 break;
+            }
+            if self.paused.contains_key(path) {
+                continue;
             }
             if path
                 .ancestors()

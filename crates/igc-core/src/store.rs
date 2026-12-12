@@ -132,7 +132,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=7).contains(&version) {
+        if !(0..=8).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -234,6 +234,15 @@ impl Store {
             migration.execute_batch(
                 "ALTER TABLE review_notes ADD COLUMN source TEXT CHECK (source IS NULL OR source = 'claude');
                  PRAGMA user_version = 7;",
+            )?;
+        }
+        if version < 8 {
+            migration.execute_batch(
+                "CREATE TABLE cleanup_log (
+                     id TEXT NOT NULL UNIQUE,
+                     metadata TEXT NOT NULL
+                 );
+                 PRAGMA user_version = 8;",
             )?;
         }
         migration.commit()?;
@@ -442,6 +451,32 @@ impl Store {
                 row.get(0)
             })
             .optional()
+    }
+
+    /// Recovery metadata only. Record the intent before touching Git, so a
+    /// crash between the change and its receipt cannot erase the branch tip.
+    pub fn save_cleanup(&self, id: &str, metadata: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO cleanup_log (id,metadata) VALUES (?1,?2)
+             ON CONFLICT(id) DO UPDATE SET metadata=excluded.metadata",
+            params![id, metadata],
+        )?;
+        Ok(())
+    }
+
+    pub fn cleanup_entry(&self, id: &str) -> Result<String> {
+        self.db.query_row(
+            "SELECT metadata FROM cleanup_log WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+    }
+
+    pub fn cleanup_history(&self, offset: u32) -> Result<Vec<String>> {
+        self.db
+            .prepare("SELECT metadata FROM cleanup_log ORDER BY rowid DESC LIMIT 50 OFFSET ?1")?
+            .query_map([offset], |row| row.get(0))?
+            .collect()
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
@@ -729,6 +764,27 @@ mod tests {
         )?;
         assert_eq!(store.notes("one")?.last(), Some(&kept));
         assert_eq!(kept.from, Some(NoteFrom::Claude));
+        Ok(())
+    }
+
+    #[test]
+    fn cleanup_history_survives_restart_and_keeps_attempt_order() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("history.db");
+        {
+            let store = Store::open(&path).unwrap();
+            for id in 0..51 {
+                store.save_cleanup(&id.to_string(), &format!("pending {id}"))?;
+            }
+            store.save_cleanup("0", "restored")?;
+        }
+        let store = Store::open(&path).unwrap();
+        let latest = store.cleanup_history(0)?;
+        assert_eq!(latest.len(), 50);
+        assert_eq!(latest[0], "pending 50");
+        assert_eq!(store.cleanup_history(50)?, ["restored"]);
+        assert_eq!(store.cleanup_entry("0")?, "restored");
+        assert!(store.cleanup_entry("missing").is_err());
         Ok(())
     }
 

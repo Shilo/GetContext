@@ -1,8 +1,11 @@
 //! Read-only cleanup inventory. Eligibility is evidence from a scan, never a
 //! token authorizing a later filesystem operation.
 
+pub mod compress;
 mod filesystem;
+pub mod origin;
 mod registration;
+pub mod volume;
 
 pub use registration::{Registration, RegistrationParseError, parse_registrations};
 
@@ -19,6 +22,10 @@ pub enum Tool {
     Claude,
     Codex,
     T3,
+    T3Local,
+    Cursor,
+    Grok,
+    OpenCode,
 }
 
 /// An explicitly configured worktree storage root, never an agent app-data
@@ -512,8 +519,8 @@ fn tool_for_path(path: &Path, roots: &[(PathBuf, Tool)]) -> Option<Tool> {
 impl Tool {
     fn depth(self) -> usize {
         match self {
-            Self::Claude => 1,
-            Self::Codex | Self::T3 => 2,
+            Self::Claude | Self::T3Local => 1,
+            Self::Codex | Self::T3 | Self::Cursor | Self::Grok | Self::OpenCode => 2,
         }
     }
 }
@@ -664,8 +671,7 @@ impl Checkout {
                 self.reasons.insert(Reason::AncestryUnknown);
             }
         }
-        if !evidence.external_removal_supported || matches!(self.tool, Some(Tool::T3 | Tool::Codex))
-        {
+        if !evidence.external_removal_supported || self.tool.is_some() {
             self.reasons.insert(Reason::ToolLifecycleUnverified);
         }
         if self.reasons.is_empty() {

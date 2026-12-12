@@ -13,7 +13,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Wdk::Foundation::OBJECT_ATTRIBUTES;
 use windows_sys::Wdk::Storage::FileSystem::{
     FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT,
-    FILE_SYNCHRONOUS_IO_NONALERT, NtCreateFile,
+    FILE_SYNCHRONOUS_IO_NONALERT, FileEaInformation, NtCreateFile, NtQueryInformationFile,
 };
 use windows_sys::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError,
@@ -93,7 +93,7 @@ pub enum StopReason {
     },
 }
 
-type Checked<T> = Result<T, StopReason>;
+pub(crate) type Checked<T> = Result<T, StopReason>;
 
 impl RemovalStop {
     fn at(path: &Path, reason: StopReason) -> Self {
@@ -114,7 +114,7 @@ struct Staged {
     children: BTreeMap<PathBuf, BTreeSet<OsString>>,
 }
 
-const DIRECTORY_ACCESS: u32 = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES;
+pub(crate) const DIRECTORY_ACCESS: u32 = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES;
 
 /// Removes only the verified file entries. Every directory survives.
 ///
@@ -355,7 +355,7 @@ fn open_entry(parent: &File, path: &Path, directory: bool) -> Checked<File> {
     )
 }
 
-fn open_native(
+pub(crate) fn open_native(
     parent: Option<&File>,
     name: &OsStr,
     access: u32,
@@ -410,7 +410,7 @@ fn open_native(
     Ok(unsafe { File::from_raw_handle(handle) })
 }
 
-fn verify_volume(file: &File) -> Checked<OsString> {
+pub(crate) fn verify_volume(file: &File) -> Checked<OsString> {
     let handle = file.as_raw_handle();
     let mut filesystem = [0_u16; 32];
     let success = unsafe {
@@ -442,7 +442,7 @@ fn verify_volume(file: &File) -> Checked<OsString> {
     Ok(name)
 }
 
-fn final_name(file: &File) -> Checked<OsString> {
+pub(crate) fn final_name(file: &File) -> Checked<OsString> {
     let mut buffer = vec![0_u16; 512];
     loop {
         let length = unsafe {
@@ -482,7 +482,7 @@ macro_rules! query {
     }};
 }
 
-fn identity(file: &File) -> Checked<FileIdentity> {
+pub(crate) fn identity(file: &File) -> Checked<FileIdentity> {
     let info = query!(file, FileIdInfo, FILE_ID_INFO)?;
     Ok(FileIdentity {
         volume_serial: info.VolumeSerialNumber,
@@ -490,7 +490,7 @@ fn identity(file: &File) -> Checked<FileIdentity> {
     })
 }
 
-fn verify_type(file: &File, directory: bool) -> Checked<()> {
+pub(crate) fn verify_type(file: &File, directory: bool) -> Checked<()> {
     let attributes = query!(file, FileAttributeTagInfo, FILE_ATTRIBUTE_TAG_INFO)?.FileAttributes;
     if attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
         return Err(StopReason::ReparsePoint);
@@ -547,7 +547,27 @@ fn verify_digest(mut file: &File, expected: &ArtifactFile) -> Checked<()> {
     Ok(())
 }
 
-fn verify_unnamed_stream(file: &File, logical_bytes: u64) -> Checked<()> {
+pub(crate) fn no_extended_attributes(file: &File) -> bool {
+    let mut io = IO_STATUS_BLOCK::default();
+    let mut size = 0u32;
+    // SAFETY: A synchronous handle and a live FILE_EA_INFORMATION output
+    // (one ULONG). Any unsupported or incomplete response fails closed.
+    let result = unsafe {
+        NtQueryInformationFile(
+            file.as_raw_handle(),
+            &mut io,
+            (&raw mut size).cast(),
+            size_of::<u32>() as u32,
+            FileEaInformation,
+        )
+    };
+    result == 0 && io.Information == size_of::<u32>() && size == 0
+}
+
+pub(crate) fn verify_unnamed_stream(file: &File, logical_bytes: u64) -> Checked<()> {
+    if !no_extended_attributes(file) {
+        return Err(StopReason::ContentsChanged);
+    }
     // An oversized stream list is also a rejection. No data from a named
     // NTFS stream is covered by the caller's SHA-256 of the unnamed stream.
     let mut buffer = [0_u64; 64];
@@ -626,7 +646,11 @@ fn check_listing(
     Ok(())
 }
 
-fn query_buffer(file: &File, class: FILE_INFO_BY_HANDLE_CLASS, buffer: &mut [u64]) -> Checked<()> {
+pub(crate) fn query_buffer(
+    file: &File,
+    class: FILE_INFO_BY_HANDLE_CLASS,
+    buffer: &mut [u64],
+) -> Checked<()> {
     let ok = unsafe {
         GetFileInformationByHandleEx(
             file.as_raw_handle(),
@@ -656,11 +680,11 @@ impl AlignedBytes for [u64] {
     }
 }
 
-fn field(bytes: &[u8], offset: usize) -> u32 {
+pub(crate) fn field(bytes: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
-fn wide_name(bytes: &[u8], offset: usize, length: usize) -> Checked<OsString> {
+pub(crate) fn wide_name(bytes: &[u8], offset: usize, length: usize) -> Checked<OsString> {
     let tail = bytes.get(offset..).ok_or_else(invalid_buffer)?;
     let name = tail
         .get(..length)

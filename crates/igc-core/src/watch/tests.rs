@@ -199,6 +199,7 @@ fn replacement_preserves_both_debounced_and_published_topology() {
         debounce: Debouncer::default(),
         backend: None,
         watches: BTreeMap::new(),
+        paused: BTreeMap::new(),
         interval: DEFAULT_RECONCILE,
     };
     let published = Invalidation::Discovery(PathBuf::from("published"));
@@ -295,6 +296,30 @@ fn generated_storm_stays_quiet_and_next_write_is_seen() {
 }
 
 #[test]
+fn resuming_a_checkout_reconciles_and_restores_its_watch() {
+    let temp = TempDir::new().unwrap();
+    let root = make_dir(temp.path().join("linked"));
+    let common = make_dir(temp.path().join("repo/.git"));
+    let admin = make_dir(common.join("worktrees/linked"));
+    let paths = CheckoutPaths::new(&root, &admin, &common).unwrap();
+    let mut plan = WatchPlan::default();
+    plan.add_checkout(paths.clone());
+    let (service, changes) = WatchService::start(plan).unwrap();
+    await_change(&changes, &PLAN_CHANGED);
+    let lease = service
+        .pause_checkout(paths.checkout(), paths.git_dir())
+        .unwrap();
+    drop(lease);
+    await_change(&changes, &PLAN_CHANGED);
+    fs::write(root.join("edit.txt"), "visible again").unwrap();
+    await_change(
+        &changes,
+        &Invalidation::Checkout(paths.checkout().into(), CheckoutChange::Worktree),
+    );
+    service.shutdown();
+}
+
+#[test]
 fn retries_missing_watch_and_emits_periodic_reconciliation() {
     let fixture = TempDir::new().unwrap();
     let root = make_dir(fixture.path().join("root"));
@@ -374,6 +399,7 @@ fn reports_rescan_and_queue_overflow_even_without_a_path() {
         debounce: Debouncer::default(),
         backend: None,
         watches: BTreeMap::new(),
+        paused: BTreeMap::new(),
         interval: DEFAULT_RECONCILE,
     };
     let commands = worker.ingress.tx.clone();

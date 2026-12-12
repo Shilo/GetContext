@@ -1,5 +1,7 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
+pub mod cleanup_branches;
+pub mod cleanup_trees;
 #[cfg(windows)]
 pub mod clone;
 pub mod commit;
@@ -216,6 +218,29 @@ impl Git {
         self.version
     }
 
+    /// Fixed local reads for cleanup. Keep all paths and tags so hidden entries
+    /// and case variants cannot slip past a directory pathspec. Pass the name
+    /// as data on stdin, never as a Git option.
+    #[cfg(windows)]
+    pub(crate) fn compression_index(
+        &self,
+        cwd: &Path,
+        directory: &Path,
+    ) -> Result<(Vec<u8>, Vec<u8>), GitError> {
+        let started = Instant::now();
+        self.check_old_partial_clone(cwd, started)?;
+        let mut command = background_command(&self.executable, cwd);
+        command.args(["ls-files", "--stage", "-v", "-z", "--full-name"]);
+        let index = run(&mut command, "ls-files", started)?.checked("ls-files", cwd)?;
+        let mut command = background_command(&self.executable, cwd);
+        command.args(["check-ignore", "--verbose", "-z", "--stdin"]);
+        let mut input = directory.as_os_str().as_encoded_bytes().to_owned();
+        input.push(0);
+        let rule = run_bounded(&mut command, "check-ignore", started, 65536, Some(input))?
+            .checked("check-ignore", cwd)?;
+        Ok((index, rule))
+    }
+
     fn probe(executable: PathBuf) -> Result<Self, GitError> {
         let cwd = executable
             .parent()
@@ -237,6 +262,41 @@ impl Git {
             executable,
             version,
         })
+    }
+
+    /// Match possible local clones without exporting remote URLs (which can
+    /// contain credentials). Use a fresh key for each scan. Relative paths and
+    /// multiple origins cannot identify the same target across repositories.
+    pub fn cleanup_origin_key(
+        &self,
+        cwd: &Path,
+        key: &std::collections::hash_map::RandomState,
+    ) -> Option<u64> {
+        use std::hash::BuildHasher;
+        let mut command = background_command(&self.executable, cwd);
+        command.args([
+            "config",
+            "--local",
+            "--no-includes",
+            "-z",
+            "--get-all",
+            "remote.origin.url",
+        ]);
+        let label = "read local origin";
+        let output = run(&mut command, label, Instant::now())
+            .ok()?
+            .checked(label, cwd)
+            .ok()?;
+        let url = output.strip_suffix(&[0])?;
+        if url.contains(&0)
+            || url.len() > 4096
+            || ![b"https://".as_slice(), b"ssh://", b"git@", b"git://"]
+                .iter()
+                .any(|prefix| url.starts_with(prefix))
+        {
+            return None;
+        }
+        Some(key.hash_one(url))
     }
 
     /// Runs an allowlisted local query and returns its stdout verbatim.
