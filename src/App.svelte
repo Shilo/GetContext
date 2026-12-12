@@ -908,7 +908,7 @@
           <GitBranch />
           <span class="branch">{#if branchSlash}<span class="prefix">{targetName.slice(0, branchSlash)}</span>{/if}{targetName.slice(branchSlash)}</span>
           {#if !targetBranch}<span class="detached">No branch</span>{/if}
-          <ChevronDown /><kbd>Ctrl P</kbd>
+          <ChevronDown />
         </button>
         {#if target.checkout.tool}<span class="where">{toolNames[target.checkout.tool]}</span>{/if}
         {#if where}<span class="where">{where}</span>{/if}

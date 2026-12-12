@@ -1,5 +1,23 @@
 # Project status
 
+## Simpler review, December 12, 2026
+
+[Decisions and comparison](design/QUIET-REVIEW.md) · [Research](research/16-review-clutter.md) · [14 new captures](design/screenshots/quiet-review/) · [First-click exercise](design/first-click.html)
+
+| Check | Evidence |
+| --- | --- |
+| Visual budget | 12 persistent buttons with the sidebar and 10 with the rail. The reading area begins at y = 92 px in both themes at 1440 × 900, gaining 43 px. Busy workspaces still add a filter field. The wide fixture counts the split button as two. |
+| Static and unit | Svelte check found zero errors and warnings. The official Svelte autofixer returned zero issues across eleven changed components. Impeccable detect found no violations in the changed frontend sources. Vitest passed 64 tests. Vite and the embedded Tauri debug build succeeded. No Rust source changed or Rust library suite rerun. |
+| Browser | 64 distinct Edge tests passed across the full run and focused follow-up. The full run passed 63. One assertion expected a removed sparkle. It now verifies the accessible writer description, disclosure and actual draft and commit calls. The 10 affected follow-up scenarios passed. Checks include the first-click page with synthetic clicks, resizing across 500–1440 px after the sidebar responds, count switching, avoiding accidental writes and rapid menu reopening. |
+| Native review | The [37-worktree test](design/QUIET-REVIEW.md#measurement) passed in WebView2 with zero scan warnings, console or page errors. After removing the redundant handoff badge, the final rebuild passed the focused two-repository native test with one detached checkout. Welcome and rendered review resources totaled 110,029 and 919,204 gzip-equivalent bytes respectively. Vite still warns about large deferred chunks. |
+| Live subscriptions | In a disposable repository with a local bare origin, the actual Claude Code and Codex subscription routes produced two commits via the UI and two PR drafts through IPC. Claude Code review flagged the cents problem in cart.ts. The harness reached review after checking a mismatched route, Stop and an edit during drafting. The branch contained only the two expected commits. No hosted repository or PR was created. |
+
+The live subscription run used a build before the final menu race and handoff badge fixes. Both writers used the existing signed-in tools and synthetic file changes. The fixture's app commits inherited the machine's Git author identity locally. The harness now pins the fixture identity for future runs. No API keys were added or replaced. No real user repository was used as an AI fixture.
+
+The live command exited with a teardown error after the provider checks. Git rejected a working-tree stash command on the bare origin. The corrected check uses refs on both repositories and validates discarded draft content. Running the corrected checks against the retained fixture verified the working file, actual branch commits, unreferenced draft, worktree registration and empty stash refs before cleanup. The fixture was removed. The provider calls were not repeated after that fix. A rebuild attempted while the executable was still open hit a Windows file lock. Rebuilding after exit succeeded.
+
+The resizing check initially sampled the old sidebar width while the window was transitioning. It now waits for the expected rail or sidebar and still tests horizontal overflow. Quickly pressing Escape and Shift+F10 exposed an earlier close event erasing the newly opened dialog. The affected controls now ignore close events while open. Independent user results, Narrator and display scaling remain open. See the [test protocol](research/16-review-clutter.md#protocol-for-people).
+
 ## Worktree reader, December 12, 2026
 
 [Layout comparison](design/WORKTREE-READER.md) · [Research](research/15-review-layout.md) · [21 Edge captures](design/screenshots/worktree-reader/) · [Windows fixture](../tests/e2e/worktree-scale.mjs)

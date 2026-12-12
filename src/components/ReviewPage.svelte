@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { ArrowRight, ListTree, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
+  import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
-  import { innerWidth } from 'svelte/reactivity/window';
   import type { WorkRow } from '../recent-work';
   import ReviewOutline from './ReviewOutline.svelte';
   import AiHelp from './AiHelp.svelte';
@@ -23,11 +22,10 @@
   import { fromClaude, lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
   import type { Note, NoteTarget, PromptContext } from '../notes';
   import type { NotesClient } from '../notes-client';
-  import { toolLetter } from '../recent-work';
   import {
     chipText, doneMessage, nextUnread, plural, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
-  import type { Entry, Section, ReadingPlace } from '../review-page';
+  import type { Entry, Section, ReadingPlace, ReviewMenu } from '../review-page';
   import '../review-page.css';
   import '../notes.css';
   import '../ai-review.css';
@@ -49,7 +47,7 @@
     onRefresh: () => void;
     onPage: (origin: string, version: number, update: (page: ReviewPage) => ReviewPage) => ReviewPage | undefined;
     notify: (message: string) => void;
-    tabs: Snippet;
+    tabs: Snippet<[ReviewMenu?]>;
     nextReview: WorkRow | undefined;
     onNextReview: () => void;
     actions?: Snippet;
@@ -95,7 +93,6 @@
   const blocks: Record<string, ReturnType<typeof FileBlock>> = $state({});
   let scroller = $state<HTMLElement>();
   let menu: HTMLDialogElement;
-  let chip: HTMLButtonElement | undefined = $state();
   let menuPlace = $state('');
   let menuOpen = $state(false);
   let at = $state<string | undefined>(resume?.at);
@@ -576,8 +573,7 @@
     }
   }
 
-  function showMenu() {
-    if (!chip) return;
+  function showMenu(chip: HTMLButtonElement) {
     menuPlace = under(chip, 460);
     menuOpen = true;
     menu.showModal();
@@ -594,7 +590,10 @@
 
 <div class={['review-page', { reading: unreadNow.length > 0 || hasNotes }]}>
   <div class="page-bar">
-    {@render tabs()}
+    {@render tabs(page.sections.length ? {
+      show: showMenu, expanded: menuOpen, current: chipLabel || 'Generated files',
+      total: order.length, revised: revised.length,
+    } : undefined)}
     <span class="grow"></span>
     {#if (aiTool || walkTool) && (unreadNow.length || aiState?.busy)}
       <AiHelp reviewTool={aiTool} {walkTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
@@ -604,35 +603,6 @@
     {/if}
     {@render actions?.()}
   </div>
-
-  {#if page.sections.length}
-    <nav class="reading-bar" aria-label="Changes overview">
-      <button class="chip quiet file-chip" bind:this={chip} aria-haspopup="dialog" aria-controls="file-menu"
-        title={`Find a changed file · ${chipLabel || 'Generated files'} · J and K step through files`} onclick={showMenu}>
-        <ListTree /><span>{(innerWidth.current ?? 0) <= 1120 ? 'Overview' : chipLabel || 'Generated files'}</span><ChevronDown />
-      </button>
-      {#if order.length}
-        <span class="progress-count">
-          <progress max={order.length} value={order.length - unreadNow.length} aria-label="Review progress"></progress>
-          {order.length - unreadNow.length} of {order.length} reviewed</span>
-      {/if}
-      <span class="reading-scope" title={page.base ?? undefined}>{page.base ? `Against ${page.base}` : 'Recent changes'}</span>
-      <span class="grow"></span>
-      {#if !walk && revised.length}
-        <button class="revisit" onclick={revisit}>Revisit {plural(revised.length, 'changed file')}</button>
-      {/if}
-      {#if !walk && !hasNotes && unreadNow.length && (order.length > 3 || scan)}
-        <button class="scan-toggle" aria-pressed={scan} onclick={toggleScan}>
-          {scan ? 'Expand unread diffs' : 'Scan file names'}
-        </button>
-      {/if}
-      {#if destination}
-        <button class="next-unread" onclick={goUnread} aria-keyshortcuts="N" title={`${destination.path} · N`}>
-          {startHere ? 'Open unread' : 'Next unread'}<ArrowRight />
-        </button>
-      {/if}
-    </nav>
-  {/if}
 
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
@@ -673,7 +643,7 @@
             {#if section.sha}<span class="sha">{section.sha}</span>{/if}
           </button>
           {#if section === list[0] && open && !hasNotes && !scan && !walk && !complete}
-            <span class="note-tip">Click a line to leave a note for {route.tool}.</span>
+            <span class="note-tip">Click a line to leave a note</span>
           {/if}
         </h2>
         {#if open}
@@ -754,7 +724,7 @@
           onAi(checkoutId, (state) => dismiss(state, finding));
           // The card goes from under the pointer, so its line lets go too.
           if (lit && sameTarget(lit, findingTarget(finding, deletedPaths.has(finding.path)))) lit = undefined;
-        }} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
+        }} {compose} {route} {layout} {anchor} {sending}
         draft={editing?.text ?? ''} stale={Boolean(editing && editing.revision !== revision)}
         onDraft={(text) => { if (editing) drafts.set(originId, { ...editing, text }); }}
         onAdd={addNote} onCancel={() => { const target = compose; drafts.delete(originId); if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
@@ -775,9 +745,25 @@
 </div>
 
 <dialog bind:this={menu} class="work-pop wide file-menu" id="file-menu" aria-label="Files in this review" style={menuPlace}
-  onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
+  onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
-    <ReviewOutline {list} current={current?.key} base={page.base} onChoose={choose} />
+    <ReviewOutline {list} current={current?.key} base={page.base} onChoose={choose}>
+      {#snippet actions()}
+        {#if destination}
+          <button class="next-unread" onclick={() => { menu.close(); goUnread(); }} aria-keyshortcuts="N" title={destination.path}>
+            {startHere ? 'Open unread' : 'Next unread'} <kbd aria-hidden="true">N</kbd>
+          </button>
+        {/if}
+        {#if !walk && revised.length}
+          <button class="revisit" onclick={() => { menu.close(); revisit(); }}>Revisit {plural(revised.length, 'changed file')}</button>
+        {/if}
+        {#if !walk && !hasNotes && unreadNow.length && (order.length > 3 || scan)}
+          <button aria-pressed={scan} onclick={() => { menu.close(); toggleScan(); }}>
+            {scan ? 'Expand unread diffs' : 'Scan file names'}
+          </button>
+        {/if}
+      {/snippet}
+    </ReviewOutline>
   {/if}
 </dialog>

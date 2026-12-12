@@ -400,7 +400,7 @@
     <span class="go">
       <button class="go-main commit-button" onclick={() => commit()}
         title={commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
-        {#if commitTool}<Sparkles />{/if} Commit {plural(step.files, 'file')}
+        Commit {plural(step.files, 'file')}
       </button>
       <button class="caret" aria-label="Other ways to commit" title="Choose files, write a message, or commit and push" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>
     </span>
@@ -450,7 +450,7 @@
 {/if}
 
 <dialog bind:this={menu} class="work-pop step-menu" aria-label="Other ways to do this" style={menuPlace}
-  onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
+  onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
     <div class="pop-content">

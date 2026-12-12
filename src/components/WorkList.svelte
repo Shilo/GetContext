@@ -42,17 +42,15 @@
 
 {#snippet workRow(row: WorkRow)}
   <button
-    class={['work', { unread: row.toReview > 0, detailed: row.detail.length > 25 }]}
+    class={['work', { unread: row.toReview > 0 }]}
     aria-current={row.id === selectedId ? 'true' : undefined}
-    title={[row.tool ? toolNames[row.tool] : '', writing.has(row.id) ? 'files changed recently' : '', dense ? row.when : '', dense ? row.detail : '', row.path].filter(Boolean).join(' · ')}
+    title={[row.tool ? toolNames[row.tool] : '', writing.has(row.id) ? 'files changed recently' : '', row.when, row.detail, row.path].filter(Boolean).join(' · ')}
     onclick={() => onOpen(row.id)}
   >
     <span class={['tool', row.letter ? row.letter.toLowerCase() : 'n']} aria-hidden="true">{#if row.letter}{row.letter}{:else}<GitBranch />{/if}</span>
     <span class="name">{row.name}{#if row.branchless}<span class="qual">&nbsp;· no branch</span>{/if}</span>
     {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>just changed</span>{:else}<span class="when">{row.when}</span>{/if}
-    {#if dense && !writing.has(row.id)}
-      <span class="file-count" aria-hidden="true">{dirty ? row.uncommitted : row.toReview}</span>
-    {/if}
+    <span class="file-count" aria-hidden="true">{dirty ? row.uncommitted : row.toReview}</span>
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
     {#if row.tool}<span class="tool-name">{toolNames[row.tool]}</span>{/if}
     {#if row.noteCount}<span class="pending"><MessageSquareText />{row.noteCount} {row.noteCount === 1 ? 'note' : 'notes'} to share</span>{/if}
@@ -88,7 +86,7 @@
 </div>
 <div class={['work-list', { dense }]}>
   {#if groups.length}
-    <p class="filter-scope">{dirty ? 'All folders with local edits' : `Folders active in the last ${RECENT_WORK_DAYS} days`}{#if dense}<span>Files</span>{/if}</p>
+    <p class="filter-scope">{dirty ? 'All local edits' : `Last ${RECENT_WORK_DAYS} days`}<span>Files</span></p>
   {/if}
   {#if incomplete}
     <p class="side-note partial" role="status">

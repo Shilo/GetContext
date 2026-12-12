@@ -39,6 +39,10 @@ The `--read-only-root` mode switches off the fixture write scenarios and uses is
 
 ## AI routes in the native app
 
+For an authorized run with only the two installed subscriptions, use `node tests/e2e/native-ai.mjs --subscriptions-only --exe <debug.exe>` in the dedicated temporary environment. The app submits synthetic checkout changes and branch context to the configured Claude Code and Codex subscription routes. Claude also reviews the synthetic checkout. Both routes can consume plan usage. The remote is local. No PR is published. This mode skips key writes, invalid-key checks, OpenCode and model-error checks. The mismatched-route refusal is local. Cleanup checks the fixture for links, unexpected Git state, worktrees and unrecognized edits before removal.
+
+The broader suite below exercises keyed routes as well.
+
 ```powershell
 node tests/e2e/native-ai.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe
 # Fewer routes: --routes claude-subscription,api:deepseek:deepseek-flash --reviewers claude-subscription

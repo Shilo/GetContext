@@ -1,6 +1,14 @@
 import type { PageFile, PageSection, PatchScope, ReviewIdentity, ReviewPage, ViewedState } from './review-client';
 import { textOf } from './review-client';
 
+export interface ReviewMenu {
+  show: (anchor: HTMLButtonElement) => void;
+  expanded: boolean;
+  current: string;
+  total: number;
+  revised: number;
+}
+
 /** Lightweight session state. Never keep a diff, blob or viewer alive across checkouts. */
 export interface ReadingPlace {
   revision: number;

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { Check, FileDiff, Search } from '@lucide/svelte';
   import { toRead } from '../review-page';
   import type { Section } from '../review-page';
 
-  let { list, current, base, onChoose }: {
+  let { list, current, base, actions, onChoose }: {
     list: Section[];
+    actions: Snippet;
     current: string | undefined;
     base: string | null;
     onChoose: (key: string) => void;
@@ -43,6 +45,7 @@
       }} /></label>
     <button class="only" aria-pressed={unreadOnly} onclick={() => { unreadOnly = !unreadOnly; }}>Unread only</button>
   </div>
+  <div class="actions">{@render actions()}</div>
   <div class="entries">
     {#each matches as section (section.key)}
       <h2 title={section.title}>{section.title}</h2>
@@ -61,7 +64,7 @@
       <p role="status">No matching files</p>
     {/each}
   </div>
-  <div class="hint"><kbd>J</kbd> <kbd>K</kbd> Step between files <kbd>N</kbd> Next unread</div>
+  <div class="hint"><kbd>J</kbd> <kbd>K</kbd> Step between files</div>
 </div>
 
 <style>
@@ -80,6 +83,12 @@
   label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; margin: 0; padding-inline: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--editor); }
   input { min-width: 0; flex: 1; height: 32px; background: transparent; border: none; color: var(--ink); }
   input::placeholder { color: var(--ink2); }
+  .actions { display: flex; flex-wrap: wrap; gap: 2px; padding-inline: 12px; }
+  .actions:empty { display: none; }
+  .actions :global(button) { display: flex; align-items: center; gap: 6px; border: none; border-radius: 4px; background: none; color: var(--ink2); padding: 6px; min-height: 30px; }
+  .actions :global(.next-unread) { color: var(--accent); font-weight: 600; }
+  .actions :global(.revisit) { color: var(--amber-text); }
+  .actions :global(button:hover) { background: var(--row-hover); }
   .entries { min-height: 0; overflow-y: auto; padding: 0 8px 12px; scrollbar-width: thin; }
   h2 { margin: 14px 10px 5px; font-size: 13px; color: var(--ink); }
   button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; text-align: left; background: transparent; border: none; border-radius: 6px; font-size: 12px; }
@@ -94,4 +103,8 @@
   .kind[data-kind="deleted"] { color: var(--remove-text); }
   .hint { display: flex; gap: 7px; align-items: flex-start; border-top: 1px solid var(--rule); margin: 0 16px; padding: 14px 2px; }
   .hint :global(svg) { margin-top: 2px; }
+  @media (max-height: 560px) {
+    .hint, .scope, .summary progress { display: none; }
+    .summary { padding-block: 10px 4px; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+  }
 </style>

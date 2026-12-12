@@ -8,7 +8,7 @@
   import type { Finding } from '../ai-review';
   import { plural } from '../review-page';
 
-  let { notes, findings = [], compose, draft, stale, onDraft, route, letter, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
+  let { notes, findings = [], compose, draft, stale, onDraft, route, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
     onKeep, onDismiss, reviewer = "Claude" }: {
     notes: readonly Note[];
     /** The reviewer's findings still to decide on, each with the line it sits on. */
@@ -19,8 +19,6 @@
     stale: boolean;
     onDraft: (value: string) => void;
     route: Route;
-    /** The tool's letter, as the header shows it. */
-    letter: string;
     /** Changes whenever the page's layout may have moved a line. */
     layout: number;
     /** Where a line is on screen now, in client pixels. */
@@ -190,7 +188,6 @@
   {#if notes.length}
     <div class="send">
       <button class="button wide send-notes" disabled={sending} onclick={() => onSend()}>
-        {#if letter}<span class={['tool', letter.toLowerCase()]} aria-hidden="true">{letter}</span>{/if}
         {label}
       </button>
       <p>{sendHint(route, notes.length)} <button class="link" onclick={showPrompt}>See the prompt</button></p>

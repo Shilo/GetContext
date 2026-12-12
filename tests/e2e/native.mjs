@@ -385,7 +385,7 @@ async function checkShell(page, fixture, screenshotDir) {
   const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
     { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
-  await expect.poll(async () => page.locator('.reading-bar progress').evaluate(el => el.max - el.value),
+  await expect.poll(async () => Number.parseInt(await page.locator('.file-chip .n').innerText(), 10) || 0,
     { ...wait, message: 'Review progress and the row should count the same files' }).toBe((await rowCounts(row)).review);
 
   // The branch button or main row opens the main folder, and the row brings the worktree back.

@@ -4,7 +4,9 @@ Read this file first. It says what the project is, where it stands, and which de
 
 ## Status (2026-12-12)
 
-- **[Worktree reader](docs/design/WORKTREE-READER.md)** is the current layout. Keep the work list full height, the searchable file overview above the diff and the margin for feedback. See [layout research](docs/research/15-review-layout.md), [visual system](DESIGN.md) and [Windows comparison](docs/STATUS.md).
+- **[Simpler review](docs/design/QUIET-REVIEW.md)** is the current layout. Keep the active Review tab as the entry to the file list, progress and reading actions. The desktop default has 12 persistent buttons including the commit split. Keep both sidebar filters and show one file count per row. [Usability research](docs/research/16-review-clutter.md) and [checks](docs/STATUS.md) record the limits.
+
+- **[Worktree reader](docs/design/WORKTREE-READER.md)** established the two columns. Keep the work list full height, the searchable file overview above the diff and the margin for feedback. See [layout research](docs/research/15-review-layout.md), [visual system](DESIGN.md) and [Windows comparison](docs/STATUS.md).
 
 - **[Return to review](docs/design/RETURN-TO-REVIEW.md)** updates the workflow audit. One repository and branch control opens checkout search. Keep feedback discoverable across both filters and restore unfinished reading per checkout. Review and copying notes take visual precedence while one-click committing remains available. [Research](docs/research/14-interrupted-review.md) and [checks](docs/STATUS.md) cover scope and remaining gates.
 

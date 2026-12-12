@@ -78,7 +78,7 @@
 </span>
 
 <dialog bind:this={menu} class="work-pop step-menu ai-menu" aria-label={`${who} can help`} style={menuPlace}
-  onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
+  onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
     <div class="pop-content">

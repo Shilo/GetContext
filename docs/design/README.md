@@ -1,6 +1,6 @@
 # Design
 
-Start with [Worktree reader](WORKTREE-READER.md), [current captures](screenshots/worktree-reader/), [design system](../../DESIGN.md) and [research](../research/15-review-layout.md). Earlier decisions include [Return to review](RETURN-TO-REVIEW.md), [its captures](screenshots/return-to-review/) and [interruption research](../research/14-interrupted-review.md). See also [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
+Start with [Simpler review](QUIET-REVIEW.md), [current captures](screenshots/quiet-review/), [first-click comparison](first-click.html) and [usability research](../research/16-review-clutter.md). Previously, [Worktree reader](WORKTREE-READER.md), [its captures](screenshots/worktree-reader/), [design system](../../DESIGN.md) and [research](../research/15-review-layout.md). Earlier decisions include [Return to review](RETURN-TO-REVIEW.md), [its captures](screenshots/return-to-review/) and [interruption research](../research/14-interrupted-review.md). See also [the workflow audit](WORKFLOW-AUDIT.md), [screenshots](screenshots/workflow-audit/) and [research](../research/13-ai-workflow-audit.md). The [first pass](PARALLEL-REVIEW.md) preserves its own captures. The interactive prototype below preserves the earlier December 10 decisions.
 
 | Path | What it is |
 |---|---|

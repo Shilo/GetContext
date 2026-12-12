@@ -42,7 +42,7 @@
   id="work-menu"
   aria-label="Recent work"
   style={place}
-  onclose={() => { opened = undefined; }}
+  onclose={() => { if (!dialog.open) opened = undefined; }}
   onkeydown={(event) => menuKeys(event, dialog)}
   onclick={(event) => { if (event.target === dialog) dialog.close(); }}
 >

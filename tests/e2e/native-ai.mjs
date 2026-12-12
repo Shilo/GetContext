@@ -10,7 +10,7 @@
 // run and removes it afterwards unless one was saved before.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import os from 'node:os';
@@ -31,7 +31,13 @@ function args() {
   const value = (flag) => { const i = list.indexOf(flag); return i >= 0 ? list[i + 1] : undefined; };
   const exe = value('--exe');
   assert(exe && existsSync(exe), 'Pass --exe with a debug build that honors IGC_TEST_APP_DATA');
+  const subscriptions = list.includes('--subscriptions-only');
+  if (subscriptions) {
+    assert(!value('--routes') && !value('--reviewers'), 'Subscription smoke uses a fixed pair of writers and one reviewer');
+    return { exe: path.resolve(exe), subscriptions, routes: ['claude-subscription', 'codex-chatgpt'], reviewers: ['claude-subscription'] };
+  }
   return {
+    subscriptions,
     exe: path.resolve(exe),
     // An empty list skips that part: --routes "" runs only the failure checks.
     routes: value('--routes')?.split(',').filter(Boolean) ?? ROUTES,
@@ -40,7 +46,7 @@ function args() {
 }
 
 function git(cwd, ...rest) {
-  const result = spawnSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.autocrlf=false', ...rest],
+  const result = spawnSync('git', ['--no-optional-locks', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'core.autocrlf=false', ...rest],
     { cwd, encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, `git ${rest.join(' ')}: ${result.stderr}`);
   return result.stdout.trim();
@@ -51,6 +57,9 @@ function fixture(world) {
   const repo = path.join(world, 'repos', 'shop');
   spawnSync('git', ['init', '-q', '--bare', '-b', 'main', remote], { windowsHide: true });
   spawnSync('git', ['init', '-q', '-b', 'main', repo], { windowsHide: true });
+  // The desktop app commits too. Keep its author synthetic like the setup commits.
+  git(repo, 'config', '--local', 'user.name', 'Fixture');
+  git(repo, 'config', '--local', 'user.email', 'fixture@example.invalid');
   writeFileSync(path.join(repo, 'payments.ts'), [
     '/**',
     ' * Charges the customer. `amount` is in whole cents and must never be',
@@ -76,8 +85,10 @@ function fixture(world) {
 }
 
 /** A small uncommitted change: the cents bug, worded differently each time. */
+let expectedCart;
 function change(repo, n) {
-  writeFileSync(path.join(repo, 'cart.ts'), `import { charge } from "./payments";\n\nexport function checkout(cents: number[]): void {\n  const total = cents.reduce((sum, item) => sum + item, 0);\n  // Show dollars in the receipt (${n}).\n  charge(total / 100);\n}\n`);
+  expectedCart = `import { charge } from "./payments";\n\nexport function checkout(cents: number[]): void {\n  const total = cents.reduce((sum, item) => sum + item, 0);\n  // Show dollars in the receipt (${n}).\n  charge(total / 100);\n}\n`;
+  writeFileSync(path.join(repo, 'cart.ts'), expectedCart);
 }
 
 async function port() {
@@ -98,7 +109,7 @@ async function until(check, ms, label) {
   throw new Error(`${label} took longer than ${ms} ms`);
 }
 
-const { exe, routes, reviewers } = args();
+const { exe, routes, reviewers, subscriptions } = args();
 // The app accepts test data only in an igc-native-* folder directly inside temp.
 const world = await realpath(await mkdtemp(path.join(os.tmpdir(), 'igc-native-ai-')));
 const appData = world;
@@ -108,12 +119,39 @@ let app;
 let browser;
 let page;
 let removeKey = false;
+let repo;
+function checkFixture() {
+  assert.equal(path.dirname(world), os.tmpdir());
+  assert(path.basename(world).startsWith('igc-native-ai-'));
+  assert(!readdirSync(world, { recursive: true, withFileTypes: true }).some(item => item.isSymbolicLink()));
+  for (const cwd of [repo, path.join(world, 'origin.git')]) {
+    // The local origin is bare. Checking its ref works without a working tree.
+    assert.equal(git(cwd, 'for-each-ref', '--format=%(refname)', 'refs/stash'), '');
+    assert.equal(git(cwd, 'rev-list', 'HEAD', '--not', '--branches', '--remotes'), '');
+    // A discarded draft may leave an unreferenced candidate commit. Check its exact change.
+    const objects = git(cwd, 'fsck', '--no-reflogs', '--unreachable');
+    for (const [, oid] of objects.matchAll(/^unreachable commit ([a-f0-9]+)$/gm)) {
+      assert.equal(cwd, repo);
+      assert.equal(git(repo, 'diff', '--name-only', oid + '^', oid), 'cart.ts');
+      const content = git(repo, 'show', oid + ':cart.ts');
+      assert.equal(content.replace(/receipt \(\d+\)/, 'receipt (n)'), expectedCart.trim().replace(/receipt \(\d+\)/, 'receipt (n)'));
+    }
+  }
+  assert.equal(git(repo, 'branch', '--show-current'), 'feature/discount');
+  assert.equal(git(repo, 'worktree', 'list', '--porcelain').split('worktree ').length, 2);
+  const status = git(repo, 'status', '--porcelain', '--ignored', '-uall');
+  if (status) {
+    assert.equal(status, 'M cart.ts');
+    assert.equal(git(repo, 'diff', '--cached', '--name-only'), '');
+    assert.equal(readFileSync(path.join(repo, 'cart.ts'), 'utf8'), expectedCart);
+  }
+}
 
 const invoke = (command, payload) => page.evaluate(([c, p]) => window.__TAURI_INTERNALS__.invoke(c, p), [command, payload]);
 const setPref = (preference, value) => invoke('set_preference', { preference, value });
 
 try {
-  const repo = fixture(world);
+  repo = fixture(world);
   await mkdir(profile, { recursive: true });
   const cdp = await port();
   app = spawn(exe, [], {
@@ -135,7 +173,7 @@ try {
   const options = await invoke('ai_options');
   const hadKey = options.keys.deepSeek;
   // The failure checks use the DeepSeek route, so the key is needed either way.
-  if (!hadKey) {
+  if (!subscriptions && !hadKey) {
     assert(process.env.DEEPSEEK_API_KEY, 'DEEPSEEK_API_KEY is needed for the DeepSeek routes');
     await invoke('save_ai_key', { credential: 'deepSeek', key: process.env.DEEPSEEK_API_KEY });
     removeKey = true;
@@ -187,7 +225,10 @@ try {
     const started = Date.now();
     await commitButton().click();
     await continueNotice(`${tool} writes it`);
-    await expect(page.getByRole('region', { name: 'Last commit' })).toContainText(`Drafted by ${tool}.`, { timeout: 120_000 });
+    const receipt = page.getByRole('region', { name: 'Last commit' });
+    await expect(receipt.or(manualForm)).toBeVisible({ timeout: 120_000 });
+    if (await manualForm.isVisible()) throw new Error(`${tool} draft could not finish: ${await manualForm.locator('.warning-text, [role="alert"]').allTextContents()}`);
+    await expect(receipt).toContainText(`Drafted by ${tool}.`, wait);
     const ms = Date.now() - started;
     assert.notEqual(head(), before, `${route} must commit`);
     results.drafts[route] = { ms, subject: git(repo, 'log', '-1', '--format=%s') };
@@ -270,7 +311,7 @@ try {
 
   // An invalid key falls back without trying anything else. Skipped when the
   // user already saved a key, which this would overwrite.
-  if (!hadKey) {
+  if (!subscriptions && !hadKey) {
     await invoke('save_ai_key', { credential: 'deepSeek', key: 'sk-invalid-igc-native-0000000000' });
     await setPref('aiDraftRoute', DEEPSEEK);
     await open();
@@ -285,7 +326,7 @@ try {
   }
 
   // An unknown model falls back without substituting another.
-  {
+  if (!subscriptions) {
     await setPref('aiDraftRoute', 'api:deepseek:no-such-model-igc');
     await open();
     const before = head();
@@ -297,6 +338,8 @@ try {
     await closeForm();
   }
 
+  // Give the reviewer a fresh change even when the concurrent edit was committed.
+  if (subscriptions) change(repo, ++n);
   // Review: the bug is only visible against the unchanged payments.ts.
   for (const route of reviewers) {
     const tool = TOOL(route);
@@ -321,6 +364,13 @@ try {
   await browser?.close().catch(() => {});
   if (app?.pid) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
   await pause(1_000);
-  await rm(world, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 }).catch(() => { results.leftFixture = world; });
+  try {
+    checkFixture();
+    await rm(world, { recursive: true, force: true, maxRetries: 6, retryDelay: 200 });
+  } catch (error) {
+    results.leftFixture = world;
+    console.error('Fixture retained for inspection', error);
+    process.exitCode = 1;
+  }
   console.log(JSON.stringify(results, null, 2));
 }

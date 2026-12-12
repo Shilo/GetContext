@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PanelsLeftBottom, PanelLeft, Settings2 } from '@lucide/svelte';
+  import { PanelLeft, Settings2 } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import WorkList from './WorkList.svelte';
   import { holdOrder } from '../recent-work';
@@ -27,7 +27,7 @@
 
 <aside class="side" aria-label="Recent work">
   <div class="side-head">
-    <PanelsLeftBottom aria-hidden="true" /><h2>Recent work</h2>
+    <h2>Recent work</h2>
     <span class="grow"></span>
     <button class="icon" aria-label="Hide sidebar" title="Hide sidebar (Ctrl+\)" onclick={onHide}><PanelLeft /></button>
   </div>

@@ -870,7 +870,8 @@ test('Recent work lists what there is to review and opens the row or the reposit
   await expect(heading).toHaveAttribute('title', `Open the main folder · ${firstRepo.path}`);
   await expect(heading).toContainText('main');
   const row = side.getByRole('button', { name: /^nav-polish/ });
-  await expect(row).toHaveText(/nav-polish\s*12 min\s*1 to review · 1 uncommitted/);
+  await expect(row.locator('.file-count')).toHaveText('1');
+  await expect(row).toHaveAttribute('title', /12 min · 1 to review · 1 uncommitted/);
   await expect(row).toHaveAttribute('aria-current', 'true');
   await expect(row.locator('.tool')).toHaveText('T');
   await expect(side.getByRole('button', { name: 'Older uncommitted work' })).toBeHidden();
@@ -952,7 +953,7 @@ test('Review is one page beside the sidebar: Uncommitted, then each commit, gene
   await expect(page.getByRole('complementary', { name: 'Recent work' })).toBeVisible();
   await expect(page.locator('.file-list')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: /^Review/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab')).toHaveText(['Review', 'History', 'Files']);
+  await expect(page.getByRole('tab')).toHaveText([/Review\s*2 unread/, 'History', 'Files']);
   await expect.poll(() => sectionTitles(page)).toEqual(['Uncommitted', 'Build navigation']);
   const column = await page.locator('.review-column').boundingBox();
   const side = await page.getByRole('complementary', { name: 'Recent work' }).boundingBox();
@@ -966,13 +967,13 @@ test('Review is one page beside the sidebar: Uncommitted, then each commit, gene
   await expect(generated).toHaveAttribute('aria-expanded', 'false');
   await expect(generated).toContainText('package-lock.json');
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toHaveCount(0);
-  await expect(page.locator('.file-chip')).toHaveText('Overview · layout.ts');
+  await expect(page.locator('.file-chip')).toHaveAttribute('title', /layout\.ts/);
   // The row in Recent work counts the same files as the tab.
   await expect(page.getByRole('button', { name: /^nav-polish/ })).toContainText('2 to review · 1 uncommitted');
   await page.screenshot({ path: info.outputPath('review-dark.png') });
   await generated.click();
   await expect(page.getByRole('region', { name: 'Diff for package-lock.json' })).toBeVisible();
-  await expect(page.locator('.file-chip')).toHaveText('Overview · layout.ts');
+  await expect(page.locator('.file-chip')).toHaveAttribute('title', /layout\.ts/);
 
 
   await page.getByRole('region', { name: 'Diff for package-lock.json' }).locator('.viewport:not(.waiting)').waitFor();
@@ -992,13 +993,13 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   const layout = page.locator('[data-wrap$="src/layout.ts"]');
   const chip = page.locator('.file-chip');
   const tab = page.getByRole('tab', { name: /^Review/ });
-  await expect(page.locator('.progress-count')).toHaveText('0 of 3 reviewed');
+  await expect(tab).toContainText('3 unread');
   await layout.getByRole('button', { name: 'Mark layout.ts reviewed' }).click();
   // The file folds where it stands and the page moves on to the next unread file.
   await expect(layout.getByRole('button', { name: 'layout.ts is reviewed. Mark as not reviewed' })).toBeVisible();
   await expect(layout.getByRole('region')).toHaveCount(0);
-  await expect(chip).toHaveText('Overview · header.ts');
-  await expect(page.locator('.progress-count')).toHaveText('1 of 3 reviewed');
+  await expect(chip).toHaveAttribute('title', /header\.ts/);
+  await expect(tab).toContainText('2 unread');
   expect(await page.evaluate(() => window.mock.marks['src/layout.ts'])).toBe('seen');
   const uncommitted = page.locator('.sec', { hasText: 'Uncommitted' }).getByRole('button');
   await expect(uncommitted).toHaveAttribute('aria-expanded', 'true');
@@ -1007,15 +1008,15 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   // Every file in it is reviewed, so the section folds to one line.
   await expect(uncommitted).toHaveAttribute('aria-expanded', 'false');
   await expect(uncommitted).toContainText('2 files reviewed');
-  await expect(chip).toHaveText('Overview · nav.ts');
+  await expect(chip).toHaveAttribute('title', /nav\.ts/);
 
   const nav = page.locator('[data-wrap$="src/nav.ts"]');
   await nav.getByRole('button', { name: 'Mark nav.ts reviewed' }).click();
   const commit = page.locator('.sec', { hasText: 'Build navigation' }).getByRole('button');
   await expect(commit).toHaveAttribute('aria-expanded', 'false');
   await expect(commit).toContainText('1 file reviewed');
-  await expect(chip).toHaveText('Overview');
-  await expect(tab).toHaveText('Review');
+  await expect(chip).toHaveAttribute('title', /Overview/);
+  await expect(tab).toContainText('Done');
   // With everything read, the page says what is left to do here.
   await expect(page.getByRole('status').filter({ hasText: 'All 3 files are reviewed' }))
     .toContainText('2 files are still uncommitted.');
@@ -1030,7 +1031,7 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   // Unfolding the commit and unmarking brings the file back.
   await commit.click();
   await nav.getByRole('button', { name: 'nav.ts is reviewed. Mark as not reviewed' }).click();
-  await expect(chip).toHaveText('Overview · nav.ts');
+  await expect(chip).toHaveAttribute('title', /nav\.ts/);
   await expect(nav.getByRole('region', { name: 'Diff for src/nav.ts' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ }))
     .toContainText('1 to review · 2 uncommitted', { timeout: 10_000 });
@@ -1051,13 +1052,13 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   await page.setViewportSize({ width: 1140, height: 420 });
   await mockTransport(page, true, {}, { unreadCommit: true });
   const chip = page.locator('.file-chip');
-  await expect(chip).toHaveText('Overview · layout.ts');
+  await expect(chip).toHaveAttribute('title', /layout\.ts/);
   const scroller = page.locator('.page-scroll');
   await page.locator('body').click({ position: { x: 5, y: 300 } });
   await page.keyboard.press('j');
-  await expect(chip).toHaveText('Overview · layout.ts');
+  await expect(chip).toHaveAttribute('title', /layout\.ts/);
   await page.keyboard.press('j');
-  await expect(chip).toHaveText('Overview · nav.ts');
+  await expect(chip).toHaveAttribute('title', /nav\.ts/);
   // The file reaches the top of the page, unless the page ends first.
   const reached = () => page.locator('[data-wrap$="src/nav.ts"]').evaluate((element) => {
     const box = element.closest('.page-scroll')!;
@@ -1066,7 +1067,7 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   });
   await expect.poll(reached).toBe(true);
   await page.keyboard.press('k');
-  await expect(chip).toHaveText('Overview · layout.ts');
+  await expect(chip).toHaveAttribute('title', /layout\.ts/);
   expect(await scroller.evaluate((element) => element.scrollTop)).toBeLessThan(200);
 
   await chip.click();
@@ -1075,7 +1076,7 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   await expect(menu.getByRole('button', { name: /package-lock.json.*Generated/ })).toBeVisible();
   await menu.getByRole('button', { name: /^nav\.ts/ }).click();
   await expect(menu).toBeHidden();
-  await expect(chip).toHaveText('Overview · nav.ts');
+  await expect(chip).toHaveAttribute('title', /nav\.ts/);
   await expect.poll(reached).toBe(true);
   // J and K stay out of the way while typing.
   await page.keyboard.press('Control+k');
@@ -1100,7 +1101,7 @@ test('a file changed since it was reviewed comes back, and shows only what is ne
   await expect(nav.getByText('Only what changed since you reviewed this file.')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.mock.blobReads)).toBe(2);
   await expect(nav.getByRole('button', { name: 'Show the whole change' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.file-chip')).toHaveText('Overview · layout.ts');
+  await expect(page.locator('.file-chip')).toHaveAttribute('title', /layout\.ts/);
   await page.locator('.file-chip').click();
   await expect(page.getByRole('dialog', { name: 'Files in this review' }).getByText('Changed since you read it')).toHaveCount(2);
 });
@@ -1214,7 +1215,8 @@ test('with an agent CLI, one click writes the message and commits, after naming 
   await mockTransport(page, true, {}, { assist: 'Claude Code' });
   const main = nextStepArea(page).locator('.go-main');
   await expect(main).toHaveText('Commit 1 file');
-  await expect(main.locator('svg')).toHaveCount(1);
+  await expect(main.locator('svg')).toHaveCount(0);
+  await expect(main).toHaveAccessibleDescription(/Claude Code writes the message/);
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
   await expect(notice).toContainText('It’s paid by your Claude subscription');
@@ -1503,8 +1505,8 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await mockTransport(page, true, {}, { notes: true, unreadCommit: true });
   const side = margin(page);
   const outline = page.locator('.note-tip');
-  await expect(outline).toContainText('Click a line to leave a note for T3 Code.');
-  const guide = page.getByRole('navigation', { name: 'Changes overview' });
+  await expect(outline).toContainText('Click a line to leave a note');
+  const guide = page.locator('.file-chip');
   const start = await guide.boundingBox();
 
   await addNote(page, 'src/layout.ts', 2, 'Name this after what it lays out.');
@@ -1563,7 +1565,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await expect.poll(() => page.evaluate(() => window.mock.clipboard)).toBe(expected);
   expect(await page.evaluate(() => window.mock.patchReads)).toBe(readsBeforeCopy);
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied. Opening T3 Code.');
-  await expect(outline).toContainText('Click a line to leave a note for T3 Code.');
+  await expect(outline).toContainText('Click a line to leave a note');
   await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
   // T3 Code opens at the folder (verified 2026-12-10); the message is pasted.
@@ -1739,17 +1741,20 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
       toolbar: count('.toolbar button:not(.window-controls button)'),
       sidebar: count('.side-head button, .side-foot button, .work-filters button, .rail button'),
       reviewBar: count('.page-bar button'),
-      readingGuide: count('.reading-bar button'),
       workRows: count('.side .work-list button'),
       fileHeaders: count('.file > button'),
       sectionToggles: count('.page-scroll .sec button, .page-scroll button.mech'),
     };
   });
   const open = await countControls();
+  // Catch a future toolbar even when it sits outside the known bar selectors.
+  const outsideContent = () => page.locator('.shell button:not(.page-scroll *, .work-list *, .window-controls *):visible').count();
+  expect(await outsideContent()).toBeLessThanOrEqual(12);
   await page.getByRole('button', { name: 'Hide sidebar' }).click();
   const collapsed = await countControls();
+  expect(await outsideContent()).toBeLessThanOrEqual(10);
   console.log('Review control inventory', { open, collapsed });
-  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar + count.readingGuide)).toEqual([14, 12]);
+  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar)).toEqual([12, 10]);
   await page.getByRole('button', { name: /^Show recent work/ }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Review changes/ })).toBeFocused();
@@ -1839,7 +1844,7 @@ test('Walk me through it reads the page in Claude’s order with a sentence on e
   // J steps through the files in that order.
   await page.locator('.page-scroll').focus();
   await page.keyboard.press('j');
-  await expect(page.locator('.file-chip')).toContainText('nav.ts');
+  await expect(page.locator('.file-chip')).toHaveAttribute('title', /nav\.ts/);
 
   await page.getByRole('button', { name: 'Back to commit order' }).click();
   await expect(page.getByRole('heading', { name: 'Claude’s reading order' })).toHaveCount(0);
@@ -1941,7 +1946,16 @@ test('overview opens exact files, including generated ones, and fits the minimum
   const sidebar = page.getByRole('complementary', { name: 'Recent work' });
   await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toBeVisible();
   const overview = page.getByRole('dialog', { name: 'Files in this review' });
-  await page.locator('.file-chip').click();
+  const review = page.getByRole('tab', { name: /^Review/ });
+  await expect(review).toHaveAccessibleDescription(/changed files list/);
+  await review.press('ArrowDown');
+  await expect(overview.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(review).toBeFocused();
+  await review.press('Shift+F10');
+  await expect(overview).toBeVisible();
+  await page.keyboard.press('Escape');
+  await review.press('Enter');
   await expect(overview).toContainText('0 of 3 reviewed · 1 generated');
   await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
   await page.screenshot({ path: info.outputPath('overview-dark.png') });
@@ -1953,7 +1967,7 @@ test('overview opens exact files, including generated ones, and fits the minimum
   await page.setViewportSize({ width: 500, height: 460 });
   await expect(overview).not.toBeVisible();
   await page.locator('.page-scroll').evaluate(el => { el.scrollTop = 0; });
-  await expect(page.getByRole('button', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^Review/ })).toHaveAttribute('aria-haspopup', 'dialog');
   await page.screenshot({ path: info.outputPath('review-500.png') });
   await page.locator('.file-chip').click();
   const search = page.getByRole('searchbox', { name: 'Find a changed file' });
@@ -1972,6 +1986,8 @@ test('overview opens exact files, including generated ones, and fits the minimum
   await page.keyboard.press('Escape');
   for (const width of [500, 690, 810, 901, 1024, 1200, 1339, 1440]) {
     await page.setViewportSize({ width, height: 690 });
+    // The matchMedia listener must have switched between the rail and full sidebar.
+    await expect(page.locator('.side')).toHaveCount(width <= 900 ? 0 : 1);
     expect(await page.evaluate(() => ['.toolbar', '.page-bar', '.page-scroll'].filter(selector => {
       const el = document.querySelector(selector)!;
       return el.scrollWidth > el.clientWidth + 1;
@@ -2001,6 +2017,23 @@ for (const theme of ['dark', 'light']) {
     await expect(side.locator('.work .name')).toHaveText(['nav-polish', 'signup-validation', 'retry.ts · no branch']);
     await expect(side.getByRole('button', { name: /^retry.ts/ })).toContainText('no branch');
     await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
+    const review = page.getByRole('tab', { name: /^Review/ });
+    await expect(review).toContainText('3 unread');
+    await expect(side.locator('.file-count')).toHaveText(['3', '2', '2']);
+    const geometry = await page.evaluate(() => {
+      const box = (selector: string) => {
+        const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+        return [x, y, width, height];
+      };
+      return { review: box('.file-chip'), changed: box('.work:has(.revised)'), commitMenu: box('.go .caret'),
+        diff: box('.viewport:not(.waiting)'), reader: box('.page-scroll') };
+    });
+    console.log('Review measurements', theme, JSON.stringify(geometry));
+    expect(geometry.reader[1]).toBeLessThanOrEqual(96);
+    expect(geometry.diff[1]).toBeLessThan(200);
+    expect(geometry.diff[2]).toBeGreaterThanOrEqual(1122);
+    await expect(page.locator('.page-bar')).toContainText('Ask Claude');
+    await expect(page.locator('.next-unread')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('parallel-' + theme + '.png') });
     await side.getByRole('button', { name: 'Uncommitted 3' }).click();
     await expect(side.locator('.work .name')).toHaveText(['nav-polish', 'retry.ts · no branch', 'main']);
@@ -2019,15 +2052,18 @@ test('scan a large review without reading every patch, revisit a changed file an
   await page.setViewportSize({ width: 1200, height: 800 });
   await mockTransport(page, true, { theme: 'light' }, { ...reviewOptions, many: true, states: { 'src/themes.ts': 'changedSinceSeen' } });
   await page.evaluate(() => window.mock.finish());
-  await expect(page.getByRole('button', { name: 'Expand unread diffs' })).toBeVisible();
+  await expect(page.locator('.file-chip')).toContainText('1 changed');
   await expect(page.locator('.side .work')).toBeVisible();
   expect(await page.evaluate(() => window.mock.patchReads)).toBe(0);
   await page.screenshot({ path: info.outputPath('large-review.png') });
+  await page.locator('.file-chip').click();
   await page.getByRole('button', { name: 'Revisit 1 changed file' }).click();
   await expect(page.getByRole('region', { name: 'Diff for src/themes.ts' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.mock.patchReads)).toBe(1);
+  await page.locator('.file-chip').click();
   await page.getByRole('button', { name: 'Expand unread diffs' }).click();
   await expect(page.locator('.page .filewrap:not(.shut)')).toHaveCount(15);
+  await page.locator('.file-chip').click();
   await page.getByRole('button', { name: 'Scan file names' }).click();
   await expect(page.locator('.page .filewrap:not(.shut)')).toHaveCount(0);
   expect(await page.evaluate(() => [window.mock.viewedCalls, window.mock.aiCalls.length])).toEqual([0, 0]);
@@ -2085,6 +2121,11 @@ test('large workspace filters beyond five siblings and keeps the correct scope',
   const side = page.locator('.side');
   const filter = side.getByRole('searchbox');
   await expect(side.getByRole('button', { name: 'To review 73' })).toBeVisible();
+  const selected = side.locator('.work[aria-current]');
+  await expect(selected.locator('.file-count')).toHaveText('3');
+  await side.getByRole('button', { name: /^Uncommitted/ }).click();
+  await expect(selected.locator('.file-count')).toHaveText('2');
+  await side.getByRole('button', { name: /^To review/ }).click();
   await expect(page.locator('.viewport:not(.waiting)')).toHaveCount(3);
   await page.screenshot({ path: info.outputPath('busy-dark.png') });
   await filter.fill('mobile cleanup claude');
@@ -2102,6 +2143,7 @@ test('large workspace filters beyond five siblings and keeps the correct scope',
 
 test('next unread skips reviewed files, wraps and never marks on navigation', async ({ page }) => {
   await mockTransport(page, true, {}, { ...reviewOptions, states: { 'src/header.ts': 'seen' } });
+  await page.locator('.file-chip').click();
   await page.getByRole('button', { name: 'Next unread' }).click();
   await expect(page.locator('[data-wrap$="nav.ts"] .fold')).toBeFocused();
   await page.keyboard.press('n');

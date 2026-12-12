@@ -191,7 +191,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
   - A 48 px top bar with `repo · branch ▾`, Pull or Push when applicable and Open in. Find Commands inside the switcher or via Ctrl+K.
   - A 276 px Recent work sidebar or a 64 px rail that narrows to 52 px on small windows.
   - One page for the open work, with Review · History · Files, contextual review help and the next step on the right.
-  - The searchable overview opens above the patch at every width. Notes and findings share a contextual margin or a lower shelf.
+  - The active Review tab opens the searchable file list above the patch at every width. Notes and findings share a contextual margin or a lower shelf.
 - **Default screen:** the last work the user had open, on Review, with Recent work beside it. On first run the sidebar is open.
 - **Visual language:** *a calm reading surface with one loud thing on it.*
   - Graphite and pale gray surfaces with iris selection in [both themes](../DESIGN.md).
@@ -366,6 +366,14 @@ The owner approved [REDESIGN.md](design/REDESIGN.md) with every recommended answ
 | Loading the viewer | Static import for note keys → shared line helper | Keep the diff renderer out of the entry script until a diff is mounted. |
 
 See the [audit and screenshots](design/PARALLEL-REVIEW.md) and [research](research/12-parallel-review.md).
+
+### Simpler review (2026-12-12)
+
+[Design and measurements](design/QUIET-REVIEW.md) · [Research](research/16-review-clutter.md)
+
+- Keep both filters. A folder displays the file count for that filter. Show the other count, tool, path and age on demand.
+- One active Review tab shows unread work and opens the file list. Move detailed progress, the base and path actions there. Keep N, J and K. Starting from another view, activate Review once to read and again to browse files.
+- Retain the named reviewer, Open in and the separate commit choices. Remove the redundant toolbar, per-file outlines, repeated tool name and second sparkle. Keep feedback beside the code.
 
 ### Worktree reader (2026-12-12)
 
