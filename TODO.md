@@ -27,7 +27,7 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 - [x] Rebuild [Free up space](docs/design/CLEANUP.md) around a scoped scan, explained protections, source evidence, exact confirmation, per-item outcomes and disposable Windows tests.
 - [x] [Challenge cleanup](docs/research/15-cleanup-review.md) on Windows, check branch outcomes and metadata, filter by target drive and review all eligible folders without selecting branches.
-- [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The 12 persistent control goal remains open at 15 expanded and 13 collapsed.
+- [ ] Run the [expanded participant checks](docs/design/WORKFLOW-AUDIT.md#what-still-needs-people) for the two work filters, file overview, review marks, hand-off and selected draft. Include Add folder versus Clone repository. The [current wide fixture](docs/design/QUIET-REVIEW.md) has 12 persistent controls expanded and 10 collapsed. Run the [offline first-click comparison](docs/design/first-click.html) and [live tasks](docs/design/WORKTREE-READER.md#participant-check) with unfamiliar readers. Compare target acquisition and errors with the earlier visible file list. Test compact rows, hidden timestamps, the two eight-item thresholds and the narrower reading area when notes open. Test discovery of Fetch and AI review, and returning to feedback on clean work. Check focus after a row disappears. Evaluate whether readers also need to restore a previous History selection, Files ref and expanded directories.
 - [x] Verify Windows worktree discovery, a mixed staged and working selection, the resulting commit, History and Files on isolated real Git data. [Results](docs/STATUS.md#workflow-audit-december-12-2026)
 - [ ] Verify Narrator and display scaling, keyboard focus when a row stops qualifying, and the eight-to-nine-file transition with new users.
 - [ ] Recheck the 48 px toolbar, compact notes tray and selected-file draft with the native Windows app on disposable data.
@@ -47,7 +47,7 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## Design
 
-- [ ] Bring the default screen toward the clutter target, or decide the target doesn't fit a work list ([CONCERNS §1](docs/CONCERNS.md)).
+- [x] Bring the default screen within the persistent control budget. See [measurements and remaining human checks](docs/design/QUIET-REVIEW.md).
 - [ ] Colorblind diff mode in the redesign's palette.
 - [ ] Layout below about 1040 px wide, and the remaining keyboard paths.
 

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review · First click</title>
+<style>
+:root {color-scheme:light dark;font:16px/1.5 system-ui;color:light-dark(#222233,#f1f0fa);background:light-dark(#f8f8fc,#1b1b24)}
+body {max-width:1440px;margin:auto;padding:16px}
+main {margin:10vh auto 0;max-width:58ch}
+h1 {font-size:22px}button {font:inherit;background:#5843c2;color:white;border:0;padding:8px 16px;border-radius:6px;cursor:pointer}
+header {display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;min-height:40px}
+header button {background:none;color:inherit;border:1px solid}
+img {display:block;width:min(100%, (100vh - 104px) * 1.6);margin:auto;cursor:crosshair}
+pre {font:14px/1.7 monospace;white-space:pre-wrap;user-select:all}
+[hidden] {display:none}
+</style>
+<main id="intro">
+  <h1>Where would you click first?</h1>
+  <p>Use a desktop screen. Each task shows a screenshot. Click once where you would start, or choose “Unsure”. No action changes a repository.</p>
+  <p>Results appear only in this window. No names, saved answers or network requests.</p>
+  <button id="start" disabled>Start</button>
+  <p id="error" role="alert"></p>
+</main>
+<section id="task" hidden>
+  <header><strong id="question"></strong><button id="skip">Unsure</button></header>
+  <img alt="Review workspace" id="shot" draggable="false">
+</section>
+<main id="end" hidden>
+  <h1>Results</h1>
+  <p>These are first clicks on still images. They cannot show whether someone finished the task. You can share the text below with the facilitator.</p>
+  <pre id="results"></pre>
+  <button id="again">Restart</button>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const shot = get('shot');
+const theme = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light';
+const variants = ['worktree-reader','quiet-review'];
+if (Math.random() < .5) variants.reverse();
+const images = variants.map(folder => {
+  const image = new Image();
+  image.src = 'screenshots/' + folder + '/parallel-' + theme + '.png';
+  return image;
+});
+const tasks = [
+  ['Find the full list of changed files in this checkout.', 'Files list', [292,98,460,128], [288,49,431,90]],
+  ['Switch to the task that changed since you reviewed it.', 'Revised task', [8,221,267,283], [8,200,267,258]],
+  ['Choose just one file to commit, without committing yet.', 'Select files', [1390,54,1424,86], [1390,54,1424,86]],
+];
+const rows = [];
+let index = 0, started = 0, ready = false;
+Promise.all(images.map(image => image.decode())).then(() => {
+  get('start').disabled = false;
+}).catch(() => { get('error').textContent = 'Open the file with its screenshots folder beside it.'; });
+function show() {
+  if (index === tasks.length * 2) {
+    get('task').hidden = true;
+    get('end').hidden = false;
+    get('results').textContent = theme + ' · screen coordinates normalized to 1440 × 900\n' + rows.join('\n');
+    return;
+  }
+  const stage = Math.floor(index / tasks.length);
+  shot.src = images[stage].src;
+  get('question').textContent = (index + 1) + ' / 6　' + tasks[index % tasks.length][0];
+  get('task').hidden = false;
+  requestAnimationFrame(() => { started = performance.now(); ready = true; });
+}
+function answer(event) {
+  if (!ready || event.detail > 1) return;
+  ready = false;
+  const variant = variants[Math.floor(index / tasks.length)];
+  const trial = tasks[index % tasks.length];
+  const [l,t,r,b] = trial[variant === 'worktree-reader' ? 2 : 3];
+  const rect = shot.getBoundingClientRect();
+  const x = Math.round((event.clientX - rect.left) * 1440 / rect.width);
+  const y = Math.round((event.clientY - rect.top) * 900 / rect.height);
+  const outcome = event.target !== shot ? 'unsure' : ((x >= l && x < r && y >= t && y < b ? 'hit' : 'elsewhere') + ' (' + x + ', ' + y + ')');
+  rows.push([variant, trial[1], outcome, Math.round(performance.now() - started) + ' ms'].join(' · '));
+  index++;
+  show();
+}
+get('start').onclick = () => { get('intro').hidden = true; show(); };
+shot.onclick = get('skip').onclick = answer;
+get('again').onclick = () => location.reload();
+</script>
+</html>

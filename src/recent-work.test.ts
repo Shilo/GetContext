@@ -39,6 +39,16 @@ describe('recent work', () => {
   const api = repository('api', [checkout('api-main', 'main', null, true)]);
   const docs = repository('docs', [checkout('docs-main', 'main', null, true)]);
 
+  test('pending notes survive both filters, without inflating their counts or reappearing after copy', () => {
+    const saved = summaries(summary('idle', 12 * DAY, 0, 0, { noteCount: 2 }));
+    const work = recentWork([store], saved, NOW);
+    expect([work.count, work.dirtyCount, work.all.get('idle')?.noteCount]).toEqual([0, 0, 2]);
+    const live = new Map([['idle', []], ['errors', [1]]]);
+    const after = recentWork([store], saved, NOW, undefined, live);
+    expect(after.all.get('idle')?.noteCount).toBe(0);
+    expect(after.all.get('errors')?.noteCount).toBe(1);
+  });
+
   test('groups unreviewed work by repository, newest first, and leaves quiet repositories out', () => {
     const work = recentWork([api, docs, store], summaries(
       summary('store-main', 5 * DAY, 0, 0, { branch: 'main' }),

@@ -4,6 +4,24 @@
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
+**Implemented in [Simpler review](design/QUIET-REVIEW.md)**
+
+- One worktree count follows the active filter. Folder names, duplicate qualifiers, changed files, feedback and recent activity warnings remain visible. Other details are in hover text and the accessible name.
+- The active Review tab opens path search, progress, next unread, revisit and scan choices. N still jumps directly. History and Files keep single-click entry. Inactive Review returns to the diff without opening the list.
+
+**Implemented in [Worktree reader](design/WORKTREE-READER.md)**
+
+- Filter large queues by project, folder or tool, including work beyond a repository’s initial five siblings. Each count in the compact list follows the active filter.
+- Open the file list from the active Review tab at every width. Search paths or choose Unread only. Press N to open the next unread path without marking anything. Progress remains visible when notes open.
+- Refresh the active checkout on filesystem events. Reopen an affected inactive checkout with a fresh read. Keep drafts and flag changed context.
+
+**Implemented in [Return to review](design/RETURN-TO-REVIEW.md)**
+
+- One searchable repository and branch switcher, with a separate main-folder action where needed. Commands and Fetch remain available through the switcher and Ctrl+K.
+- Return to a file and unfinished note after switching work. Keep saved notes visible across filters and launches. A failed tool launch keeps feedback available for retry.
+- Ask the selected reviewer for findings or a reading order. The main commit action stays available while review is in progress. File activity describes what changed without inferring who is working.
+- Navigate History and Files lists with arrows and Enter. A pending refresh is available on every tab. History marks reconcile with the current aggregate comparison. Disk usage reports partial coverage and explicitly describes its read-only scope.
+
 **Implemented in the [workflow audit](design/WORKFLOW-AUDIT.md)**
 
 - Scan paths before opening code when more than eight files are unread. Jump to changed-since-review paths. File notes use the available review width. Keyboard line navigation announces code.
@@ -33,9 +51,9 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 ## 1. AI-native features
 
 ### 1.1 Agent worktrees as first-class citizens: **v1** (listing changed by the redesign)
-- **Why:** each agent session works in its own git worktree. This machine has **91 linked worktrees across 10 repos**: 74% T3 Code, then Claude and Codex. Classic Git clients show one checkout per repo and hide the rest.
+- **Why:** coding tools can use separate worktrees or share a checkout. This machine has **91 linked worktrees across 10 repos**: 74% T3 Code, then Claude and Codex. Seeing only one checkout at a time can hide work elsewhere.
 - **What:**
-  - Each worktree with something to read is a row in **Recent work**, under its repository ([§2](#2-multi-repo-features)). A row shows a letter for the tool that made it (T for T3 Code, C for Claude, X for Codex), the branch, when it last changed, and how many files are waiting.
+  - Each worktree with something to read is a row in **Recent work**, under its repository ([§2](#2-multi-repo-features)). A row shows a letter for the associated tool, when detected (T for T3 Code, C for Claude, X for Codex), the branch, when it last changed, and how many files are waiting.
   - They are never shown as hex folder names, and the word "worktree" stays out of the main UI. A checkout with no branch is named by its work: "coupon.ts and 1 more".
   - Worktrees are found by reading each repo's `.git/worktrees/`, so **Codex worktrees in `~/.codex/worktrees` (outside your folders) still show up**, as do worktrees in any custom location.
   - A repository shows five matches, plus the selected match if needed, then "+N more with changes".
@@ -45,15 +63,15 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Why:** agents leave a lot uncommitted (43% of worktrees here are dirty), and review increasingly happens *before* commit.
 - **What:**
   - Each worktree's **Review** updates live while the agent writes.
-  - While files are changing in a folder, its row in Recent work says **"writing now"** and the header says which tool is still writing. This is inferred from real file events. Git cannot say that an agent is done.
+  - Recent work says **just changed** after filesystem events. **Files changed just now** explains the pause before committing. Neither identifies who made the changes.
   - **No reflow:** the diff never jumps under your eyes. A "3 files updated · R" pill appears instead.
-  - While an agent is still writing, the next step waits ([§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request)).
+  - After a file event, the next step waits briefly ([§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request)).
   - Write storms (`npm install`, formatters) are debounced. Paths that sit inside a parent repo, such as `.claude/worktrees/**` and `.t3-worktrees/**`, are excluded from the parent's view.
 
 ### 1.3 Review: one continuous read, with marks that survive a commit: **v1 · redesign**
 - **Why:** with many agents across many repos, the question is "what have I not read yet?" Agent work arrives partly committed and partly not, so the read cannot be split between a Changes tab and History.
 - **What:**
-  - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. The overview shows scope, review progress and all paths including generated files. It occupies the unused notes margin on wide screens and opens from the file button elsewhere. Selecting a path opens the file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
+  - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. The overview shows scope, review progress and all paths including generated files. Open it from Review above the diff at every width. The margin holds notes and findings when needed. Selecting a path opens the file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
   - **Mark reviewed** folds a file where it stands and moves to the next unread file. A commit whose files are all reviewed folds to one line. Marking is explicit: nothing is marked by opening or scrolling.
   - A review mark is keyed by **git blob ID** (file content), so:
     - **reviewing uncommitted work carries over when the agent commits it**, and you never re-read it;
@@ -63,7 +81,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
   - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)).
   - First run: commits older than 24 h start as reviewed. Uncommitted work is always shown.
 - **AI help with reading, on a click:**
-  - **Ask Claude to review** runs the user's agent CLI over the unread changes and puts its findings beside the lines. Each finding has **Add to notes** and **Dismiss**. The button names the CLI that will run.
+  - **Ask** names the configured reviewer. Choosing **Review changes** runs the user's agent CLI over the unread changes and puts its findings beside the lines. Each finding has **Add to notes** and **Dismiss**. The button names the CLI that will run.
   - **Walk me through it** has the same CLI put the files in a reading order, with a sentence on each. Every file stays on the page, so the guide cannot hide code.
   - Nothing runs until the click. Review uses the configured CLI. The writer route is separate.
 - Concerns and open questions, including how "Show only what is new" finds the earlier version: [CONCERNS §2b](CONCERNS.md).
@@ -73,9 +91,9 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **What:**
   - **Notes on lines (v1 · redesign, was v1.1):** click a line of code, type a note, press Enter. Notes collect in a margin beside the code, each with its file and line. Findings kept from an AI review join them.
   - **One button under the notes copies a prompt.** The T3 Code and Codex routes then ask the tool to open that folder. Claude uses the clipboard only. Paste and submit in the agent tool when ready. The app supplies no prefilled messages.
-  - **See the prompt** previews the message. The notes go out as one prompt in the `path:line` form that other review tools use.
+  - **See the prompt** freezes a preview for confirmation. If copying or opening the folder fails, the notes remain. After success the app clears only the copied notes. The notes go out as one prompt in the `path:line` form that other review tools use.
   - **Copy as prompt (v1):** `@path:line` plus the selected code, formatted the way Claude Code and Codex accept `@path` mentions. Paste it straight into the agent chat.
-  - **Open in… (v1):** one click launches your tool *at that worktree's path*. Built-in presets: **Claude Code, Claude Desktop, Codex, T3 Code**, VS Code/Cursor, Windows Terminal, Explorer. These are user-editable command templates with `{path}`, `{branch}`, `{file}` and `{line}`. The tool that created a worktree is offered first. Whether T3 Code can be opened with a message is still unverified, so it gets the clipboard; see [CONCERNS §3](CONCERNS.md).
+  - **Open in… (v1)** offers T3 Code or Codex first for a matching worktree. Copy the checkout path, or open the folder in VS Code, Cursor, Explorer or Windows Terminal. Claude handoff uses the clipboard.
 
   This closes the loop: *agent writes → you review → feedback goes back to the agent*.
 
@@ -85,8 +103,8 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 
   | State of the work | Button | In the menu beside it |
   |---|---|---|
-  | An agent is still writing | None. "T3 Code is still writing", with **Commit anyway** | |
-  | Uncommitted files | **✦ Commit N files** | Commit and push · Write the message myself · Choose which files |
+  | Recent file changes | "Files changed just now", with **Commit anyway** | |
+  | Uncommitted files | **✦ Commit N files** | Choose which files · Write the message myself · Commit and push |
   | Committed, not pushed, on its own branch | **✦ Open pull request**. It says "N files not reviewed" when some are | Push only · Write the title and description myself |
   | Pull request open | Its number and checks, and **Open on GitHub** | |
   | Main folder with commits to push | **Push N commits** | |
@@ -165,7 +183,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
 | Sidebar: **Recent work** | v1 · redesign | Every piece of work with unread files that changed in the last 3 days, grouped by repository. The repository heading opens the main folder. **Uncommitted** lists every available folder with local edits regardless of age or review state. Both filter counts refer to folders. **Open on first run, then as the user left it.** Collapsed, it is a rail with Work (and its count) and Settings. [Redesign](design/REDESIGN.md) |
-| Fast repo and worktree switching | v1 · redesign | Header `repo ▾ · branch ▾`. The repository name opens the Recent work list. The branch menu identifies the folder and offers other checkouts. Branch switching is pending. Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Rows keep their order while the pointer is over the list. |
+| Fast repo and worktree switching | v1 · redesign | The `repo · branch ▾` switcher identifies the folder and offers other checkouts. Branch switching is pending. Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Existing rows keep their relative order during pointer and keyboard interaction. |
 | What a row says | v1 · redesign | The tool's letter, the branch or the work's name, when it last changed, files to review, and uncommitted files. No separate badges. Two rows that would read the same get the folder name |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
@@ -193,10 +211,10 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | **✦ AI-first commit** | v1 | The next-step button generates the message via the user's agent CLI and commits. Edit or undo afterwards. Manual fields are progressive disclosure (see §1.5) |
 | **✦ Pull request** | v1 · redesign | One click pushes the branch and runs `gh pr create` with an AI-written title and description. Status for the open checkout (see §1.5) |
 | Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes |
-| Push / Pull / Fetch | v1 | Header buttons, shown when relevant. Pull is ff-only, with guided rebase. Credentials via Git Credential Manager plus SSH askpass |
+| Push / Pull / Fetch | v1 | Push and Pull appear when relevant. Fetch is in Commands. Pull is fast-forward only. Credentials via Git Credential Manager plus SSH askpass |
 | Discard | v1 | Goes to the Recycle Bin |
 | Undo last commit | v1 | Offered for eligible app commits, with HEAD, reflog and local remote-tracking checks. External publications can escape those checks |
-| Branch switch | v1 · planned | The branch menu currently navigates existing checkouts. Creating or switching branches is pending. |
+| Branch switch | v1 · planned | The switcher navigates existing checkouts. Creating or switching branches is pending. |
 | Branch create | v1.1 | — |
 | Hunk staging, stash, cherry-pick, interactive rebase, conflict editor, LFS/submodule/remote management UI | out / later | — |
 

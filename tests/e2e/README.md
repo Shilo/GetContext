@@ -2,7 +2,9 @@
 
 Run from the project root after `npm ci`. The test needs an interactive Windows session, Git on PATH, and an installed WebView2 Runtime. Playwright attaches to the app's WebView2 over loopback CDP, so a Playwright Chromium download is unnecessary.
 
-The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
+For the larger review fixture, set `IGC_REVIEW_FLEET=1` for the `--review` process only. Use the same dedicated temporary root and isolated profile as below. It adds four local repositories with nine linked worktrees each. Branch names simulate three coding tools. It times eight first visits from Enter to the second animation frame after the expected viewer leaves its waiting state, then simulates eight file saves. Check the active diff stays in place until refresh. No provider, network or user project is required. See the [protocol and limitations](../../docs/design/WORKTREE-READER.md).
+
+The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. The initial commits predate the first-run baseline. A note saved through IPC in the generated-only folder must reappear under Notes to share after reload. Remove it through the UI and verify that the shortcut disappears. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
 
 The focused `--cleanup` mode uses an isolated app profile, a generated main repository, two linked checkouts, an unmatched agent folder and a synthetic Codex ownership record. It exercises the actual local cleanup commands, including the worktree review shortcut, cancellation, a late ignored file, mixed branch and worktree removal and restoring a recorded name after reload. Set both TEMP and TMP to a private, empty test folder on local NTFS. No network, user repository, installed agent session or external handoff is needed.
 
@@ -41,6 +43,10 @@ The `--read-only-root` mode switches off the fixture write scenarios and uses is
 - `--live-handoff` requires approval and the installed T3 Code and Codex desktop apps. It creates and copies one synthetic note for each, then invokes the native hand-off. The receiving tools may retain a project or open an unsent draft.
 
 ## AI routes in the native app
+
+For an authorized run with only the two installed subscriptions, use `node tests/e2e/native-ai.mjs --subscriptions-only --exe <debug.exe>` in the dedicated temporary environment. The app submits synthetic checkout changes and branch context to the configured Claude Code and Codex subscription routes. Claude also reviews the synthetic checkout. Both routes can consume plan usage. The remote is local. No PR is published. This mode skips key writes, invalid-key checks, OpenCode and model-error checks. The mismatched-route refusal is local. Cleanup checks the fixture for links, unexpected Git state, worktrees and unrecognized edits before removal.
+
+The broader suite below exercises keyed routes as well.
 
 ```powershell
 node tests/e2e/native-ai.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe

@@ -9,7 +9,7 @@ use std::time::Duration;
 use igc_core::discovery::{
     self, CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome,
 };
-use igc_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, StatusEntry};
+use igc_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, Status, StatusEntry};
 use igc_core::repositories::{self, AgentTool, Repository as Inventory, ToolSignatures};
 use igc_core::store::{CachedRepository, Store};
 use serde::{Deserialize, Serialize};
@@ -848,25 +848,29 @@ fn read_status(app: &AppHandle, checkout_id: &str) -> Result<CheckoutStatus, Str
         let (status, has_remote) = git
             .status_with_remote(&checkout.root)
             .map_err(|error| error.to_string())?;
-        let upstream = status.branch.upstream.map(|bytes| shown_git_path(&bytes));
-        let [ahead, behind] = status.branch.ahead_behind.unwrap_or_default();
-        Ok(CheckoutStatus {
-            branch: status.branch.head.and_then(|head| match head {
-                BranchHead::Named(name) => Some(shown_git_path(&name)),
-                BranchHead::Detached => None,
-            }),
-            head: status.branch.oid.and_then(|oid| match oid {
-                BranchOid::Commit(value) => Some(value),
-                BranchOid::Initial => None,
-            }),
-            upstream,
-            ahead,
-            behind,
-            has_remote,
-            operation: operation(&checkout.git_dir),
-            files: status.entries.into_iter().filter_map(file_change).collect(),
-        })
+        Ok(describe_status(&checkout.git_dir, status, has_remote))
     })
+}
+
+pub(super) fn describe_status(git_dir: &Path, status: Status, has_remote: bool) -> CheckoutStatus {
+    let upstream = status.branch.upstream.map(|bytes| shown_git_path(&bytes));
+    let [ahead, behind] = status.branch.ahead_behind.unwrap_or_default();
+    CheckoutStatus {
+        branch: status.branch.head.and_then(|head| match head {
+            BranchHead::Named(name) => Some(shown_git_path(&name)),
+            BranchHead::Detached => None,
+        }),
+        head: status.branch.oid.and_then(|oid| match oid {
+            BranchOid::Commit(value) => Some(value),
+            BranchOid::Initial => None,
+        }),
+        upstream,
+        ahead,
+        behind,
+        has_remote,
+        operation: operation(git_dir),
+        files: status.entries.into_iter().filter_map(file_change).collect(),
+    }
 }
 
 fn operation(git_dir: &Path) -> Option<&'static str> {

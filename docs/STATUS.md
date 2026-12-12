@@ -13,6 +13,53 @@ The [new page and five captures](design/CLEANUP.md) replace the inventory-only v
 
 Open checks include first-time comprehension, assistive technology, large generated roots on a nearly full drive and interruption beyond the tested failure points. No live agent sessions, user checkout cleanup, installer changes, real remote operations or process cleanup were involved. [Safety limits](CONCERNS.md#4b-free-up-space)
 
+## Simpler review, December 12, 2026
+
+[Decisions and comparison](design/QUIET-REVIEW.md) · [Research](research/16-review-clutter.md) · [14 new captures](design/screenshots/quiet-review/) · [First-click exercise](design/first-click.html)
+
+| Check | Evidence |
+| --- | --- |
+| Visual budget | 12 persistent buttons with the sidebar and 10 with the rail. The reading area begins at y = 92 px in both themes at 1440 × 900, gaining 43 px. Busy workspaces still add a filter field. The wide fixture counts the split button as two. |
+| Static and unit | Svelte check found zero errors and warnings. The official Svelte autofixer returned zero issues across eleven changed components. Impeccable detect found no violations in the changed frontend sources. Vitest passed 64 tests. Vite and the embedded Tauri debug build succeeded. No Rust source changed or Rust library suite rerun. |
+| Browser | 64 distinct Edge tests passed across the full run and focused follow-up. The full run passed 63. One assertion expected a removed sparkle. It now verifies the accessible writer description, disclosure and actual draft and commit calls. The 10 affected follow-up scenarios passed. Checks include the first-click page with synthetic clicks, resizing across 500–1440 px after the sidebar responds, count switching, avoiding accidental writes and rapid menu reopening. |
+| Native review | The [37-worktree test](design/QUIET-REVIEW.md#measurement) passed in WebView2 with zero scan warnings, console or page errors. After removing the redundant handoff badge, the final rebuild passed the focused two-repository native test with one detached checkout. Welcome and rendered review resources totaled 110,029 and 919,204 gzip-equivalent bytes respectively. Vite still warns about large deferred chunks. |
+| Live subscriptions | In a disposable repository with a local bare origin, the actual Claude Code and Codex subscription routes produced two commits via the UI and two PR drafts through IPC. Claude Code review flagged the cents problem in cart.ts. The harness reached review after checking a mismatched route, Stop and an edit during drafting. The branch contained only the two expected commits. No hosted repository or PR was created. |
+
+The live subscription run used a build before the final menu race and handoff badge fixes. Both writers used the existing signed-in tools and synthetic file changes. The fixture's app commits inherited the machine's Git author identity locally. The harness now pins the fixture identity for future runs. No API keys were added or replaced. No real user repository was used as an AI fixture.
+
+The live command exited with a teardown error after the provider checks. Git rejected a working-tree stash command on the bare origin. The corrected check uses refs on both repositories and validates discarded draft content. Running the corrected checks against the retained fixture verified the working file, actual branch commits, unreferenced draft, worktree registration and empty stash refs before cleanup. The fixture was removed. The provider calls were not repeated after that fix. A rebuild attempted while the executable was still open hit a Windows file lock. Rebuilding after exit succeeded.
+
+The resizing check initially sampled the old sidebar width while the window was transitioning. It now waits for the expected rail or sidebar and still tests horizontal overflow. Quickly pressing Escape and Shift+F10 exposed an earlier close event erasing the newly opened dialog. The affected controls now ignore close events while open. Independent user results, Narrator and display scaling remain open. See the [test protocol](research/16-review-clutter.md#protocol-for-people).
+
+## Worktree reader, December 12, 2026
+
+[Layout comparison](design/WORKTREE-READER.md) · [Research](research/15-review-layout.md) · [21 Edge captures](design/screenshots/worktree-reader/) · [Windows fixture](../tests/e2e/worktree-scale.mjs)
+
+| Check | Result |
+| --- | --- |
+| Frontend | Svelte check reported zero errors and warnings. The official Svelte autofixer reported zero issues in eight modified components. Impeccable detect returned no findings on changed frontend sources. Vitest passed all 64 tests with four workers. |
+| Rust | Locked library tests passed for igc-core (115 passed, one ignored) and src-tauri (21 passed, one ignored). Tauri Clippy with warnings denied passed. Rustfmt checked the changed Rust files with the 2024 edition. |
+| Browser | Full Edge run passed all 63 scenarios with simulated transport. Includes both themes, 500 px width, 73 folders, notes and marks across switches, failed reads, live edits, keyboard navigation and selected drafts. The expanded control count including navigation is 14 against a target of 12. |
+| Windows | Vite build and embedded Tauri debug build passed. The [native comparison](design/WORKTREE-READER.md#windows-comparison) measured 12 visible rows, a 912 px viewer and a 644 ms median across eight first switches. No scan warnings, page or console errors. Eight simulated saves, selected local commit, History, Files and recovered feedback passed. The slowest switch increased by 35 ms. |
+| Resources | Welcome loads 110,837 gzip-equivalent bytes under the 150,000 target. Rendered Review loads 920,007 bytes. Vite warns about deferred chunks including the minified 550.57 kB viewer. |
+
+No participant sessions, Narrator or DPI testing, installed release build, live model, real project scan, remote writes, agent handoffs, deletion tests or long soak in this comparison. The [participant protocol](design/WORKTREE-READER.md#participant-check) remains open.
+
+## Return to review, December 12, 2026
+
+The [design and 19 captures](design/RETURN-TO-REVIEW.md) and [interruption research](research/14-interrupted-review.md) extend the workflow audit at `3a74490`. Earlier measurements below belong to their own builds.
+
+| Check | Result and scope |
+| --- | --- |
+| Svelte and design | `npm run check` reported zero errors and warnings. The official Svelte autofixer found no issues in the 15 modified components. Impeccable reported one image warning. The Files preview sets its object URL in the Svelte attachment and revokes it on teardown. The static check cannot see that assignment. |
+| Unit checks | Vitest passed 64 tests with four workers. Locked library tests passed for igc-core (115 passed, one ignored) and src-tauri (21 passed, one ignored). The core suite passed under a shorter temp path after its Windows path fixture hit a length limit. Tauri Clippy with warnings denied and rustfmt checks on the changed Rust files using the project’s 2024 edition passed. |
+| Edge | 59 distinct scenarios passed with simulated transport. The full run passed 57. Two updated checks then passed in isolation. One expected the old menu order. The other now waits for the animation-frame layout and requires both the line and note to exist within the same 10 px tolerance. Focused reruns covered menu focus, keyboard activation, Files metadata and refresh. The expanded and collapsed control counts are 12 and 10 in the wide AI-enabled fixture. |
+| Interaction regressions | Opening a folded file near the bottom now scrolls it into view. The test types a note there, switches folders and returns to the open file and draft. Open in, Ask and commit menus focus the first rendered action. Other checks cover a clean review with pending feedback, launch failure, changing filter width, a 100-commit list, History marks, Files refresh and clearing the comparison base. |
+| Windows desktop | Production Vite assets and a rebuilt debug Tauri executable with `tauri/custom-protocol` passed [native WebView2 acceptance](../tests/e2e/native-review.mjs). Two disposable repos and one linked detached checkout. Zero scan warnings, console errors or page errors. Selecting by keyboard and committing one working version excluded staged-only text and left the unrelated file untracked. History and Files showed the result. The fixture originally had a fresh initial commit, so it still qualified for To review. Dating the initial commits outside the 24-hour baseline isolated generated-only work. A note added by IPC in that other checkout appeared under Notes to share after reload and could be removed via the UI. |
+| Resources | Welcome loaded 109,377 gzip-equivalent bytes, under the 150,000-byte target. The selected checkout with a rendered diff loaded 918,555 bytes. The previous values were 107,733 and 916,899 bytes. Vite still warns about large deferred chunks, including the 550.57 kB minified viewer. These figures cover the document resources observed by the [probe](../tests/e2e/frontend-assets.mjs). They do not measure startup time, resident memory, installer size or worker-internal requests. |
+
+The [focused native procedure](../tests/e2e/README.md) uses local Git with AI disabled. The other modified native scripts passed syntax checks only. No live provider requests, external handoffs, remote publication, deletion feature, soak test, complete native smoke suite or installer run in this pass. [Participant tasks](design/RETURN-TO-REVIEW.md#what-still-needs-people), Windows scaling, Narrator and restored-checkout performance remain open.
+
 ## Workflow audit, December 12, 2026
 
 The [design review and 14 captures](design/WORKFLOW-AUDIT.md) and [external research](research/13-ai-workflow-audit.md) document the second pass on top of `b54ce72`. Code and acceptance changes are in `e52040e`. Older measurements below describe earlier builds.

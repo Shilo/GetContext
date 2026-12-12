@@ -66,7 +66,7 @@ describe('the one-page review', () => {
     const order = readingOrder(sections(after, NOW));
     expect(nextUnread(order, 'uncommitted\0src/base.ts')?.path).toBe('notes.md');
     expect(nextUnread(order, `${'c'.repeat(40)}\0src/cart.ts`)?.path).toBe('notes.md');
-    expect(chipText(order, `${'c'.repeat(40)}\0src/cart.ts`)).toBe('File 2 of 2 · cart.ts');
+    expect(chipText(order, `${'c'.repeat(40)}\0src/cart.ts`)).toBe('Overview · cart.ts');
     expect(chipText(order, 'uncommitted\0src/base.ts')).toBe('base.ts · reviewed');
     expect(withState(after, 'uncommitted', bytes('src/base.ts'), 'unseen').toReview).toBe(3);
   });
@@ -96,7 +96,7 @@ describe('the one-page review', () => {
     });
     const done = allSeen(sample());
     const order = readingOrder(sections(done, NOW));
-    expect(chipText(order, undefined)).toBe('All 4 files reviewed');
+    expect(chipText(order, undefined)).toBe('Overview');
     expect(doneMessage(done, order)).toEqual({
       title: 'All 4 files are reviewed',
       text: '2 files are still uncommitted.',

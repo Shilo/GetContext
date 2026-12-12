@@ -11,7 +11,7 @@
 .ai-help .button svg { width: 15px; height: 15px; }
 .ai-split { display: inline-flex; }
 .ai-split .button { min-height: 30px; gap: 7px; font-size: 14px; color: var(--ink); }
-.ai-split .button:first-child { border-radius: 6px 0 0 6px; }
+.ai-split .button:first-child:not(:only-child) { border-radius: 6px 0 0 6px; }
 .ai-split .button + .button { border-radius: 0 6px 6px 0; padding-inline: 7px; }
 .ai-split .button:disabled { color: var(--ink2); }
 .ai-split .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

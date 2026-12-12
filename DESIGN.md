@@ -1,0 +1,31 @@
+# Intuitive Git Client
+
+## Reading environment
+
+Windows desktop, keyboard and pointer. Keep one checkout in view. Project switching stays visible alongside a continuous, unified diff. The left column answers where to look. The Review tab shows how many files remain. Leave space for the code and introduce feedback beside its lines as needed.
+
+## Color and type
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Work list | #f0f0f7 | #14141c |
+| Page | #f8f8fc | #22222d |
+| Editor | #ffffff | #1b1b24 |
+| Text | #222233 | #f1f0fa |
+| Supporting text | #5b5d74 | #b7b7cc |
+| Focus and active actions | #5341bc | #beb1ff |
+| Selected row | #e3defd | #373154 |
+
+Use the shared [shell tokens](src/shell.css) and [workspace aliases](src/work.css). System follows the OS. Use a tinted row for the selected folder and an underline for the current view. Pair changed lines with signs and review states with text. Respect the alternate diff palette. Keep shadows for floating content.
+
+Segoe UI Variable at 14 px for the interface, 17 px semibold for section subjects and 12–13 px for counts and timestamps. Cascadia Code or Consolas at 14 px with 21 px lines for patches. Keep headings sentence case. Use tabular counts. Tool letters give a hint about origin, never a claim about activity.
+
+## Structure and behavior
+
+- A 48 px identity bar precedes the views and actions. A 276 px sidebar collapses to a 64 px rail, 52 px at the smallest widths. Keep folder qualifiers visible when names repeat.
+- Use compact 34 px work rows when either queue exceeds eight. Keep notes, draft and changed-since-review warnings visible. Search includes hidden siblings. Keep the full checkout picker independent.
+- The active Review tab and its disclosure arrow are one target. Open it for path search, progress and navigation. Keep current unread and changed counts on the tab. On wide windows the diff uses the free space. Only notes and findings need a margin. Put them below the reader when its available width is 815 px or less.
+- Separate patches with whitespace, a tinted sticky header and a distinct active mark. Fold large scans into a continuous path list. Keep generated paths reachable. Never acknowledge code on scroll.
+- Preserve focus, current file and unfinished feedback through interruptions. Use explicit verbs for copying, opening, reviewing and committing. Keep destructive and provider actions out of navigation.
+
+[Comparison, caveats and captures](docs/design/QUIET-REVIEW.md) · [Product](PRODUCT.md)

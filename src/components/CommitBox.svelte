@@ -204,6 +204,7 @@
   }
 
   function closeReview() {
+    if (dialog?.open) return;
     stopDraft();
     ++request;
     prepared = undefined;

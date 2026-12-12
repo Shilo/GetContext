@@ -249,6 +249,7 @@ pub fn run() {
             review::set_viewed,
             work::recent_work,
             page::review_page,
+            page::review_snapshot,
             page::review_blob,
             actions::sync_checkout,
             actions::review_sync_target,

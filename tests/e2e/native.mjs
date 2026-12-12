@@ -340,13 +340,12 @@ async function watchCheckout(ipc, fixture, checkout) {
   }
 }
 
-/** The title of the header's branch button: the folder it speaks for. */
-const folderTitle = (folder) => `The branch of this folder · ${folder}`;
+/** The switcher title identifies the active folder. */
+const folderTitle = (folder) => `Switch checkout · ${folder}`;
 
-/** Opens the search of every checkout from the header's repository menu. */
+/** Open checkout search from the header. */
 async function openSearch(page, wait) {
-  await page.locator('.repo-trigger').click(wait);
-  await page.locator('#work-menu').getByRole('button', { name: /^Search / }).click(wait);
+  await page.locator('.checkout-trigger').click(wait);
 }
 
 /** What a Recent work row says: files to review and uncommitted files. */
@@ -370,15 +369,15 @@ async function checkShell(page, fixture, screenshotDir) {
   const side = page.getByRole('complementary', { name: 'Recent work' });
   const dirty = fixture.worktrees.dirty.path;
   const row = side.locator('.work-list .work').filter({ has: page.locator('.tool.t') })
-    .and(side.locator(`[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`));
+    .and(side.locator(`[title$="${dirty.replaceAll('\\', '\\\\')}"]`));
   await expect(row, 'Recent work should list the dirty T3 worktree').toBeVisible(wait);
   await expect(row.locator('.name')).toHaveText('dirty', wait);
   await expect(side.locator('.work-filters .count')).toHaveText(/^To review\s*[1-9]\d*$/, wait);
   await row.click(wait);
-  const folderOf = page.locator('.branch-trigger');
+  const folderOf = page.locator('.checkout-trigger');
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
   await expect(folderOf.locator('.branch')).toHaveText('t3/dirty', wait);
-  await expect(folderOf.locator('.tool')).toHaveText('T', wait);
+  await expect(page.locator('.toolbar .where').first()).toHaveText('T3 Code', wait);
   await expect(row).toHaveAttribute('aria-current', 'true', wait);
   // Review is one page: the sidebar and the page, with no file-list column.
   const panel = page.getByRole('tabpanel');
@@ -390,13 +389,13 @@ async function checkShell(page, fixture, screenshotDir) {
   const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
     { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
-  await expect.poll(async () => Number(/(\d+)/.exec(await views.getByRole('tab', { name: /Review/ }).innerText())?.[1] ?? 0),
-    { ...wait, message: 'The Review tab and the row should count the same files' }).toBe((await rowCounts(row)).review);
+  await expect.poll(async () => Number.parseInt(await page.locator('.file-chip .n').innerText(), 10) || 0,
+    { ...wait, message: 'Review progress and the row should count the same files' }).toBe((await rowCounts(row)).review);
 
-  // The repository heading opens the main folder, and the row brings the worktree back.
-  const heading = row.locator('xpath=preceding-sibling::button[contains(@class,"group")][1]');
-  const mainFolder = (await heading.getAttribute('title', wait)).replace('Open the main folder · ', '');
-  await heading.click(wait);
+  // The branch button or main row opens the main folder, and the row brings the worktree back.
+  const mainFolder = fixture.repos.studio;
+  const mainTarget = side.locator('button').and(side.locator(`[title$="${mainFolder.replaceAll('\\', '\\\\')}"]`));
+  await mainTarget.click(wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(mainFolder), wait);
   await expect(page.locator('.where')).toHaveText('Main folder', wait);
   await openSearch(page, wait);
@@ -431,7 +430,7 @@ async function checkShell(page, fixture, screenshotDir) {
     { ...wait, message: 'Marking a file reviewed should take it off the row’s count' }).toBe(before - 1);
   if (screenshotDir) {
     await page.mouse.move(1, 1);
-    await page.locator('.repo-trigger').focus();
+    await page.locator('.checkout-trigger').focus();
   }
   await capture('review-dark');
 
@@ -485,7 +484,7 @@ async function checkShell(page, fixture, screenshotDir) {
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
     await expect(probe.locator('.fold'), 'A reviewed file stays folded').toHaveAttribute('aria-expanded', 'false', wait);
     await page.mouse.move(1, 1);
-    await page.locator('.repo-trigger').focus();
+    await page.locator('.checkout-trigger').focus();
     await capture('review-light');
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('dark', wait);
@@ -507,15 +506,10 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(rail).toBeVisible(wait);
   await expect(side).toBeHidden(wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  await page.locator('.repo-trigger').click(wait);
-  const menu = page.getByRole('dialog', { name: 'Recent work' });
-  await expect(menu.locator(`.work[title="T3 Code · ${dirty.replaceAll('\\', '\\\\')}"]`)).toHaveAttribute('aria-current', 'true', wait);
-  await capture('work-menu-dark');
-  await page.keyboard.press('Escape');
   await folderOf.click(wait);
-  const folderMenu = page.getByRole('dialog', { name: 'Branch of this folder' });
+  const folderMenu = page.getByRole('dialog', { name: 'Switch checkout' });
   await expect(folderMenu).toContainText(dirty, wait);
-  await expect(folderMenu).toContainText('Only this folder would change.', wait);
+  await expect(folderMenu).toContainText('Its Git branch stays unchanged.', wait);
   await capture('branch-menu-dark');
   await page.keyboard.press('Escape');
   await capture('rail-dark');
@@ -526,14 +520,14 @@ async function checkShell(page, fixture, screenshotDir) {
   // An agent writing in the folder holds the next step, the row says so, and Commit anyway overrides it once.
   put(fixture.world, path.join(dirty, 'settle-probe.txt'), 'Written by an agent\n');
   const pageBar = page.locator('.page-bar .next-step');
-  await expect(pageBar).toContainText('T3 Code is still writing', { timeout: timeout.watch * 2 });
+  await expect(pageBar).toContainText('Files changed just now', { timeout: timeout.watch * 2 });
   await expect(commitButton).toBeHidden(wait);
   // While it writes, the row's title says so too, so find the row by its folder.
   const writingRow = side.locator(`.work-list .work[title$="${dirty.replaceAll('\\', '\\\\')}"]`);
-  await expect(writingRow).toHaveAttribute('title', /writing here now/, wait);
-  await expect(writingRow.locator('.when.now')).toHaveText('writing now', wait);
+  await expect(writingRow).toHaveAttribute('title', /files changed recently/, wait);
+  await expect(writingRow.locator('.when.now')).toHaveText('just changed', wait);
   await folderOf.click(wait);
-  await expect(page.getByRole('dialog', { name: 'Branch of this folder' })).toContainText('T3 Code is still writing in this folder', wait);
+  await expect(page.getByRole('dialog', { name: 'Switch checkout' })).toContainText('Files changed just now', wait);
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
   await capture('settle-gate-dark');
@@ -553,7 +547,7 @@ async function checkShell(page, fixture, screenshotDir) {
 
 async function checkSync(page, fixture) {
   const wait = { timeout: timeout.ipc };
-  const trigger = page.locator('.branch-trigger');
+  const trigger = page.locator('.checkout-trigger');
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
@@ -567,7 +561,9 @@ async function checkSync(page, fixture) {
     const step = page.locator('.page-bar .next-step');
     await (path === fixture.sync.ahead ? step : toolbar).getByRole('button', { name: label }).click(wait);
     await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
-    await expect(toolbar.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
+    await page.keyboard.press('Escape');
   }
 }
 
@@ -582,7 +578,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(folder, wait);
   await search.press('Enter', wait);
-  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
+  await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
   const step = page.locator('.page-bar .next-step');
   // This fixture turned AI drafting off in Settings, so the button opens the manual form.
   await step.getByRole('button', { name: 'Commit 1 file', exact: true }).click(wait);
@@ -609,7 +605,8 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   assert.equal(remoteHead.status, 0, 'The push should publish the branch to the fixture remote');
   // Signed in, a fetch reads gh again and the step becomes Open pull request.
   await gh.signIn();
-  await page.locator('.toolbar').getByRole('button', { name: 'Fetch', exact: true }).click(wait);
+  await page.keyboard.press('Control+k');
+  await page.getByRole('button', { name: 'Fetch', exact: true }).click(wait);
   await step.getByRole('button', { name: 'Open pull request' }).click(wait);
   const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
   await expect(form.getByLabel('Title')).toHaveValue('Add the feature', wait);
@@ -673,7 +670,7 @@ async function selectFixtureCheckout(page, folder) {
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(folder, wait);
   await search.press('Enter', wait);
-  await expect(page.locator('.branch-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
+  await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
 }
 
 async function checkLiveRepo(page, fixture, repo, summary) {
@@ -681,8 +678,9 @@ async function checkLiveRepo(page, fixture, repo, summary) {
   await selectFixtureCheckout(page, repo.folder);
   const head = () => git(fixture.world, repo.folder, ['rev-parse', 'HEAD']).stdout.trim();
   const before = head();
-  const review = page.getByRole('button', { name: 'Ask Claude to review', exact: true });
+  const review = page.getByRole('button', { name: /^Review changes/ });
   const startedReview = performance.now();
+  await page.getByRole('button', { name: 'Ask Claude', exact: true }).click(wait);
   await review.click(wait);
   await page.getByRole('dialog', { name: 'Claude Code reads this' }).getByRole('button', { name: 'Continue' }).click(wait);
   const finding = page.getByRole('group', { name: /^Claude flagged cart\.ts:/ }).first();
@@ -797,7 +795,7 @@ async function checkNotes(page, appData, screenshotDir) {
   await page.reload(wait);
   await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);
   await margin.getByRole('button', { name: 'See the prompt' }).click(wait);
-  const dialog = page.getByRole('dialog', { name: /^What .+ will get$/ });
+  const dialog = page.getByRole('dialog', { name: /^Prompt to copy for / });
   const prompt = (await dialog.locator('pre').textContent(wait)) ?? '';
   assert.match(prompt, /^Review notes for .+:\n\n\S+:\d+\n {4}\S.*\nSay what the feature does\.$/);
   if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'notes-prompt-native.png'), animations: 'disabled' });
@@ -817,12 +815,12 @@ async function checkClone(page, fixture) {
   const external = path.join(fixture.world, 'clones with spaces');
   await mkdir(external);
   const remote = pathToFileURL(fixture.sync.remote).href;
-  const trigger = page.locator('.branch-trigger');
+  const trigger = page.locator('.checkout-trigger');
   const dialog = page.getByRole('dialog', { name: 'Clone repository' });
   const name = dialog.getByLabel('Repository folder name');
 
   for (const parent of [external, fixture.roots[0]]) {
-    await page.getByRole('button', { name: 'Commands', exact: true }).click(wait);
+    await page.keyboard.press('Control+k');
     const search = page.getByRole('searchbox', { name: 'Search commands' });
     await search.fill('clone repository', wait);
     await search.press('Enter', wait);

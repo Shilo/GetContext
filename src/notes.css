@@ -2,11 +2,11 @@
    lines and the hand-off under them. Sizes and colours follow
    docs/design/redesign/ui/app.css (.sheet, .margin, .note, .send, .prompt). */
 .shell {
-  --note: light-dark(#e9eeff, #172038);
-  --note-rule: light-dark(#b9c8fb, #2c3d6e);
-  --ground: light-dark(#ffffff, #0f131b);
-  --mark: light-dark(color-mix(in srgb, #2456d6 9%, transparent), color-mix(in srgb, #5b8cff 16%, transparent));
-  --pick: light-dark(color-mix(in srgb, #2456d6 13%, transparent), color-mix(in srgb, #5b8cff 22%, transparent));
+  --note: light-dark(#f0edff, #2d2943);
+  --note-rule: var(--selected-line);
+  --ground: var(--editor);
+  --mark: light-dark(color-mix(in srgb, var(--accent) 9%, transparent), color-mix(in srgb, var(--accent) 16%, transparent));
+  --pick: light-dark(color-mix(in srgb, var(--accent) 13%, transparent), color-mix(in srgb, var(--accent) 22%, transparent));
   --margin-width: 328px;
 }
 
@@ -39,8 +39,8 @@
 .note .warning-text { margin-top: 4px; }
 
 .send { position: sticky; bottom: 0; z-index: 3; padding: 12px 16px 16px; background: var(--panel); border-top: 1px solid var(--rule); }
-.send .button.wide { width: 100%; justify-content: center; gap: 8px; min-height: 34px; border-color: var(--rule); background: var(--ground); color: var(--ink); font-weight: 600; }
-.send .button.wide:hover:enabled { background: var(--row-hover); }
+.send .button.wide { width: 100%; justify-content: center; gap: 8px; min-height: 34px; border-color: var(--go); background: var(--go); color: var(--on-go); font-weight: 600; }
+.send .button.wide:hover:enabled { background: color-mix(in srgb, var(--go) 92%, var(--on-go)); }
 .send p { margin: 8px 0 0; color: var(--ink2); line-height: 18px; }
 .send .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .send .link:hover { color: var(--focus); }

@@ -7,7 +7,10 @@ The Windows app is in integration and hardening. Start with the [user guide](../
 | [FEATURES.md](FEATURES.md) | **Start here.** Every feature by status, the AI-native features (including AI-first commit and T3 Code), and how to judge new ideas |
 | [CONCERNS.md](CONCERNS.md) | **Open concerns and to-dos:** simplicity review (visual clutter / cognitive load), AI commit, T3 Code, risks, unanswered questions, backlog |
 | [PROPOSAL.md](PROPOSAL.md) | **The authoritative decisions (v0.2):** positioning, scope, stack, architecture, concurrency rules, error states, roadmap, risks, decision log |
-| [Design index](design/README.md) | [Current review design and screenshots](design/WORKFLOW-AUDIT.md), earlier prototypes, tests and archives |
+| [Design index](design/README.md) | [Current review design and screenshots](design/QUIET-REVIEW.md), earlier prototypes, tests and archives |
+| [Review clutter](research/16-review-clutter.md) | Disclosure, keyboard access, control budget and a local first-click test |
+| [Review layout](research/15-review-layout.md) | Evidence for worktree navigation, density and independent review marks |
+| [Interrupted review](research/14-interrupted-review.md) | Resuming a file, recovering feedback, keyboard interaction and open questions |
 | [AI workflow audit](research/13-ai-workflow-audit.md) | Competitors, empirical studies, Git semantics, accessibility and design tradeoffs |
 | [Parallel review research](research/12-parallel-review.md) | Primary sources and product decisions behind the review update |
 | [Work-first research](research/10-redesign-research.md) | Earlier product and workflow evidence following the [challenge round](research/09-challenge-round.md) |

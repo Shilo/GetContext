@@ -34,6 +34,7 @@ pub struct WorkSummary {
     /// no review mark for their current version.
     to_review: usize,
     revised: usize,
+    note_count: i64,
     uncommitted: usize,
     first_uncommitted: Option<String>,
     subject: Option<String>,
@@ -163,6 +164,11 @@ fn summarize(
                 !file.generated && file.state == igc_core::store::ReviewState::ChangedSinceSeen
             })
             .count(),
+        note_count: store
+            .lock()
+            .map_err(|_| "App state is unavailable")?
+            .note_count(checkout_id)
+            .map_err(string_error)?,
         uncommitted: entries.len(),
         first_uncommitted: entries
             .first()

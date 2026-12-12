@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { ArrowRight, ListTree, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
-  import { onDestroy, tick, untrack } from 'svelte';
+  import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap } from 'svelte/reactivity';
-  import { innerWidth } from 'svelte/reactivity/window';
   import type { WorkRow } from '../recent-work';
   import ReviewOutline from './ReviewOutline.svelte';
   import AiHelp from './AiHelp.svelte';
@@ -23,18 +22,19 @@
   import { fromClaude, lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
   import type { Note, NoteTarget, PromptContext } from '../notes';
   import type { NotesClient } from '../notes-client';
-  import { toolLetter } from '../recent-work';
   import {
     chipText, doneMessage, nextUnread, plural, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
-  import type { Entry, Section } from '../review-page';
+  import type { Entry, Section, ReadingPlace, ReviewMenu } from '../review-page';
   import '../review-page.css';
   import '../notes.css';
   import '../ai-review.css';
 
-  let { checkoutId, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
+  let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
     notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
+    places: Map<string, ReadingPlace>;
+    drafts: SvelteMap<string, { target: NoteTarget; text: string; revision: number }>;
     page: ReviewPage;
     /** Changes when a newer read of the page is shown. */
     revision: number;
@@ -47,7 +47,7 @@
     onRefresh: () => void;
     onPage: (origin: string, version: number, update: (page: ReviewPage) => ReviewPage) => ReviewPage | undefined;
     notify: (message: string) => void;
-    tabs: Snippet;
+    tabs: Snippet<[ReviewMenu?]>;
     nextReview: WorkRow | undefined;
     onNextReview: () => void;
     actions?: Snippet;
@@ -83,14 +83,19 @@
   // are, generated files never. A fold the reader chose holds while what it
   // was chosen on holds: a newer read of the page keeps a reviewed file
   // folded, and keeps one the reader unfolded open.
-  const chosen = new SvelteMap<string, { open: boolean; on: string }>();
+  // This component is keyed by checkout. Capture its identity before a switch.
+  const originId = untrack(() => checkoutId);
+  const resume = untrack(() => {
+    const saved = places.get(originId);
+    return saved?.revision === revision ? saved : undefined;
+  });
+  const chosen = new SvelteMap<string, { open: boolean; on: string }>(resume?.folds);
   const blocks: Record<string, ReturnType<typeof FileBlock>> = $state({});
   let scroller = $state<HTMLElement>();
   let menu: HTMLDialogElement;
-  let chip: HTMLButtonElement | undefined = $state();
   let menuPlace = $state('');
   let menuOpen = $state(false);
-  let at = $state<string>();
+  let at = $state<string | undefined>(resume?.at);
   let marking = $state<string>();
   let frame = 0;
   // A jump moves the page itself; the spy leaves the jumped-to file named.
@@ -98,7 +103,8 @@
 
   // Notes on lines: the line a note is being written for, the line whose
   // card is pointed at, and a counter that moves the cards with the page.
-  let compose = $state.raw<NoteTarget>();
+  const editing = $derived(drafts.get(originId));
+  const compose = $derived(editing?.target);
   /** A note started from the keyboard gives the keyboard back to its diff. */
   let composeByKeys = false;
   let lit = $state.raw<NoteTarget>();
@@ -124,7 +130,7 @@
 
   const list = $derived(sections(page));
   // Choose once per visit. Incoming edits never switch the reading mode.
-  let compact = $state(untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
+  let compact = $state(resume?.compact ?? untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
   const walk = $derived(aiState?.walk);
   /** The page in Claude's order while it guides, else as delivered. */
   function layoutOf(sectioned: Section[]) {
@@ -154,7 +160,6 @@
   const current = $derived(order.find(item => item.key === at) ?? unreadNow[0] ?? order[0]);
   const hasNotes = $derived(Boolean(shownNotes.length || findings.length || compose));
   const scan = $derived(compact && !walk);
-  const outline = $derived(!scan && !hasNotes && !walk && (innerWidth.current ?? 0) >= 1340);
   const chipLabel = $derived(chipText(order, at));
   const isOpen = (key: string, byDefault: boolean, on: string) => {
     const choice = chosen.get(key);
@@ -163,6 +168,25 @@
   const sectionOn = (section: Section) => sectionDone(section) ? 'done' : 'open';
   const sectionOpen = (section: Section) => isOpen(`sec\0${section.key}`, !sectionDone(section), sectionOn(section));
   const fileOpen = (item: Entry) => isOpen(item.key, !scan && item.file.state !== 'seen', item.file.state);
+
+  // A folded unread file is a destination, including the first row of a large scan.
+  const startHere = $derived(current && toRead(current.file)
+    && (!fileOpen(current) || !list.some(section => section.key === current?.section && sectionOpen(section))));
+  const destination = $derived(startHere ? current : nextUnread(order, current?.key));
+
+  function goUnread() {
+    if (destination) void jump(destination.key, true);
+  }
+
+  function toggleFile(item: Entry) {
+    const open = fileOpen(item);
+    if (scan && !open) {
+      void jump(item.key, true);
+      return;
+    }
+    at = item.key;
+    fold(item.key, open, item.file.state);
+  }
 
   function revisit() {
     const index = revised.findIndex(item => item.key === at && fileOpen(item));
@@ -244,9 +268,14 @@
   /** J and K step through the files the page shows, in order. */
   function keys(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key !== 'j' && event.key !== 'k') return;
+    if (event.key !== 'j' && event.key !== 'k' && event.key !== 'n') return;
     if (document.querySelector('dialog[open]')) return;
     if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (event.key === 'n') {
+      event.preventDefault();
+      goUnread();
+      return;
+    }
     const wraps = [...(scroller?.querySelectorAll<HTMLElement>('[data-wrap]') ?? [])]
       .filter((element) => !element.closest('.generated-files')).map((element) => element.dataset.wrap ?? '');
     if (!wraps.length) return;
@@ -276,8 +305,13 @@
   /** A click on a line, or Enter on it, starts a note there; a second one lets it go. */
   function startNote(path: string, line: ViewerLine, keyboard = false) {
     const target = { path, side: line.side, line: line.line };
+    if (editing?.text.trim()) {
+      notify('Add or cancel your current note before choosing another line.');
+      return;
+    }
     composeByKeys = keyboard;
-    compose = sameTarget(compose, target) ? undefined : target;
+    if (sameTarget(compose, target)) drafts.delete(originId);
+    else drafts.set(originId, { target, text: '', revision });
   }
 
   /** The block that shows a file's notes: its first, in page order. */
@@ -293,15 +327,16 @@
   }
 
   async function addNote(text: string): Promise<boolean> {
-    const target = compose;
-    if (!target) return false;
+    const initial = editing;
+    if (!initial) return false;
+    const target = initial.target;
     const origin = checkoutId;
     const apply = onNotes;
     try {
       const note = await notesClient.add(origin, target, text);
       apply(origin, current => [...current, note]);
+      if (drafts.get(origin) === initial) drafts.delete(origin);
       if (gone) return true;
-      if (sameTarget(compose, target)) compose = undefined;
       if (composeByKeys) blockOf(target.path)?.focusLines();
       return true;
     } catch (error) {
@@ -371,6 +406,10 @@
           openError = error instanceof Error ? error.message : String(error);
         }
       }
+      if (openError) {
+        notify(`${sentMessage(destination, sent.length, openError)} Notes kept for retry.`);
+        return;
+      }
       const ids = sent.map((note) => note.id);
       const result = sentMessage(destination, sent.length, openError);
       try {
@@ -401,7 +440,7 @@
     const started = revision;
     const todo = unreadNow;
     const route = ask === 'review' ? aiTool : walkTool;
-    if (!todo.length || aiState?.busy || !route) return;
+    if (gone || !todo.length || aiState?.busy || !route) return;
     const id = newRequest();
     aiRequest = id;
     aiStopped = false;
@@ -462,10 +501,36 @@
     }
   }
 
+  onMount(() => {
+    // Restore only the file anchor. Diff heights can change as the viewer loads.
+    const draftFile = order.find(item => item.path === compose?.path);
+    if (draftFile && resume) {
+      void jump(draftFile.key);
+      return;
+    }
+    const key = resume?.at;
+    if (key && resume?.compact === undefined) {
+      if (order.some(item => item.key === key && toRead(item.file))) void jump(key);
+      else at = undefined;
+      return;
+    }
+    if (key) {
+      const handle = requestAnimationFrame(() => {
+        const element = blocks[key]?.element();
+        if (!scroller || !element || at !== key) return;
+        quietUntil = performance.now() + 250;
+        scroller.scrollTop += top(element);
+      });
+      return () => cancelAnimationFrame(handle);
+    }
+  });
+
   /** Leaving the page (another folder, tab or Settings) stops the reviewer: nothing reads on unseen. */
   let gone = false;
   onDestroy(() => {
     gone = true;
+    if (!editing?.text.trim()) drafts.delete(originId);
+    places.set(originId, { revision, at, compact, folds: [...chosen] });
     cancelAnimationFrame(frame);
     if (aiRequest !== undefined && aiState?.busy) void stopClaude();
   });
@@ -508,8 +573,7 @@
     }
   }
 
-  function showMenu() {
-    if (!chip) return;
+  function showMenu(chip: HTMLButtonElement) {
     menuPlace = under(chip, 460);
     menuOpen = true;
     menu.showModal();
@@ -524,15 +588,12 @@
 
 <svelte:window onkeydown={keys} onresize={() => { layout += 1; }} />
 
-<div class="review-page">
+<div class={['review-page', { reading: unreadNow.length > 0 || hasNotes }]}>
   <div class="page-bar">
-    {@render tabs()}
-    {#if page.sections.length && !outline}
-      <button class="chip quiet file-chip" bind:this={chip} aria-haspopup="dialog" aria-controls="file-menu"
-        title={`Changes overview · ${chipLabel || 'Generated files'} · J and K step through files`} onclick={showMenu}>
-        <ListTree /><span>{(innerWidth.current ?? 0) <= 1120 ? 'Overview' : chipLabel || 'Generated files'}</span><ChevronDown />
-      </button>
-    {/if}
+    {@render tabs(page.sections.length ? {
+      show: showMenu, expanded: menuOpen, current: chipLabel || 'Generated files',
+      total: order.length, revised: revised.length,
+    } : undefined)}
     <span class="grow"></span>
     {#if (aiTool || walkTool) && (unreadNow.length || aiState?.busy)}
       <AiHelp reviewTool={aiTool} {walkTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
@@ -545,33 +606,18 @@
 
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
-    <div class={['sheet', { one: !page.sections.length || (!hasNotes && !outline) }]} {@attach (node) => {
+    <div class={['sheet', { one: !hasNotes }]} {@attach (node) => {
       const moved = () => { layout += 1; };
       node.addEventListener('igc-layout', moved);
       return () => node.removeEventListener('igc-layout', moved);
     }}>
     <div class={['page', { scanning: scan }]} bind:this={pageElement}>
-      {#if !walk && order.length && (!outline || order.length > 3 || revised.length)}
-        <div class="reading-bar">
-          {#if !outline}
-            <span class="reading-scope">{page.base ? `Against ${page.base}` : 'Recent changes'}</span>
-            <span>{order.length - unreadNow.length} of {order.length} reviewed</span>
-          {/if}
-          {#if revised.length}
-            <button class="revisit" onclick={revisit}>Revisit {plural(revised.length, 'changed file')}</button>
-          {/if}
-          {#if !hasNotes && (order.length > 3 || scan)}
-            <button class="scan-toggle" aria-pressed={scan} onclick={toggleScan}>
-              <ListTree />{scan ? 'Expand unread diffs' : 'Scan file names'}
-            </button>
-          {:else if !hasNotes && !outline}
-            <span class="note-tip">Click a line to leave a note for {route.tool}.</span>
-          {/if}
-        </div>
-      {/if}
       {#if !page.sections.length}
         <div class="blank">
-          {#if page.base}
+          {#if hasNotes}
+            <h2>No changes left in this review</h2>
+            <p>Check the file and line references before copying your feedback.</p>
+          {:else if page.base}
             <h2>No changes against {page.base}</h2>
             <p>This folder matches its base branch. New work from an agent will show up here.</p>
           {:else}
@@ -584,7 +630,7 @@
         <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
           current={item.key === current?.key} {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
           onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
-          onFold={() => fold(item.key, fileOpen(item), item.file.state)} onMark={(reviewed) => mark(item, reviewed)} />
+          onFold={() => toggleFile(item)} onMark={(reviewed) => mark(item, reviewed)} />
       {/snippet}
       {#snippet sectionBlock(section: Section)}
         {@const open = sectionOpen(section)}
@@ -596,6 +642,9 @@
             <span class="sub">{complete ? `${plural(section.files.length, 'file')} reviewed` : section.sub}</span>
             {#if section.sha}<span class="sha">{section.sha}</span>{/if}
           </button>
+          {#if section === list[0] && open && !hasNotes && !scan && !walk && !complete}
+            <span class="note-tip">Click a line to leave a note</span>
+          {/if}
         </h2>
         {#if open}
           {#each section.files as item (item.key)}
@@ -657,11 +706,11 @@
       {/if}
       {#if done}
         <div class="blank small" role="status">
-          <h2>{done.title}</h2>
+          <h2>{shownNotes.length ? 'Feedback ready to copy' : done.title}</h2>
           <p>{done.text}</p>
         </div>
       {/if}
-      {#if nextReview && (done || !order.length)}
+      {#if nextReview && !hasNotes && (done || !order.length)}
         <div class="next-review">
           <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts="Control+Shift+J">
             Next review <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
@@ -669,18 +718,16 @@
         </div>
       {/if}
     </div>
-    {#if outline && page.sections.length}
-      <aside class="review-outline" aria-label="Changes overview">
-        <ReviewOutline {list} current={current?.key} base={page.base} tool={route.tool} onChoose={(key) => void jump(key, true)} />
-      </aside>
-    {:else if hasNotes}
+    {#if hasNotes}
       <NotesMargin notes={shownNotes} {findings} {reviewer} onKeep={(finding) => void keepFinding(finding)}
         onDismiss={(finding) => {
           onAi(checkoutId, (state) => dismiss(state, finding));
           // The card goes from under the pointer, so its line lets go too.
           if (lit && sameTarget(lit, findingTarget(finding, deletedPaths.has(finding.path)))) lit = undefined;
-        }} {compose} {route} letter={toolLetter(agent)} {layout} {anchor} {sending}
-        onAdd={addNote} onCancel={() => { const target = compose; compose = undefined; if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
+        }} {compose} {route} {layout} {anchor} {sending}
+        draft={editing?.text ?? ''} stale={Boolean(editing && editing.revision !== revision)}
+        onDraft={(text) => { if (editing) drafts.set(originId, { ...editing, text }); }}
+        onAdd={addNote} onCancel={() => { const target = compose; drafts.delete(originId); if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
         onRemove={removeNote} onSend={sendNotes} prompt={prompt} onLit={(target) => { lit = target; }} />
     {/if}
     </div>
@@ -698,9 +745,25 @@
 </div>
 
 <dialog bind:this={menu} class="work-pop wide file-menu" id="file-menu" aria-label="Files in this review" style={menuPlace}
-  onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
+  onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
-    <ReviewOutline {list} current={current?.key} base={page.base} tool={route.tool} onChoose={choose} popup />
+    <ReviewOutline {list} current={current?.key} base={page.base} onChoose={choose}>
+      {#snippet actions()}
+        {#if destination}
+          <button class="next-unread" onclick={() => { menu.close(); goUnread(); }} aria-keyshortcuts="N" title={destination.path}>
+            {startHere ? 'Open unread' : 'Next unread'} <kbd aria-hidden="true">N</kbd>
+          </button>
+        {/if}
+        {#if !walk && revised.length}
+          <button class="revisit" onclick={() => { menu.close(); revisit(); }}>Revisit {plural(revised.length, 'changed file')}</button>
+        {/if}
+        {#if !walk && !hasNotes && unreadNow.length && (order.length > 3 || scan)}
+          <button aria-pressed={scan} onclick={() => { menu.close(); toggleScan(); }}>
+            {scan ? 'Expand unread diffs' : 'Scan file names'}
+          </button>
+        {/if}
+      {/snippet}
+    </ReviewOutline>
   {/if}
 </dialog>

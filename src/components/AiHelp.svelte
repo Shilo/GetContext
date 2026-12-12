@@ -1,13 +1,10 @@
 <script lang="ts">
-  // The page bar's AI help (layout A): "Ask Claude to review", then "Claude
-  // flagged N", with "Walk me through it" in the menu beside it. Each runs
-  // the review route from Settings › AI read-only, on a click, after a
-  // one-time notice for that route. The labels name the route's tool.
+  // Choosing a review task is explicit. Opening this menu never sends code.
   import { ChevronDown, Sparkles } from '@lucide/svelte';
   import { flaggedLabel } from '../ai-review';
   import type { Ask } from '../ai-review';
   import { plural } from '../review-page';
-  import { menuKeys, under } from './menu';
+  import { openMenu, menuKeys, under } from './menu';
   import { noticed as accepted } from '../next-step-client';
   import type { RouteInfo } from '../next-step-client';
 
@@ -58,8 +55,7 @@
     if (!caret) return;
     menuPlace = under(caret, 340);
     menuOpen = true;
-    menu.showModal();
-    menu.querySelector<HTMLButtonElement>('button')?.focus();
+    openMenu(menu);
   }
 </script>
 
@@ -72,27 +68,23 @@
       {#if reviewTool && reviewed}
         <button class="button" disabled={!flagged} onclick={onNext}
           title={flagged ? `Go to the next line ${who} flagged` : 'Nothing left to decide on'}><Sparkles /> {flaggedLabel(flagged, total, who)}</button>
-      {:else if reviewTool}
-        <button class="button" onclick={() => ask('review')}
-          title={`Runs ${reviewTool.tool} on this computer over the ${plural(toRead, 'file')} you have not read, and marks the lines worth a look`}><Sparkles /> Ask {who} to review</button>
-      {:else if walkTool}
-        <button class="button" onclick={() => ask('walk')}><Sparkles /> Walk me through it</button>
       {/if}
-      {#if reviewTool && (walkTool || reviewed)}
-        <button class="button" bind:this={caret} aria-label={`More ways ${who} can help`} aria-haspopup="menu" onclick={showMenu}><ChevronDown /></button>
-      {/if}
+      <button class="button" bind:this={caret} aria-label={reviewed ? `More ways ${who} can help` : `Ask ${who}`}
+        aria-haspopup="dialog" aria-expanded={menuOpen} onclick={showMenu}>
+        {#if !reviewed}<Sparkles /> Ask {who}{/if}<ChevronDown />
+      </button>
     </span>
   {/if}
 </span>
 
 <dialog bind:this={menu} class="work-pop step-menu ai-menu" aria-label={`${who} can help`} style={menuPlace}
-  onclose={() => { menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
+  onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
     <div class="pop-content">
-      {#if reviewTool && reviewed}
+      {#if reviewTool}
         <button class="menu-item" onclick={() => ask('review')}>
-          <Sparkles /><span class="two"><b>Review again</b><span>Read the changes as they are now</span></span>
+          <Sparkles /><span class="two"><b>{reviewed ? 'Review again' : 'Review changes'}</b><span>Look for issues in {plural(toRead, 'unread file')}</span></span>
         </button>
       {/if}
       {#if walkTool}

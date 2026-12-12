@@ -5,8 +5,9 @@
   import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, incomplete, onRetry, selectedId, checking, settingsOpen, writing, onOpen, onSearch, onHide, onSettings }: {
+  let { work, dirty = $bindable(false), incomplete, onRetry, selectedId, checking, settingsOpen, writing, onOpen, onSearch, onHide, onSettings }: {
     work: RecentWork;
+    dirty?: boolean;
     writing?: ReadonlySet<string>;
     selectedId: string | undefined;
     checking: boolean;
@@ -35,7 +36,7 @@
     onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node) && !event.currentTarget.matches(':hover')) held = undefined; }}
     onpointerenter={() => { held ??= untrack(() => shown); }}
     onpointerleave={(event) => { if (!event.currentTarget.matches(':focus-within')) held = undefined; }}>
-    <WorkList work={shown} {checking} {incomplete} {onRetry} {selectedId} {writing} {onOpen} {onSearch} />
+    <WorkList work={shown} bind:dirty {checking} {incomplete} {onRetry} {selectedId} {writing} {onOpen} {onSearch} />
   </div>
   <div class="side-foot">
     <button class="button" aria-current={settingsOpen ? 'page' : undefined} onclick={onSettings}><Settings2 /> Settings</button>

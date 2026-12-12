@@ -4,8 +4,9 @@
   import type { HistoryPatch } from './review-pane';
   import { textOf, type ReviewClient, type ViewedState } from '../review-client';
 
-  let { item, client, theme, colorblind }: {
+  let { item, client, theme, colorblind, onMarked }: {
     item: HistoryPatch;
+    onMarked: (id: string) => Promise<void>;
     client: ReviewClient;
     theme: 'system' | 'light' | 'dark';
     colorblind: boolean;
@@ -28,7 +29,10 @@
     saving = true;
     failed = false;
     try {
-      updated = await client.setViewed(item.checkoutId, identity, value);
+      const id = item.checkoutId;
+      const reconcile = onMarked;
+      updated = await client.setViewed(id, identity, value);
+      await reconcile(id);
     } catch {
       failed = true;
     } finally {

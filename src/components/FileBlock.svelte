@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, ChevronDown, ChevronRight, Columns2, Copy, Search } from '@lucide/svelte';
+  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Copy, Search } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import DiffViewer from './DiffViewer.svelte';
   import { bytesOf, textOf } from '../review-client';
@@ -257,7 +257,7 @@
         title={file.beforeBaseline ? 'Committed before the app started keeping review marks, so it counts as reviewed' : undefined}
         aria-label={seen ? `${item.name} is reviewed. Mark as not reviewed` : `Mark ${item.name} reviewed`}
         onclick={() => onMark(!seen)}>
-        {#if seen}<Check /> Reviewed{:else}Mark reviewed{/if}
+        {#if seen}<Check /> Reviewed{:else}<CircleCheck aria-hidden="true" />Mark reviewed{/if}
       </button>
     {/if}
   </div>

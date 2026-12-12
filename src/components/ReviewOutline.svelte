@@ -1,25 +1,26 @@
 <script lang="ts">
-  import { Check, FileDiff, MessageSquareText, Search } from '@lucide/svelte';
+  import type { Snippet } from 'svelte';
+  import { Check, FileDiff, Search } from '@lucide/svelte';
   import { toRead } from '../review-page';
   import type { Section } from '../review-page';
 
-  let { list, current, base, tool, onChoose, popup = false }: {
+  let { list, current, base, actions, onChoose }: {
     list: Section[];
+    actions: Snippet;
     current: string | undefined;
     base: string | null;
-    tool: string;
     onChoose: (key: string) => void;
-    popup?: boolean;
   } = $props();
 
   let query = $state('');
+  let unreadOnly = $state(false);
   const files = $derived(list.flatMap(section => section.files));
   const generated = $derived(list.reduce((sum, section) => sum + section.generated.length, 0));
   const reviewed = $derived(files.filter(item => !toRead(item.file)).length);
   const needle = $derived(query.trim().toLowerCase());
   const matches = $derived(list.map(section => ({
     ...section,
-    entries: [...section.files, ...section.generated].filter(item => item.path.toLowerCase().includes(needle)),
+    entries: [...section.files, ...section.generated].filter(item => (!unreadOnly || toRead(item.file)) && item.path.toLowerCase().includes(needle)),
   })).filter(section => section.entries.length));
 </script>
 
@@ -34,7 +35,7 @@
       <p>Generated files only</p>
     {/if}
   </div>
-  {#if popup || files.length + generated > 8}
+  <div class="find-row">
     <label><Search /><input type="search" placeholder="Find a changed file" aria-label="Find a changed file" bind:value={query}
       onkeydown={(event) => {
         if (event.key !== 'Enter' || event.isComposing || !matches.length) return;
@@ -42,7 +43,9 @@
         event.preventDefault();
         onChoose(matches[0].entries[0].key);
       }} /></label>
-  {/if}
+    <button class="only" aria-pressed={unreadOnly} onclick={() => { unreadOnly = !unreadOnly; }}>Unread only</button>
+  </div>
+  <div class="actions">{@render actions()}</div>
   <div class="entries">
     {#each matches as section (section.key)}
       <h2 title={section.title}>{section.title}</h2>
@@ -53,7 +56,7 @@
           <span class="name"><b>{item.name}</b>{#if item.directory}<small>{item.directory}</small>{/if}</span>
           {#if item.file.generated}<span>Generated</span>
           {:else if !toRead(item.file)}<Check aria-label="Reviewed" />
-          {:else if changed}<span>{popup ? 'Changed since you read it' : 'Revised'}</span>
+          {:else if changed}<span>Changed since you read it</span>
           {:else}<span class="kind" data-kind={item.file.status}>{item.file.status === 'added' ? 'New' : item.file.status}</span>{/if}
         </button>
       {/each}
@@ -61,7 +64,7 @@
       <p role="status">No matching files</p>
     {/each}
   </div>
-  <div class="hint">{#if popup}<kbd>J</kbd> <kbd>K</kbd> next and previous file{:else}<MessageSquareText /> Click a line to leave a note for {tool}.{/if}</div>
+  <div class="hint"><kbd>J</kbd> <kbd>K</kbd> Step between files</div>
 </div>
 
 <style>
@@ -74,9 +77,18 @@
   progress { display: block; width: 100%; height: 4px; border: none; margin-bottom: 6px; }
   progress::-webkit-progress-bar { background: var(--rule); border-radius: 2px; }
   progress::-webkit-progress-value { background: var(--focus); border-radius: 2px; }
-  label { display: flex; align-items: center; gap: 7px; margin: 6px 14px; padding-inline: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--editor); }
+  .find-row { display: flex; align-items: center; padding: 4px 14px; gap: 8px; }
+  .find-row .only { width: auto; flex: none; border: 1px solid var(--rule); white-space: nowrap; }
+  .find-row .only[aria-pressed="true"] { background: var(--selected); color: var(--selected-label); border-color: var(--accent); }
+  label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; margin: 0; padding-inline: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--editor); }
   input { min-width: 0; flex: 1; height: 32px; background: transparent; border: none; color: var(--ink); }
   input::placeholder { color: var(--ink2); }
+  .actions { display: flex; flex-wrap: wrap; gap: 2px; padding-inline: 12px; }
+  .actions:empty { display: none; }
+  .actions :global(button) { display: flex; align-items: center; gap: 6px; border: none; border-radius: 4px; background: none; color: var(--ink2); padding: 6px; min-height: 30px; }
+  .actions :global(.next-unread) { color: var(--accent); font-weight: 600; }
+  .actions :global(.revisit) { color: var(--amber-text); }
+  .actions :global(button:hover) { background: var(--row-hover); }
   .entries { min-height: 0; overflow-y: auto; padding: 0 8px 12px; scrollbar-width: thin; }
   h2 { margin: 14px 10px 5px; font-size: 13px; color: var(--ink); }
   button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; text-align: left; background: transparent; border: none; border-radius: 6px; font-size: 12px; }
@@ -91,4 +103,8 @@
   .kind[data-kind="deleted"] { color: var(--remove-text); }
   .hint { display: flex; gap: 7px; align-items: flex-start; border-top: 1px solid var(--rule); margin: 0 16px; padding: 14px 2px; }
   .hint :global(svg) { margin-top: 2px; }
+  @media (max-height: 560px) {
+    .hint, .scope, .summary progress { display: none; }
+    .summary { padding-block: 10px 4px; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+  }
 </style>
