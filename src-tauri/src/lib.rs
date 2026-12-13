@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use igc_core::discovery::canonical_folder;
-use igc_core::store::{Root, Store};
+use getcontext_core::discovery::canonical_folder;
+use getcontext_core::store::{Root, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
@@ -156,9 +156,9 @@ impl Preference {
             Self::AiDrafts => matches!(value, "on" | "off"),
             // The routes whose notice was accepted, one per line.
             Self::AiNotice | Self::AiReviewNotice => value.len() <= 2048 && !value.contains('\0'),
-            Self::AiDraftRoute => igc_core::ai::Route::from_key(value).is_some(),
-            Self::AiReviewRoute => igc_core::ai::Route::from_key(value)
-                .is_some_and(|route| route.supports(igc_core::ai::Capability::ReviewFindings)),
+            Self::AiDraftRoute => getcontext_core::ai::Route::from_key(value).is_some(),
+            Self::AiReviewRoute => getcontext_core::ai::Route::from_key(value)
+                .is_some_and(|route| route.supports(getcontext_core::ai::Capability::ReviewFindings)),
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -286,7 +286,7 @@ pub fn run() {
             cleanup_view::actions::restore_cleanup_branch,
         ])
         .build(tauri::generate_context!())
-        .expect("build Intuitive Git Client")
+        .expect("build GetContext")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 live::stop(app);

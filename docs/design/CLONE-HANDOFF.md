@@ -1,6 +1,6 @@
 # Clone repository design handoff
 
-**For the next agent.** Design the shortest path from a remote Git URL to a local checkout the user can review in Intuitive Git Client. The direction below is a starting point. Choose and validate the interaction before implementing it.
+**For the next agent.** Design the shortest path from a remote Git URL to a local checkout the user can review in GetContext. The direction below is a starting point. Choose and validate the interaction before implementing it.
 
 Today, **Add folder** discovers repositories that already exist on disk, including checkouts under watched parent folders. **Clone repository** should be discoverable as a distinct action that creates a new checkout. Start from the [simplicity review](SIMPLICITY.md), the [integrated toolbar](WINDOW-TOOLBAR.md), and the [current project status](../STATUS.md).
 

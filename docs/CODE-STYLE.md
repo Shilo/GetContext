@@ -4,8 +4,8 @@ How to write, test and commit code in this repository. Product decisions live in
 
 ## Code
 
-- Rust: Git, discovery, storage, watching, AI and cleanup logic belong in `crates/igc-core`. Keep `src-tauri` commands thin: IPC, argument checks and window handling.
-- Run background Git only through `background_command` in [git.rs](../crates/igc-core/src/git.rs) (no optional locks, gc, maintenance or fsmonitor; quotepath off; no terminal prompt). Never spawn git another way.
+- Rust: Git, discovery, storage, watching, AI and cleanup logic belong in `crates/getcontext-core`. Keep `src-tauri` commands thin: IPC, argument checks and window handling.
+- Run background Git only through `background_command` in [git.rs](../crates/getcontext-core/src/git.rs) (no optional locks, gc, maintenance or fsmonitor; quotepath off; no terminal prompt). Never spawn git another way.
 - Svelte: runes only (`$state`, `$derived`, `$props`, `$effect`); no `export let` or stores. Put logic in a plain `.ts` module beside the component with a colocated `*.test.ts`; components mostly render. IPC wrappers live in `*-client.ts`.
 - Styling: use the tokens in [shell.css](../src/shell.css) and [work.css](../src/work.css); add no new color literals. Dark and light only.
 - Diff viewer: read [src/diff/README.md](../src/diff/README.md); syntax highlighting stays in the worker.
@@ -26,7 +26,7 @@ Run from the repo root.
 
 - Dev: `npm run dev` (Vite, port 1420) or `npm run tauri dev`
 - Type check: `npm run check` (fails on warnings)
-- Unit tests: `npm test [-- <file filter>]` and `cargo test --locked --manifest-path crates/igc-core/Cargo.toml`
+- Unit tests: `npm test [-- <file filter>]` and `cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml`
 - UI tests: `npm run test:e2e` (Playwright against Vite, `tests/frontend/`)
 - Native smoke: `node tests/e2e/native.mjs [--review | --cleanup]`; read [tests/e2e/README.md](../tests/e2e/README.md) first
 - Installer: `npm run tauri build -- --bundles nsis`

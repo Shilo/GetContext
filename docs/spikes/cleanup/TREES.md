@@ -31,7 +31,7 @@ Cleanup now leaves the checkout at its original path. Only the entries in the co
 Git 2.56.0.windows.4 on local NTFS, with TEMP, TMP and the Cargo target directory under a dedicated disposable root. The test clock advances by 25 hours. Production uses system time.
 
 ```powershell
-cargo test --locked --manifest-path crates/igc-core/Cargo.toml --lib git::cleanup_trees -- --test-threads=2
+cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml --lib git::cleanup_trees -- --test-threads=2
 ```
 
 All 19 focused tests passed. A real fast-forward merge followed by removal retained the topic tip. Git recreated the same linked checkout from that branch with its tracked contents intact. Synthetic fixtures also covered ambiguous bases, conflicting cached defaults, managed locations, permanent branches, staging, hidden index state, busy files, hard links, streams, nested markers, locked or detached registrations and unmerged history. A unique blob in the checkout’s private `ORIG_HEAD` established why historical IDs need a positive commit-type check before traversal.

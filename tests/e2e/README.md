@@ -19,16 +19,16 @@ node tests/e2e/native.mjs --review
 node tests/e2e/native.mjs
 
 # Reuse an unpackaged debug build from this version of the app.
-node tests/e2e/native.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe
+node tests/e2e/native.mjs --exe .\src-tauri\target\debug\getcontext.exe
 
 # Also switch to the external T3 checkout in the UI and drive the review tabs.
-node tests/e2e/native.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe --ui
+node tests/e2e/native.mjs --exe .\src-tauri\target\debug\getcontext.exe --ui
 
 # Check discovery, one checkout's status and cleanup inventory against a real root.
-node tests/e2e/native.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe --read-only-root C:\Programming_Files
+node tests/e2e/native.mjs --exe .\src-tauri\target\debug\getcontext.exe --read-only-root C:\Programming_Files
 
 # Run the 31-minute concurrent-edit and memory soak on generated repos.
-node tests/e2e/soak.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe
+node tests/e2e/soak.mjs --exe .\src-tauri\target\debug\getcontext.exe
 ```
 
 The build mode needs the Windows Rust/MSVC toolchain and `cargo` on PATH. Both modes require the debug executable to honor `IGC_TEST_APP_DATA`. Before invoking any commands, the test requires both the fresh SQLite database and the isolated WebView2 profile under the test's `igc-native-*` temp directory. [WebView2 environment overrides](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2environment.createasync?view=webview2-dotnet-1.0.3405.78)
@@ -49,7 +49,7 @@ For an authorized run with only the two installed subscriptions, use `node tests
 The broader suite below exercises keyed routes as well.
 
 ```powershell
-node tests/e2e/native-ai.mjs --exe .\src-tauri\target\debug\intuitive-git-client.exe
+node tests/e2e/native-ai.mjs --exe .\src-tauri\target\debug\getcontext.exe
 # Fewer routes: --routes claude-subscription,api:deepseek:deepseek-flash --reviewers claude-subscription
 ```
 
@@ -76,7 +76,7 @@ $previousTarget = $env:CARGO_TARGET_DIR
 $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'igc-benchmark-target'
 try {
     npm run tauri build -- --no-bundle --features fixture-profile
-    node tests/e2e/performance.mjs --exe (Join-Path $env:CARGO_TARGET_DIR 'release/intuitive-git-client.exe') --installer $installer
+    node tests/e2e/performance.mjs --exe (Join-Path $env:CARGO_TARGET_DIR 'release/getcontext.exe') --installer $installer
 } finally {
     $env:CARGO_TARGET_DIR = $previousTarget
 }

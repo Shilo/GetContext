@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use igc_core::store::{NoteFrom, NoteSide, ReviewNote, Store};
+use getcontext_core::store::{NoteFrom, NoteSide, ReviewNote, Store};
 use tauri::State;
 
 use super::review::string_error;

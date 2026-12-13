@@ -1,10 +1,22 @@
 # Naming a desktop Git client for parallel work
 
-12 December 2026 · Independent naming review · Working recommendation, no product rename
+## Decision, December 12, 2026
+
+The owner chose **GetContext** for the free, open-source desktop Git client. Use that spelling in the app, installer and documentation. Use `getContext()` as an optional developer reference in promotional copy. The getter returns context to the person reviewing the code. Their line notes become a prompt they can take back to the agent.
+
+The taglines below are candidates. The earlier rankings and GitReason notes document the exploration before the decision. Choosing the name does not establish trademark clearance.
+
+| Direction | Catchphrase | One-sentence description |
+|---|---|---|
+| Getter | `getContext()` for the human in the loop. | GetContext is a lightweight Git client that shows what your AI agents changed across repositories and worktrees and remembers where you stopped reading. |
+| Feedback | Get context. Give it back. | Review your agents’ edits and commits across projects, then turn line notes into one prompt to paste back into the conversation. |
+| Parallel work | Switch projects. Keep your place. | GetContext brings recent work from your repositories and agent worktrees into one list and flags files that changed since your last review. |
+| Human review | Your agents have context. Now you do, too. | Follow changes across Git worktrees, leave feedback on specific lines, and commit with an AI-written message in one click. |
+| Return value | Pick up where your agents left off. | GetContext shows local edits alongside commits, keeps track of what you’ve read, and turns your review notes into a prompt for your agent. |
 
 ## Follow-up on GitReason
 
-GitReason is a working candidate. The strongest connection to the product is the developer reasoning through a change before committing it. The app shows edits, commits and feedback. It cannot reconstruct an agent’s private reasoning.
+GitReason was a working candidate. The strongest connection to the product is the developer reasoning through a change before committing it. The app shows edits, commits and feedback. It cannot reconstruct an agent’s private reasoning.
 
 The [auraCodesKM project](https://github.com/auraCodesKM/gitReason) uses gitReason for an AI tool that explains repository architecture and draws dependency graphs. GitHub also lists [rbbsht2307/gitReason](https://github.com/rbbsht2307/gitReason). These are prior public uses in search results. Their legal priority and scope are unknown.
 

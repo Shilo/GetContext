@@ -8,9 +8,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use igc_core::git::{BranchHead, BranchOid, Git, StatusEntry};
-use igc_core::repositories::CheckoutIdentity;
-use igc_core::store::Store;
+use getcontext_core::git::{BranchHead, BranchOid, Git, StatusEntry};
+use getcontext_core::repositories::CheckoutIdentity;
+use getcontext_core::store::Store;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
@@ -161,7 +161,7 @@ fn summarize(
             .iter()
             .flat_map(|section| section.files())
             .filter(|file| {
-                !file.generated && file.state == igc_core::store::ReviewState::ChangedSinceSeen
+                !file.generated && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
             })
             .count(),
         note_count: store
@@ -188,8 +188,8 @@ fn modified(path: &Path) -> Option<i64> {
 mod tests {
     use super::super::page::{PageSection, PageSource, build_page};
     use super::*;
-    use igc_core::git::{LocalDiff, ReviewIdentity};
-    use igc_core::store::{BlobReview, ReviewState};
+    use getcontext_core::git::{LocalDiff, ReviewIdentity};
+    use getcontext_core::store::{BlobReview, ReviewState};
     use std::fs;
     use std::process::Command;
     use std::time::SystemTime;
@@ -341,9 +341,9 @@ mod tests {
         fs::write(linked.join("notes.md"), "not committed\n").unwrap();
 
         let read = |cwd: &Path, args: &[&std::ffi::OsStr]| git.read(cwd, args);
-        let inventory = igc_core::repositories::inspect(&main, read).unwrap();
+        let inventory = getcontext_core::repositories::inspect(&main, read).unwrap();
         // Resolve by the path Git registered, as the catalog does.
-        let resolve = |inventory: &igc_core::repositories::Repository, folder: &str| {
+        let resolve = |inventory: &getcontext_core::repositories::Repository, folder: &str| {
             let tree = inventory
                 .worktrees
                 .iter()
@@ -462,7 +462,7 @@ mod tests {
         );
         fs::write(detached.join("coupon.ts"), "export const coupon = 2;\n").unwrap();
         let store = Mutex::new(Store::open(&database).unwrap());
-        let inventory = igc_core::repositories::inspect(&main, read).unwrap();
+        let inventory = getcontext_core::repositories::inspect(&main, read).unwrap();
         let checkout = resolve(&inventory, "detached");
         let summary = super::summarize(&git, &checkout, "detached", &store, i64::MAX).unwrap();
         assert_eq!(summary.branch, None);

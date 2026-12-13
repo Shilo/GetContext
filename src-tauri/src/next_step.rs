@@ -4,7 +4,7 @@
 //! fetched, never in the background. The app never merges.
 //!
 //! Drafting a commit message or a pull request's text goes through the route
-//! chosen in Settings › AI (`super::ai`, `igc_core::ai`). It is on by
+//! chosen in Settings › AI (`super::ai`, `getcontext_core::ai`). It is on by
 //! default with Claude Code's subscription login, and the user can choose
 //! another tool or turn it off. Without one, or turned off, the user writes
 //! the text.
@@ -16,10 +16,10 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use igc_core::ai::{DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft};
-use igc_core::git::Git;
-use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError};
-use igc_core::repositories::CheckoutIdentity;
+use getcontext_core::ai::{DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft};
+use getcontext_core::git::Git;
+use getcontext_core::git::sync::{SyncAction, SyncCredentials, SyncError};
+use getcontext_core::repositories::CheckoutIdentity;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -35,7 +35,7 @@ const MAX_TITLE: usize = 256;
 const MAX_BODY: usize = 64 * 1024;
 
 /// An optional build-time pin to one reviewed Claude Code binary. Without it
-/// the version range and the per-run init check apply (igc_core::ai).
+/// the version range and the per-run init check apply (getcontext_core::ai).
 pub(super) fn reviewed_digest() -> Option<[u8; 32]> {
     let hex = option_env!("IGC_REVIEWED_CLAUDE_SHA256")?.trim();
     if hex.len() != 64 {

@@ -32,8 +32,8 @@ The transaction protects the two refs. Git has no transaction spanning all futur
 Run in a private disposable TEMP and TMP directory with at most four test threads.
 
 ```powershell
-cargo test --locked --manifest-path crates/igc-core/Cargo.toml --lib git::cleanup_branches -- --test-threads=4
-cargo clippy --locked --manifest-path crates/igc-core/Cargo.toml --lib --tests
+cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml --lib git::cleanup_branches -- --test-threads=4
+cargo clippy --locked --manifest-path crates/getcontext-core/Cargo.toml --lib --tests
 ```
 
 Twenty-one focused tests passed. They cover serialization and restore collisions, moved base and tip, same-tip log changes, discarded commits, recent creation and checkout, protected names, configured branches and dependencies, conflicting defaults, linked checkouts and operations, foreign locks, hook suppression, malformed restore inputs, packed refs, identity mismatch, and abort while Git holds both locks. Clippy and the focused rustfmt check passed. The tests use empty commits and verify clean status including ignored paths, stashes and unreachable objects before teardown. A linked checkout is removed through Git.

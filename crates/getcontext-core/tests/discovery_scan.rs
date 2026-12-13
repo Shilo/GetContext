@@ -1,4 +1,4 @@
-use igc_core::discovery::{
+use getcontext_core::discovery::{
     CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome, scan, scan_with_limits,
 };
 use std::fs;

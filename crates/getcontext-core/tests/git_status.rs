@@ -1,4 +1,4 @@
-use igc_core::git::{
+use getcontext_core::git::{
     BranchHead, BranchOid, ChangeCode, Git, GitError, RenameKind, StatusEntry, Submodule,
     parse_status,
 };

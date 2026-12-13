@@ -1,4 +1,4 @@
-# Intuitive Git Client
+# GetContext
 
 ## Reading environment
 

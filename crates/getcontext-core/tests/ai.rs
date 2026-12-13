@@ -1,4 +1,4 @@
-use igc_core::ai::{
+use getcontext_core::ai::{
     Capability, Consent, DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, ReviewKind,
     ReviewOutcome, ReviewRequest, Route, Secret, draft, review,
 };

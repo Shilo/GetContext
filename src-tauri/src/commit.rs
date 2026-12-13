@@ -4,12 +4,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use igc_core::git::commit::{
+use getcontext_core::git::commit::{
     CommitBlob, CommitChange, CommitError, CommitResult, CommitSelection, CommitSnapshot,
     CommitSource, OwnedCommit,
 };
-use igc_core::git::sync::try_lock_repo_write;
-use igc_core::git::{Git, LocalDiff, ReviewChangeKind, ReviewIdentity, ReviewIdentitySide};
+use getcontext_core::git::sync::try_lock_repo_write;
+use getcontext_core::git::{Git, LocalDiff, ReviewChangeKind, ReviewIdentity, ReviewIdentitySide};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, ipc::Response};
 
@@ -421,7 +421,7 @@ pub async fn rewrite_app_commit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use igc_core::git::commit::CommitError;
+    use getcontext_core::git::commit::CommitError;
     use std::fs;
     use std::process::Command;
     use std::time::{SystemTime, UNIX_EPOCH};

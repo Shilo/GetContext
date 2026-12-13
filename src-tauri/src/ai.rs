@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use igc_core::ai::{Capability, Consent, Credential, ManualFallback, Route, Secret};
-use igc_core::store::Store;
+use getcontext_core::ai::{Capability, Consent, Credential, ManualFallback, Route, Secret};
+use getcontext_core::store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -107,7 +107,7 @@ pub fn describe(route: &Route, installed: bool, has_key: bool) -> RouteInfo {
 
 fn has_key(credential: Option<Credential>) -> bool {
     #[cfg(windows)]
-    return credential.is_none_or(igc_core::ai::credentials::exists);
+    return credential.is_none_or(getcontext_core::ai::credentials::exists);
     #[cfg(not(windows))]
     credential.is_none()
 }
@@ -115,7 +115,7 @@ fn has_key(credential: Option<Credential>) -> bool {
 pub fn info(route: &Route) -> RouteInfo {
     describe(
         route,
-        igc_core::ai::installed(route),
+        getcontext_core::ai::installed(route),
         has_key(route.credential()),
     )
 }
@@ -206,8 +206,8 @@ pub async fn ai_options() -> Result<Options, String> {
             Route::CodexChatGpt,
             Route::CodexApiKey,
             Route::Api {
-                service: igc_core::ai::Service::DeepSeek,
-                model: igc_core::ai::DEFAULT_DEEPSEEK_MODEL.into(),
+                service: getcontext_core::ai::Service::DeepSeek,
+                model: getcontext_core::ai::DEFAULT_DEEPSEEK_MODEL.into(),
             },
         ];
         let drafts = fixed.iter().map(info).collect();
@@ -240,7 +240,7 @@ pub async fn ai_route_info(route: String) -> Result<RouteInfo, String> {
 #[tauri::command]
 pub async fn opencode_models() -> Result<Vec<String>, String> {
     super::review::blocking(|| {
-        igc_core::ai::opencode_models().map_err(|_| "OpenCode didn’t list its models.".to_string())
+        getcontext_core::ai::opencode_models().map_err(|_| "OpenCode didn’t list its models.".to_string())
     })
     .await
 }
@@ -250,11 +250,11 @@ pub async fn save_ai_key(credential: Credential, key: String) -> Result<(), Stri
     super::review::blocking(move || {
         #[cfg(windows)]
         {
-            igc_core::ai::credentials::save(credential, key.trim()).map_err(|error| match error {
-                igc_core::ai::credentials::CredentialError::Invalid => {
+            getcontext_core::ai::credentials::save(credential, key.trim()).map_err(|error| match error {
+                getcontext_core::ai::credentials::CredentialError::Invalid => {
                     "That doesn’t look like an API key.".to_string()
                 }
-                igc_core::ai::credentials::CredentialError::Store => {
+                getcontext_core::ai::credentials::CredentialError::Store => {
                     "Windows Credential Manager didn’t save the key.".to_string()
                 }
             })
@@ -272,7 +272,7 @@ pub async fn save_ai_key(credential: Credential, key: String) -> Result<(), Stri
 pub async fn delete_ai_key(credential: Credential) -> Result<(), String> {
     super::review::blocking(move || {
         #[cfg(windows)]
-        return igc_core::ai::credentials::delete(credential)
+        return getcontext_core::ai::credentials::delete(credential)
             .map_err(|_| "Windows Credential Manager didn’t remove the key.".to_string());
         #[cfg(not(windows))]
         {
@@ -316,7 +316,7 @@ pub fn authorize(
 
 fn load_key(credential: Credential) -> Result<Secret, &'static str> {
     #[cfg(windows)]
-    return igc_core::ai::credentials::load(credential)
+    return getcontext_core::ai::credentials::load(credential)
         .ok()
         .flatten()
         .ok_or("Add the API key in Settings › AI.");

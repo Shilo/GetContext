@@ -67,7 +67,7 @@
 Branch creation. Overlap warning when two active worktrees touch the same file. Cross-repo search of commit subjects and file names. Opt-in notification when an agent stops writing.
 
 ### v1.2
-`igc` CLI and `igc://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
+`getcontext` CLI and `getcontext://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
 
 ### Explicitly out (or much later)
 Launching or orchestrating agents · embedded terminal · API keys outside Windows Credential Manager · AI fallback between routes · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
@@ -217,7 +217,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | **1. v1** (~9–13 wk solo, AI-assisted; a rough estimate from [06 §S9](research/06-challenge-review.md)) | Features 1–14 | The user reads agent changes across several repos **and commits and pushes** without opening VS Code. |
 | **1b. Work-first redesign** (approved 2026-12-10, five steps merged on `main`) | Recent work list and header → continuous Review → next-step button → notes hand-off → AI review | The first-use tasks in [design/redesign/tests/](design/redesign/tests/) pass with people before release |
 | **2. v1.1** | Cleanup Step 2, search, branch create | — |
-| **3. v1.2** | `igc` CLI, deep link, session files, cloud-agent pull requests | — |
+| **3. v1.2** | `getcontext` CLI, deep link, session files, cloud-agent pull requests | — |
 | **4. Platforms & polish** | macOS, Linux, Mica, graph gutter, blame, gix if budgets are missed | — |
 
 **Cut line, if time runs out around week 8:** ship 1–8, 10 and 14. Recent work (11) degrades to bold-unread in History only. Hand-off (12) degrades to "Open in editor" plus "Copy path". "Changing" (13) is limited to the open repo.
@@ -251,7 +251,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 5. **Does "lightweight" mean a tiny download?** If a ~100 MB installer bought a TypeScript-only codebase (Electron), would that be acceptable?
 6. **Push credentials:** HTTPS through Git Credential Manager, SSH keys with passphrases, or both?
 7. **Smaller v1 in ~2–3 months, or a fuller one in ~5–6?**
-8. **Open source?** And a real name: "intuitive-git-client" is a working title.
+8. **Name and license.** GetContext is free and open source under the MIT license.
 
 New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCERNS.md).
 
@@ -310,7 +310,7 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Protected branches | Open → **protect `archive/*` by default** | An explicit archive name signals deliberate retention |
 | Checkout terminology | Workspace or worktree → **worktree** in technical copy and Settings; `repo · branch` in the review UI | Show the identity readers use to navigate and use Git terminology when needed |
 | Size refresh | Open → **measure on opening Free up space**, with a separate cheap free-space check | Bound background IO during review |
-| Name and publication | Open → **keep the working name and develop locally** | The handoff reserves publication decisions for the user |
+| Name and publication | Open → **GetContext, MIT licensed, developed locally** | The handoff reserves publication decisions for the user |
 
 ### Challenge, simplicity review and Phase 0
 
@@ -325,7 +325,7 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | AI provider verification | Installed CLI implies availability → **verify tool isolation for the supported deployment** | Both generated synthetic messages. The Codex probe found version-specific tool exposure and Claude managed settings still need verification. Offer manual entry where isolation cannot be verified. [CLI spike](spikes/ai-commit/README.md) |
 | Worktree cleanup | Git exit status assumed authoritative → **verify checkout path and registration independently, require safe identity and recoverable content** | Git dropped registrations on apparent success and on partial failure. It also deleted unique ignored data. [Windows safety spike](spikes/cleanup/WINDOWS-SAFETY.md) |
 | T3 hand-off | Protocol or exe with path unverified → **compatible `t3 app <path>` activates a folder and opens a draft when available**, with labeled copy-path fallback | Installed Nightly contains the activation service. The CLI is absent on PATH and exact live routing remains unverified. [Challenge round](research/09-challenge-round.md#t3-folder-open-verification) |
-| Viewed state equivalence | Destination blob alone → **repository-scoped file transition**, including prior and final object, mode, and rename paths | A staged change, commit, or rebase can carry the same transition. When the base actually changes, its delta needs review. [Review state](../crates/igc-core/src/git/review.rs) |
+| Viewed state equivalence | Destination blob alone → **repository-scoped file transition**, including prior and final object, mode, and rename paths | A staged change, commit, or rebase can carry the same transition. When the base actually changes, its delta needs review. [Review state](../crates/getcontext-core/src/git/review.rs) |
 | Windows discard | Path-based Shell recycling → **Explorer handoff until a file-identity-safe route is proven** | Scratch fixtures showed that the Shell can recycle a replacement file or follow a changed directory link. [Recycle Bin spike](spikes/cleanup/WINDOWS-RECYCLE-BOUNDARY.md) |
 | Window title bar | Separate system title bar → **one compact toolbar with window controls and an optional system frame** | The user requested a single row to give more space to the diff. The integrated design keeps a drag area and a system title bar option. [Window toolbar research](design/WINDOW-TOOLBAR.md) |
 | Clone discovery | Folder discovery → **folder discovery plus a distinct URL-first clone action** | The empty workspace makes the operation discoverable, and the palette keeps it reachable in a populated workspace. The app registers the finished checkout without adding its parent as a scan root. [Clone design](design/CLONE.md) |

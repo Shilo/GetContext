@@ -93,7 +93,7 @@ The first attempt reported `.git\index` as changed. The script's own `git status
 
 **Not shown live:** a Read, Grep or Glob call. Claude answered from the patch in all three runs, so reading around the change was proven only against the fake model (inside reads worked, outside reads were refused).
 
-**What the app checks on every run** (`crates/igc-core/src/ai/review.rs`):
+**What the app checks on every run** (`crates/getcontext-core/src/ai/review.rs`):
 
 - the version and sign-in preflight of the commit path, before anything is sent;
 - the init event lists only Read, Grep and Glob, no MCP server, `dontAsk`, and the checkout as `cwd`;

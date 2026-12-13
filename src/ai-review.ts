@@ -43,7 +43,7 @@ export interface AiState {
   request?: number;
 }
 
-/** The same cap as a commit message's input (igc_core::ai::MAX_DIFF_BYTES). */
+/** The same cap as a commit message's input (getcontext_core::ai::MAX_DIFF_BYTES). */
 export const MAX_INPUT_BYTES = 64 * 1024;
 
 export interface FileForReview {

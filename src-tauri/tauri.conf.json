@@ -1,5 +1,5 @@
 {
-  "productName": "Intuitive Git Client",
+  "productName": "GetContext",
   "version": "0.1.0",
   "identifier": "local.igc.desktop",
   "build": {
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Intuitive Git Client",
+        "title": "GetContext",
         "width": 1200,
         "height": 800,
         "minWidth": 500,

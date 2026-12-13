@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use igc_core::store::Store;
-use igc_core::watch::{
+use getcontext_core::store::Store;
+use getcontext_core::watch::{
     CheckoutChange, CheckoutPaths, Invalidation, ReconcileReason, RepositoryChange, WatchPlan,
     WatchService,
 };
@@ -76,7 +76,7 @@ pub fn pause_checkout(
     app: &AppHandle,
     path: &Path,
     admin: &Path,
-) -> Result<igc_core::watch::WatchPause, String> {
+) -> Result<getcontext_core::watch::WatchPause, String> {
     let unavailable = "Couldn’t pause live updates for this worktree. Nothing was removed.";
     let state = app.try_state::<Live>().ok_or(unavailable)?;
     let live = state.lock().map_err(|_| unavailable)?;
@@ -114,7 +114,7 @@ fn install_plan(app: &AppHandle, new_root: Option<i64>) {
     let mut plan = WatchPlan::default();
     for root in &roots {
         let path = Path::new(&root.path);
-        if igc_core::discovery::canonical_folder(path).is_ok() {
+        if getcontext_core::discovery::canonical_folder(path).is_ok() {
             let _ = plan.add_root(path);
         }
     }
@@ -148,7 +148,7 @@ fn module_watch_path(path: PathBuf) -> PathBuf {
     // A declaration can predate creation, so resolve only the existing parent
     // prefix to match the spelling that the native watcher reports.
     for ancestor in path.ancestors() {
-        if igc_core::discovery::canonical_folder(ancestor).is_ok()
+        if getcontext_core::discovery::canonical_folder(ancestor).is_ok()
             && let Ok(canonical) = ancestor.canonicalize()
             && let Ok(relative) = path.strip_prefix(ancestor)
         {
@@ -262,7 +262,7 @@ fn route_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use igc_core::repositories::{CheckoutIdentity, Repository, Worktree};
+    use getcontext_core::repositories::{CheckoutIdentity, Repository, Worktree};
 
     #[test]
     fn external_layout_and_shared_registrations_target_only_member_roots() {

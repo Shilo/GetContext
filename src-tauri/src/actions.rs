@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 
-use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError, SyncTarget};
+use getcontext_core::git::sync::{SyncAction, SyncCredentials, SyncError, SyncTarget};
 use serde::Deserialize;
 use tauri::AppHandle;
 

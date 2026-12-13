@@ -1,8 +1,8 @@
-use igc_core::git::{
+use getcontext_core::git::{
     HistoryPage, LocalDiff, PatchMetadata, ReviewChange, ReviewIdentity, ReviewRange, ReviewRefs,
     ReviewTree,
 };
-use igc_core::store::{BlobReview, ReviewState, Store};
+use getcontext_core::store::{BlobReview, ReviewState, Store};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;

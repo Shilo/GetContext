@@ -3,13 +3,13 @@
 use super::CleanupUpdate;
 use super::actions::{Action, Entry, key};
 use crate::catalog::{checkout_key, raw_path, shown_path};
-use igc_core::cleanup::{
+use getcontext_core::cleanup::{
     Checkout, FilesystemIssue, ScanOutcome, compress,
     origin::{self, Origin},
     volume::{self, Capacity},
 };
-use igc_core::git::{Git, StatusEntry, cleanup_branches, cleanup_trees, parse_status};
-use igc_core::repositories::{Repository, checkout_marker_matches};
+use getcontext_core::git::{Git, StatusEntry, cleanup_branches, cleanup_trees, parse_status};
+use getcontext_core::repositories::{Repository, checkout_marker_matches};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, hash_map::RandomState};
 use std::path::{Path, PathBuf};
@@ -330,7 +330,7 @@ impl<'a> Planner<'a> {
             && !r.prunable
             && !self.hidden.contains(&i)
         {
-            item.caution = match igc_core::cleanup::preflight::independent_index(dir) {
+            item.caution = match getcontext_core::cleanup::preflight::independent_index(dir) {
                 Ok(()) => managed_caution(git, &row.path),
                 Err(reason) => Some(reason.into()),
             };

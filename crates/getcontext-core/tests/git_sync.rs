@@ -1,5 +1,5 @@
-use igc_core::git::Git;
-use igc_core::git::sync::{SyncAction, SyncCredentials, SyncError, try_lock_repo_write};
+use getcontext_core::git::Git;
+use getcontext_core::git::sync::{SyncAction, SyncCredentials, SyncError, try_lock_repo_write};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

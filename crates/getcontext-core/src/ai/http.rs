@@ -139,7 +139,7 @@ fn post(
         .timeout_global(Some(remaining))
         .max_redirects(0)
         .http_status_as_error(false)
-        .user_agent("intuitive-git-client")
+        .user_agent("GetContext")
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .provider(ureq::tls::TlsProvider::NativeTls)

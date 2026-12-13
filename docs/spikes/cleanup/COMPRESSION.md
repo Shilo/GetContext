@@ -40,5 +40,5 @@ These checks cannot prove that a session has ended. They cover the inspected sta
 In PowerShell, set `TEMP` and `TMP` to the same fresh disposable directory on local NTFS. Directory symlink tests need Developer Mode or the equivalent privilege. From the checkout root, run the following command.
 
 ```powershell
-cargo test --locked --manifest-path crates/igc-core/Cargo.toml --lib cleanup::compress -- --test-threads=2 --nocapture
+cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml --lib cleanup::compress -- --test-threads=2 --nocapture
 ```

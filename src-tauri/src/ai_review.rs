@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-use igc_core::ai::{ManualFallback, ReviewKind, ReviewOutcome, ReviewRequest, review};
+use getcontext_core::ai::{ManualFallback, ReviewKind, ReviewOutcome, ReviewRequest, review};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 

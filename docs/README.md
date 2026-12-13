@@ -1,4 +1,4 @@
-# Intuitive Git Client documentation
+# GetContext documentation
 
 The Windows app is in integration and hardening. Start with the [user guide](../README.md), [current status](STATUS.md) and [remaining work](../TODO.md). The [project guide](../AGENTS.md) explains decisions and the reading order.
 

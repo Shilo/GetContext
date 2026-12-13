@@ -1,5 +1,5 @@
-use igc_core::cleanup::*;
-use igc_core::git::{BranchHead, BranchOid, Git, StatusEntry, parse_status};
+use getcontext_core::cleanup::*;
+use getcontext_core::git::{BranchHead, BranchOid, Git, StatusEntry, parse_status};
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;

@@ -340,7 +340,7 @@ Use `font-variant-numeric: tabular-nums` for every count, hash and time. Apply `
 ### 5.7 CSS custom properties (both themes, ready to use)
 
 ```css
-/* ===== Design tokens v0.1 — intuitive-git-client =====
+/* ===== Design tokens v0.1 — GetContext =====
    Theme: [data-theme="dark"|"light"] on <html>; default follows OS.
    Diff palette: [data-diff="cb"] for blue/orange colorblind mode.
    Density: [data-density="compact"]. Material: [data-material="mica"|"vibrancy"]. */

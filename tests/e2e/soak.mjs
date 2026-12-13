@@ -15,7 +15,7 @@ const mib = 1024 * 1024;
 const sampleInterval = 30_000;
 
 function options(args) {
-  const result = { exe: path.join(project, 'src-tauri', 'target', 'debug', 'intuitive-git-client.exe'), seconds: 1860, growth: 60 };
+  const result = { exe: path.join(project, 'src-tauri', 'target', 'debug', 'getcontext.exe'), seconds: 1860, growth: 60 };
   const seen = new Set();
   while (args.length) {
     const [name, value] = args.splice(0, 2);

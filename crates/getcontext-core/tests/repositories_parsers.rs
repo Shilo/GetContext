@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use igc_core::repositories::{
+use getcontext_core::repositories::{
     AgentTool, ToolSignatures, Worktree, parse_submodule_config, parse_worktree_porcelain,
 };
 

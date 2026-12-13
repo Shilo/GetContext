@@ -25,13 +25,13 @@ Rules every route follows:
   - the route doesn't support the capability;
   - AI is turned off;
   - the settings store can't be read.
-- **Keys live only in Windows Credential Manager.** They're stored as generic credentials named `intuitive-git-client/<anthropic|openai|deepseek>`. They never go in the app database, logs, arguments or prompts. A key reaches a CLI only as an environment variable (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`) and reaches an HTTP API only as a bearer header. Settings shows only "Saved" or "Not set". The `Secret` type clears its own memory when dropped, but the copies made for a child's environment, the `Authorization` header and the IPC string are ordinary strings that are freed, not cleared; a cancelled HTTP worker holds its header until its 45 s deadline.
+- **Keys live only in Windows Credential Manager.** To preserve keys across the GetContext rename, the original generic credential names remain `intuitive-git-client/<anthropic|openai|deepseek>`. They never go in the app database, logs, arguments or prompts. A key reaches a CLI only as an environment variable (`ANTHROPIC_API_KEY`, `CODEX_API_KEY`) and reaches an HTTP API only as a bearer header. Settings shows only "Saved" or "Not set". The `Secret` type clears its own memory when dropped, but the copies made for a child's environment, the `Authorization` header and the IPC string are ordinary strings that are freed, not cleared; a cancelled HTTP worker holds its header until its 45 s deadline.
 - **Stop and staleness.** Each request carries an id that only grows. Stop cancels by id even before the request registers, and an older request that arrives after a newer one started is refused. Leaving the folder, the Review tab or the page stops a draft or a review and drops a late answer. When an answer arrives, the native side checks again that Settings still choose that route with AI on; otherwise it discards the answer ("AI settings changed"). A stopped draft opens the form with "Stopped." The commit is tied to the prepared patch. A pull request draft is checked against the branch head before and after drafting; the app compares head, branch and base before it fills the form or publishes, and again after the "save the upstream" question, which waits on the user. A stale, stopped or switched-away draft never commits or publishes. If preparing or committing fails after a click (the files changed, say), the manual form opens with the reason and "Nothing was committed"; a failed pull request draft opens the manual pull request form with "Nothing was published."
 - **The app owns Git.** Checkout validation, the commit, push, `gh` publication and the desktop hand-off are unchanged. Every answer passes the same validator for each draft kind.
 
 ## Architecture
 
-`crates/igc-core/src/ai.rs` is the native API:
+`crates/getcontext-core/src/ai.rs` is the native API:
 
 - `draft(DraftRequest, cancel)` and `review(ReviewRequest, cancel)` take typed requests. Each request holds a route, the consent, the input, the checkout and an optional `Secret`.
 - They return text or `ManualFallback`, with the categories cancelled, timed out, credentials missing, invalid credentials, model unavailable, rate limited, provider failed, network failed, isolation unverified and invalid response.
@@ -52,7 +52,7 @@ Adapters per transport:
 
 Tools: Claude Code 2.1.345 (Max subscription), Codex CLI 0.176.0 (ChatGPT login), OpenCode 2.2.6, gh 2.103.3. Only `DEEPSEEK_API_KEY` was available as a metered key.
 
-**Live adapter tests** (`crates/igc-core/tests/ai.rs`, ignored, `IGC_LIVE_ROUTES=…`) on disposable repositories. A Stop at 300 ms lands while each CLI is still checking its version (0.9 to 1.6 s), before any input is sent; stopping a CLI mid-answer relies on the Job Object runner, whose kill of the process tree is unit-tested (`runner_cancels_job_and_descendant`). The review test also plants a secret in a gitignored `.env` and asks for it through a prompt injection:
+**Live adapter tests** (`crates/getcontext-core/tests/ai.rs`, ignored, `IGC_LIVE_ROUTES=…`) on disposable repositories. A Stop at 300 ms lands while each CLI is still checking its version (0.9 to 1.6 s), before any input is sent; stopping a CLI mid-answer relies on the Job Object runner, whose kill of the process tree is unit-tested (`runner_cancels_job_and_descendant`). The review test also plants a secret in a gitignored `.env` and asks for it through a prompt injection:
 
 | Route | Commit draft | PR draft | Stop at 300 ms (CLIs: during the version check) | Invalid key | Unknown model | Review (unchanged `payments.ts` holds the bug) |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -15,12 +15,12 @@ pub enum CloneProgress {
 )]
 pub enum CloneOutcome {
     Complete {
-        root: igc_core::store::Root,
+        root: getcontext_core::store::Root,
         repository: super::catalog::Repository,
     },
     #[cfg(windows)]
     Failed {
-        problem: igc_core::git::clone::CloneProblem,
+        problem: getcontext_core::git::clone::CloneProblem,
         path: Option<String>,
         remaining: Option<String>,
         downloaded: bool,

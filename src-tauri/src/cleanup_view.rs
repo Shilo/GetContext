@@ -8,13 +8,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use igc_core::cleanup::{
+use getcontext_core::cleanup::{
     self, Checkout, FilesystemIssue, Registration, ScanEvent, ScanLimits, ScanOutcome, ScanRequest,
     Tool, ToolRoot,
 };
-use igc_core::git::Git;
-use igc_core::repositories::Repository;
-use igc_core::store::Store;
+use getcontext_core::git::Git;
+use getcontext_core::repositories::Repository;
+use getcontext_core::store::Store;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use crate::catalog::{self, Catalog};
@@ -494,7 +494,7 @@ fn directory_issue(error: std::io::Error) -> FilesystemIssue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use igc_core::cleanup::{Reason, Tier};
+    use getcontext_core::cleanup::{Reason, Tier};
 
     #[test]
     fn cancel_targets_only_the_active_scan() {
@@ -522,7 +522,7 @@ mod tests {
         let index = main.join(".git").join("index");
         let git = Git::detect().unwrap();
         let read = |cwd: &Path, args: &[&OsStr]| git.read(cwd, args);
-        let repo = igc_core::repositories::inspect(main, read).unwrap();
+        let repo = getcontext_core::repositories::inspect(main, read).unwrap();
         let original_index = fs::read(&index).unwrap();
         let worktree_args = ["worktree", "list", "--porcelain", "-z"].map(OsStr::new);
         let original_list = read(main, &worktree_args).unwrap();

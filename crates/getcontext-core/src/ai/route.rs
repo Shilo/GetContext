@@ -67,7 +67,7 @@ pub enum Credential {
 impl Credential {
     pub const ALL: [Self; 3] = [Self::Anthropic, Self::OpenAi, Self::DeepSeek];
 
-    /// The Credential Manager target name.
+    /// Keep the original Credential Manager targets so saved keys survive the GetContext rename.
     pub fn target(self) -> &'static str {
         match self {
             Self::Anthropic => "intuitive-git-client/anthropic",

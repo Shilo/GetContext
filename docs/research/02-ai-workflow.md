@@ -212,10 +212,10 @@ Rating: **M** = must-have, **S** = should-have, **G** = gimmick, skip, or later.
 3. **Read-only detection** of tool conventions (§1.9), with user overrides for extra worktree roots and branch prefixes.
 
 **Should-have (cheap, high leverage)**
-4. **A tiny CLI or URL handler** (`igc` / `intuitive-git://`), used for:
-   - `igc open <path>`, which focuses the repo or worktree in the running client. Agents and users can call it.
-   - `igc notify --cwd <path> --event done|busy`, which sets a "ready for review" badge. The user can wire it into a Claude Code `Stop`/`SessionEnd` hook (command hook, or an HTTP hook to a localhost port) or into Codex `notify`. The client never edits agent config itself; at most it offers copy-paste snippets.
-   - Deep links like `intuitive-git://open?path=…&commit=…` so an agent can print a clickable "review in client" link. Register them per user; validate and normalize paths, open only folders that are git repos, and never execute anything from a URL.
+4. **A tiny CLI or URL handler** (`getcontext` / `getcontext://`), used for:
+   - `getcontext open <path>`, which focuses the repo or worktree in the running client. Agents and users can call it.
+   - `getcontext notify --cwd <path> --event done|busy`, which sets a "ready for review" badge. The user can wire it into a Claude Code `Stop`/`SessionEnd` hook (command hook, or an HTTP hook to a localhost port) or into Codex `notify`. The client never edits agent config itself; at most it offers copy-paste snippets.
+   - Deep links like `getcontext://open?path=…&commit=…` so an agent can print a clickable "review in client" link. Register them per user; validate and normalize paths, open only folders that are git repos, and never execute anything from a URL.
 
 **Defer or skip**
 5. **MCP server: skip for v1.** Agents already run git directly and get better data that way. The only unique data the client holds is *human review state*: reviewed markers and pending review comments. An MCP tool like `get_review_feedback(cwd)` could later let an agent pull the human's notes. That is a real but niche win; revisit after v1 proves the review-notes feature. It is also a standing local server with security surface (prompt-injection relay, port exposure).
@@ -272,7 +272,7 @@ Rating: **M** = must-have, **S** = should-have, **G** = gimmick, skip, or later.
 ### Should-have
 - Safe worktree and branch cleanup assistant (merged + clean + unlocked; shows what would be lost).
 - Overlap and conflict warning between active worktrees of a repo.
-- `igc` CLI and URL deep links for "open" and "ready for review" notifications from agent hooks, with copy-paste hook snippets for Claude Code and Codex.
+- `getcontext` CLI and URL deep links for "open" and "ready for review" notifications from agent hooks, with copy-paste hook snippets for Claude Code and Codex.
 - Optional session-title labels from `~/.codex` threads and `~/.claude/sessions` (opt-in, read-only, defensive).
 - AI-authorship badges on commits (informational).
 - Basic stage, commit, push and pull; an optional commit-message button via the user's CLI command.
@@ -296,7 +296,7 @@ Rating: **M** = must-have, **S** = should-have, **G** = gimmick, skip, or later.
 4. **The clipboard is the integration bus.** Polish the "copy as prompt" formats; they work with Claude, Codex, Cursor, T3 and whatever ships next.
 5. **Read-only by default, write on explicit click, lock-aware always.** Treat agent worktrees as owned by the agent: show a lock and busy badge, and warn before any write.
 6. **Zero built-in AI.** At most a user-configured shell command for commit messages.
-7. **Add a minimal `igc` CLI and deep link early.** It is cheap, and it lets power users wire Claude `Stop` and Codex `notify` hooks to get "ready for review" badges, without us touching their agent config.
+7. **Add a minimal `getcontext` CLI and deep link early.** It is cheap, and it lets power users wire Claude `Stop` and Codex `notify` hooks to get "ready for review" badges, without us touching their agent config.
 8. Default-ignore `.claude/worktrees/`, `.t3-worktrees/` and other nested worktree dirs in the parent repo's status and watcher, even when the repo's `.gitignore` doesn't list them. 4 of the 10 repos here don't ignore `.claude/worktrees/`.
 
 ## Open questions / risks

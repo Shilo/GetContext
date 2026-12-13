@@ -981,7 +981,7 @@
         {#if where}<span class="where">{where}</span>{/if}
       </div>
     {:else}
-      <span class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}><GitBranch /> Intuitive Git Client</span>
+      <span class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}><GitBranch /> GetContext</span>
     {/if}
     {#if integratedTitleBar}<div class="toolbar-drag" data-tauri-drag-region aria-hidden="true"></div>{/if}
 
@@ -1245,7 +1245,7 @@
           <div class="empty-icon"><FolderGit2 /></div>
           {#if !desktop}
             <h1>Open the desktop app</h1>
-            <p>Local repositories are available from Intuitive Git Client on your computer.</p>
+            <p>Local repositories are available from GetContext on your computer.</p>
           {:else if initializing}
             <h1>Opening your workspace</h1>
             <p role="status">Loading saved repositories…</p>

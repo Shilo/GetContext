@@ -21,7 +21,7 @@ if ($setup.Extension -ne '.exe' -or $setup.VersionInfo.ProductName -ne $product 
     -not [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($setup.FullName)).Contains($nsisHeader)) {
     throw 'Supply the NSIS installer built from this checkout'
 }
-$binaryName = 'intuitive-git-client'
+$binaryName = 'getcontext'
 $uninstallRegistry = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
 $publisherRegistry = "Software\$publisher"
 $locationRegistry = "$publisherRegistry\$product"

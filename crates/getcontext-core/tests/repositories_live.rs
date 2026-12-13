@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use igc_core::repositories::{
+use getcontext_core::repositories::{
     AgentTool, RepositoryError, ToolSignatures, inspect, read_submodules,
 };
 use tempfile::{TempDir, tempdir};

@@ -1,4 +1,4 @@
-// Canary for the agent-CLI isolation of intuitive-git-client.
+// Canary for the agent-CLI isolation of GetContext.
 // A local fake model endpoint answers the CLI with forced tool calls that try
 // to write, delete, run a command, fetch the network and read outside the
 // folder. Afterwards the script checks the folder, a sentinel outside it, the

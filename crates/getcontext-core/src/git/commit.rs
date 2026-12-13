@@ -550,7 +550,7 @@ impl Git {
         let repo = &owned.repo;
         let _index_lock = IndexLock::acquire(repo)?;
         owned.verify(self)?;
-        repo.publish(self, &owned.head, parent, "reset (igc undo)", |_| {
+        repo.publish(self, &owned.head, parent, "reset (GetContext undo)", |_| {
             owned.verify(self)
         })
     }
@@ -1292,7 +1292,7 @@ impl Repo {
                 parent: parent.map(str::to_owned),
                 rewrite_allowed: AtomicBool::new(rewritable),
                 reflog: format!(
-                    "commit ({}igc {})",
+                    "commit ({}GetContext {})",
                     if amend.is_some() { "amend, " } else { "" },
                     temp.path
                         .file_name()

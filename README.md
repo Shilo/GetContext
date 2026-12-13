@@ -1,4 +1,4 @@
-# Intuitive Git Client
+# GetContext
 
 **Make sense of your AI agents’ changes before you commit.**
 
@@ -64,7 +64,7 @@ Cleanup is an inventory. See [current design and screenshots](docs/design/PARALL
 npm run check
 npm test
 npm run test:e2e
-cargo test --locked --manifest-path crates/igc-core/Cargo.toml
+cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml
 node tests/e2e/native.mjs --review
 node tests/e2e/native.mjs --ui
 ```

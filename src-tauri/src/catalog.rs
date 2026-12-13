@@ -6,12 +6,12 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Duration;
 
-use igc_core::discovery::{
+use getcontext_core::discovery::{
     self, CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome,
 };
-use igc_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, Status, StatusEntry};
-use igc_core::repositories::{self, AgentTool, Repository as Inventory, ToolSignatures};
-use igc_core::store::{CachedRepository, Store};
+use getcontext_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, Status, StatusEntry};
+use getcontext_core::repositories::{self, AgentTool, Repository as Inventory, ToolSignatures};
+use getcontext_core::store::{CachedRepository, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
@@ -125,7 +125,7 @@ impl Catalog {
         })
     }
 
-    pub fn cancel_removed_roots(&self, roots: &[igc_core::store::Root]) {
+    pub fn cancel_removed_roots(&self, roots: &[getcontext_core::store::Root]) {
         if let Ok(active) = self.scanning.lock() {
             for (id, cancel) in active.iter() {
                 if !roots.iter().any(|root| root.id == *id) {
@@ -325,7 +325,7 @@ pub fn register_clone(
     app: &AppHandle,
     git: &Git,
     path: &Path,
-) -> Result<(igc_core::store::Root, Repository), String> {
+) -> Result<(getcontext_core::store::Root, Repository), String> {
     let inventory = repositories::inspect(path, |cwd, args| git.read(cwd, args))
         .map_err(|error| error.to_string())?;
     let path = discovery::canonical_folder(path).map_err(|error| format!("{error:?}"))?;
@@ -393,7 +393,7 @@ fn run_scan(
         .into_iter()
         .find(|root| root.id == root_id)
         .ok_or("The folder was removed from the client")?;
-    if cleanup && !igc_core::cleanup::volume::local(Path::new(&root.path)) {
+    if cleanup && !getcontext_core::cleanup::volume::local(Path::new(&root.path)) {
         return Err("Free up space only checks fixed local drives.".into());
     }
     // Arm a newly added root before traversing it. The catalog can stream its
@@ -530,7 +530,7 @@ impl Scan<'_> {
             // A cleanup rescan also refreshes the catalog. Apply the local
             // registration gate before Git inspects each discovery candidate.
             if self.cleanup && args.first() == Some(&OsStr::new("rev-parse")) {
-                use igc_core::cleanup::preflight;
+                use getcontext_core::cleanup::preflight;
                 match std::fs::symlink_metadata(cwd.join(".git")) {
                     Ok(_) => {
                         preflight::checkout(cwd)?;
@@ -998,7 +998,7 @@ pub fn checkout_key(inventory: &Inventory, tree: &repositories::Worktree) -> Str
 
 pub fn watch_sources(
     store: &Store,
-) -> Result<(Vec<igc_core::store::Root>, Vec<RepoSource>), String> {
+) -> Result<(Vec<getcontext_core::store::Root>, Vec<RepoSource>), String> {
     let roots = store.roots().map_err(|e| e.to_string())?;
     let repos = cached_sources(store)?
         .into_values()

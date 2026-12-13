@@ -107,7 +107,7 @@ The research is strong and most of the technical caution in the proposal is righ
 - **Change:**
   1. Call the v1 badge "**Changing**" (neutral, not agent-branded), and drive it from real file events.
   2. Run a Phase 0 spike on Windows: **one recursive `ReadDirectoryChangesW` watch per worktree root** (about 230 here), filtered through the ignore matcher. On Windows a recursive watch is one handle per root, not one per directory, so the Linux/macOS limits that motivated the tiered design don't apply on the launch platform. If it holds up (CPU under `npm install` storms, overflow handling), it *replaces* fingerprint polling for dirty detection.
-  3. Reserve "**Agent**" labelling for strong signals only: the opt-in `~/.claude/sessions` read (with a pid-alive check), hooks via `igc notify`, and worktree path conventions for *which tool*, not *whether it is live*.
+  3. Reserve "**Agent**" labelling for strong signals only: the opt-in `~/.claude/sessions` read (with a pid-alive check), hooks via `getcontext notify`, and worktree path conventions for *which tool*, not *whether it is live*.
 
 ### M7. Decide "buy" for the diff renderer in Phase 0, not "build"
 
@@ -297,9 +297,9 @@ These are estimates, not measurements.
   - Missing entirely; the palette only finds names.
   - A cheap v1.1: search commit subjects across active repos (`git log --grep` fanned out through the scheduler), and fuzzy file search across repos.
 - **C4. OS notifications.** An opt-in toast "repo-x: 12 files changed and settled" (no events for N s) would give most of the value of v1.2 hooks with zero setup. Off by default.
-- **C5. Keep `igc` small.**
-  - `igc open <path>` plus the deep link is enough for v1.2.
-  - `igc notify` needs a running-instance IPC channel. That is fine, but it makes hooks a support surface.
+- **C5. Keep `getcontext` small.**
+  - `getcontext open <path>` plus the deep link is enough for v1.2.
+  - `getcontext notify` needs a running-instance IPC channel. That is fine, but it makes hooks a support surface.
   - Gate it on whether the user actually wires up hooks (02 notes most won't).
 - **C6. Worktree vocabulary.**
   - Users who don't think in worktrees will see "the same repo three times".
@@ -369,7 +369,7 @@ These are estimates, not measurements.
 7. **Hand-off:** "Open in editor / terminal / Claude / Codex / Explorer" templates, and copy `@path:line` or the selection as a prompt. Line comments go to v1.1.
 8. **Shell basics:** command palette (actions plus go-to-repo), dark/light/system themes, colourblind diffs, a Settings view, a git-missing onboarding screen, and an error-state table.
 
-**Deferred:** gix (Phase 4 optimization), snapshot cache and since-seen interdiffs, op log, cleanup assistant, overlap warning, `igc` CLI and hooks, session-file reads, Pass 2 nested discovery, cross-repo search (v1.1), Mica, the graph gutter, macOS and Linux.
+**Deferred:** gix (Phase 4 optimization), snapshot cache and since-seen interdiffs, op log, cleanup assistant, overlap warning, `getcontext` CLI and hooks, session-file reads, Pass 2 nested discovery, cross-repo search (v1.1), Mica, the graph gutter, macOS and Linux.
 
 **Revised Phase 0 (2 wk):**
 - (a) WebView2 RAM and cold-start measurement, then freeze the shell decision.

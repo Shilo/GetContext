@@ -168,7 +168,7 @@ Choose **Cleanup** in the sidebar footer or on the collapsed rail. **Settings �
 - **"Settled" notification (opt-in):** an OS toast such as "web-app: 12 files changed, settled", sent when an agent stops writing.
 
 ### 1.9 Deeper agent integration: **v1.2**
-- **`igc` CLI and `igc://` deep links:** `igc open <path>` focuses a worktree. `igc notify --cwd … --event done` lets a **Claude Code `Stop` hook** or **Codex `notify`** mark a worktree "ready for review". The app provides copy-paste hook snippets but never edits agent config itself.
+- **`getcontext` CLI and `getcontext://` deep links:** `getcontext open <path>` focuses a worktree. `getcontext notify --cwd … --event done` lets a **Claude Code `Stop` hook** or **Codex `notify`** mark a worktree "ready for review". The app provides copy-paste hook snippets but never edits agent config itself.
 - **Session awareness (opt-in, read-only):** reads `~/.claude/sessions`, Codex's thread list and T3 Code's local state (to be researched) to show "Agent working" and a readable session title. It reads only cwd, status and title; never transcripts or credentials. The redesign works on what Git knows. Session titles on Recent work rows are a later, optional overlay.
 - **Pull requests from cloud agents** that have no folder on this computer, listed in Recent work: later and opt-in, because they need network calls in the background. Creating a pull request and showing its status for the open checkout moved to [§1.5](#15-the-next-step-ai-first-commit-and-pull-request-v1-commit-v1--redesign-one-button-pull-request).
 

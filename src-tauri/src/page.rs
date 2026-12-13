@@ -6,12 +6,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use igc_core::git::{
+use getcontext_core::git::{
     ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status,
     StatusEntry, WorkBase, is_generated,
 };
-use igc_core::repositories::CheckoutIdentity;
-use igc_core::store::{ReviewState, Store};
+use getcontext_core::repositories::CheckoutIdentity;
+use getcontext_core::store::{ReviewState, Store};
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -264,7 +264,7 @@ pub(super) fn build_page(
     if let Some(head) = &head
         && before.as_deref() != Some(head.as_str())
     {
-        let range = igc_core::git::ReviewRange {
+        let range = getcontext_core::git::ReviewRange {
             before: before.clone(),
             after: head.clone(),
         };

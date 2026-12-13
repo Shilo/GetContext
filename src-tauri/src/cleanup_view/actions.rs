@@ -9,15 +9,15 @@ use crate::{
     catalog::{self, Catalog},
     review::blocking,
 };
-use igc_core::cleanup::{Registration, compress};
-use igc_core::git::{
+use getcontext_core::cleanup::{Registration, compress};
+use getcontext_core::git::{
     Git,
     cleanup_branches::{self, BranchItem},
     cleanup_trees,
     sync::try_lock_repo_write,
 };
-use igc_core::repositories::{CheckoutIdentity, Repository};
-use igc_core::store::Store;
+use getcontext_core::repositories::{CheckoutIdentity, Repository};
+use getcontext_core::store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, hash_map::RandomState};
 use std::hash::BuildHasher;
@@ -279,8 +279,8 @@ fn current(
     reg: Option<&Registration>,
     live: Option<&str>,
 ) -> Result<Repository, String> {
-    if !igc_core::cleanup::volume::local(&source.root)
-        || !igc_core::cleanup::volume::local(&source.common_dir)
+    if !getcontext_core::cleanup::volume::local(&source.root)
+        || !getcontext_core::cleanup::volume::local(&source.common_dir)
     {
         return Err(NOT_AVAILABLE.into());
     }

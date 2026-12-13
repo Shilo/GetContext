@@ -120,7 +120,7 @@ async function debugBuild() {
   await runNode([cli, 'build', '--debug', '--no-bundle'], {
     label: 'Debug Tauri build', limit: timeout.build, env: { ...process.env, CARGO_TARGET_DIR: target },
   });
-  return path.join(target, 'debug', 'intuitive-git-client.exe');
+  return path.join(target, 'debug', 'getcontext.exe');
 }
 
 async function localPort() {
@@ -966,6 +966,7 @@ async function run(args) {
       .find((candidate) => /^https?:\/\/tauri\.localhost\//.test(candidate.url())), timeout.launch, 'Packaged Tauri WebView page');
     page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
     page.on('pageerror', () => { summary.pageErrors += 1; });
+    await expect(page).toHaveTitle('GetContext', { timeout: timeout.launch });
     await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', undefined, { timeout: timeout.launch });
     const cdp = await deadline(page.context().newCDPSession(page), timeout.launch, 'Create the IPC probe CDP session');
     const injected = await deadline(cdp.send('Runtime.evaluate', { expression: `${bundle}\nvoid 0;` }), timeout.ipc, 'Install the IPC probe');

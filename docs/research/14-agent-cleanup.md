@@ -6,7 +6,7 @@ Reviewed 2026-12-12 using public documentation, upstream code and issue reports.
 
 A folder can outlive its Git registration. A registration can outlive its folder. A branch can outlive both, while several sessions can share one checkout. [Git's worktree documentation](https://git-scm.com/docs/git-worktree#_details) explains the private administrative directory and the links in both directions. A locked or missing worktree may be on temporarily unavailable storage.
 
-The [origin helper](../../crates/igc-core/src/cleanup/origin.rs) keeps three kinds of evidence separate.
+The [origin helper](../../crates/getcontext-core/src/cleanup/origin.rs) keeps three kinds of evidence separate.
 
 - **Folder layout.** Match components at the expected checkout depth, including for leftover paths. A T3 folder with a Claude-looking branch suggests T3 as the host. The model and writer are unknown.
 - **Branch prefix alone.** Accept local short names and `refs/heads/…`. Treat even documented prefixes as weak hints. Anyone can create, rename or reuse a branch. `grok/` and `opencode/` are literal tool-name guesses. No default prefix for either was established. Never extract a session from a branch, a random folder token, a commit trailer or a commit message.

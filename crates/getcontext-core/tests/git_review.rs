@@ -1,4 +1,4 @@
-use igc_core::git::{
+use getcontext_core::git::{
     Git, LineEndings, LocalDiff, REVIEW_FILE_LIMIT, ReviewChangeKind, ReviewError, ReviewIdentity,
     TreeKind,
 };
