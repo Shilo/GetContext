@@ -8,7 +8,9 @@ await import('../src/main');
 // When the website embeds the demo, tell it once the first diff has painted so it can reveal the frame.
 if (window.parent !== window) {
   const painted = () => document.querySelector('.viewport:not(.waiting)') !== null;
-  const announce = () => window.parent.postMessage({ type: 'getcontext-demo:ready' }, location.origin);
+  // The page numbers each start, so it can ignore a late message from a demo it has since restarted.
+  const run = new URLSearchParams(location.search).get('run');
+  const announce = () => window.parent.postMessage({ type: 'getcontext-demo:ready', run }, location.origin);
   if (painted()) announce();
   else {
     const observer = new MutationObserver(() => {

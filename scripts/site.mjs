@@ -63,7 +63,7 @@ function serve() {
     const url = new URL(request.url ?? '/', 'http://localhost');
     if (!url.pathname.startsWith(BASE)) {
       const home = url.pathname === '/' || `${url.pathname}/` === BASE;
-      response.writeHead(home ? 302 : 404, home ? { Location: BASE } : {}).end();
+      response.writeHead(home ? 302 : 404, home ? { Location: BASE + url.search } : {}).end();
       return;
     }
     let path;
@@ -76,7 +76,7 @@ function serve() {
     const file = findFile(folders, path);
     // Like GitHub Pages, a folder without its trailing slash redirects, so its relative links resolve.
     if (file && path && !path.endsWith('/') && basename(file) === 'index.html' && basename(path) !== 'index.html') {
-      response.writeHead(301, { Location: `${url.pathname}/` }).end();
+      response.writeHead(301, { Location: `${url.pathname}/${url.search}` }).end();
       return;
     }
     if (!file) {

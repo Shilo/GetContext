@@ -18,6 +18,9 @@ const PORT = 4188;
 const DEMO = `http://localhost:${PORT}/GetContext/demo/`;
 const THEMES = ['dark', 'light'];
 const QUALITY = 0.9;
+// The demo dates its sample history from the clock. Holding the clock still gives every capture,
+// in both themes, the same dates and the same commit ID.
+const CAPTURE_TIME = new Date('2026-12-14T10:30:00');
 
 /** Waits until the first diff has painted and the pointer rests where it lights up nothing. */
 async function settle(page) {
@@ -26,8 +29,15 @@ async function settle(page) {
   await page.waitForTimeout(1200);
 }
 
+/** Lets a change finish drawing, with the pointer where it lights up nothing. */
+async function rest(page) {
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(700);
+}
+
 async function open(page, theme, width, height) {
   await page.setViewportSize({ width, height });
+  await page.clock.setFixedTime(CAPTURE_TIME);
   await page.goto(`${DEMO}?theme=${theme}`);
   // Recent work arrives after the first diff. The wide layout lists it, the narrow one counts it on the rail.
   const counted = width >= 940 ? /^To review \d+$/ : /^Show recent work, \d+ to review/;
@@ -81,69 +91,93 @@ async function selectCleanup(page, offset) {
   await page.waitForTimeout(600);
 }
 
-async function commitAll(page) {
-  await page.locator('.go-main').click();
-  await page.getByRole('region', { name: 'Last commit' }).getByText('Drafted by Claude Code').waitFor({ timeout: 15_000 });
-  await settle(page);
+/** The element's box as a clip rectangle, in whole CSS pixels. */
+async function boxOf(locator) {
+  const box = await locator.boundingBox();
+  return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
 }
 
-async function openSwitcher(page) {
-  await page.keyboard.press('Control+p');
-  await page.getByRole('combobox', { name: 'Search all checkouts' }).waitFor();
+/** Recent work: every checkout with something to review, across repositories. */
+async function recentWork(page) {
+  await page.getByRole('button', { name: /^Show recent work/ }).click();
+  const list = page.getByRole('dialog', { name: 'Recent work' }).or(page.locator('.work-pop[aria-label="Recent work"]')).first();
+  await list.getByText('design-tokens').waitFor();
+  await page.mouse.move(1, 1);
   await page.waitForTimeout(400);
+  return boxOf(list);
 }
 
-async function openPrompt(page) {
+/** Two line notes gathered into the one prompt to paste back. */
+async function prompt(page) {
   await writeNotes(page);
   await page.getByRole('button', { name: 'Preview prompt' }).click();
-  await page.getByRole('dialog', { name: /^Prompt to copy/ }).waitFor();
+  const dialog = page.getByRole('dialog', { name: /^Prompt to copy/ });
+  await dialog.waitFor();
   await page.waitForTimeout(400);
+  return boxOf(dialog);
+}
+
+/** One click: the configured writer drafted the message and the app committed. */
+async function committed(page) {
+  await page.locator('.go-main').click();
+  const notice = page.getByRole('region', { name: 'Last commit' });
+  await notice.getByText('Drafted by Claude Code').waitFor({ timeout: 15_000 });
+  await settle(page);
+  // Fold the commit's five files into a list, so the image is the commit and not its diffs.
+  const folds = page.locator('.page-scroll button.fold');
+  for (let index = 0; index < 5; index += 1) await folds.nth(index).click();
+  await rest(page);
+  // The notice floats over the file list at the bottom of the window. Shorten the window so the
+  // notice sits under the first file's row and the image ends on the edge of a row, not through one.
+  const size = page.viewportSize();
+  const left = (await boxOf(page.locator('.page-scroll'))).x; // Past the rail of page buttons.
+  const noticeBox = await boxOf(notice);
+  const below = size.height - (noticeBox.y + noticeBox.height);
+  const rows = await folds.evaluateAll((list) => list.slice(0, 5).map((fold) => {
+    let row = fold;
+    while (row.parentElement && row.getBoundingClientRect().height < 36) row = row.parentElement;
+    return Math.round(row.getBoundingClientRect().bottom);
+  }));
+  const end = rows.find((bottom) => bottom >= rows[0] + 8 + noticeBox.height + 8);
+  await page.setViewportSize({ width: size.width, height: end - 8 + below });
+  await rest(page);
+  return { x: left, y: 0, width: size.width - left, height: end };
+}
+
+/** Free up space with merged worktrees selected, from the selection bar to the end of that group. */
+async function cleanup(page, offset) {
+  await selectCleanup(page, offset);
+  const pane = await boxOf(page.getByRole('region', { name: 'Free up space' }));
+  const group = await boxOf(page.locator('section.action', { has: page.getByRole('heading', { name: 'Remove worktrees' }) }));
+  return { x: pane.x, y: pane.y, width: pane.width, height: group.y + group.height + 16 - pane.y };
 }
 
 /**
- * One entry per image, each the whole window at the size given, saved at twice that size plus a
- * copy at `small` pixels wide for 1x screens. The feature images use the app's narrow layout at
- * the width the page shows them, so their text stays readable without zooming. Names ending in
- * -phone are the same moments at a phone's width.
+ * One entry per image, saved at twice its size on the page plus a copy at `small` pixels wide for
+ * 1x screens. `run` drives the demo and returns the part of the window to keep, or nothing for the
+ * whole window. The feature images use the app's narrow layout, so their text reads without
+ * zooming. Names ending in -phone are the same moments at a phone's width.
  */
 const SHOTS = [
-  // The hero: the default review at the app's own window size.
-  { name: 'review', small: 1200, run: (page, theme) => open(page, theme, 1200, 750) },
+  // The hero: the default review at three window sizes.
+  { name: 'review', small: 1200, run: (page, theme) => open(page, theme, 1200, 680) },
+  { name: 'review-tablet', run: (page, theme) => open(page, theme, 760, 480) },
   { name: 'review-phone', run: (page, theme) => open(page, theme, 420, 440) },
-  // The checkout switcher: every checkout with its folder, what is left to review, and the tool that made it.
-  ...[['find', 490, 420], ['find-phone', 420, 440]].map(([name, width, height]) => ({
+  ...[
+    ['find', 490, recentWork],
+    ['prompt', 686, prompt],
+    ['commit', 686, committed],
+    ['cleanup', 490, (page) => cleanup(page, 84)],
+    ['find-phone', 420, recentWork],
+    ['prompt-phone', 420, prompt],
+    ['commit-phone', 420, committed],
+    ['cleanup-phone', 420, (page) => cleanup(page, 132)], // The selection bar takes two rows here.
+  ].map(([name, width, moment]) => ({
     name,
-    small: width === 420 ? undefined : width,
+    half: width !== 420,
     async run(page, theme) {
-      await open(page, theme, width, height);
-      await openSwitcher(page);
-    },
-  })),
-  // Two line notes gathered into the one prompt to paste back.
-  ...[['prompt', 686, 420], ['prompt-phone', 420, 440]].map(([name, width, height]) => ({
-    name,
-    small: width === 420 ? undefined : width,
-    async run(page, theme) {
-      await open(page, theme, width, height);
-      await openPrompt(page);
-    },
-  })),
-  // One click: the configured writer drafted the message and the app committed.
-  ...[['commit', 686, 420], ['commit-phone', 420, 440]].map(([name, width, height]) => ({
-    name,
-    small: width === 420 ? undefined : width,
-    async run(page, theme) {
-      await open(page, theme, width, height);
-      await commitAll(page);
-    },
-  })),
-  // Free up space with merged worktrees selected. The offset clears the selection bar, which wraps on a phone.
-  ...[['cleanup', 490, 420, 84], ['cleanup-phone', 420, 440, 132]].map(([name, width, height, offset]) => ({
-    name,
-    small: width === 420 ? undefined : width,
-    async run(page, theme) {
-      await open(page, theme, width, height);
-      await selectCleanup(page, offset);
+      await open(page, theme, width, 560);
+      return moment(page);
     },
   })),
 ];
@@ -192,12 +226,13 @@ async function main() {
         const problems = [];
         page.on('pageerror', (error) => problems.push(String(error)));
         page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
-        await shot.run(page, theme);
+        const clip = await shot.run(page, theme);
         if (await page.getByText('Checking your folders').count()) problems.push('Recent work was still loading.');
-        const png = await page.screenshot({ animations: 'disabled' });
+        const png = await page.screenshot({ clip: clip ?? undefined, animations: 'disabled' });
         await context.close();
         if (problems.length) throw new Error(`${shot.name} (${theme}) logged errors:\n${problems.join('\n')}`);
-        for (const width of shot.small ? [null, shot.small] : [null]) {
+        const small = shot.small ?? (shot.half ? clip.width : null);
+        for (const width of small ? [null, small] : [null]) {
           const image = await encode(encoder, png, width);
           const file = `${shot.name}-${theme}${width ? `-${width}` : ''}.webp`;
           writeFileSync(join(outDir, file), Buffer.from(image.base64, 'base64'));

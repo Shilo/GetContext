@@ -12,6 +12,8 @@
   const forcedTheme = () => (root.dataset.theme === 'light' || root.dataset.theme === 'dark' ? root.dataset.theme : null);
   const currentTheme = () => forcedTheme() ?? systemTheme();
 
+  const demoUrl = (theme) => `demo/?theme=${theme}`;
+
   // ---- Theme ----------------------------------------------------------------
 
   const themeToggle = document.querySelector('[data-theme-toggle]');
@@ -23,13 +25,16 @@
     const forced = forcedTheme();
     // Each capture ships once per theme, and once more for narrow windows (data-media). A forced theme
     // replaces the color-scheme half of each source's media query. Dark images are for screens only,
-    // so a printed page keeps the light ones.
+    // so a printed page keeps the light ones even under a forced dark theme.
     for (const source of themeSources) {
       const theme = source.dataset.themeSource;
       const width = source.dataset.media ?? '';
-      const parts = theme === 'dark' ? ['screen', width, forced ? '' : '(prefers-color-scheme: dark)'] : [width];
-      source.media = forced && theme !== forced ? 'not all' : parts.filter(Boolean).join(' and ') || 'all';
+      let parts = theme === 'dark' ? ['screen', width, forced ? '' : '(prefers-color-scheme: dark)'] : [width];
+      if (forced && theme !== forced) parts = theme === 'light' ? ['print', width] : ['not all'];
+      source.media = parts.filter(Boolean).join(' and ') || 'all';
     }
+    // A demo opened in its own tab starts in the chosen theme too.
+    for (const link of document.querySelectorAll('a[data-demo-start]')) link.href = forced ? demoUrl(forced) : 'demo/';
     themeColors.forEach((meta, index) => { meta.content = forced ? GROUND[forced] : systemColors[index]; });
     if (themeToggle) {
       const next = currentTheme() === 'dark' ? 'light' : 'dark';
@@ -75,9 +80,9 @@
   let demoTheme = null;
   let demoTrigger = null;
   let demoInBar = false; // The stage's own button appears once Download takes the hero's main button.
+  let demoRun = 0; // Numbers each start, so a late message from a restarted demo is ignored.
   let revealTimer = 0;
 
-  const demoUrl = (theme) => `demo/?theme=${theme}`;
   // Without a forced theme the demo follows the system by itself, so a system change never restarts it.
   const wantedDemoTheme = () => forcedTheme() ?? 'system';
 
@@ -107,8 +112,8 @@
       clearTimeout(revealTimer);
       revealTimer = setTimeout(revealDemo, REVEAL_TIMEOUT_MS);
     });
-    demoFrame.src = demoUrl(demoTheme);
-    demoOpen.href = demoFrame.src;
+    demoFrame.src = `${demoUrl(demoTheme)}&run=${++demoRun}`;
+    demoOpen.href = demoUrl(demoTheme);
     setStage('loading');
     stageScreen.append(demoFrame);
     demoExit.focus({ preventScroll: true }); // Stay with the demo while it loads.
@@ -125,7 +130,7 @@
 
   window.addEventListener('message', (event) => {
     if (event.origin !== location.origin || !demoFrame || event.source !== demoFrame.contentWindow) return;
-    if (event.data?.type === 'getcontext-demo:ready') revealDemo();
+    if (event.data?.type === 'getcontext-demo:ready' && event.data.run === String(demoRun)) revealDemo();
   });
 
   function exitDemo() {
@@ -150,8 +155,8 @@
     clearTimeout(revealTimer);
     demoTheme = wantedDemoTheme();
     setStage('loading');
-    demoFrame.src = demoUrl(demoTheme);
-    demoOpen.href = demoFrame.src;
+    demoFrame.src = `${demoUrl(demoTheme)}&run=${++demoRun}`;
+    demoOpen.href = demoUrl(demoTheme);
   }
 
   for (const trigger of document.querySelectorAll('[data-demo-start]')) trigger.addEventListener('click', startDemo);
@@ -166,11 +171,12 @@
   // ---- Downloads ------------------------------------------------------------
 
   // A platform becomes downloadable when the latest GitHub release carries a matching installer.
-  // `prefer` picks among several builds of one installer type, most widely usable first.
+  // `prefer` picks among several builds of one installer type, the one most machines can run first.
+  // An Apple silicon Mac runs an Intel build, and not the other way around.
   const INTEL = /x64|amd64|x86_64/i;
   const PLATFORMS = {
     windows: { name: 'Windows', requirement: 'Windows 11', installers: [/-setup\.exe$/i, /\.msi$/i], prefer: [INTEL] },
-    macos: { name: 'macOS', requirement: 'macOS', installers: [/\.dmg$/i], prefer: [/universal/i, /aarch64|arm64/i, INTEL] },
+    macos: { name: 'macOS', requirement: 'macOS', installers: [/\.dmg$/i], prefer: [/universal/i, INTEL] },
     linux: { name: 'Linux', requirement: 'Linux', installers: [/\.AppImage$/i, /\.deb$/i], prefer: [INTEL] },
   };
   const RELEASE_CACHE_KEY = 'getcontext-release';
@@ -309,7 +315,6 @@
     if (hadFocus) primary.focus({ preventScroll: true });
     demoInBar = true;
     if (stage) setStage(stage.dataset.state);
-    for (const part of document.querySelectorAll('[data-soon-only]')) part.hidden = !!installers.windows;
 
     primary.querySelector('.version')?.remove();
     const version = document.createElement('span');

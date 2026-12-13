@@ -82,7 +82,6 @@
         </picture>
       </a>
       <nav class="top-nav" aria-label="Sections">
-        <a href="#features">Features</a>
         <a href="#download">Download</a>
       </nav>
       <div class="top-actions">
@@ -90,9 +89,8 @@
           <svg aria-hidden="true" class="icon theme-icon-moon"><use href="#i-moon"/></svg>
           <svg aria-hidden="true" class="icon theme-icon-sun"><use href="#i-sun"/></svg>
         </button>
-        <a class="button quiet" href="https://github.com/Shilo/GetContext">
+        <a class="icon-button" href="https://github.com/Shilo/GetContext" aria-label="Source code on GitHub" title="Source code on GitHub">
           <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
-          <span>Source code</span>
         </a>
       </div>
     </header>
@@ -142,8 +140,10 @@
             <picture>
               <source data-theme-source="dark" data-media="(max-width: 600px)" media="screen and (max-width: 600px) and (prefers-color-scheme: dark)" srcset="shots/review-phone-dark.webp" width="840" height="880">
               <source data-theme-source="light" data-media="(max-width: 600px)" media="(max-width: 600px)" srcset="shots/review-phone-light.webp" width="840" height="880">
-              <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/review-dark-1200.webp 1200w, shots/review-dark.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1500">
-              <img src="shots/review-light.webp" srcset="shots/review-light-1200.webp 1200w, shots/review-light.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1500" fetchpriority="high" decoding="async" alt="GetContext reviewing an agent worktree: recent work across three repositories on the left, and one continuous diff of the selected checkout on the right.">
+              <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/review-tablet-dark.webp" width="1520" height="960">
+              <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/review-tablet-light.webp" width="1520" height="960">
+              <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/review-dark-1200.webp 1200w, shots/review-dark.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360">
+              <img src="shots/review-light.webp" srcset="shots/review-light-1200.webp 1200w, shots/review-light.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360" fetchpriority="high" decoding="async" alt="GetContext reviewing an agent worktree: recent work across three repositories on the left, and one continuous diff of the selected checkout on the right.">
             </picture>
             <!-- Pointer shortcut: the buttons do the same for keyboards and screen readers. -->
             <a class="stage-play" href="demo/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-demo-start>
@@ -156,54 +156,56 @@
 
       <section class="features" id="features" aria-labelledby="features-title">
         <h2 class="visually-hidden" id="features-title">Features</h2>
-        <div class="tiles">
-          <article class="tile narrow">
+        <div class="tile-row">
+          <article class="tile" style="--w: 460; --h: 450; --cw: 404; --ch: 450">
             <figure class="shot">
               <picture>
-                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/find-phone-dark.webp" width="840" height="880">
-                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/find-phone-light.webp" width="840" height="880">
-                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/find-dark-490.webp 490w, shots/find-dark.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840">
-                <img src="shots/find-light.webp" srcset="shots/find-light-490.webp 490w, shots/find-light.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840" loading="lazy" decoding="async" alt="The checkout switcher lists worktrees with their folders, what is left to review, and the tool that made each one: Claude, Codex or T3 Code.">
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/find-phone-dark.webp" width="808" height="900">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/find-phone-light.webp" width="808" height="900">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/find-dark-460.webp 460w, shots/find-dark.webp 920w" sizes="(min-width: 1296px) 432px, 35vw" width="920" height="900">
+                <img src="shots/find-light.webp" srcset="shots/find-light-460.webp 460w, shots/find-light.webp 920w" sizes="(min-width: 1296px) 432px, 35vw" width="920" height="900" loading="lazy" decoding="async" alt="Recent work: checkouts from two repositories, each with its count of unread files and a badge for the agent that made it.">
               </picture>
             </figure>
             <h3>Review changes across repos</h3>
-            <p>Every repository, branch and agent worktree with recent or uncommitted work, in one list.</p>
+            <p>Every repo, branch and agent worktree with new work, in one list.</p>
           </article>
-          <article class="tile wide">
+          <article class="tile" style="--w: 640; --h: 364; --cw: 388; --ch: 448">
             <figure class="shot">
               <picture>
-                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/prompt-phone-dark.webp" width="840" height="880">
-                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/prompt-phone-light.webp" width="840" height="880">
-                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/prompt-dark-686.webp 686w, shots/prompt-dark.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840">
-                <img src="shots/prompt-light.webp" srcset="shots/prompt-light-686.webp 686w, shots/prompt-light.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840" loading="lazy" decoding="async" alt="A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.">
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/prompt-phone-dark.webp" width="776" height="896">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/prompt-phone-light.webp" width="776" height="896">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/prompt-dark-640.webp 640w, shots/prompt-dark.webp 1280w" sizes="(min-width: 1296px) 744px, 60vw" width="1280" height="728">
+                <img src="shots/prompt-light.webp" srcset="shots/prompt-light-640.webp 640w, shots/prompt-light.webp 1280w" sizes="(min-width: 1296px) 744px, 60vw" width="1280" height="728" loading="lazy" decoding="async" alt="A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.">
               </picture>
             </figure>
             <h3>Turn review notes into one prompt</h3>
-            <p>Click a line, write what should change, then paste one prompt back to your agent.</p>
+            <p>Click a line, write a note, paste one prompt back to your agent.</p>
           </article>
-          <article class="tile wide">
+        </div>
+        <div class="tile-row">
+          <article class="tile" style="--w: 622; --h: 329; --cw: 368; --ch: 407">
             <figure class="shot">
               <picture>
-                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/commit-phone-dark.webp" width="840" height="880">
-                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/commit-phone-light.webp" width="840" height="880">
-                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/commit-dark-686.webp 686w, shots/commit-dark.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840">
-                <img src="shots/commit-light.webp" srcset="shots/commit-light-686.webp 686w, shots/commit-light.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840" loading="lazy" decoding="async" alt="A new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request.">
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/commit-phone-dark.webp" width="736" height="814">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/commit-phone-light.webp" width="736" height="814">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/commit-dark-622.webp 622w, shots/commit-dark.webp 1244w" sizes="(min-width: 1296px) 680px, 56vw" width="1244" height="658">
+                <img src="shots/commit-light.webp" srcset="shots/commit-light-622.webp 622w, shots/commit-light.webp 1244w" sizes="(min-width: 1296px) 680px, 56vw" width="1244" height="658" loading="lazy" decoding="async" alt="A new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request.">
               </picture>
             </figure>
             <h3>Commit with AI in one click</h3>
-            <p>The AI you chose drafts the message and commits. Push and open the pull request the same way.</p>
+            <p>AI drafts the message and commits. Push and open the pull request the same way.</p>
           </article>
-          <article class="tile narrow">
+          <article class="tile" style="--w: 438; --h: 317; --cw: 368; --ch: 387">
             <figure class="shot">
               <picture>
-                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/cleanup-phone-dark.webp" width="840" height="880">
-                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/cleanup-phone-light.webp" width="840" height="880">
-                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/cleanup-dark-490.webp 490w, shots/cleanup-dark.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840">
-                <img src="shots/cleanup-light.webp" srcset="shots/cleanup-light-490.webp 490w, shots/cleanup-light.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840" loading="lazy" decoding="async" alt="The cleanup page with two merged worktrees selected, each with the reason it is safe to remove, and a button to review the selection.">
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/cleanup-phone-dark.webp" width="736" height="774">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/cleanup-phone-light.webp" width="736" height="774">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/cleanup-dark-438.webp 438w, shots/cleanup-dark.webp 876w" sizes="(min-width: 1296px) 496px, 40vw" width="876" height="634">
+                <img src="shots/cleanup-light.webp" srcset="shots/cleanup-light-438.webp 438w, shots/cleanup-light.webp 876w" sizes="(min-width: 1296px) 496px, 40vw" width="876" height="634" loading="lazy" decoding="async" alt="Two merged worktrees selected for removal, each with the reason it is safe, and a button to review the selection.">
               </picture>
             </figure>
             <h3>Clean up stale branches and worktrees</h3>
-            <p>A read-only scan finds what is merged and stale. Nothing is removed until you confirm.</p>
+            <p>A read-only scan finds merged, stale work. Nothing is removed until you confirm.</p>
           </article>
         </div>
       </section>
@@ -213,16 +215,12 @@
           <h2 id="principles-title">Works beside your agents, not instead of them</h2>
           <ul class="rules">
             <li>
-              <h3>Nothing changes without a click</h3>
-              <p>No write, push or delete runs on its own.</p>
-            </li>
-            <li>
-              <h3>AI only when you ask</h3>
-              <p>On your click, through the one AI tool you chose.</p>
+              <h3>Nothing runs without your click</h3>
+              <p>No write, push, delete or AI request happens on its own.</p>
             </li>
             <li>
               <h3>Bring your own AI</h3>
-              <p>Your Claude&nbsp;Code or Codex sign-in, or an API key kept in Windows Credential Manager.</p>
+              <p>Your Claude&nbsp;Code or Codex sign&#8209;in, or an API key in Windows Credential Manager.</p>
             </li>
           </ul>
         </div>
@@ -232,7 +230,7 @@
         <div class="download-inner">
           <div class="download-head">
             <h2 id="download-title">Download GetContext</h2>
-            <p class="download-note">Needs Windows&nbsp;11 and Git for Windows 2.37 or later. <span data-soon-only>Watch <a href="https://github.com/Shilo/GetContext/releases">the releases on GitHub</a> for the first installer.</span></p>
+            <p class="download-note">Needs Windows&nbsp;11 and Git for Windows 2.37 or later.</p>
           </div>
           <ul class="platforms">
             <li class="platform" data-platform="windows" data-state="soon">
@@ -280,10 +278,9 @@
         <a href="https://github.com/Shilo/GetContext">Source code</a>
         <a href="https://github.com/Shilo/GetContext/releases">Releases</a>
         <a href="https://github.com/Shilo/GetContext/issues">Issues</a>
-        <a href="https://github.com/Shilo/GetContext/blob/main/docs/brand.md">Brand assets</a>
         <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE">MIT license</a>
       </nav>
-      <p class="foot-legal">© 2026 Shilo. Claude&nbsp;Code, Codex and T3&nbsp;Code belong to their owners. GetContext is independent and not affiliated with or endorsed by them.</p>
+      <p class="foot-legal">© 2026 Shilo. GetContext is independent and not affiliated with Claude&nbsp;Code, Codex or T3&nbsp;Code.</p>
     </footer>
   </body>
 </html>
