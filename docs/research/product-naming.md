@@ -2,13 +2,7 @@
 
 ## Decision, December 12, 2026
 
-The owner chose **GetContext** for the free, open-source desktop Git client. Use that spelling in the app, installer and documentation. The approved tagline uses a `// Returns` comment. Use `getContext()` as an optional developer reference in promotional copy. The getter returns context to the person reviewing the code. Their line notes become a prompt they can take back to the agent.
-
-```js
-// Returns the Git context for AI-generated code changes.
-```
-
-Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
+The owner chose **GetContext** for the free, open-source desktop Git client. The getter returns context to the person reviewing the code. See the [brand guide](../brand.md#product-copy) for current wording.
 
 The alternatives below are retained for reference. The earlier rankings and GitReason notes document the exploration before the decision. Choosing the name does not establish trademark clearance.
 

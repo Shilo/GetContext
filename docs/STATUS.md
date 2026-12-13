@@ -1,5 +1,11 @@
 # Project status
 
+## Product copy, December 13, 2026
+
+Checked the rebuilt debug app in an isolated Windows profile. First run and Settings showed the horizontal GetContext wordmark. Changing themes loaded the matching artwork. Neither the catchphrase nor the description appeared in the visible UI. The app and NSIS setup executables both reported GetContext for ProductName and FileDescription. No installation was performed.
+
+Checked the local brand page in both themes at 320, 375, 500, 768 and 1280 px. The copy fit without horizontal scrolling.
+
 ## Inverse Spark, December 13, 2026
 
 [Windows captures and design history](design/archive/2026-12-13-inverse-spark/README.md) · [Published assets](https://shilo.github.io/GetContext/)

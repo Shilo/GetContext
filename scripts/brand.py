@@ -55,8 +55,8 @@ def ico(sizes):
 # The outlined G starts at zero. The right parenthesis ends at x = 886.715.
 # Fit the outlined comment by its ink bounds, independent of installed fonts.
 inline = read("inline")
-comment = read("comment").replace("<svg ", '<svg x="0" y="174" width="886.715" height="28" ', 1)
-stacked = inline.replace("896 164", "896 216").replace("</svg>", comment + "</svg>")
+comment = read("comment").replace("<svg ", '<svg x="0" y="174" width="886.715" height="40" ', 1)
+stacked = inline.replace("896 164", "896 226").replace("</svg>", comment + "</svg>")
 write("stacked", stacked)
 for name, art in [("inline", inline), ("stacked", stacked)]:
     write(name + "-light", art.replace("#F1F0FA", "#222233").replace("#B7B7CC", "#5B5D74"))

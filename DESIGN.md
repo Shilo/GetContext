@@ -7,7 +7,7 @@ Use the [Inverse Spark A artwork](docs/brand.md) in solid Orchid `#D05AAD` on bo
 Use neutral lettering (light `#222233`, dark `#F1F0FA`) and a monospace comment (light `#5B5D74`, dark `#B7B7CC`).
 
 ```text
-// Returns the Git context for AI-generated code changes
+// Git client for AI-assisted development.
 ```
 
 ## Reading environment

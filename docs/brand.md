@@ -9,7 +9,7 @@ Choose the transparent artwork for the background behind it. The previews follow
 | Preview | Best for | Download |
 | --- | --- | --- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="../public/brand/inline.svg"><img src="../public/brand/inline-light.svg" width="210" alt="GetContext"></picture> | Headers, directories and compact links | [Dark background](https://shilo.github.io/GetContext/brand/inline.svg) · [Light background](https://shilo.github.io/GetContext/brand/inline-light.svg) |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../public/brand/stacked.svg"><img src="../public/brand/stacked-light.svg" width="290" alt="GetContext with its tagline"></picture> | README headers, articles and introductions | [Dark background](https://shilo.github.io/GetContext/brand/stacked.svg) · [Light background](https://shilo.github.io/GetContext/brand/stacked-light.svg) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../public/brand/stacked.svg"><img src="../public/brand/stacked-light.svg" width="290" alt="GetContext() // Git client for AI-assisted development."></picture> | README headers, articles and introductions | [Dark background](https://shilo.github.io/GetContext/brand/stacked.svg) · [Light background](https://shilo.github.io/GetContext/brand/stacked-light.svg) |
 
 ## Icons
 
@@ -21,7 +21,7 @@ Choose the transparent artwork for the background behind it. The previews follow
 
 ## Social preview
 
-<img src="../public/og.png" width="560" alt="GetContext() // Returns the Git context for AI-generated code changes">
+<img src="../public/og.png" width="560" alt="GetContext() // Git client for AI-assisted development.">
 
 [Download the 1280 × 640 PNG](https://shilo.github.io/GetContext/og.png) for link cards and social posts.
 
@@ -57,9 +57,17 @@ For a small link on any background, use the tile.
 </a>
 ```
 
+## Product copy
+
+Use the following paragraph for the README, GitHub About, the brand page, package descriptions and link preview descriptions (`og:description`).
+
+> Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
+
+If a document needs only the catchphrase, use its own code block as shown in the [design guide](../DESIGN.md#brand). Keep the two slashes and final period. Omit the period only in the artwork. When the stacked logo or social preview already shows the comment, skip the standalone code block.
+
 ## Usage guidelines
 
-- Write **GetContext** as one word with a capital G and C. The parentheses belong to the artwork.
+- Write **GetContext** as one word with a capital G and C. Use `GetContext()` only in the artwork and its alt text.
 - Leave at least one spark's width of clear space around the logo. For a standalone symbol, leave a quarter of its width.
 - Scale proportionally. Keep the original colors, spacing and orientation. Avoid outlines, effects and gradients.
 - Choose a plain, contrasting background. Use the horizontal version if the comment becomes hard to read.
@@ -71,12 +79,7 @@ GetContext is [MIT-licensed](../LICENSE). For questions about the brand, [open a
 
 ## Maintaining the brand artwork
 
-Inverse Spark A uses the space between two symmetric parentheses to suggest AI-generated work. The custom lettering reads as a getter function. The neutral comment is outlined in Cascadia Mono. Its slashes align with the G and its last letter aligns with the outer edge of the symbol. Keep the tagline unpunctuated.
-
-```text
-GetContext()
-// Returns the Git context for AI-generated code changes
-```
+Inverse Spark A uses the space between two symmetric parentheses to suggest AI-generated work. The custom lettering reads as a getter function. The neutral comment is outlined in Cascadia Mono. Its slashes align with the G and its last letter aligns with the outer edge of the symbol.
 
 Orchid identifies the brand. Controls and selections retain the application's purple accents. Git changes and status indicators keep their own colors. See the [design system](../DESIGN.md) and [earlier studies](design/inverse-spark-color/README.md).
 

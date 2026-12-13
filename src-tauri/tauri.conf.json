@@ -48,8 +48,8 @@
   },
   "bundle": {
     "active": true,
-    "shortDescription": "Returns the Git context for AI-generated code changes.",
-    "longDescription": "Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.",
+    "shortDescription": "Git client for AI-assisted development.",
+    "longDescription": "Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
     "targets": ["nsis"],
     "icon": ["icons/icon.ico", "icons/icon.png"],
     "windows": {

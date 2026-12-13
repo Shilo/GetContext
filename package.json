@@ -1,7 +1,7 @@
 {
   "name": "getcontext",
   "version": "0.1.0",
-  "description": "Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.",
+  "description": "Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
   "private": true,
   "license": "MIT",
   "type": "module",

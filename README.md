@@ -2,14 +2,14 @@
   <a href="https://shilo.github.io/GetContext/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="public/brand/stacked.svg">
-      <img src="public/brand/stacked-light.svg" width="512" alt="GetContext() // Returns the Git context for AI-generated code changes">
+      <img src="public/brand/stacked-light.svg" width="512" alt="GetContext() // Git client for AI-assisted development.">
     </picture>
   </a>
 </h1>
 
 **[Get started](#get-started)** · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
 
-Git client for AI-assisted development. Review AI-generated changes across repositories, branches, and worktrees, turn line notes into prompts for coding agents, and commit with AI in one click.
+Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
 ## Get started
 

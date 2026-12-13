@@ -57,7 +57,7 @@ Secondary but required: **extremely lightweight**, **multi-repo with automatic d
 
 **It is not** an IDE, an agent orchestrator, a chat or terminal host, or GitKraken. AI actions run only on request through the configured route. API keys are stored only in the OS credential store.
 
-**Positioning:** GetContext helps developers review their agents’ changes across repositories and worktrees, turn line notes into a prompt, and commit with AI. See the [approved tagline and description](README.md).
+**Positioning:** Git client for AI-assisted development. See the [approved product copy](docs/brand.md#product-copy) for the catchphrase, description and GitHub About text.
 
 ---
 

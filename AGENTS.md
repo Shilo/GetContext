@@ -1,10 +1,6 @@
 # GetContext
 
-```js
-// Returns the Git context for AI-generated code changes
-```
-
-Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
+Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
 A free, open-source (MIT), lightweight, AI-first desktop Git client built for how developers work now: AI agents write most of the code, often several at once across repositories, branches and worktrees. The traditional Git client workflow of staging by hand, writing commit messages and navigating feature-heavy UIs no longer fits. GitKraken charges for features that matter less, GitHub Desktop is simple but has nothing for AI work, and VS Code is slow to open with a weak Git view. This app keeps the simplicity and replaces the rest with what AI development needs.
 
