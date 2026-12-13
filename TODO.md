@@ -1,6 +1,6 @@
 # To do next, and open concerns
 
-Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
+Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
 
 ## Needs the owner
 
@@ -9,6 +9,7 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] **OpenCode in the app ignores your global OpenCode settings**, apart from what they turn off. Since 2026-12-11 the app runs OpenCode with its own empty config folder, so your plugins (the GitKraken hook), agents, MCP servers, instructions and custom providers don't load. Your provider denies and disabled models are still honoured. A provider connected only through an environment variable or a custom provider entry won't work in the app until you connect it with `opencode auth login`. Say if you'd rather have it work differently.
 - [ ] Decide whether a pull request gets a one-line preview before it is published ([CONCERNS §2b](docs/CONCERNS.md)).
 - [ ] Decide light-mode word-diff contrast (the 1.25:1 separation is the weakest token; research 05 §5.3).
+- [ ] **Publish the first release.** The [website](docs/WEBSITE.md#downloads) turns on its Windows download button when the newest GitHub release carries a `*-setup.exe`. Until then the button leads to "Installer coming soon" and the build instructions. Nothing was published for you.
 
 ## AI routes: follow-ups and residual risks
 
@@ -39,6 +40,15 @@ Updated 2026-12-12. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] Git sync credentials: SSH askpass stays off after the bundled helper corrupted a Unicode passphrase. Clone over HTTPS and SSH still needs a test account.
 - [ ] Branch switching and branch creation.
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
+
+## Website
+
+- [ ] Rerun `npm run site:shots` after a visible UI change, so the [page](docs/WEBSITE.md) shows what people will install.
+- [ ] Remove the SmartScreen note from the page once the installer is code signed.
+- [ ] After the first release, update the page's own HTML, which still describes the time before it. [Downloads](docs/WEBSITE.md#downloads) lists the places.
+- [ ] Open the live demo in Firefox and Safari. It has been run in Edge only.
+- [ ] The live demo cannot follow a theme change without restarting, because the app reads its theme once at startup.
+- [ ] The demo's first screen fetches about 930 kB compressed. It loads only after a click, but the diff viewer is the bulk of it.
 
 ## Performance budgets
 

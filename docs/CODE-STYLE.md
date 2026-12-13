@@ -30,6 +30,7 @@ Run from the repo root.
 - UI tests: `npm run test:e2e` (Playwright against Vite, `tests/frontend/`)
 - Native smoke: `node tests/e2e/native.mjs [--review | --cleanup]`; read [tests/e2e/README.md](../tests/e2e/README.md) first
 - Installer: `npm run tauri build -- --bundles nsis`
+- Website: `npm run site:build`, `npm run site:serve` and `npm run site:shots`; read [WEBSITE.md](WEBSITE.md) first
 
 ## Testing
 

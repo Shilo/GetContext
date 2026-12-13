@@ -59,7 +59,7 @@ For a small link on any background, use the tile.
 
 ## Product copy
 
-Use the following paragraph for the README, GitHub About, the brand page, package descriptions and link preview descriptions (`og:description`).
+Use the following paragraph for the README, GitHub About, the website, package descriptions and link preview descriptions (`og:description`).
 
 > Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
@@ -87,4 +87,4 @@ The [public masters](../public/brand/) are `symbol.svg`, the 16 px optical cut `
 
 Run `uv run scripts/brand.py` from the repository root to regenerate both stacked logos, the light horizontal logo, tile, PNGs, ICOs, installer bitmaps and [public/og.png](../public/og.png). The [script](../scripts/brand.py) centers the 1024 px dark-background stacked logo on an opaque 1280 × 640 charcoal canvas. Keep artwork within the central 90% and the PNG under 1 MB.
 
-The [Pages workflow](../.github/workflows/pages.yml) publishes [the brand page](https://shilo.github.io/GetContext/), the brand folder and that single PNG. After changing the image, upload the same file under GitHub repository **Settings → Social preview**.
+The [Pages workflow](../.github/workflows/pages.yml) publishes [the website](WEBSITE.md), the brand folder and that single PNG. After changing the image, upload the same file under GitHub repository **Settings → Social preview**.

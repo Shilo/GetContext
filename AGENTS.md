@@ -21,5 +21,6 @@ Design: simplicity first, with GitHub Desktop-style progressive disclosure and d
 - Risks and the clutter concern: [docs/CONCERNS.md](docs/CONCERNS.md); justify any new always-visible control against §1.
 - UI: [DESIGN.md](DESIGN.md), [PRODUCT.md](PRODUCT.md) and [docs/design/](docs/design/README.md) for current designs and the archive.
 - AI routes: [docs/spikes/ai-commit/MODULAR-AI.md](docs/spikes/ai-commit/MODULAR-AI.md).
+- Website and live demo: [docs/WEBSITE.md](docs/WEBSITE.md); rerun the captures after a visible UI change.
 - Remote repositories are deferred indefinitely; don't build them ([research 11 §9](docs/research/11-remote-environments.md)).
 - When scope changes, keep FEATURES, PROPOSAL, CONCERNS, TODO and this file in sync.

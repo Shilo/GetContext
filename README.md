@@ -7,7 +7,7 @@
   </a>
 </h1>
 
-**[Get started](#get-started)** · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
+**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
 
 Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 

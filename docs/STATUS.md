@@ -1,5 +1,17 @@
 # Project status
 
+## Website, December 13, 2026
+
+[How the site is built](WEBSITE.md)
+
+Rebuilt the GitHub Pages site as one landing page with a live demo: the real frontend running on sample data in the browser. The page mirrors the app's colors and type from `src/shell.css` and follows the visitor's theme. It is just over three screens long at 1440 × 900 and about five on a 390 px phone.
+
+Checked the built site in headless Edge at the `/GetContext/` sub-path, in both themes at 320, 360, 390, 820 and 1440 px. No width scrolled sideways, and no page logged a console error, a warning or a failed request. A scripted pass of 83 checks covered the demo starting in place from the hero button and from the hero window, navigation inside it, a theme change while it runs, closing it when the window narrows, the new tab at tablet and phone widths with the demo usable on a 390 px touch screen, the capture chosen at each width, the saved theme, keyboard order, the not-found page, print colors and the page without JavaScript.
+
+No release exists yet, so downloads were checked against simulated GitHub responses: a Windows-only release, a visitor on a platform without an installer, all three platforms, an asset from another site, and GitHub unreachable. The page showed a download only for installers from this repository's releases. A real installer download was not tested.
+
+Svelte reported zero errors and warnings, and all 68 unit tests passed. The 85 Edge tests last ran before this work. Since then `src/` changed in one place, the brand image path in `App.svelte`. The demo has not been opened in Firefox or Safari, and the published site was checked only for loading.
+
 ## Product copy, December 13, 2026
 
 Checked the rebuilt debug app in an isolated Windows profile. First run and Settings showed the horizontal GetContext wordmark. Changing themes loaded the matching artwork. Neither the catchphrase nor the description appeared in the visible UI. The app and NSIS setup executables both reported GetContext for ProductName and FileDescription. No installation was performed.
