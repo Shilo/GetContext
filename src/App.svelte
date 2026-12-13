@@ -983,9 +983,9 @@
     {:else}
       <picture class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}>
         {#if theme === 'system'}
-          <source media="(prefers-color-scheme: dark)" srcset="/brand/inline.svg" />
+          <source media="(prefers-color-scheme: dark)" srcset={`${import.meta.env.BASE_URL}brand/inline.svg`} />
         {/if}
-        <img src={theme === 'dark' ? '/brand/inline.svg' : '/brand/inline-light.svg'}
+        <img src={`${import.meta.env.BASE_URL}brand/${theme === 'dark' ? 'inline.svg' : 'inline-light.svg'}`}
           width="120" height="22" alt="GetContext" draggable="false" />
       </picture>
     {/if}

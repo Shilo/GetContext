@@ -4,5 +4,9 @@
 # Spike dependencies and build output
 node_modules/
 dist/
+_site/
 target/
 test-results/
+
+# Provenance notes written beside the website captures by the design tooling
+site/shots/*.webp.json

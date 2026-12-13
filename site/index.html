@@ -3,63 +3,287 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>GetContext · Brand assets</title>
+    <title>GetContext · Git client for AI-assisted development</title>
     <meta name="description" content="Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.">
-    <meta property="og:title" content="GetContext" />
-    <meta property="og:description" content="Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://shilo.github.io/GetContext/" />
-    <meta property="og:image" content="https://shilo.github.io/GetContext/og.png" />
-    <meta property="og:image:width" content="1280" />
-    <meta property="og:image:height" content="640" />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:alt" content="// Git client for AI-assisted development." />
-    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://shilo.github.io/GetContext/">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#f0f0f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#14141c" media="screen and (prefers-color-scheme: dark)">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="GetContext">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:title" content="GetContext · Git client for AI-assisted development">
+    <meta property="og:description" content="Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.">
+    <meta property="og:url" content="https://shilo.github.io/GetContext/">
+    <meta property="og:image" content="https://shilo.github.io/GetContext/og.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1280">
+    <meta property="og:image:height" content="640">
+    <meta property="og:image:alt" content="GetContext() // Git client for AI-assisted development.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="GetContext · Git client for AI-assisted development">
+    <meta name="twitter:description" content="Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.">
+    <meta name="twitter:image" content="https://shilo.github.io/GetContext/og.png">
+    <meta name="twitter:image:alt" content="GetContext() // Git client for AI-assisted development.">
+
     <link rel="icon" href="brand/favicon.ico" sizes="16x16 32x32 48x48">
     <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
-    <style>
-      :root { color-scheme: light dark; font: 100%/1.55 system-ui, sans-serif; color: light-dark(#222233,#f1f0fa); background: light-dark(#f8f8fc,#1b1b24); }
-      body { max-width: 46rem; margin: 0 auto; padding: clamp(2rem,7vw,5rem) 6vw; }
-      h1 { margin: 0; }
-      h1 img { display: block; width: min(100%,34rem); }
-      p { max-width: 38rem; }
-      h2 { margin: 2.5rem 0 0; font-size: 1.4rem; }
-      a { color: light-dark(#5341bc,#beb1ff); text-underline-offset: .22em; }
-      nav, section { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-      section { border-top: 1px solid light-dark(#dcdde8,#383843); padding: 1.2rem 0; }
-      section picture, section > img { width: min(14rem,100%); }
-      section img { display: block; max-width: 100%; }
-      section .icon { width: 4rem; }
-      h3 { font-size: 1rem; margin: 0 0 .3rem; }
-      section a { margin-right: 1rem; display: inline-block; }
-    </style>
+    <link rel="apple-touch-icon" href="brand/icon.png">
+
+    <script>
+      // Apply a saved theme choice before the first paint.
+      try {
+        var saved = localStorage.getItem('getcontext-theme');
+        if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+      } catch (error) { /* Storage can be blocked; the page then follows the system theme. */ }
+    </script>
+    <link rel="stylesheet" href="assets/site.css">
+    <script src="assets/site.js" defer></script>
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "GetContext",
+        "description": "Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
+        "url": "https://shilo.github.io/GetContext/",
+        "image": "https://shilo.github.io/GetContext/og.png",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows 11",
+        "license": "https://github.com/Shilo/GetContext/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "sameAs": "https://github.com/Shilo/GetContext"
+      }
+    </script>
   </head>
   <body>
-    <main>
-      <h1><picture>
-        <source media="(prefers-color-scheme: dark)" srcset="brand/stacked.svg">
-        <img src="brand/stacked-light.svg" alt="GetContext() // Git client for AI-assisted development.">
-      </picture></h1>
-      <p>Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.</p>
-      <nav><a href="https://github.com/Shilo/GetContext">GetContext on GitHub</a><a href="https://github.com/Shilo/GetContext/blob/main/docs/brand.md">Usage guidelines</a></nav>
-      <h2>Brand assets</h2>
-      <p>Download a logo for the background where it will appear.</p>
-      <section>
-        <picture><source media="(prefers-color-scheme: dark)" srcset="brand/inline.svg"><img src="brand/inline-light.svg" alt="GetContext"></picture>
-        <div><h3>Horizontal logo</h3><a download href="brand/inline.svg">Dark surface</a><a download href="brand/inline-light.svg">Light surface</a></div>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+      <symbol id="i-windows" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
+      <symbol id="i-macos" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+      <symbol id="i-linux" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+      <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
+    </svg>
+
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="logo" href="./" aria-label="GetContext home">
+        <picture>
+          <source data-theme-source="dark" srcset="brand/inline.svg" media="screen and (prefers-color-scheme: dark)">
+          <img src="brand/inline-light.svg" width="896" height="164" alt="GetContext">
+        </picture>
+      </a>
+      <nav class="top-nav" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#download">Download</a>
+      </nav>
+      <div class="top-actions">
+        <button class="icon-button" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Switch theme" hidden>
+          <svg aria-hidden="true" class="icon theme-icon-moon"><use href="#i-moon"/></svg>
+          <svg aria-hidden="true" class="icon theme-icon-sun"><use href="#i-sun"/></svg>
+        </button>
+        <a class="button quiet" href="https://github.com/Shilo/GetContext">
+          <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
+          <span>Source code</span>
+        </a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="hero-copy">
+          <h1>Git client for AI-assisted development.</h1>
+          <p class="lede">Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.</p>
+          <div class="hero-actions">
+            <a class="button primary large" href="#download" data-download-primary hidden>
+              <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
+              <span data-download-label>Download for Windows</span>
+            </a>
+            <a class="button primary large" href="demo/" target="_blank" rel="noopener" data-demo-start data-demo-hero>
+              <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
+              <span>Try the live demo</span>
+            </a>
+            <a class="button bordered large" href="https://github.com/Shilo/GetContext">
+              <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
+              <span>Source code</span>
+            </a>
+          </div>
+          <p class="hero-note">Free and open source. <span data-release-note><a href="#download">Windows installer coming soon</a>.</span></p>
+        </div>
+
+        <div class="stage" id="demo" data-stage data-state="idle">
+          <div class="stage-bar">
+            <p class="stage-label" data-stage-label>The real interface, running on sample data.</p>
+            <div class="stage-actions">
+              <!-- Shown once Download takes the hero's main button, so the demo keeps one visible way in. -->
+              <a class="button bordered" href="demo/" target="_blank" rel="noopener" data-demo-start data-demo-bar hidden>
+                <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
+                <span>Try the live demo</span>
+              </a>
+              <a class="button" href="demo/" target="_blank" rel="noopener" data-demo-open hidden>
+                <svg aria-hidden="true" class="icon"><use href="#i-external"/></svg>
+                <span>Open in a new tab</span>
+              </a>
+              <button class="button" type="button" data-demo-exit hidden>
+                <svg aria-hidden="true" class="icon"><use href="#i-close"/></svg>
+                <span>Close demo</span>
+              </button>
+            </div>
+          </div>
+          <div class="stage-screen" data-stage-screen>
+            <picture>
+              <source data-theme-source="dark" data-media="(max-width: 600px)" media="screen and (max-width: 600px) and (prefers-color-scheme: dark)" srcset="shots/review-phone-dark.webp" width="840" height="880">
+              <source data-theme-source="light" data-media="(max-width: 600px)" media="(max-width: 600px)" srcset="shots/review-phone-light.webp" width="840" height="880">
+              <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/review-dark-1200.webp 1200w, shots/review-dark.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1500">
+              <img src="shots/review-light.webp" srcset="shots/review-light-1200.webp 1200w, shots/review-light.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1500" fetchpriority="high" decoding="async" alt="GetContext reviewing an agent worktree: recent work across three repositories on the left, and one continuous diff of the selected checkout on the right.">
+            </picture>
+            <!-- Pointer shortcut: the buttons do the same for keyboards and screen readers. -->
+            <a class="stage-play" href="demo/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-demo-start>
+              <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>Try the live demo</span>
+            </a>
+            <p class="stage-status" role="status" aria-live="polite" data-stage-status></p>
+          </div>
+        </div>
       </section>
-      <section>
-        <picture><source media="(prefers-color-scheme: dark)" srcset="brand/stacked.svg"><img src="brand/stacked-light.svg" alt=""></picture>
-        <div><h3>Logo with catchphrase</h3><a download href="brand/stacked.svg">Dark surface</a><a download href="brand/stacked-light.svg">Light surface</a></div>
+
+      <section class="features" id="features" aria-labelledby="features-title">
+        <h2 class="visually-hidden" id="features-title">Features</h2>
+        <div class="tiles">
+          <article class="tile narrow">
+            <figure class="shot">
+              <picture>
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/find-phone-dark.webp" width="840" height="880">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/find-phone-light.webp" width="840" height="880">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/find-dark-490.webp 490w, shots/find-dark.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840">
+                <img src="shots/find-light.webp" srcset="shots/find-light-490.webp 490w, shots/find-light.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840" loading="lazy" decoding="async" alt="The checkout switcher lists worktrees with their folders, what is left to review, and the tool that made each one: Claude, Codex or T3 Code.">
+              </picture>
+            </figure>
+            <h3>Review changes across repos</h3>
+            <p>Every repository, branch and agent worktree with recent or uncommitted work, in one list.</p>
+          </article>
+          <article class="tile wide">
+            <figure class="shot">
+              <picture>
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/prompt-phone-dark.webp" width="840" height="880">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/prompt-phone-light.webp" width="840" height="880">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/prompt-dark-686.webp 686w, shots/prompt-dark.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840">
+                <img src="shots/prompt-light.webp" srcset="shots/prompt-light-686.webp 686w, shots/prompt-light.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840" loading="lazy" decoding="async" alt="A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.">
+              </picture>
+            </figure>
+            <h3>Turn review notes into one prompt</h3>
+            <p>Click a line, write what should change, then paste one prompt back to your agent.</p>
+          </article>
+          <article class="tile wide">
+            <figure class="shot">
+              <picture>
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/commit-phone-dark.webp" width="840" height="880">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/commit-phone-light.webp" width="840" height="880">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/commit-dark-686.webp 686w, shots/commit-dark.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840">
+                <img src="shots/commit-light.webp" srcset="shots/commit-light-686.webp 686w, shots/commit-light.webp 1372w" sizes="(min-width: 1296px) 686px, 55vw" width="1372" height="840" loading="lazy" decoding="async" alt="A new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request.">
+              </picture>
+            </figure>
+            <h3>Commit with AI in one click</h3>
+            <p>The AI you chose drafts the message and commits. Push and open the pull request the same way.</p>
+          </article>
+          <article class="tile narrow">
+            <figure class="shot">
+              <picture>
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/cleanup-phone-dark.webp" width="840" height="880">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/cleanup-phone-light.webp" width="840" height="880">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/cleanup-dark-490.webp 490w, shots/cleanup-dark.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840">
+                <img src="shots/cleanup-light.webp" srcset="shots/cleanup-light-490.webp 490w, shots/cleanup-light.webp 980w" sizes="(min-width: 1296px) 490px, 39vw" width="980" height="840" loading="lazy" decoding="async" alt="The cleanup page with two merged worktrees selected, each with the reason it is safe to remove, and a button to review the selection.">
+              </picture>
+            </figure>
+            <h3>Clean up stale branches and worktrees</h3>
+            <p>A read-only scan finds what is merged and stale. Nothing is removed until you confirm.</p>
+          </article>
+        </div>
       </section>
-      <section>
-        <img class="icon" src="brand/icon.svg" alt="Orchid Inverse Spark on charcoal">
-        <div><h3>Icon</h3><a download href="brand/icon.svg">SVG</a><a download href="brand/icon.png">PNG</a><a download href="brand/symbol.svg">Transparent SVG</a><a download href="brand/app.ico">Windows ICO</a></div>
+
+      <section class="principles" id="principles" aria-labelledby="principles-title">
+        <div class="principles-inner">
+          <h2 id="principles-title">Works beside your agents, not instead of them</h2>
+          <ul class="rules">
+            <li>
+              <h3>Nothing changes without a click</h3>
+              <p>No write, push or delete runs on its own.</p>
+            </li>
+            <li>
+              <h3>AI only when you ask</h3>
+              <p>On your click, through the one AI tool you chose.</p>
+            </li>
+            <li>
+              <h3>Bring your own AI</h3>
+              <p>Your Claude&nbsp;Code or Codex sign-in, or an API key kept in Windows Credential Manager.</p>
+            </li>
+          </ul>
+        </div>
       </section>
-      <section>
-        <img src="og.png" alt="GetContext social preview">
-        <div><h3>Social preview</h3><a download href="og.png">1280 × 640 PNG</a></div>
+
+      <section class="download" id="download" aria-labelledby="download-title">
+        <div class="download-inner">
+          <div class="download-head">
+            <h2 id="download-title">Download GetContext</h2>
+            <p class="download-note">Needs Windows&nbsp;11 and Git for Windows 2.37 or later. <span data-soon-only>Watch <a href="https://github.com/Shilo/GetContext/releases">the releases on GitHub</a> for the first installer.</span></p>
+          </div>
+          <ul class="platforms">
+            <li class="platform" data-platform="windows" data-state="soon">
+              <svg aria-hidden="true" class="icon platform-icon"><use href="#i-windows"/></svg>
+              <h3>Windows</h3>
+              <p class="platform-status" data-platform-status>Installer coming soon</p>
+              <a class="button bordered" href="https://github.com/Shilo/GetContext#run-on-windows" data-platform-link>
+                <svg aria-hidden="true" class="icon"><use href="#i-external"/></svg>
+                <span data-platform-label>Build from source</span>
+              </a>
+            </li>
+            <li class="platform" data-platform="macos" data-state="planned">
+              <svg aria-hidden="true" class="icon platform-icon"><use href="#i-macos"/></svg>
+              <h3>macOS</h3>
+              <p class="platform-status" data-platform-status>Planned</p>
+              <a class="button primary" href="https://github.com/Shilo/GetContext/releases" data-platform-link hidden>
+                <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
+                <span data-platform-label>Download</span>
+              </a>
+            </li>
+            <li class="platform" data-platform="linux" data-state="planned">
+              <svg aria-hidden="true" class="icon platform-icon"><use href="#i-linux"/></svg>
+              <h3>Linux</h3>
+              <p class="platform-status" data-platform-status>Planned</p>
+              <a class="button primary" href="https://github.com/Shilo/GetContext/releases" data-platform-link hidden>
+                <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
+                <span data-platform-label>Download</span>
+              </a>
+            </li>
+          </ul>
+          <details class="download-help" data-unsigned-help hidden>
+            <summary>Windows says it protected your PC?</summary>
+            <p>GetContext is new and its installer is not code signed yet, so SmartScreen may warn on the first run. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. If you would rather not, <a href="https://github.com/Shilo/GetContext#run-on-windows">build it from source</a>.</p>
+          </details>
+        </div>
       </section>
     </main>
+
+    <footer class="foot">
+      <picture class="foot-logo">
+        <source data-theme-source="dark" srcset="brand/stacked.svg" media="screen and (prefers-color-scheme: dark)">
+        <img src="brand/stacked-light.svg" width="896" height="226" loading="lazy" alt="GetContext() // Git client for AI-assisted development.">
+      </picture>
+      <nav class="foot-nav" aria-label="Project links">
+        <a href="https://github.com/Shilo/GetContext">Source code</a>
+        <a href="https://github.com/Shilo/GetContext/releases">Releases</a>
+        <a href="https://github.com/Shilo/GetContext/issues">Issues</a>
+        <a href="https://github.com/Shilo/GetContext/blob/main/docs/brand.md">Brand assets</a>
+        <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE">MIT license</a>
+      </nav>
+      <p class="foot-legal">© 2026 Shilo. Claude&nbsp;Code, Codex and T3&nbsp;Code belong to their owners. GetContext is independent and not affiliated with or endorsed by them.</p>
+    </footer>
   </body>
 </html>

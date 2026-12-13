@@ -1,0 +1,348 @@
+// GetContext website: theme switch, in-place live demo and release-aware downloads.
+(() => {
+  'use strict';
+
+  const REPOSITORY = 'Shilo/GetContext';
+  const THEME_KEY = 'getcontext-theme';
+  const GROUND = { light: '#f0f0f7', dark: '#14141c' };
+
+  const root = document.documentElement;
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const systemTheme = () => (darkQuery.matches ? 'dark' : 'light');
+  const forcedTheme = () => (root.dataset.theme === 'light' || root.dataset.theme === 'dark' ? root.dataset.theme : null);
+  const currentTheme = () => forcedTheme() ?? systemTheme();
+
+  // ---- Theme ----------------------------------------------------------------
+
+  const themeToggle = document.querySelector('[data-theme-toggle]');
+  const themeSources = document.querySelectorAll('source[data-theme-source]');
+  const themeColors = document.querySelectorAll('meta[name="theme-color"]');
+  const systemColors = [...themeColors].map((meta) => meta.content);
+
+  function applyTheme() {
+    const forced = forcedTheme();
+    // Each capture ships once per theme, and once more for narrow windows (data-media). A forced theme
+    // replaces the color-scheme half of each source's media query. Dark images are for screens only,
+    // so a printed page keeps the light ones.
+    for (const source of themeSources) {
+      const theme = source.dataset.themeSource;
+      const width = source.dataset.media ?? '';
+      const parts = theme === 'dark' ? ['screen', width, forced ? '' : '(prefers-color-scheme: dark)'] : [width];
+      source.media = forced && theme !== forced ? 'not all' : parts.filter(Boolean).join(' and ') || 'all';
+    }
+    themeColors.forEach((meta, index) => { meta.content = forced ? GROUND[forced] : systemColors[index]; });
+    if (themeToggle) {
+      const next = currentTheme() === 'dark' ? 'light' : 'dark';
+      themeToggle.setAttribute('aria-label', `Switch to ${next} theme`);
+      themeToggle.title = `Switch to ${next} theme`;
+    }
+    syncDemoTheme();
+  }
+
+  function toggleTheme() {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    // Choosing the system's own theme clears the override, so the page follows the system again.
+    const override = next === systemTheme() ? null : next;
+    if (override) root.dataset.theme = override;
+    else delete root.dataset.theme;
+    try {
+      if (override) localStorage.setItem(THEME_KEY, override);
+      else localStorage.removeItem(THEME_KEY);
+    } catch (error) {
+      // Storage can be blocked. The choice then lasts for this visit only.
+    }
+    applyTheme();
+  }
+
+  themeToggle?.addEventListener('click', toggleTheme);
+  if (themeToggle) themeToggle.hidden = false; // Hidden in the markup: it needs this script.
+  darkQuery.addEventListener('change', applyTheme);
+
+  // ---- Live demo ------------------------------------------------------------
+
+  // Below this width the app switches to its narrow layout, so the demo opens in its own tab instead.
+  const MIN_INLINE_WIDTH = 940;
+  const stage = document.querySelector('[data-stage]');
+  const stageScreen = stage?.querySelector('[data-stage-screen]');
+  const stageLabel = stage?.querySelector('[data-stage-label]');
+  const stageStatus = stage?.querySelector('[data-stage-status]');
+  const demoStart = stage?.querySelector('[data-demo-bar]');
+  const demoOpen = stage?.querySelector('[data-demo-open]');
+  const demoExit = stage?.querySelector('[data-demo-exit]');
+  const idleLabel = stageLabel?.textContent ?? '';
+  const REVEAL_TIMEOUT_MS = 6000;
+  let demoFrame = null;
+  let demoTheme = null;
+  let demoTrigger = null;
+  let demoInBar = false; // The stage's own button appears once Download takes the hero's main button.
+  let revealTimer = 0;
+
+  const demoUrl = (theme) => `demo/?theme=${theme}`;
+  // Without a forced theme the demo follows the system by itself, so a system change never restarts it.
+  const wantedDemoTheme = () => forcedTheme() ?? 'system';
+
+  function setStage(state) {
+    stage.dataset.state = state;
+    const live = state !== 'idle';
+    demoStart.hidden = live || !demoInBar;
+    demoOpen.hidden = !live;
+    demoExit.hidden = !live;
+    stageLabel.textContent = live ? 'Live demo: sample data and scripted AI replies. Nothing here touches your disk.' : idleLabel;
+    stageStatus.textContent = state === 'loading' ? 'Starting the demo…' : '';
+  }
+
+  function startDemo(event) {
+    if (!stage || stageScreen.clientWidth < MIN_INLINE_WIDTH) return; // The link opens the demo in a new tab.
+    event.preventDefault();
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    stage.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    if (demoFrame) return;
+    demoTrigger = event.currentTarget;
+    demoTheme = wantedDemoTheme();
+    demoFrame = document.createElement('iframe');
+    demoFrame.title = 'GetContext live demo with sample data';
+    demoFrame.allow = 'clipboard-write';
+    // The demo announces its first painted diff. The timer covers a demo that never does.
+    demoFrame.addEventListener('load', () => {
+      clearTimeout(revealTimer);
+      revealTimer = setTimeout(revealDemo, REVEAL_TIMEOUT_MS);
+    });
+    demoFrame.src = demoUrl(demoTheme);
+    demoOpen.href = demoFrame.src;
+    setStage('loading');
+    stageScreen.append(demoFrame);
+    demoExit.focus({ preventScroll: true }); // Stay with the demo while it loads.
+  }
+
+  function revealDemo() {
+    clearTimeout(revealTimer);
+    if (!demoFrame || stage.dataset.state !== 'loading') return;
+    setStage('live');
+    // Hand the keyboard to the demo unless the visitor has already moved on.
+    const focused = document.activeElement;
+    if (focused === demoExit || focused === document.body) demoFrame.focus({ preventScroll: true });
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== location.origin || !demoFrame || event.source !== demoFrame.contentWindow) return;
+    if (event.data?.type === 'getcontext-demo:ready') revealDemo();
+  });
+
+  function exitDemo() {
+    if (!demoFrame) return;
+    clearTimeout(revealTimer);
+    // The keyboard goes back to a demo button only if it was in the demo, not when the visitor has moved on.
+    const focused = document.activeElement;
+    const wasInDemo = focused === document.body || stage.contains(focused);
+    demoFrame.remove();
+    demoFrame = null;
+    demoTheme = null;
+    setStage('idle');
+    if (!wasInDemo) return;
+    const shown = (element) => element && !element.hidden && element.getClientRects().length > 0 && element.tabIndex >= 0;
+    const back = [demoTrigger, demoStart, document.querySelector('[data-demo-hero]')].find(shown);
+    back?.focus({ preventScroll: true });
+  }
+
+  function syncDemoTheme() {
+    if (!demoFrame || demoTheme === wantedDemoTheme()) return;
+    // The demo reads a chosen theme once at start, so choosing another restarts it.
+    clearTimeout(revealTimer);
+    demoTheme = wantedDemoTheme();
+    setStage('loading');
+    demoFrame.src = demoUrl(demoTheme);
+    demoOpen.href = demoFrame.src;
+  }
+
+  for (const trigger of document.querySelectorAll('[data-demo-start]')) trigger.addEventListener('click', startDemo);
+  demoExit?.addEventListener('click', exitDemo);
+  // A window narrowed below the app's desktop layout closes the demo instead of squeezing it.
+  if (stageScreen && 'ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      if (demoFrame && stageScreen.clientWidth < MIN_INLINE_WIDTH) exitDemo();
+    }).observe(stageScreen);
+  }
+
+  // ---- Downloads ------------------------------------------------------------
+
+  // A platform becomes downloadable when the latest GitHub release carries a matching installer.
+  // `prefer` picks among several builds of one installer type, most widely usable first.
+  const INTEL = /x64|amd64|x86_64/i;
+  const PLATFORMS = {
+    windows: { name: 'Windows', requirement: 'Windows 11', installers: [/-setup\.exe$/i, /\.msi$/i], prefer: [INTEL] },
+    macos: { name: 'macOS', requirement: 'macOS', installers: [/\.dmg$/i], prefer: [/universal/i, /aarch64|arm64/i, INTEL] },
+    linux: { name: 'Linux', requirement: 'Linux', installers: [/\.AppImage$/i, /\.deb$/i], prefer: [INTEL] },
+  };
+  const RELEASE_CACHE_KEY = 'getcontext-release';
+  const RELEASE_CACHE_MS = 10 * 60 * 1000;
+  const RELEASES_URL = `https://github.com/${REPOSITORY}/releases`;
+  const DOWNLOAD_PATH = `/${REPOSITORY}/releases/download/`.toLowerCase();
+
+  // Only this repository's own release files are ever linked.
+  function isReleaseFile(url) {
+    try {
+      const parsed = new URL(url);
+      return parsed.origin === 'https://github.com' && parsed.pathname.toLowerCase().startsWith(DOWNLOAD_PATH);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function visitorPlatform() {
+    const agent = navigator.userAgent ?? '';
+    if (/android|iphone|ipad|ipod/i.test(agent)) return null;
+    const platform = (navigator.userAgentData?.platform || navigator.platform || agent).toLowerCase();
+    if (platform.includes('win')) return 'windows';
+    // An iPad can call itself a Mac. A touch screen gives it away.
+    if (platform.includes('mac')) return navigator.maxTouchPoints > 1 ? null : 'macos';
+    if (platform.includes('linux') || platform.includes('x11')) return 'linux';
+    return null;
+  }
+
+  function formatSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    const megabytes = bytes / (1024 * 1024);
+    return `${megabytes >= 10 ? Math.round(megabytes) : megabytes.toFixed(1)} MB`;
+  }
+
+  function readCachedRelease() {
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(RELEASE_CACHE_KEY) ?? 'null');
+      if (cached && Date.now() - cached.at < RELEASE_CACHE_MS) return cached.release;
+    } catch (error) {
+      // A blocked or corrupt cache only costs one extra request.
+    }
+    return undefined;
+  }
+
+  function cacheRelease(release) {
+    try {
+      sessionStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ at: Date.now(), release }));
+    } catch (error) {
+      // Storage can be blocked. The next page view asks GitHub again.
+    }
+  }
+
+  // Resolves to the latest release, or null when none has been published yet.
+  async function latestRelease() {
+    const cached = readCachedRelease();
+    if (cached !== undefined) return cached;
+    // The list answers 200 with an empty array before the first release, where /releases/latest would
+    // log a 404 in the visitor's console. Newest comes first; drafts and prereleases are skipped.
+    const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases?per_page=10`, {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+    const list = await response.json();
+    const latest = (Array.isArray(list) ? list : []).find((item) => !item.draft && !item.prerelease);
+    const release = latest
+      ? {
+          version: String(latest.tag_name ?? ''),
+          assets: (Array.isArray(latest.assets) ? latest.assets : []).map((asset) => ({
+            name: String(asset.name ?? ''),
+            size: Number(asset.size),
+            url: String(asset.browser_download_url ?? ''),
+          })),
+        }
+      : null;
+    cacheRelease(release);
+    return release;
+  }
+
+  function installerFor(platform, release) {
+    if (!release) return null;
+    const { installers, prefer } = PLATFORMS[platform];
+    for (const pattern of installers) {
+      const matches = release.assets.filter((item) => pattern.test(item.name) && isReleaseFile(item.url));
+      if (!matches.length) continue;
+      for (const build of prefer) {
+        const match = matches.find((item) => build.test(item.name));
+        if (match) return match;
+      }
+      return matches[0];
+    }
+    return null;
+  }
+
+  function setSlotLink(link, label, text, href, primary, icon) {
+    label.textContent = text;
+    link.href = href;
+    link.classList.toggle('primary', primary);
+    link.classList.toggle('bordered', !primary);
+    link.querySelector('use')?.setAttribute('href', icon);
+    link.hidden = false;
+  }
+
+  function showDownloads(release) {
+    const installers = {};
+    for (const [platform, details] of Object.entries(PLATFORMS)) {
+      const slot = document.querySelector(`[data-platform="${platform}"]`);
+      const status = slot?.querySelector('[data-platform-status]');
+      const link = slot?.querySelector('[data-platform-link]');
+      const label = slot?.querySelector('[data-platform-label]');
+      if (!status || !link || !label) continue;
+      const installer = installerFor(platform, release);
+      installers[platform] = installer;
+      if (installer) {
+        slot.dataset.state = 'available';
+        status.textContent = [release.version, formatSize(installer.size), details.requirement].filter(Boolean).join(' · ');
+        setSlotLink(link, label, 'Download', installer.url, true, '#i-download');
+      }
+      // Without an installer the slot keeps what the markup says: coming soon, or planned.
+    }
+
+    const help = document.querySelector('[data-unsigned-help]');
+    if (help) help.hidden = !installers.windows;
+
+    const primary = document.querySelector('[data-download-primary]');
+    const primaryLabel = primary?.querySelector('[data-download-label]');
+    const note = document.querySelector('[data-release-note]');
+    const visitor = visitorPlatform();
+    const available = Object.keys(PLATFORMS).filter((platform) => installers[platform]);
+    if (!primary || !primaryLabel || !available.length) return;
+
+    // An installer exists, so Download becomes the hero's main action and the demo's button moves to its window.
+    const heroDemo = document.querySelector('[data-demo-hero]');
+    const hadFocus = heroDemo && document.activeElement === heroDemo;
+    primary.hidden = false;
+    if (heroDemo) heroDemo.hidden = true;
+    if (hadFocus) primary.focus({ preventScroll: true });
+    demoInBar = true;
+    if (stage) setStage(stage.dataset.state);
+    for (const part of document.querySelectorAll('[data-soon-only]')) part.hidden = !!installers.windows;
+
+    primary.querySelector('.version')?.remove();
+    const version = document.createElement('span');
+    version.className = 'version';
+    version.textContent = release.version;
+    if (visitor && installers[visitor]) {
+      // The visitor's own platform has an installer: the button downloads it.
+      primary.href = installers[visitor].url;
+      primaryLabel.textContent = `Download for ${PLATFORMS[visitor].name}`;
+      if (note) note.textContent = `${[PLATFORMS[visitor].requirement, formatSize(installers[visitor].size)].filter(Boolean).join(', ')}.`;
+    } else {
+      // Another platform, or a phone: show what exists and let the visitor choose below.
+      primary.href = '#download';
+      primaryLabel.textContent = 'Download';
+      const names = available.map((platform) => PLATFORMS[platform].name);
+      if (note) note.textContent = `Available for ${names.join(', ')}.`;
+    }
+    primary.append(version);
+  }
+
+  // GitHub could not be asked (offline, blocked or rate limited), so the page cannot tell whether an
+  // installer exists. Point at the releases page instead of claiming either way.
+  function showReleasesLink() {
+    const slot = document.querySelector('[data-platform="windows"]');
+    const status = slot?.querySelector('[data-platform-status]');
+    const link = slot?.querySelector('[data-platform-link]');
+    const label = slot?.querySelector('[data-platform-label]');
+    if (!status || !link || !label) return;
+    slot.dataset.state = 'unknown';
+    status.textContent = 'See GitHub for the latest build';
+    setSlotLink(link, label, 'Releases on GitHub', RELEASES_URL, false, '#i-external');
+  }
+
+  applyTheme();
+  latestRelease().then(showDownloads).catch(showReleasesLink);
+})();

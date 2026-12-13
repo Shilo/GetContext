@@ -12,7 +12,10 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "site:build": "node scripts/site.mjs build",
+    "site:serve": "node scripts/site.mjs serve",
+    "site:shots": "node scripts/site-shots.mjs"
   },
   "dependencies": {
     "@lucide/svelte": "1.84.0",

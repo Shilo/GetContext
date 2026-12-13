@@ -1,32 +1,55 @@
-name: Publish brand page
+name: Publish website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'public/**', '.github/workflows/pages.yml']
+    paths:
+      - 'site/**'
+      - 'public/**'
+      - 'demo/**'
+      - 'src/**'
+      - 'scripts/site.mjs'
+      - 'vite.demo.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'svelte.config.js'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # The build runs third-party packages, so it gets no permission to publish.
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: cp -R public/brand public/og.png site/
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Assembles _site: the page, the brand files and the live demo built from src/.
+      - run: npm run site:build
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
       - id: publish
         uses: actions/deploy-pages@v5
