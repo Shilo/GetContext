@@ -1,5 +1,11 @@
 # GetContext documentation
 
+```js
+// Returns the Git context for AI-generated code changes.
+```
+
+Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
+
 The Windows app is in integration and hardening. Start with the [user guide](../README.md), [current status](STATUS.md) and [remaining work](../TODO.md). The [project guide](../AGENTS.md) explains decisions and the reading order.
 
 | Doc | What it covers |

@@ -21,7 +21,7 @@
 | "Is GitButler or GitKraken already this?" | GitButler uses the same stack but is single-project, built on virtual branches, and Fair Source. GitKraken is per-repo and heavy. | The open space: **multi-repo + worktree-aware + lightweight + "what's new" state**. |
 | "Tauri is far lighter than Electron." | On Windows, WebView2 *is* Chromium, so idle RAM is about the same as Electron. Tauri's real wins are a **~4–10 MB installer** and a **Rust core**. VS Code here used **945 MB working set / 2.18 GB private**. | Keep Tauri. Make it light through **architecture**, and **measure** before setting a budget. |
 
-**Positioning:** *GitHub Desktop's simplicity, made multi-repo and worktree-aware, with an "unread" layer that shows what your agents changed.* Not an IDE, not an orchestrator, not GitKraken.
+**Positioning:** GetContext helps developers review their agents’ changes across repositories and worktrees, turn line notes into a prompt, and commit with AI. See the [approved tagline and description](../README.md).
 
 ---
 
@@ -311,6 +311,7 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Checkout terminology | Workspace or worktree → **worktree** in technical copy and Settings; `repo · branch` in the review UI | Show the identity readers use to navigate and use Git terminology when needed |
 | Size refresh | Open → **measure on opening Free up space**, with a separate cheap free-space check | Bound background IO during review |
 | Name and publication | Open → **GetContext, MIT licensed, developed locally** | The handoff reserves publication decisions for the user |
+| Product copy | Use the getter-style comment and description in the [README](../README.md) | See the [naming decision](research/product-naming.md) |
 
 ### Challenge, simplicity review and Phase 0
 

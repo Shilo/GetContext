@@ -1,8 +1,10 @@
 # GetContext
 
-**Make sense of your AI agents’ changes before you commit.**
+```js
+// Returns the Git context for AI-generated code changes.
+```
 
-Review edits and commits across repositories and worktrees, turn line notes into a single prompt for your agent, and commit with an AI-written message in one click.
+Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
 ## Get started
 
@@ -56,7 +58,7 @@ npm run tauri dev
 
 Build a local NSIS installer with `npm run tauri build -- --bundles nsis`. Cargo puts the bundle under `src-tauri/target/release/bundle/nsis`.
 
-Cleanup is an inventory. See [current design and screenshots](docs/design/PARALLEL-REVIEW.md) and [Windows verification and release gates](docs/STATUS.md).
+See [current design and screenshots](docs/design/PARALLEL-REVIEW.md) and [Windows verification and release gates](docs/STATUS.md).
 
 ## Verify changes
 

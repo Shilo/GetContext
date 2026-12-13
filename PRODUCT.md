@@ -18,6 +18,8 @@ Developers who review what coding agents changed across several local projects a
 
 ## Product Purpose
 
+See the [README](README.md) for the approved GetContext tagline and description.
+
 Find projects from parent folders, switch to the relevant checkout, review the changes, and bring context back to the agent. The client also provides routine Git actions and helps identify disk space held by old agent worktrees.
 
 ## Product Principles

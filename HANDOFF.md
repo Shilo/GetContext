@@ -55,9 +55,9 @@ Secondary but required: **extremely lightweight**, **multi-repo with automatic d
 - **Free up space:** safely finds stale agent worktrees, leftover folders, rebuildable dependencies and build output, and stale branches, then frees disk with proof that nothing unique is lost.
 - **Calm:** GitHub Desktop-shaped, a collapsed icon rail by default, unified diff by default, minimal chrome, and pretty dark and light themes.
 
-**It is not** an IDE, an agent orchestrator, a chat or terminal host, or GitKraken. It never calls an LLM itself and never stores API keys.
+**It is not** an IDE, an agent orchestrator, a chat or terminal host, or GitKraken. AI actions run only on request through the configured route. API keys are stored only in the OS credential store.
 
-**Positioning:** *GitHub Desktop's simplicity, made multi-repo and worktree-aware, with an unread layer that shows what your agents changed, and the cleanup the agent tools forgot.*
+**Positioning:** GetContext helps developers review their agents’ changes across repositories and worktrees, turn line notes into a prompt, and commit with AI. See the [approved tagline and description](README.md).
 
 ---
 
@@ -327,7 +327,7 @@ The user's open questions are in CONCERNS §5. Since you work autonomously, **us
 | `archive/*` branches | **Protected by default** |
 | "Workspace" vs "worktree" | Use **"worktree"** in Settings and technical copy; main UI shows "repo · branch" rows |
 | Size refresh | **Only when the page opens**, plus a cheap free-space check for the low-disk indicator |
-| Open source / name | Leave as is; don't publish anything |
+| Open source / name | GetContext, MIT licensed. Do not publish without user approval. |
 
 ---
 

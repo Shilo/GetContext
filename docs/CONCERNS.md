@@ -309,7 +309,7 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 5. Target a small download with Tauri.
 6. Support HTTPS through Git Credential Manager and SSH with askpass.
 7. Deliver the full v1 in the handoff.
-8. Keep the working name and defer publication.
+8. The owner chose GetContext. Publication remains deferred.
 9. Detect Claude Code first and Codex second, with a Settings override. Commit locally by default, with Commit & push available separately.
 10. Use manual commit fields when no supported agent CLI is available.
 11. Ship Free up space Step 1 in v1.
