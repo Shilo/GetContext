@@ -1,8 +1,8 @@
 # Intuitive Git Client
 
-A lightweight Windows desktop companion for reviewing AI agent work across many Git repositories and worktrees. It discovers repositories under parent folders, opens on Recent work and gives each checkout one continuous review (Review, History, Browse repo). Stack: Tauri 2 with a thin Rust core, Svelte 5 runes with plain Vite and strict TypeScript (no SvelteKit), the Git CLI, SQLite and a unified diff viewer.
+A lightweight desktop companion for reviewing AI agent work across many Git repositories and worktrees. It discovers repositories under parent folders, opens on Recent work and gives each checkout one continuous review (Review, History, Browse repo). Stack: Tauri 2 with a thin Rust core, Svelte 5 runes with plain Vite and strict TypeScript (no SvelteKit), the Git CLI, SQLite and a unified diff viewer.
 
-Design: simplicity first, with GitHub Desktop-style progressive disclosure and dark and light themes. The app complements Claude Code, Codex and T3 Code and never becomes its own workflow: no launching agents, no terminal or chat. AI commit, pull request and review actions run only on a click, through the route chosen in Settings › AI, with no fallback. Nothing writes, pushes or deletes without a click; background Git takes no locks; API keys live only in Windows Credential Manager; the owner's projects under C:\Programming_Files are read-only.
+Design: simplicity first, with GitHub Desktop-style progressive disclosure and dark and light themes. The app complements Claude Code, Codex and T3 Code and never becomes its own workflow: no launching agents, no terminal or chat. AI commit, pull request and review actions run only on a click, through the route chosen in Settings › AI, with no fallback. Nothing writes, pushes or deletes without a click; background Git takes no locks; API keys live only in the OS credential store (Windows Credential Manager); the owner's projects under C:\Programming_Files are read-only.
 
 ## Docs
 

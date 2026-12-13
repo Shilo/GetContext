@@ -36,13 +36,23 @@ Run from the repo root.
 - While iterating, run only the test that covers your change. When done, run check, `npm test` and `cargo test` once, plus the UI or native specs for what you changed. Docs-only changes need none.
 - Test at the cheapest level that proves it: Rust tests for Git and cleanup logic, Vitest for TS logic, Playwright for UI wiring, native smoke for IPC and real Windows behavior.
 - Use generated, disposable repositories ([tests/fixtures/](../tests/fixtures/README.md)). Test cleanup only on disposable folders.
-- Never weaken, skip or delete a test to make it pass. Record native verification in [STATUS](STATUS.md).
+- Rerun a passed check only after changing code it covers. A failure your change can't explain: rerun it once alone; if it passes, report a suspected flake.
+- Add a test only for changed behavior no existing test catches: a bug fix gets one regression test, a behavior change updates the tests that cover it, refactors and styling get none.
+- If another agent started you, run no checks, builds or servers unless your brief names the exact command.
+- Never weaken, skip or delete a test or change its expected values just to make it pass; if the test is wrong, fix it and say why. Record native verification in [STATUS](STATUS.md).
 
 ## Practices
 
-- KISS and YAGNI; reuse before writing a new helper; fix root causes in shared code.
-- Stay in scope: no unrequested refactors, renames or restyling. Never revert or commit changes you did not make.
-- Surface errors: no empty catch or silent fallback unless documented as intended.
-- Delete code your change makes dead. Comments explain why, not what changed.
-- Report what you verified, what failed and what you skipped.
+- Think before coding: state non-obvious assumptions. If a request is ambiguous, contradicts the code or docs, or has a simpler alternative, say so; ask only when a wrong guess is costly to undo. Push back with evidence.
+- Goal-driven: before changing behavior, decide how you will prove it works (for a bug, a failing test first), then iterate until that check passes.
+- KISS and YAGNI: no feature, dependency, option or abstraction without a real need.
+- DRY: search for an existing helper, type or constant before writing one and reuse it; extract shared code when a second caller needs it, not before.
+- Fix the root cause in the code all callers share, not only where the symptom shows.
+- Stay in scope: no unrequested refactors, renames, reformatting or restyling; mention unrelated issues instead.
+- Never revert, stash, reformat or commit changes you did not make; the owner and other agents work in this tree.
+- Surface errors: no empty catch, placeholder value or silent fallback unless documented as intended.
+- For material UI changes, capture before and after in both themes and exercise the real task.
+- Delete code your change makes dead; no commented-out code. Comments explain why, not what changed.
+- Report what you verified, what failed and what you skipped; never claim a check you did not run.
+- Use American English and no em dashes.
 - Commit subjects are short imperative sentences without prefixes, matching the history. Don't push or add a remote unless asked.
