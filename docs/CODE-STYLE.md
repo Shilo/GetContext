@@ -55,4 +55,4 @@ Run from the repo root.
 - Delete code your change makes dead; no commented-out code. Comments explain why, not what changed.
 - Report what you verified, what failed and what you skipped; never claim a check you did not run.
 - Use American English and no em dashes.
-- Commit subjects are short imperative sentences without prefixes, matching the history. Don't push or add a remote unless asked.
+- Follow the [Conventional Commits](https://www.conventionalcommits.org/) standard for every commit (for example `feat: ...`, `fix: ...`, `docs: ...`). Don't push or add a remote unless asked.
