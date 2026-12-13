@@ -79,9 +79,6 @@ async function selectCleanup(page, offset) {
   await page.getByRole('button', { name: 'Cleanup', exact: true }).click();
   const pane = page.getByRole('region', { name: 'Free up space' });
   await pane.getByRole('checkbox', { name: /^Select all.*Remove worktrees/ }).check({ timeout: 20_000 });
-  for (const branch of ['claude/cart-badge', 'codex/lazy-images', 't3/footer-links']) {
-    await pane.getByRole('checkbox', { name: new RegExp(`^Select storefront ${branch} `) }).check();
-  }
   await pane.getByText('Remove worktrees', { exact: true }).evaluate((heading, offset) => {
     let scroller = heading;
     while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
@@ -130,7 +127,7 @@ async function prompt(page) {
 /** Review, then one click: the configured writer drafted the message and the app committed. */
 async function committed(page, shown) {
   const marks = page.getByRole('button', { name: /^Mark .+ reviewed$/ });
-  for (let left = await marks.count(); left > 0; left = await marks.count()) {
+  for (let remaining = await marks.count(); remaining > 0; remaining = await marks.count()) {
     await marks.first().click();
     await page.waitForTimeout(200);
   }
@@ -139,21 +136,21 @@ async function committed(page, shown) {
   await notice.getByText('Drafted by Claude Code').waitFor({ timeout: 15_000 });
   await rest(page);
   // The notice floats at the bottom of the window, over the list of commits. Shorten the window so
-  // it sits under the first `shown` rows, and end the image on the edge of a row, not through one.
+  // it sits right under the first `shown` commits. The older commits end up behind the notice with
+  // only their ends showing on either side of it, so they are hidden for the picture.
   const size = page.viewportSize();
   const left = (await boxOf(page.locator('.page-scroll'))).x; // Past the rail of page buttons.
   const noticeBox = await boxOf(notice);
-  const below = size.height - (noticeBox.y + noticeBox.height);
-  const rows = await page.locator('.page-scroll button[aria-expanded]').evaluateAll((list) => list.map((toggle) => {
+  const below = Math.max(size.height - (noticeBox.y + noticeBox.height), 8);
+  const rows = await page.locator('.page-scroll button[aria-expanded]').evaluateAll((list, shown) => list.map((toggle, index) => {
     let row = toggle;
     while (row.parentElement && row.getBoundingClientRect().height < 36) row = row.parentElement;
+    if (index >= shown) row.style.visibility = 'hidden';
     return Math.round(row.getBoundingClientRect().bottom);
-  }));
-  if (!rows.length) throw new Error('The commit capture found no commit row.');
-  if (rows.length < shown) throw new Error('The commit capture found too few commit rows.');
-  const least = rows[shown - 1] + 8 + noticeBox.height + 8;
-  const end = rows.find((bottom) => bottom >= least) ?? least;
-  await page.setViewportSize({ width: size.width, height: end - 8 + Math.max(below, 8) });
+  }), shown);
+  if (rows.length < shown) throw new Error('The commit capture found too few commits.');
+  const end = rows[shown - 1] + 8 + noticeBox.height + 8;
+  await page.setViewportSize({ width: size.width, height: end - 8 + below });
   await rest(page);
   return { x: left, y: 0, width: size.width - left, height: end };
 }
@@ -232,9 +229,10 @@ async function main() {
     browser = await chromium.launch({ channel: 'msedge' });
     mkdirSync(outDir, { recursive: true });
     const encoder = await browser.newPage();
-    const sizes = new Map(); // Each cropped capture's size, to catch the two themes disagreeing.
     for (const shot of SHOTS) {
       if (only.length && !only.includes(shot.name)) continue;
+      // Take both themes before writing either, so a failed check leaves the old pair in place.
+      const taken = [];
       for (const theme of THEMES) {
         const context = await browser.newContext({ deviceScaleFactor: 2, colorScheme: theme, reducedMotion: 'reduce' });
         const page = await context.newPage();
@@ -243,16 +241,15 @@ async function main() {
         page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
         const clip = await shot.run(page, theme);
         const view = page.viewportSize();
-        if (clip && (clip.x + clip.width > view.width || clip.y + clip.height > view.height)) problems.push(`${shot.name} (${theme}) would be cut off by the window.`);
-        if (clip) {
-          const size = `${clip.width}x${clip.height}`;
-          if (sizes.has(shot.name) && sizes.get(shot.name) !== size) problems.push(`${shot.name} is ${sizes.get(shot.name)} in one theme and ${size} in the other.`);
-          sizes.set(shot.name, size);
-        }
+        if (clip && (clip.x + clip.width > view.width || clip.y + clip.height > view.height)) problems.push('The crop runs past the window.');
+        if (clip && taken.length && (clip.width !== taken[0].clip.width || clip.height !== taken[0].clip.height)) problems.push('The crop is a different size in each theme.');
         if (await page.getByText('Checking your folders').count()) problems.push('Recent work was still loading.');
         const png = await page.screenshot({ clip: clip ?? undefined, animations: 'disabled' });
         await context.close();
         if (problems.length) throw new Error(`${shot.name} (${theme}) has problems:\n${problems.join('\n')}`);
+        taken.push({ theme, clip, png });
+      }
+      for (const { theme, clip, png } of taken) {
         const small = shot.small ?? (shot.half ? clip.width : null);
         for (const width of small ? [null, small] : [null]) {
           const image = await encode(encoder, png, width);

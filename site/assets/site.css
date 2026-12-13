@@ -340,7 +340,7 @@ h1 {
   font: 660 clamp(1.25rem, 1.1rem + .5vw, 1.45rem)/1.2 var(--display);
   letter-spacing: -.018em;
 }
-.tile p { margin-block-start: 6px; max-width: 62ch; color: var(--muted); text-wrap: pretty; }
+.tile p { margin-block-start: 6px; color: var(--muted); text-wrap: pretty; }
 .shot {
   border: 1px solid var(--line);
   border-radius: 10px;
