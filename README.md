@@ -1,8 +1,13 @@
-# GetContext
+<h1 align="center">
+  <a href="https://shilo.github.io/GetContext/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="public/brand/stacked.svg">
+      <img src="public/brand/stacked-light.svg" width="512" alt="GetContext() // Returns the Git context for AI-generated code changes">
+    </picture>
+  </a>
+</h1>
 
-```js
-// Returns the Git context for AI-generated code changes.
-```
+**[Get started](#get-started)** · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
 
 Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
 

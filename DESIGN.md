@@ -1,5 +1,15 @@
 # GetContext
 
+## Brand
+
+Use the [Inverse Spark A artwork](docs/brand.md) in solid Orchid `#D05AAD` on both themes. Reserve Orchid for the brand. Keep purple for controls and selection. Use the optical variant at 16 px. The symbol follows the custom GetContext lettering like function parentheses.
+
+Use neutral lettering (light `#222233`, dark `#F1F0FA`) and a monospace comment (light `#5B5D74`, dark `#B7B7CC`).
+
+```text
+// Returns the Git context for AI-generated code changes
+```
+
 ## Reading environment
 
 Windows desktop, keyboard and pointer. Keep one checkout in view. Project switching stays visible alongside a continuous, unified diff. The left column answers where to look. The Review tab shows how many files remain. Leave space for the code and introduce feedback beside its lines as needed.

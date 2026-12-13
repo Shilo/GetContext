@@ -1,7 +1,7 @@
 # GetContext
 
 ```js
-// Returns the Git context for AI-generated code changes.
+// Returns the Git context for AI-generated code changes
 ```
 
 Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.

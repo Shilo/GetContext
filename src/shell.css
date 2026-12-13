@@ -14,7 +14,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-button svg, .search-field svg, .app-name svg, .file-heading svg {
+button svg, .search-field svg, .file-heading svg {
   width: 16px;
   height: 16px;
   flex: none;
@@ -94,8 +94,9 @@ kbd {
 .integrated-toolbar { justify-content: start; gap: 7px; padding-inline-end: 0; }
 .toolbar-drag { align-self: stretch; flex: 1 0 18px; user-select: none; }
 .integrated-toolbar .app-name { user-select: none; }
-.integrated-toolbar .app-name svg { pointer-events: none; }
-.app-name, .button {
+.app-name img { pointer-events: none; }
+.app-name { display: flex; align-items: center; min-height: 34px; }
+.button {
   display: inline-flex;
   align-items: center;
   gap: 7px;

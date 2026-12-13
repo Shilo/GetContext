@@ -981,7 +981,13 @@
         {#if where}<span class="where">{where}</span>{/if}
       </div>
     {:else}
-      <span class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}><GitBranch /> GetContext</span>
+      <picture class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}>
+        {#if theme === 'system'}
+          <source media="(prefers-color-scheme: dark)" srcset="/brand/inline.svg" />
+        {/if}
+        <img src={theme === 'dark' ? '/brand/inline.svg' : '/brand/inline-light.svg'}
+          width="120" height="22" alt="GetContext" draggable="false" />
+      </picture>
     {/if}
     {#if integratedTitleBar}<div class="toolbar-drag" data-tauri-drag-region aria-hidden="true"></div>{/if}
 
