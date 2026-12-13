@@ -9,7 +9,7 @@
 
 **[Get started](#get-started)** · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
 
-Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
+GetContext is a desktop Git client for developers who run AI coding agents in parallel.. Review AI-generated changes across repositories, branches, and worktrees, turn line notes into prompts for coding agents, and commit with AI in one click.
 
 ## Get started
 
