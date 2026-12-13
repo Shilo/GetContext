@@ -1,6 +1,12 @@
 # Intuitive Git Client
 
-A Windows desktop companion for reviewing changes across repositories and agent worktrees. Add a parent folder to discover projects and their linked checkouts. Each review stays in one folder, even when several coding tools are working at once.
+**Make sense of your AI agents’ changes before you commit.**
+
+Review edits and commits across repositories and worktrees, turn line notes into a single prompt for your agent, and commit with an AI-written message in one click.
+
+## Get started
+
+Add a parent folder to discover repositories and their linked worktrees in this free, open-source Git client for Windows. Each review stays in one checkout, even when several coding tools are working at once.
 
 Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a Git repository. Paste its URL, choose a parent folder, and confirm the new checkout’s name. The clone appears in your workspace when it’s ready.
 
