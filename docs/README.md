@@ -1,7 +1,7 @@
 # GetContext documentation
 
-```js
-// Returns the Git context for AI-generated code changes.
+```text
+// Returns the Git context for AI-generated code changes
 ```
 
 Review changes across repos, turn notes into agent prompts, commit with AI in one click, and clean up stale branches and worktrees.
@@ -10,6 +10,7 @@ The Windows app is in integration and hardening. Start with the [user guide](../
 
 | Doc | What it covers |
 |---|---|
+| [Brand assets](brand.md) | Download logos and icons, link to GetContext and rebuild the artwork |
 | [FEATURES.md](FEATURES.md) | **Start here.** Every feature by status, the AI-native features (including AI-first commit and T3 Code), and how to judge new ideas |
 | [CONCERNS.md](CONCERNS.md) | **Open concerns and to-dos:** simplicity review (visual clutter / cognitive load), AI commit, T3 Code, risks, unanswered questions, backlog |
 | [PROPOSAL.md](PROPOSAL.md) | **The authoritative decisions (v0.2):** positioning, scope, stack, architecture, concurrency rules, error states, roadmap, risks, decision log |

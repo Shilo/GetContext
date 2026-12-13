@@ -2,6 +2,10 @@
 
 ## Inverse Spark, December 13, 2026
 
+[Windows captures and design history](design/archive/2026-12-13-inverse-spark/README.md) · [Published assets](https://shilo.github.io/GetContext/)
+
+Verified the README and brand artwork in GitHub light and dark modes. All 16 public assets returned HTTP 200. GitHub GraphQL confirmed a custom social image. Its SHA-256 matched both the Pages image and the local 1280 × 640 PNG.
+
 Verified the [approved GetContext identity](brand.md) on Windows 11 at 100% scaling. The debug app and NSIS installer showed Orchid taskbar icons. Checked the custom app wordmark, installer title icon and welcome artwork. A temporary notification icon loaded from the shipping ICO showed the optical cut in the expanded tray and was removed. GetContext has no persistent tray feature. No installation or upgrade was performed.
 
 ## GetContext rename, December 12, 2026
