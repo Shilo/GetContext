@@ -1,6 +1,10 @@
 # Intuitive Git Client
 
-A lightweight desktop companion for reviewing AI agent work across many Git repositories and worktrees. It discovers repositories under parent folders, opens on Recent work and gives each checkout one continuous review (Review, History, Browse repo). Stack: Tauri 2 with a thin Rust core, Svelte 5 runes with plain Vite and strict TypeScript (no SvelteKit), the Git CLI, SQLite and a unified diff viewer.
+A lightweight, AI-first desktop Git client built for how developers work now: AI agents write most of the code, often several at once across repositories, branches and worktrees. The traditional Git client workflow of staging by hand, writing commit messages and navigating feature-heavy UIs no longer fits. GitKraken charges for features that matter less, GitHub Desktop is simple but has nothing for AI work, and VS Code is slow to open with a weak Git view. This app keeps the simplicity and replaces the rest with what AI development needs.
+
+The developer's job shifts from writing changes to reviewing them, so review comes first. Repositories are discovered from parent folders, and every repository, branch and agent worktree with recent or uncommitted work appears in one list. Each checkout opens as one continuous review of local edits and commits; review marks follow file versions, so new edits come back to your attention. Line notes become one prompt to paste back into the agent's conversation, and one click drafts the commit message with AI and commits. Not every pain point is solved yet; when choosing what to build, favor what makes reviewing and steering parallel AI work faster.
+
+Stack: Tauri 2 with a thin Rust core, Svelte 5 runes with plain Vite and strict TypeScript (no SvelteKit), the Git CLI, SQLite and a unified diff viewer.
 
 Design: simplicity first, with GitHub Desktop-style progressive disclosure and dark and light themes. The app complements Claude Code, Codex and T3 Code and never becomes its own workflow: no launching agents, no terminal or chat. AI commit, pull request and review actions run only on a click, through the route chosen in Settings › AI, with no fallback. Nothing writes, pushes or deletes without a click; background Git takes no locks; API keys live only in the OS credential store (Windows Credential Manager); the owner's projects under C:\Programming_Files are read-only.
 
