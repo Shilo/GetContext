@@ -159,8 +159,6 @@ a:hover { text-decoration-thickness: 2px; }
 .button { padding: 0 14px; }
 .icon-button { width: 40px; padding: 0; }
 .button:hover, .icon-button:hover { background: var(--hover); }
-.button.quiet { color: var(--muted); }
-.button.quiet:hover { color: var(--text); }
 .button.bordered { border-color: var(--line); background: var(--surface); }
 .button.bordered:hover { background: var(--hover); }
 .button.primary { background: var(--accent-fill); color: #fff; }
@@ -335,13 +333,14 @@ h1 {
 /* Two tiles share a row at one height: each grows by its capture's width over height. */
 .tile-row { display: flex; gap: 24px; }
 .tile-row + .tile-row { margin-block-start: clamp(40px, 5vw, 56px); }
-.tile { flex: calc(var(--w) / var(--h)) 1 0%; min-width: 0; }
+/* The 2px basis is the image frame's two borders, which keeps the images, not the frames, level. */
+.tile { flex: calc(var(--w) / var(--h)) 1 2px; min-width: 0; }
 .tile h3 {
   margin-block-start: 18px;
   font: 660 clamp(1.25rem, 1.1rem + .5vw, 1.45rem)/1.2 var(--display);
   letter-spacing: -.018em;
 }
-.tile p { margin-block-start: 6px; max-width: 48ch; color: var(--muted); text-wrap: pretty; }
+.tile p { margin-block-start: 6px; max-width: 62ch; color: var(--muted); text-wrap: pretty; }
 .shot {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -359,32 +358,15 @@ h1 {
   border-block: 1px solid var(--line);
   background: var(--surface);
 }
-.principles-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  align-items: start;
-  column-gap: clamp(32px, 6vw, 88px);
-  max-width: var(--page);
-  margin: 0 auto;
-}
+.principles-inner { display: grid; row-gap: 24px; max-width: var(--page); margin: 0 auto; }
 h2 {
   font: 670 clamp(1.8rem, 1.2rem + 1.9vw, 2.5rem)/1.1 var(--display);
   letter-spacing: -.028em;
   text-wrap: balance;
 }
-.rules { display: grid; }
-.rules li {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  align-items: baseline;
-  column-gap: 24px;
-  padding-block: 14px;
-  border-block-start: 1px solid var(--line);
-}
-.rules li:first-child { padding-block-start: 6px; border-block-start: 0; }
-.rules li:last-child { padding-block-end: 0; }
+.rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px clamp(32px, 6vw, 88px); }
 .rules h3 { font-size: 1.02rem; font-weight: 650; line-height: 1.35; }
-.rules p { color: var(--muted); font-size: .96rem; text-wrap: pretty; }
+.rules p { margin-block-start: 2px; max-width: 46ch; color: var(--muted); font-size: .96rem; text-wrap: pretty; }
 
 /* Download: the one filled slot and its button carry the color. */
 .download { padding: clamp(48px, 6vw, 72px) var(--gutter) 0; }
@@ -464,7 +446,7 @@ h2 {
   .lede { margin-block-start: 18px; }
   .stage-screen { aspect-ratio: 760 / 480; }
   .tile { flex-grow: calc(var(--cw) / var(--ch)); }
-  .principles-inner, .download-inner { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
+  .download-inner { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
   .download-help { grid-column: 1; margin-block-start: 0; }
 }
 
@@ -480,7 +462,7 @@ h2 {
   .stage-screen { aspect-ratio: 840 / 880; }
   .tile-row { flex-direction: column; gap: 40px; }
   .tile { flex: none; }
-  .rules li { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .rules { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 520px) {

@@ -20,7 +20,7 @@ const THEMES = ['dark', 'light'];
 const QUALITY = 0.9;
 // The demo dates its sample history from the clock. Holding the clock still gives every capture,
 // in both themes, the same dates and the same commit ID.
-const CAPTURE_TIME = new Date('2026-12-14T10:30:00');
+const CAPTURE_TIME = new Date('2026-12-14T18:30:00Z');
 
 /** Waits until the first diff has painted and the pointer rests where it lights up nothing. */
 async function settle(page) {
@@ -107,6 +107,16 @@ async function recentWork(page) {
   return boxOf(list);
 }
 
+/** One search across every repository: an agent's worktrees, each with what is left to review. */
+async function search(page) {
+  await page.keyboard.press('Control+p');
+  const dialog = page.getByRole('dialog', { name: /checkout/i });
+  await dialog.waitFor();
+  await page.getByRole('combobox', { name: 'Search all checkouts' }).fill('claude');
+  await rest(page);
+  return boxOf(dialog);
+}
+
 /** Two line notes gathered into the one prompt to paste back. */
 async function prompt(page) {
   await writeNotes(page);
@@ -117,29 +127,33 @@ async function prompt(page) {
   return boxOf(dialog);
 }
 
-/** One click: the configured writer drafted the message and the app committed. */
-async function committed(page) {
+/** Review, then one click: the configured writer drafted the message and the app committed. */
+async function committed(page, shown) {
+  const marks = page.getByRole('button', { name: /^Mark .+ reviewed$/ });
+  for (let left = await marks.count(); left > 0; left = await marks.count()) {
+    await marks.first().click();
+    await page.waitForTimeout(200);
+  }
   await page.locator('.go-main').click();
   const notice = page.getByRole('region', { name: 'Last commit' });
   await notice.getByText('Drafted by Claude Code').waitFor({ timeout: 15_000 });
-  await settle(page);
-  // Fold the commit's five files into a list, so the image is the commit and not its diffs.
-  const folds = page.locator('.page-scroll button.fold');
-  for (let index = 0; index < 5; index += 1) await folds.nth(index).click();
   await rest(page);
-  // The notice floats over the file list at the bottom of the window. Shorten the window so the
-  // notice sits under the first file's row and the image ends on the edge of a row, not through one.
+  // The notice floats at the bottom of the window, over the list of commits. Shorten the window so
+  // it sits under the first `shown` rows, and end the image on the edge of a row, not through one.
   const size = page.viewportSize();
   const left = (await boxOf(page.locator('.page-scroll'))).x; // Past the rail of page buttons.
   const noticeBox = await boxOf(notice);
   const below = size.height - (noticeBox.y + noticeBox.height);
-  const rows = await folds.evaluateAll((list) => list.slice(0, 5).map((fold) => {
-    let row = fold;
+  const rows = await page.locator('.page-scroll button[aria-expanded]').evaluateAll((list) => list.map((toggle) => {
+    let row = toggle;
     while (row.parentElement && row.getBoundingClientRect().height < 36) row = row.parentElement;
     return Math.round(row.getBoundingClientRect().bottom);
   }));
-  const end = rows.find((bottom) => bottom >= rows[0] + 8 + noticeBox.height + 8);
-  await page.setViewportSize({ width: size.width, height: end - 8 + below });
+  if (!rows.length) throw new Error('The commit capture found no commit row.');
+  if (rows.length < shown) throw new Error('The commit capture found too few commit rows.');
+  const least = rows[shown - 1] + 8 + noticeBox.height + 8;
+  const end = rows.find((bottom) => bottom >= least) ?? least;
+  await page.setViewportSize({ width: size.width, height: end - 8 + Math.max(below, 8) });
   await rest(page);
   return { x: left, y: 0, width: size.width - left, height: end };
 }
@@ -164,19 +178,19 @@ const SHOTS = [
   { name: 'review-tablet', run: (page, theme) => open(page, theme, 760, 480) },
   { name: 'review-phone', run: (page, theme) => open(page, theme, 420, 440) },
   ...[
-    ['find', 490, recentWork],
+    ['find', 490, search],
     ['prompt', 686, prompt],
-    ['commit', 686, committed],
-    ['cleanup', 490, (page) => cleanup(page, 84)],
-    ['find-phone', 420, recentWork],
-    ['prompt-phone', 420, prompt],
-    ['commit-phone', 420, committed],
+    ['commit', 686, (page) => committed(page, 2)],
+    ['cleanup', 560, (page) => cleanup(page, 84)],
+    ['find-phone', 420, recentWork], // Narrow windows keep this list on the rail, so the image shows it.
+    ['prompt-phone', 420, prompt, 720], // Tall enough for the dialog to show the whole prompt.
+    ['commit-phone', 420, (page) => committed(page, 1)],
     ['cleanup-phone', 420, (page) => cleanup(page, 132)], // The selection bar takes two rows here.
-  ].map(([name, width, moment]) => ({
+  ].map(([name, width, moment, height = 560]) => ({
     name,
     half: width !== 420,
     async run(page, theme) {
-      await open(page, theme, width, 560);
+      await open(page, theme, width, height);
       return moment(page);
     },
   })),
@@ -218,6 +232,7 @@ async function main() {
     browser = await chromium.launch({ channel: 'msedge' });
     mkdirSync(outDir, { recursive: true });
     const encoder = await browser.newPage();
+    const sizes = new Map(); // Each cropped capture's size, to catch the two themes disagreeing.
     for (const shot of SHOTS) {
       if (only.length && !only.includes(shot.name)) continue;
       for (const theme of THEMES) {
@@ -227,10 +242,17 @@ async function main() {
         page.on('pageerror', (error) => problems.push(String(error)));
         page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
         const clip = await shot.run(page, theme);
+        const view = page.viewportSize();
+        if (clip && (clip.x + clip.width > view.width || clip.y + clip.height > view.height)) problems.push(`${shot.name} (${theme}) would be cut off by the window.`);
+        if (clip) {
+          const size = `${clip.width}x${clip.height}`;
+          if (sizes.has(shot.name) && sizes.get(shot.name) !== size) problems.push(`${shot.name} is ${sizes.get(shot.name)} in one theme and ${size} in the other.`);
+          sizes.set(shot.name, size);
+        }
         if (await page.getByText('Checking your folders').count()) problems.push('Recent work was still loading.');
         const png = await page.screenshot({ clip: clip ?? undefined, animations: 'disabled' });
         await context.close();
-        if (problems.length) throw new Error(`${shot.name} (${theme}) logged errors:\n${problems.join('\n')}`);
+        if (problems.length) throw new Error(`${shot.name} (${theme}) has problems:\n${problems.join('\n')}`);
         const small = shot.small ?? (shot.half ? clip.width : null);
         for (const width of small ? [null, small] : [null]) {
           const image = await encode(encoder, png, width);
