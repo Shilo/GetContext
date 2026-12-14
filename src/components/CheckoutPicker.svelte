@@ -4,6 +4,7 @@
   import { checkoutLabel, choicesFor, searchCheckouts, toolNames } from '../checkouts';
   import type { RecentWork, WorkSummary } from '../recent-work';
   import type { Repository } from '../client';
+  import { shortcutLabel } from '../platform';
 
   let { repositories, summaries, work, writing, selectedId, onSelect, onCommands }: {
     repositories: readonly Repository[];
@@ -150,7 +151,7 @@
         <button class="button" bind:this={browseButton} onclick={browse}>
           {#if browsing}<ArrowLeft /> Back to checkouts{:else}<FolderGit2 /> Browse repositories{/if}
         </button>
-        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>Commands <kbd>Ctrl K</kbd></button>
+        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>Commands <kbd>{shortcutLabel('Ctrl+K').replace('+', ' ')}</kbd></button>
       </div>
 
       {#if !browsing}

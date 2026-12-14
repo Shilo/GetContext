@@ -4,6 +4,7 @@ import type { AgentTool } from './client';
 import { toolNames } from './checkouts';
 import type { HandoffTool } from './review-client';
 import { plural } from './review-page';
+import { platform as currentPlatform, type Platform } from './platform';
 
 export type NoteSide = 'additions' | 'deletions';
 
@@ -49,8 +50,10 @@ export interface Route {
 
 const opensAtFolder: Partial<Record<AgentTool, HandoffTool>> = { cursor: 'cursor', t3: 't3_code', codex: 'codex' };
 
-export function routeFor(tool: AgentTool | null | undefined): Route {
-  return { tool: tool ? toolNames[tool] : 'your agent', open: tool ? opensAtFolder[tool] ?? null : null };
+export function routeFor(tool: AgentTool | null | undefined, on: Platform = currentPlatform): Route {
+  // The Codex app has no Linux version.
+  const open = tool && !(tool === 'codex' && on === 'linux') ? opensAtFolder[tool] ?? null : null;
+  return { tool: tool ? toolNames[tool] : 'your agent', open };
 }
 
 const notesWord = (count: number) => plural(count, 'note');

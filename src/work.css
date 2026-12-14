@@ -188,3 +188,8 @@ button.menu-item:hover { background: var(--row-hover); }
   .toolbar .button { padding-inline: 7px; }
 }
 .shell.welcome { --side: 0px; }
+
+/* ── macOS: the system draws its window buttons over the top-left corner ── */
+.mac-title-bar .side-head { padding-inline-start: 84px; }
+.mac-title-bar .rail { padding-block-start: var(--toolbar-height); }
+.mac-title-bar .toolbar { padding-inline-start: max(12px, calc(80px - var(--side))); }
