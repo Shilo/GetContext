@@ -79,7 +79,7 @@ describe('website languages', () => {
   it('lists the same languages in the page, its first script, the language module and the files', () => {
     const files = Object.keys(locales).sort();
     const listed = [.../LOCALES = \[([^\]]+)\]/.exec(module)![1].matchAll(/'([^']+)'/g)].map(([, id]) => id).sort();
-    const menu = [...page.matchAll(/<option value="([^"]+)"/g)].map(([, id]) => id).sort();
+    const menu = [...page.matchAll(/role="menuitemradio"[^>]* value="([^"]+)"/g)].map(([, id]) => id).sort();
     const known = [.../var known = \{([^}]+)\}/.exec(page)![1].matchAll(/: '([^']+)'/g)].map(([, id]) => id).sort();
     expect(listed).toEqual(files);
     expect(menu).toEqual(files);

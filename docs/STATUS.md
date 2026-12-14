@@ -16,6 +16,8 @@ The sample data gained one old uncommitted file, in the `t3/healthcheck` worktre
 
 Not verified: the nine translations were written and cross-checked by AI, and no native speaker has read them. The new publish steps had not run on GitHub's Linux runner before this push. Firefox and Safari remain unchecked, and the 85 Edge tests of the app were not rerun, because `src/` did not change.
 
+Later the same day the language menu became the page's own instead of the browser's, drawn like the app's menus. In Edge, 25 checks covered it at 1440, 390 and 320 px in both themes: it stays inside the window, opens on the chosen language, follows the arrow, Home, End, Escape and Tab keys, closes on a press elsewhere, and a choice changes the page and is remembered. The 87 language checks and 83 page checks still pass. Not checked in Firefox or Safari, or with a screen reader.
+
 ## Website, December 13, 2026
 
 [How the site is built](WEBSITE.md)

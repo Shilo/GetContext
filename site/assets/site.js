@@ -40,12 +40,15 @@
 
   let language = null; // The language module, once a reader needs more than English.
   let languageLoading = null;
-  let picking = false; // A choice from the menu is on its way, so the menu keeps showing it.
+  let picking = null; // The language a choice from the menu is loading. The menu keeps showing it.
   let renderDownloads = null; // Draws the download buttons again, once GitHub has answered.
   const text = (key, values = {}) =>
     language ? language.t(key, values) : english[key].replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
 
-  const languageMenu = document.querySelector('[data-language-select]');
+  const languageBox = document.querySelector('[data-language]');
+  const languageToggle = languageBox?.querySelector('[data-language-toggle]');
+  const languageMenu = languageBox?.querySelector('[data-language-menu]');
+  const languageItems = [...(languageMenu?.querySelectorAll('[role="menuitemradio"]') ?? [])];
 
   function storedLocale() {
     try {
@@ -55,11 +58,15 @@
     }
   }
 
+  function markLanguage(locale) {
+    for (const item of languageItems) item.setAttribute('aria-checked', String(item.value === locale));
+  }
+
   function syncLanguageMenu() {
-    if (!languageMenu || picking) return;
+    if (picking !== null) return;
     // Before the module loads the page is in English: asked for in the address, chosen earlier, or the browser's.
     const chosen = language ? language.choice() : root.dataset.localeAsked || storedLocale();
-    languageMenu.value = [...languageMenu.options].some((option) => option.value === chosen) ? chosen : '';
+    markLanguage(languageItems.some((item) => item.value === chosen) ? chosen : '');
   }
 
   // Runs after every change of language: the module has rewritten the marked text, this script's own follows.
@@ -91,8 +98,7 @@
     return languageLoading;
   }
 
-  languageMenu?.addEventListener('change', async () => {
-    const locale = languageMenu.value;
+  async function pickLanguage(locale) {
     // A choice made here replaces a language named in the address.
     delete root.dataset.localeAsked;
     const url = new URL(location.href);
@@ -100,19 +106,60 @@
       url.searchParams.delete('lang');
       history.replaceState(null, '', url);
     }
-    picking = true;
+    picking = locale;
+    markLanguage(locale);
     try {
       await (await loadLanguage()).pick(locale);
     } catch (error) {
       // The language could not be downloaded. The menu goes back to what the page shows.
     }
     // A newer choice may have started while this one loaded. The menu follows the page once none is left.
-    picking = languageMenu.value !== locale;
+    if (picking === locale) picking = null;
     syncLanguageMenu();
-  });
+  }
+
+  function openLanguageMenu(open) {
+    languageMenu.hidden = !open;
+    languageToggle.setAttribute('aria-expanded', String(open));
+    if (open) languageItems.find((item) => item.getAttribute('aria-checked') === 'true')?.focus();
+  }
+
   if (languageMenu) {
+    languageToggle.addEventListener('click', () => openLanguageMenu(languageMenu.hidden));
+    languageMenu.addEventListener('click', (event) => {
+      const item = event.target.closest('[role="menuitemradio"]');
+      if (!item) return;
+      openLanguageMenu(false);
+      languageToggle.focus();
+      pickLanguage(item.value);
+    });
+    languageBox.addEventListener('keydown', (event) => {
+      if (languageMenu.hidden) {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        openLanguageMenu(true);
+        event.preventDefault();
+        return;
+      }
+      if (event.key === 'Tab') return openLanguageMenu(false); // Focus moves on, and the menu does not stay behind it.
+      if (event.key === 'Escape') {
+        openLanguageMenu(false);
+        languageToggle.focus();
+        return;
+      }
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      const last = languageItems.length - 1;
+      const at = languageItems.indexOf(document.activeElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? last : step ? (Math.max(at, 0) + step + last + 1) % (last + 1) : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      languageItems[next].focus();
+    });
+    // A press anywhere else closes it. Focus is not the signal: some browsers do not focus a pressed button.
+    document.addEventListener('pointerdown', (event) => {
+      if (!languageMenu.hidden && !languageBox.contains(event.target)) openLanguageMenu(false);
+    });
     syncLanguageMenu();
-    languageMenu.closest('[data-language]').hidden = false; // Hidden in the markup: it needs this script.
+    languageBox.hidden = false; // Hidden in the markup: it needs this script.
   }
   if (root.dataset.locale) loadLanguage().catch(() => {});
 

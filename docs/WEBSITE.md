@@ -41,7 +41,7 @@ The headline carries the logo's `//` as a small mark. It is drawn by the stylesh
 
 The page reads in ten languages: English, Spanish, Simplified Chinese, Brazilian Portuguese, Japanese, German, French, Korean, Turkish and Indonesian. The demo and the captures stay in English, because the app has no translations yet.
 
-English is the page itself, so a reader of English downloads nothing extra and the page works without JavaScript. For any other language the page fetches the language module (`assets/i18n.js`, about 2.4 kB compressed) and one file from `locales/`. A script in the page's head picks the language before the first paint: `?lang=de` in the address, then a choice saved from the menu, then the browser's languages. While that language loads, the page stays hidden for at most 1.5 seconds, so English never flashes first. The menu in the header lists each language under its own name, and Automatic follows the browser again.
+English is the page itself, so a reader of English downloads nothing extra and the page works without JavaScript. For any other language the page fetches the language module (`assets/i18n.js`, about 2.4 kB compressed) and one file from `locales/`. A script in the page's head picks the language before the first paint: `?lang=de` in the address, then a choice saved from the menu, then the browser's languages. While that language loads, the page stays hidden for at most 1.5 seconds, so English never flashes first. The menu in the header lists each language under its own name, and Automatic follows the browser again. It is the page's own, drawn like the app's menus: a button and a list of rows in `site/index.html`, styled under `.language-menu` in `site.css`, with the chosen row marked.
 
 To change or add text:
 
@@ -50,7 +50,7 @@ To change or add text:
 - Translate it in the other nine files. [TRANSLATING.md](../site/locales/TRANSLATING.md) has the tone and the terms, and the `whisper-translate` skill that ships with whisper-i18n does the work.
 - Run `npm test` and `npm run site:locales`. They fail when the page, the script and the files disagree, or a language lacks a key.
 
-To add a language, add its file, its option in the menu, its entry in the head script's `known` list and in `LOCALES` in `scripts/site-i18n.js`. The test names any place you missed. Link previews and search results stay in English, because they do not run scripts.
+To add a language, add its file, its row in the menu, its entry in the head script's `known` list and in `LOCALES` in `scripts/site-i18n.js`. The test names any place you missed. Link previews and search results stay in English, because they do not run scripts.
 
 ## Live demo
 
