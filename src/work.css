@@ -181,6 +181,8 @@ button.menu-item:hover { background: var(--row-hover); }
 }
 @media (max-width: 560px) {
   .shell.side-collapsed { --side: 52px; }
+  /* Room for "Cleanup" in Linux's wider fallback fonts, such as DejaVu Sans. */
+  .rail { padding-inline: 2px; }
   .rail-button { font-size: 11px; }
   .badge { right: 2px; }
   .crumb { gap: 4px; }
