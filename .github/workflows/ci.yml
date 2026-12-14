@@ -1,0 +1,137 @@
+name: CI
+
+# Checks every push and pull request on Windows, macOS and Linux: the frontend once, then each desktop platform builds,
+# tests, packages and launches the app. Docs and website-only changes skip it; pages.yml checks those.
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['docs/**', 'site/**', '**/*.md', 'LICENSE', '.github/workflows/pages.yml']
+  pull_request:
+    paths-ignore: ['docs/**', 'site/**', '**/*.md', 'LICENSE', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Both crates share one target folder, so the core compiles once per job.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      # Edge stands in for WebView2 (Windows); WebKit for WKWebView (macOS) and WebKitGTK (Linux).
+      - run: npx playwright install --with-deps msedge webkit
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: test-results
+          retention-days: 7
+
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2025
+            bundle: nsis
+          - name: macOS
+            os: macos-15
+            bundle: app
+          # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the Linux packages.
+          - name: Linux
+            os: ubuntu-22.04
+            bundle: deb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install Linux build and test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev libxdo-dev \
+            xvfb dbus-x11 gnome-keyring at-spi2-core webkit2gtk-driver imagemagick x11-utils
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/getcontext-core -> ../../target
+            src-tauri -> ../target
+      - run: git --version
+      - run: npm ci
+      # The desktop crate embeds the built frontend.
+      - run: npm run build
+      - name: Format
+        if: runner.os == 'Linux'
+        run: |
+          cargo fmt --check --manifest-path crates/getcontext-core/Cargo.toml
+          cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - name: Lint
+        run: |
+          cargo clippy --locked --all-targets --manifest-path crates/getcontext-core/Cargo.toml -- -D warnings
+          cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - name: Core tests
+        run: cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml
+      - name: App tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      # Saves, reads and deletes a test key in Credential Manager, the Keychain or the Secret Service.
+      - name: System credential store
+        shell: bash
+        run: |
+          test_store='cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml --lib ai::credentials -- --include-ignored'
+          if [ "$RUNNER_OS" = Linux ]; then
+            # A session bus with an unlocked keyring, as a desktop login provides.
+            dbus-run-session -- bash -c "printf '\n' | gnome-keyring-daemon --unlock --components=secrets > /dev/null && $test_store"
+          else
+            $test_store
+          fi
+      - name: Package
+        run: npm run tauri build -- --debug --ci --bundles ${{ matrix.bundle }}
+      - name: Launch the packaged app
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node tests/e2e/native-launch.mjs --bundle deb
+          else
+            node tests/e2e/native-launch.mjs --bundle ${{ matrix.bundle }}
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: launch-${{ runner.os }}
+          path: ${{ runner.temp }}/igc-launch
+          if-no-files-found: ignore
+          retention-days: 7
