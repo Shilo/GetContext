@@ -703,7 +703,12 @@ fn review_preserves_non_utf8_and_newlines_in_git_paths() {
     use std::os::unix::ffi::OsStrExt;
 
     let f = Repo::new();
-    let name = b"file-\xff\n.txt";
+    // APFS refuses names that aren't UTF-8, so macOS keeps the newline and a non-ASCII letter.
+    let name: &[u8] = if cfg!(target_os = "macos") {
+        b"file-\xc3\xa9\n.txt"
+    } else {
+        b"file-\xff\n.txt"
+    };
     let path = f.path.join(OsStr::from_bytes(name));
     fs::write(&path, b"base\n").unwrap();
     f.commit("root");
