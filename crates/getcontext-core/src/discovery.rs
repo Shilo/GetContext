@@ -399,7 +399,7 @@ fn normal_path(path: &str) -> String {
 }
 
 fn is_skipped_name(name: &std::ffi::OsStr) -> bool {
-    #[cfg(windows)]
+    // A clone still being downloaded.
     if name
         .to_string_lossy()
         .to_ascii_lowercase()
