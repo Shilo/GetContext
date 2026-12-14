@@ -40,11 +40,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Vite neither type checks nor runs the demo, so these stop a publish when the app and demo drift apart.
+      # Vite neither type checks nor runs the demo, so these stop a publish when the app and demo drift apart,
+      # or a language file lacks a key or breaks a placeholder.
       - run: npm run check
       - run: npm test
-      # Every language file has the same keys and placeholders as the English one.
-      - run: npm run site:locales
       # Assembles _site: the page, the brand files and the live demo built from src/.
       - run: npm run site:build
       # Opens the built demo, and the page in another language, in a headless browser. Fails on any page error.

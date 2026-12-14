@@ -8,13 +8,3 @@ export const LANGUAGE_KEY = 'getcontext-language';
 
 addDictionary('en', en);
 registerLoader(import.meta.glob(['./locales/*.json', '!./locales/en.json']));
-
-/** The language picked in Settings, or undefined while the app follows the system. */
-export function chosenLanguage(): string | undefined {
-  try {
-    return localStorage.getItem(LANGUAGE_KEY) ?? undefined;
-  } catch {
-    // Storage that is blocked only means the choice is not remembered.
-    return undefined;
-  }
-}

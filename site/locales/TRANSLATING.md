@@ -1,6 +1,6 @@
 # Translating the GetContext website
 
-`en.json` is the source. Every other file here mirrors its keys. Use the `whisper-translate` skill that ships with whisper-i18n, and finish with `npm run site:locales`.
+`en.json` is the source and the only file edited by hand. After changing it: `npx whisper-i18n todo`, translate what it lists, `npx whisper-i18n apply <file>`, then `npm test` and `npm run check`. The steps and rules are in `node_modules/whisper-i18n/skills/whisper-translate/SKILL.md`.
 
 ## Audience and tone
 

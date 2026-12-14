@@ -1,6 +1,6 @@
 # Translating the GetContext app
 
-`en.json` is the source and the only file edited by hand. After changing it: `npx whisper-i18n todo --dir src/locales`, translate what it lists, `npx whisper-i18n apply --dir src/locales <file>`. Every command needs `--dir src/locales`, because the `whisper-i18n` block in `package.json` points at the website's catalog in `site/locales`. The steps and rules are in `node_modules/whisper-i18n/skills/whisper-translate/SKILL.md`.
+`en.json` is the source and the only file edited by hand. After changing it: `npx whisper-i18n todo`, translate what it lists, `npx whisper-i18n apply <file>`. The commands cover this folder and the website's `site/locales` together. The steps and rules are in `node_modules/whisper-i18n/skills/whisper-translate/SKILL.md`.
 
 The interface still changes often, so translations may fall behind during everyday work: `npm run check:locales` reports them without failing. Before a release, translate what `todo` lists until `npm run check:locales:release` passes.
 

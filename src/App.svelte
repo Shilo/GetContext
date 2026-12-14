@@ -40,8 +40,7 @@
   import { changedFiles, unreadCount } from './review-page';
   import { currentBranch, readWorkBatches, recentWork, workName, workOrder } from './recent-work';
   import type { WorkSummary } from './recent-work';
-  import { getLocale, getLocales, localeName, resetLocale, setLocale, t } from 'whisper-i18n/svelte';
-  import { chosenLanguage } from './i18n';
+  import { getChoice, getLocale, getLocales, localeName, resetLocale, setLocale, t } from 'whisper-i18n/svelte';
 
   type Page = 'review' | 'settings' | 'compare' | 'cleanup';
   type Sidebar = 'open' | 'collapsed';
@@ -135,8 +134,6 @@
   let cleanupReturnPage: Exclude<Page, 'cleanup'> = 'review';
   let tab = $state<ReviewTab>('Review');
   let theme = $state<Theme>('system');
-  /** The language picked in Settings, or '' to follow the system. */
-  let language = $state(chosenLanguage() ?? '');
   let colorblind = $state(false);
   /** Whether the agent CLI may draft commit messages and pull requests. On unless turned off. */
   let aiDrafts = $state(true);
@@ -775,13 +772,11 @@
   async function chooseLanguage(select: HTMLSelectElement) {
     const id = select.value;
     if (!id) {
-      language = '';
       await resetLocale();
       return;
     }
     // Not true: the language did not load, or a newer choice overtook it. Show what is active.
-    if (await setLocale(id)) language = id;
-    else select.value = language;
+    if (!(await setLocale(id))) select.value = getChoice() ?? '';
   }
 
   function closeSettings() {
@@ -1092,7 +1087,7 @@
           <h2 id="appearance-heading">{t('settings.appearance')}</h2>
           <label class="setting-row">
             {t('settings.language')}
-            <select value={language} onchange={(event) => chooseLanguage(event.currentTarget)}>
+            <select value={getChoice() ?? ''} onchange={(event) => chooseLanguage(event.currentTarget)}>
               <option value="">{t('settings.languageAutomatic')}</option>
               {#each getLocales() as id (id)}
                 <option value={id}>{localeName(id)}</option>

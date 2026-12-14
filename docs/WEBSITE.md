@@ -19,7 +19,7 @@
 
 - Build: `npm run site:build` writes `_site/` with the page, the brand folder, the social image, the language module and the demo.
 - Preview: `npm run site:serve` opens `http://localhost:4173/GetContext/`, the same sub-path GitHub Pages uses. Page edits show on reload. The demo and the language module need one build first.
-- Languages: `npm run site:locales` checks that every language file has the English file's keys and placeholders.
+- Languages: `npm run check:locales` (part of `npm run check`) checks the website's and the app's language files against their English ones, and `npm test` fails when a website language lacks a key or changes a placeholder.
 - Smoke check: `npm run site:smoke` after a build. It opens the demo and the page in German in one headless browser.
 - Captures: `npm run site:shots [-- <name>]` after a build. It drives the demo in Edge and writes each capture in both themes at twice its display size. The clock is held still, so both themes show the same dates and commit ID. It stops if a capture would show the app still loading, run past the window, or come out a different size in each theme.
 - Demo alone: `npx vite --config vite.demo.config.ts` serves it with hot reload on port 1421.
@@ -51,7 +51,7 @@ To change or add text:
 - Mark an element with `data-i18n="key"`, or an attribute with `data-i18n-attr="alt:key"`. A marked element holds text only, with no tags inside.
 - Put the same English in `site/locales/en.json`. Text the script writes goes in the `english` table at the top of `site/assets/site.js` as well.
 - Translate it in the other nine files. [TRANSLATING.md](../site/locales/TRANSLATING.md) has the tone and the terms, and the `whisper-translate` skill that ships with whisper-i18n does the work.
-- Run `npm test` and `npm run site:locales`. They fail when the page, the script and the files disagree, or a language lacks a key.
+- Run `npm test` and `npm run check`. They fail when the page, the script and the files disagree, or a language lacks a key.
 
 To add a language, add its file, its row in the menu, its entry in the head script's `known` list and in `LOCALES` in `scripts/site-i18n.js`. The test names any place you missed. Link previews and search results stay in English, because they do not run scripts.
 
@@ -69,7 +69,7 @@ Change the sample data when a new feature needs showing. After a visible change 
 
 The demo is the app itself, built from `src/` on every publish, so its screens and behavior follow the app on their own. The sample data in `demo/data/` stays as it is, and so do its commit IDs.
 
-- Every publish runs `npm run check`, `npm test` and `npm run site:locales`, builds the site, then runs `npm run site:smoke`. Any failure stops the publish, and the last good site stays up.
+- Every publish runs `npm run check` and `npm test`, builds the site, then runs `npm run site:smoke`. Any failure stops the publish, and the last good site stays up.
 - A new method on a client (`src/*-client.ts`) fails `npm run check` until `demo/backend.ts` or `demo/cleanup.ts` answers it.
 - A new `window.__IGC_TEST_*__` hook fails `npm test` until `demo/backend.ts` installs it.
 - Use `import.meta.env.DEV` only to gate a test hook. The demo build turns DEV on, so anything else behind it would ship on the public site. `npm test` checks this.

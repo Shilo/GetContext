@@ -20,9 +20,8 @@
     "site:serve": "node scripts/site.mjs serve",
     "site:shots": "node scripts/site-shots.mjs",
     "site:smoke": "node scripts/site-smoke.mjs",
-    "site:locales": "whisper-i18n check",
-    "check:locales": "whisper-i18n check --dir src/locales --usage src --draft",
-    "check:locales:release": "whisper-i18n check --dir src/locales --usage src"
+    "check:locales": "whisper-i18n check --draft",
+    "check:locales:release": "whisper-i18n check"
   },
   "dependencies": {
     "@lucide/svelte": "1.84.0",
@@ -42,7 +41,10 @@
     "whisper-i18n": "file:../whisper-i18n-next.tgz"
   },
   "whisper-i18n": {
-    "locales": "site/locales",
+    "locales": [
+      { "dir": "src/locales", "usage": "src" },
+      "site/locales"
+    ],
     "source": "en"
   }
 }
