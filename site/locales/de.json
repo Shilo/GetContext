@@ -22,11 +22,10 @@
   "hero": {
     "title": "Git-Client für KI-gestützte Entwicklung.",
     "lede": "Prüfe Änderungen über Repos hinweg, mach aus Review-Notizen KI-Prompts, committe mit KI per Klick und räume alte Branches und Worktrees auf.",
-    "source": "Quellcode",
     "free": "Kostenlos und Open Source"
   },
   "demo": {
-    "try": "Live-Demo testen",
+    "try": "Demo testen",
     "idle": "Die echte Oberfläche, mit Beispieldaten.",
     "live": "Live-Demo: Beispieldaten und vorgefertigte KI-Antworten. Nichts hier greift auf deine Festplatte zu.",
     "open": "In neuem Tab öffnen",
@@ -89,7 +88,6 @@
     "planned": "Geplant",
     "button": "Download",
     "for": "Download für {platform}",
-    "available": "Verfügbar für {platforms}",
     "latest": "Den neuesten Build gibt es auf GitHub",
     "releases": "Releases auf GitHub",
     "help": {
@@ -99,6 +97,7 @@
     }
   },
   "foot": {
+    "source": "Quellcode",
     "releases": "Releases",
     "issues": "Issues",
     "license": "MIT-Lizenz"

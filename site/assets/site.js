@@ -26,7 +26,6 @@
     'demo.starting': 'Starting the demo…',
     'demo.frame': 'GetContext live demo with sample data',
     'download.for': 'Download for {platform}',
-    'download.available': 'Available for {platforms}',
     'download.latest': 'See GitHub for the latest build',
     'download.releases': 'Releases on GitHub',
   };
@@ -221,14 +220,12 @@
   const stageIdle = stage?.querySelector('[data-stage-idle]');
   const stageLive = stage?.querySelector('[data-stage-live]');
   const stageStatus = stage?.querySelector('[data-stage-status]');
-  const demoStart = stage?.querySelector('[data-demo-bar]');
   const demoOpen = stage?.querySelector('[data-demo-open]');
   const demoExit = stage?.querySelector('[data-demo-exit]');
   const REVEAL_TIMEOUT_MS = 6000;
   let demoFrame = null;
   let demoTheme = null;
   let demoTrigger = null;
-  let demoInBar = false; // The stage's own button appears once Download takes the hero's main button.
   let demoRun = 0; // Numbers each start, so a late message from a restarted demo is ignored.
   let revealTimer = 0;
 
@@ -238,7 +235,6 @@
   function setStage(state) {
     stage.dataset.state = state;
     const live = state !== 'idle';
-    demoStart.hidden = live || !demoInBar;
     demoOpen.hidden = !live;
     demoExit.hidden = !live;
     stageIdle.hidden = live;
@@ -296,7 +292,7 @@
     setStage('idle');
     if (!wasInDemo) return;
     const shown = (element) => element && !element.hidden && element.getClientRects().length > 0 && element.tabIndex >= 0;
-    const back = [demoTrigger, demoStart, document.querySelector('[data-demo-hero]')].find(shown);
+    const back = [demoTrigger, document.querySelector('[data-demo-hero]')].find(shown);
     back?.focus({ preventScroll: true });
   }
 
@@ -459,42 +455,10 @@
     const help = document.querySelector('[data-unsigned-help]');
     if (help) help.hidden = !installers.windows;
 
-    const primary = document.querySelector('[data-download-primary]');
-    const primaryLabel = primary?.querySelector('[data-download-label]');
-    const note = document.querySelector('[data-release-note]');
+    // The hero keeps one action, the demo. Downloading lives in the header and in the section below.
     const visitor = visitorPlatform();
-    const available = Object.keys(PLATFORMS).filter((platform) => installers[platform]);
-    if (!primary || !primaryLabel || !available.length) return;
-
-    showTopDownload(visitor && installers[visitor] ? visitor : null, installers[visitor], release);
-
-    // An installer exists, so Download becomes the hero's main action and the demo's button moves to its window.
-    const heroDemo = document.querySelector('[data-demo-hero]');
-    const hadFocus = heroDemo && document.activeElement === heroDemo;
-    primary.hidden = false;
-    if (heroDemo) heroDemo.hidden = true;
-    if (hadFocus) primary.focus({ preventScroll: true });
-    demoInBar = true;
-    if (stage) setStage(stage.dataset.state);
-
-    primary.querySelector('.version')?.remove();
-    const version = document.createElement('span');
-    version.className = 'version';
-    version.textContent = release.version;
-    if (visitor && installers[visitor]) {
-      // The visitor's own platform has an installer: the button downloads it.
-      primary.href = installers[visitor].url;
-      primaryLabel.textContent = text('download.for', { platform: PLATFORMS[visitor].name });
-      if (note) note.textContent = [PLATFORMS[visitor].requirement, formatSize(installers[visitor].size)].filter(Boolean).join(', ');
-    } else {
-      // Another platform, or a phone: show what exists and let the visitor choose below.
-      primary.href = '#download';
-      primaryLabel.textContent = text('download.button');
-      const names = available.map((platform) => PLATFORMS[platform].name);
-      if (note) note.textContent = text('download.available', { platforms: names.join(', ') });
-    }
-    primary.append(version);
-    if (note) note.hidden = false;
+    const mine = visitor ? installers[visitor] : null;
+    if (Object.values(installers).some(Boolean)) showTopDownload(mine ? visitor : null, mine, release);
   }
 
   // The header's button. With an installer for the visitor's platform it downloads that one, and the

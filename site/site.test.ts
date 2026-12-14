@@ -70,7 +70,7 @@ describe('website languages', () => {
     // The script can only write text it has: from its own table, or read from an element the page marks.
     const written = [...script.matchAll(/\btext\(([^;\n]*)/g)].flatMap(([, call]) => [...call.matchAll(/'([a-z]+\.[\w.]+)'/g)].map(([, key]) => key));
     expect(written).toContain('theme.light');
-    expect(written.length).toBeGreaterThan(9);
+    expect(written.length).toBeGreaterThan(5);
     expect(written.filter((key) => !used.has(key))).toEqual([]);
     expect([...used].filter((key) => !(key in english))).toEqual([]);
     expect(Object.keys(english).filter((key) => !used.has(key))).toEqual([]);

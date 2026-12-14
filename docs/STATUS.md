@@ -20,6 +20,8 @@ Later the same day the language menu became the page's own instead of the browse
 
 The header then gained a Features link and a Download button that becomes a split button once a release has an installer for the visitor's platform. Links to GitHub open in a new tab, the whole demo card starts the demo, the hero note no longer mentions a coming installer, and the footer lost its legal line. In Edge, 68 checks covered the header at 1440, 900, 820, 640, 390 and 320 px in both themes, with no release, with a simulated Windows release seen from Windows and from a Mac, in four languages, by keyboard, and the demo started from the card's bar. The 83 page checks and 87 language checks still pass. The split button has only been seen with a simulated release, since none is published. Not checked in Firefox or Safari, or with a screen reader.
 
+Last, the hero went down to one button, Try the demo, over "Free and open source". It no longer shows a download or source button at any stage, so a release changes only the header and the download section. The header checks (67), page checks (82) and language checks (87) were updated for that and pass in Edge.
+
 ## Website, December 13, 2026
 
 [How the site is built](WEBSITE.md)

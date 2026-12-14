@@ -22,11 +22,10 @@
   "hero": {
     "title": "Git client for AI-assisted development.",
     "lede": "Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
-    "source": "Source code",
     "free": "Free and open source"
   },
   "demo": {
-    "try": "Try the live demo",
+    "try": "Try the demo",
     "idle": "The real interface, running on sample data.",
     "live": "Live demo: sample data and scripted AI replies. Nothing here touches your disk.",
     "open": "Open in a new tab",
@@ -89,7 +88,6 @@
     "planned": "Planned",
     "button": "Download",
     "for": "Download for {platform}",
-    "available": "Available for {platforms}",
     "latest": "See GitHub for the latest build",
     "releases": "Releases on GitHub",
     "help": {
@@ -99,6 +97,7 @@
     }
   },
   "foot": {
+    "source": "Source code",
     "releases": "Releases",
     "issues": "Issues",
     "license": "MIT license"

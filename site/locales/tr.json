@@ -22,11 +22,10 @@
   "hero": {
     "title": "AI destekli geliştirme için Git istemcisi.",
     "lede": "Repolardaki değişiklikleri incele, inceleme notlarını AI prompt'larına dönüştür, tek tıkla AI ile commit et, eski branch ve worktree'leri temizle.",
-    "source": "Kaynak kod",
     "free": "Ücretsiz ve açık kaynak"
   },
   "demo": {
-    "try": "Canlı demoyu dene",
+    "try": "Demoyu dene",
     "idle": "Gerçek arayüz, örnek verilerle çalışıyor.",
     "live": "Canlı demo: örnek veriler ve hazır AI yanıtları. Buradaki hiçbir şey diskine dokunmaz.",
     "open": "Yeni sekmede aç",
@@ -89,7 +88,6 @@
     "planned": "Planlanıyor",
     "button": "İndir",
     "for": "{platform} için indir",
-    "available": "{platforms} için mevcut",
     "latest": "En son derleme için GitHub'a bak",
     "releases": "GitHub'daki sürümler",
     "help": {
@@ -99,6 +97,7 @@
     }
   },
   "foot": {
+    "source": "Kaynak kod",
     "releases": "Sürümler",
     "issues": "Issues",
     "license": "MIT lisansı"

@@ -170,7 +170,6 @@ a:hover { text-decoration-thickness: 2px; }
 .button.primary:focus-visible { outline-offset: 2px; }
 .button.large { min-height: 50px; padding: 0 22px; font-size: 1.02rem; }
 .button.large .icon { width: 20px; height: 20px; }
-.button .version { font-weight: 500; opacity: .86; font-variant-numeric: tabular-nums; }
 /* A split button, as the app's Commit button is: the action, and joined to it the way to every other choice. */
 .split { display: flex; }
 .split.joined .button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
@@ -299,8 +298,7 @@ h1::before {
   text-wrap: pretty;
 }
 .hero-actions { grid-area: actions; align-self: end; display: flex; flex-wrap: wrap; gap: 12px; margin-block-start: 26px; }
-.hero-note { grid-area: note; margin-block-start: 12px; color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; text-wrap: pretty; }
-.hero-note > span + span::before { content: "·"; margin-inline: .5em; }
+.hero-note { grid-area: note; margin-block-start: 12px; color: var(--muted); font-size: .9rem; }
 
 /* The stage holds the product: a capture first, the running interface on request. */
 .stage {
@@ -576,13 +574,9 @@ h2 {
 
 @media (max-width: 520px) {
   body { font-size: 16px; }
-  .hero-actions .version { display: none; }
   .hero-actions .button { flex: 1 1 100%; }
-  /* Each half of the note takes a line of its own, so neither breaks in the middle. */
-  .hero-note > span { display: block; }
-  .hero-note > span + span::before { content: none; }
   .logo img { height: 26px; }
-  /* No room in a phone's header. The hero's buttons are right below, and the downloads end the page. */
+  /* A phone cannot run the app, and its header has no room. The downloads end the page. */
   .top-actions .split { display: none; }
   .platform:first-child { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon name" "icon status" "action action"; }
   .platform:first-child .button { margin-block-start: 14px; }

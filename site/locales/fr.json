@@ -22,11 +22,10 @@
   "hero": {
     "title": "Client Git pour le développement avec l’IA.",
     "lede": "Relisez les changements de tous vos dépôts, transformez vos notes de revue en prompts, faites un commit avec l’IA en un clic et nettoyez les branches et worktrees obsolètes.",
-    "source": "Code source",
     "free": "Gratuit et open source"
   },
   "demo": {
-    "try": "Essayer la démo en direct",
+    "try": "Essayer la démo",
     "idle": "La vraie interface, avec des données d’exemple.",
     "live": "Démo en direct : données d’exemple et réponses d’IA scriptées. Rien ici ne touche à votre disque.",
     "open": "Ouvrir dans un nouvel onglet",
@@ -89,7 +88,6 @@
     "planned": "Prévu",
     "button": "Télécharger",
     "for": "Télécharger pour {platform}",
-    "available": "Disponible pour {platforms}",
     "latest": "Dernière version sur GitHub",
     "releases": "Versions sur GitHub",
     "help": {
@@ -99,6 +97,7 @@
     }
   },
   "foot": {
+    "source": "Code source",
     "releases": "Versions",
     "issues": "Issues",
     "license": "Licence MIT"

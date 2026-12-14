@@ -22,11 +22,10 @@
   "hero": {
     "title": "面向 AI 辅助开发的 Git 客户端。",
     "lede": "跨仓库审查改动，把审查笔记变成 AI 提示词，一键用 AI 提交，并清理过时的分支和工作树。",
-    "source": "源代码",
     "free": "免费开源"
   },
   "demo": {
-    "try": "试用在线演示",
+    "try": "试用演示",
     "idle": "真实界面，运行在示例数据上。",
     "live": "在线演示：示例数据和预设的 AI 回复。这里的操作不会触及你的磁盘。",
     "open": "在新标签页中打开",
@@ -89,7 +88,6 @@
     "planned": "计划中",
     "button": "下载",
     "for": "下载 {platform} 版",
-    "available": "支持 {platforms}",
     "latest": "在 GitHub 上查看最新版本",
     "releases": "GitHub 上的发布版本",
     "help": {
@@ -99,6 +97,7 @@
     }
   },
   "foot": {
+    "source": "源代码",
     "releases": "发布版本",
     "issues": "问题反馈",
     "license": "MIT 许可证"

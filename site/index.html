@@ -160,26 +160,18 @@
           <h1 data-i18n="hero.title">Git client for AI-assisted development.</h1>
           <p class="lede" data-i18n="hero.lede">Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.</p>
           <div class="hero-actions">
-            <a class="button primary large" href="#download" data-download-primary hidden>
-              <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
-              <span data-download-label>Download for Windows</span>
-            </a>
             <a class="button primary large" href="demo/" target="_blank" rel="noopener" data-demo-start data-demo-hero>
               <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
-              <span data-i18n="demo.try">Try the live demo</span>
-            </a>
-            <a class="button bordered large" href="https://github.com/Shilo/GetContext" target="_blank" rel="noopener" aria-describedby="new-tab">
-              <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
-              <span data-i18n="hero.source">Source code</span>
+              <span data-i18n="demo.try">Try the demo</span>
             </a>
           </div>
-          <p class="hero-note"><span data-i18n="hero.free">Free and open source</span><span data-release-note hidden></span></p>
+          <p class="hero-note" data-i18n="hero.free">Free and open source</p>
         </div>
 
         <div class="stage" id="demo" data-stage data-state="idle">
           <!-- Pointer shortcut over the whole card: the buttons do the same for keyboards and screen readers. -->
           <a class="stage-play" href="demo/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-demo-start>
-            <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg><span data-i18n="demo.try">Try the live demo</span></span>
+            <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg><span data-i18n="demo.try">Try the demo</span></span>
           </a>
           <div class="stage-bar">
             <p class="stage-label">
@@ -187,11 +179,6 @@
               <span data-stage-live data-i18n="demo.live" hidden>Live demo: sample data and scripted AI replies. Nothing here touches your disk.</span>
             </p>
             <div class="stage-actions">
-              <!-- Shown once Download takes the hero's main button, so the demo keeps one visible way in. -->
-              <a class="button bordered" href="demo/" target="_blank" rel="noopener" data-demo-start data-demo-bar hidden>
-                <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
-                <span data-i18n="demo.try">Try the live demo</span>
-              </a>
               <a class="button" href="demo/" target="_blank" rel="noopener" data-demo-open hidden>
                 <svg aria-hidden="true" class="icon"><use href="#i-external"/></svg>
                 <span data-i18n="demo.open">Open in a new tab</span>
@@ -366,7 +353,7 @@
         <img src="brand/stacked-light.svg" width="896" height="226" loading="lazy" alt="GetContext() // Git client for AI-assisted development.">
       </picture>
       <nav class="foot-nav" aria-label="Project links" data-i18n-attr="aria-label:nav.project">
-        <a href="https://github.com/Shilo/GetContext" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="hero.source">Source code</a>
+        <a href="https://github.com/Shilo/GetContext" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.source">Source code</a>
         <a href="https://github.com/Shilo/GetContext/releases" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.releases">Releases</a>
         <a href="https://github.com/Shilo/GetContext/issues" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.issues">Issues</a>
         <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.license">MIT license</a>
