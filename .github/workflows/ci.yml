@@ -75,13 +75,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      # The runner's TEMP is an 8.3 short path (C:\Users\RUNNER~1\...), which cleanup's exact-path checks refuse.
-      - name: Use a full-length temp folder
-        if: runner.os == 'Windows'
-        shell: pwsh
+      # The default temp folders don't name themselves exactly: Windows' is an 8.3 short path
+      # (C:\Users\RUNNER~1\...), and macOS' is under /var, a symlink to /private/var. The app's
+      # exact-path checks refuse both, so the tests use the runner's own temp folder.
+      - name: Use a plain temp folder
+        if: runner.os != 'Linux'
+        shell: bash
         run: |
-          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
-          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Install Linux build and test dependencies
         if: runner.os == 'Linux'
         run: |
