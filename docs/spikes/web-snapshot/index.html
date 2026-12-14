@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <title>GetContext snapshot review (prototype)</title>
+    <style>
+      #intake { max-width: 40rem; margin: 12vh auto; padding: 0 1.5rem; font: 15px/1.5 system-ui, sans-serif; }
+      #intake code { display: block; padding: 0.75rem; overflow-x: auto; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 6px; }
+      #intake .problem { color: #b3261e; }
+    </style>
+  </head>
+  <body>
+    <div id="intake" hidden>
+      <h1>Review your own work</h1>
+      <p>Your own Git writes one snapshot file. This page only displays it, and sends it nowhere.</p>
+      <code>git -c "alias.snap=!sh snap.sh" snap C:/your/code &gt; snapshot.txt</code>
+      <p>Then drop <b>snapshot.txt</b> anywhere on this page, paste its text, or choose it:</p>
+      <input type="file" accept=".txt,text/plain" />
+      <p class="problem" role="alert"></p>
+    </div>
+    <div id="app"></div>
+    <noscript>This page needs JavaScript.</noscript>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

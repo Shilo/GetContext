@@ -13,6 +13,7 @@ These are the throwaway scripts behind the measured numbers in the research docs
 | `diff-viewer/` | Unified diff fidelity, search, selection, scroll and asset sizes | [Viewer bake-off](diff-viewer/README.md) |
 | `ai-commit/` | Synthetic commit-message generation, tool isolation and timing | [CLI spike](ai-commit/README.md) |
 | `redesign/` | Checkout inventory and recency, session-title coverage, the Git mechanics behind continuous review, and the CLIs for AI-written pull requests and review. Has its own [README](redesign/README.md). | [research/10 §6](../research/10-redesign-research.md) |
+| `web-snapshot/` | Whether the real interface can show a real review in a browser from a snapshot the user's own Git writes. Has its own [README](web-snapshot/README.md). Snapshots stay in an ignored `out/` folder. | [research/18 §12.3](../research/18-web-version.md#123-the-route-that-gets-closest-git-is-the-helper) |
 | `cleanup/fixture.ps1` | Junction, held file, ignored data, partial removal, squash and sizing on NTFS | [Windows safety spike](cleanup/WINDOWS-SAFETY.md) |
 
 **Safety:** the original research scripts perform read-only Git queries. New Phase 0 scripts that exercise writes or deletion create fresh temporary fixture repositories and keep their experiments inside those fixtures. The individual docs describe paths and behavior.

@@ -1,0 +1,2 @@
+# Snapshots hold source code from the scanned repositories. Never commit them.
+out/

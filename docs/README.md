@@ -19,6 +19,7 @@ The Windows app is in integration and hardening. Start with the [user guide](../
 | [Parallel review research](research/12-parallel-review.md) | Primary sources and product decisions behind the review update |
 | [Work-first research](research/10-redesign-research.md) | Earlier product and workflow evidence following the [challenge round](research/09-challenge-round.md) |
 | [Remote environments](research/11-remote-environments.md) | Deferred indefinitely |
+| [The app as a website](research/18-web-version.md) | Research spike: what a static page on GitHub Pages can and cannot do, how existing web Git tools reach a repository, and the one route that gives a review-only web edition |
 | [research/01-competitive-landscape.md](research/01-competitive-landscape.md) | About 25 Git GUIs and AI-era tools, a comparison matrix, gaps, patterns to steal |
 | [research/02-ai-workflow.md](research/02-ai-workflow.md) | How Claude Code, Codex, Cursor, T3 and others use git; measured data from this machine. *Partly superseded; see its banner* |
 | [research/03-app-shell-and-frontend.md](research/03-app-shell-and-frontend.md) | Tauri vs Electron vs native; web-only feasibility; Svelte; the diff and highlighting stack; bundle sizes; packaging |

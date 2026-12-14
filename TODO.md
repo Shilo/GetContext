@@ -52,7 +52,7 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] A file heading shortens the file name while its three hover tools, invisible until hovered, still hold 88 px. The page's "Changed" capture shows it (`src/lib/mon…`).
 - [ ] The live demo cannot follow a theme change without restarting, because the app reads its theme once at startup.
 - [ ] The demo's first screen fetches about 930 kB compressed. It loads only after a click, but the diff viewer is the bulk of it.
-- [ ] A web version of the whole app is not viable ([research 18](docs/research/18-web-version.md)). After the first release, decide whether to test demand for a "paste or drop your own diff" mode in the demo with a vote link, before writing any code ([§8](docs/research/18-web-version.md#8-recommendation)).
+- [ ] A web version of the whole app is not viable ([research 18](docs/research/18-web-version.md)). After the first release, decide whether to test demand for reviewing your own work in the browser with a vote link, before writing any code ([§8](docs/research/18-web-version.md#8-recommendation)). If it is built, use the snapshot route, where the user's own `git` writes one file and the page only displays it ([§12.3](docs/research/18-web-version.md#123-the-route-that-gets-closest-git-is-the-helper)). A [throwaway prototype](docs/spikes/web-snapshot/README.md) showed the route works end to end and what a real version must change.
 
 ## Performance budgets
 

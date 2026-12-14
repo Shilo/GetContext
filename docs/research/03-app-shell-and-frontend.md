@@ -102,6 +102,8 @@ Be honest in product messaging: on Windows, idle RAM is about Electron-class. Li
 
 ## 2. Web-based feasibility
 
+*[Research 18](18-web-version.md) (2026-12-13) checks the pure-browser row in depth and reaches the same verdict.*
+
 | Approach | What works | Blockers | Verdict |
 |---|---|---|---|
 | **Pure browser / PWA** (File System Access API + isomorphic-git) | Read-only browsing of small repos in Chromium | `showDirectoryPicker` is **Chromium-only**. Firefox's vendor position is negative and Safari opposes it on security grounds [verified, https://caniuse.com/mdn-api_window_showdirectorypicker]. Permission must be re-granted per directory or session, and you can't silently auto-discover repos under parent folders. isomorphic-git has **no worktree, rebase or submodule commands** [verified, https://isomorphic-git.org/docs/en/alphabetic], **no SSH**, and needs a **CORS proxy** for every push/pull because Git hosts send no CORS headers [verified, https://www.npmjs.com/package/@isomorphic-git/cors-proxy]. Pure-JS packfile and index handling is slow on large repos. It can't use the user's git config, credential helper or hooks, and it can't watch the file system. | **Not viable** |
