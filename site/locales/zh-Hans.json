@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · 面向 AI 辅助开发的 Git 客户端",
+    "description": "面向 AI 辅助开发的 Git 客户端。跨仓库审查改动，把审查笔记变成 AI 提示词，一键用 AI 提交，并清理过时的分支和工作树。"
+  },
+  "nav": {
+    "skip": "跳到正文",
+    "home": "GetContext 首页",
+    "sections": "章节",
+    "download": "下载",
+    "language": "语言",
+    "automatic": "自动",
+    "source": "GitHub 上的源代码",
+    "project": "项目链接"
+  },
+  "theme": {
+    "dark": "切换到深色主题",
+    "light": "切换到浅色主题"
+  },
+  "hero": {
+    "title": "面向 AI 辅助开发的 Git 客户端。",
+    "lede": "跨仓库审查改动，把审查笔记变成 AI 提示词，一键用 AI 提交，并清理过时的分支和工作树。",
+    "source": "源代码",
+    "free": "免费开源",
+    "soon": "Windows 安装程序即将推出"
+  },
+  "demo": {
+    "try": "试用在线演示",
+    "idle": "真实界面，运行在示例数据上。",
+    "live": "在线演示：示例数据和预设的 AI 回复。这里的操作不会触及你的磁盘。",
+    "open": "在新标签页中打开",
+    "close": "关闭演示",
+    "starting": "正在启动演示…",
+    "frame": "使用示例数据的 GetContext 在线演示"
+  },
+  "shots": {
+    "review": "GetContext 将一个智能体工作树作为一份连续的 diff 进行审查。",
+    "workReview": "“To review”列表：来自三个仓库的智能体工作树，各自显示未读文件数。",
+    "workUncommitted": "“Uncommitted”列表：同样的仓库，每个文件夹显示其本地文件数。",
+    "marks": "一个已审查的文件再次被修改，标记为“Changed”，只显示审查后新增的五行。",
+    "prompt": "一条可复制给 Claude 的提示词：两条审查笔记，各附文件、行号和所指的代码。",
+    "commit": "一键之后的已审查分支：一个由 Claude Code 撰写提交信息的新提交，可以编辑或撤销，还有推送和创建拉取请求的按钮。",
+    "cleanup": "两个已合并的工作树被选中待删除，各附可安全删除的原因，以及一个用于检查所选项的按钮。"
+  },
+  "features": {
+    "title": "功能"
+  },
+  "work": {
+    "title": "所有智能体的工作，一个列表看全",
+    "body": "选择你的代码文件夹，所有有待审查或待提交改动的仓库和智能体工作树都会显示出来。",
+    "review": "最近 3 天的未读改动。",
+    "uncommitted": "任意时间的本地改动，审查后也算。"
+  },
+  "marks": {
+    "title": "审查一次，之后只看新改动",
+    "body": "把文件标记为已审查。智能体再次修改它时，它会重新出现，只显示新增的行。"
+  },
+  "prompt": {
+    "title": "把审查笔记变成一条提示词",
+    "body": "点击一行，写下笔记，再把一条提示词粘贴回你的智能体。"
+  },
+  "commit": {
+    "title": "一键用 AI 提交",
+    "body": "AI 撰写提交信息并提交，可撤销。还能帮你起草 GitHub 拉取请求。"
+  },
+  "cleanup": {
+    "title": "清理过时的分支和工作树",
+    "body": "只读扫描会找出已合并、过时的工作。删除哪些由你决定。"
+  },
+  "principles": {
+    "title": "与你的智能体并肩工作，而不是取代它们"
+  },
+  "rules": {
+    "click": {
+      "title": "不点击，就不会有任何改变",
+      "body": "写入、推送、删除或 AI 请求都不会自动发生。"
+    },
+    "ai": {
+      "title": "自带 AI",
+      "body": "Claude Code、Codex、OpenCode，或保存在 Windows Credential Manager 中的 DeepSeek 或 OpenAI API 密钥。"
+    }
+  },
+  "download": {
+    "title": "下载 GetContext",
+    "note": "需要 Windows 11+ 和 Git。",
+    "soon": "安装程序即将推出",
+    "build": "从源代码构建",
+    "planned": "计划中",
+    "button": "下载",
+    "for": "下载 {platform} 版",
+    "available": "支持 {platforms}",
+    "latest": "在 GitHub 上查看最新版本",
+    "releases": "GitHub 上的发布版本",
+    "help": {
+      "title": "Windows 提示已保护你的电脑？",
+      "body": "GetContext 是新应用，安装程序尚未进行代码签名，所以首次运行时 SmartScreen 可能会发出警告。请选择“更多信息”，然后选择“仍要运行”。",
+      "build": "或者从源代码构建"
+    }
+  },
+  "foot": {
+    "releases": "发布版本",
+    "issues": "问题反馈",
+    "license": "MIT 许可证",
+    "legal": "© 2026 Shilo。GetContext 是独立项目，与它所支持的 AI 工具的开发商均无关联。"
+  }
+}

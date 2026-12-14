@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · Git-Client für KI-gestützte Entwicklung",
+    "description": "Git-Client für KI-gestützte Entwicklung. Prüfe Änderungen über Repos hinweg, mach aus Review-Notizen KI-Prompts, committe mit KI per Klick und räume alte Branches und Worktrees auf."
+  },
+  "nav": {
+    "skip": "Zum Inhalt springen",
+    "home": "GetContext-Startseite",
+    "sections": "Abschnitte",
+    "download": "Download",
+    "language": "Sprache",
+    "automatic": "Automatisch",
+    "source": "Quellcode auf GitHub",
+    "project": "Projektlinks"
+  },
+  "theme": {
+    "dark": "Zum dunklen Design wechseln",
+    "light": "Zum hellen Design wechseln"
+  },
+  "hero": {
+    "title": "Git-Client für KI-gestützte Entwicklung.",
+    "lede": "Prüfe Änderungen über Repos hinweg, mach aus Review-Notizen KI-Prompts, committe mit KI per Klick und räume alte Branches und Worktrees auf.",
+    "source": "Quellcode",
+    "free": "Kostenlos und Open Source",
+    "soon": "Windows-Installer kommt bald"
+  },
+  "demo": {
+    "try": "Live-Demo testen",
+    "idle": "Die echte Oberfläche, mit Beispieldaten.",
+    "live": "Live-Demo: Beispieldaten und vorgefertigte KI-Antworten. Nichts hier greift auf deine Festplatte zu.",
+    "open": "In neuem Tab öffnen",
+    "close": "Demo schließen",
+    "starting": "Demo wird gestartet…",
+    "frame": "Live-Demo von GetContext mit Beispieldaten"
+  },
+  "shots": {
+    "review": "GetContext prüft einen Agent-Worktree als einen durchgehenden Diff.",
+    "workReview": "Die Liste „To review“: Agent-Worktrees aus drei Repositorys, jeweils mit der Zahl ungelesener Dateien.",
+    "workUncommitted": "Die Liste „Uncommitted“: dieselben Repositorys, jeder Ordner mit der Zahl lokaler Dateien.",
+    "marks": "Eine geprüfte Datei, die sich erneut geändert hat, als „Changed“ markiert und nur mit den fünf seit dem Review hinzugefügten Zeilen.",
+    "prompt": "Ein Prompt zum Kopieren für Claude: zwei Review-Notizen, jeweils mit Datei, Zeilennummer und dem betroffenen Code.",
+    "commit": "Ein geprüfter Branch nach einem Klick: ein neuer Commit mit einer von Claude Code entworfenen Nachricht, Optionen zum Bearbeiten oder Rückgängigmachen und Buttons zum Pushen und Öffnen eines Pull Requests.",
+    "cleanup": "Zwei gemergte Worktrees, zum Entfernen ausgewählt, jeweils mit dem Grund, warum das sicher ist, und ein Button, um die Auswahl zu prüfen."
+  },
+  "features": {
+    "title": "Funktionen"
+  },
+  "work": {
+    "title": "Die Arbeit aller Agenten in einer Liste",
+    "body": "Wähle deinen Code-Ordner. Jedes Repo und jeder Agent-Worktree mit Änderungen zum Prüfen oder Committen taucht auf.",
+    "review": "Ungelesene Änderungen der letzten 3 Tage.",
+    "uncommitted": "Lokale Änderungen jeden Alters, auch nach dem Review."
+  },
+  "marks": {
+    "title": "Einmal prüfen, dann nur Neues",
+    "body": "Markiere eine Datei als geprüft. Ändert dein Agent sie erneut, kommt sie nur mit den neuen Zeilen zurück."
+  },
+  "prompt": {
+    "title": "Aus Review-Notizen ein Prompt",
+    "body": "Klick auf eine Zeile, schreib eine Notiz, füg einen einzigen Prompt bei deinem Agenten ein."
+  },
+  "commit": {
+    "title": "Commit mit KI per Klick",
+    "body": "Die KI schreibt die Nachricht und committet, mit Undo. Sie entwirft auch deine GitHub Pull Requests."
+  },
+  "cleanup": {
+    "title": "Alte Branches und Worktrees aufräumen",
+    "body": "Ein Scan ohne Schreibzugriff findet gemergte, alte Arbeit. Du wählst, was wegkommt."
+  },
+  "principles": {
+    "title": "Neben deinen Agenten, nicht an ihrer Stelle"
+  },
+  "rules": {
+    "click": {
+      "title": "Nichts ändert sich ohne deinen Klick",
+      "body": "Schreiben, Push, Löschen oder KI-Anfragen passieren nie von selbst."
+    },
+    "ai": {
+      "title": "Deine eigene KI",
+      "body": "Claude Code, Codex, OpenCode oder ein DeepSeek- oder OpenAI-API-Schlüssel, gespeichert im Windows Credential Manager."
+    }
+  },
+  "download": {
+    "title": "GetContext herunterladen",
+    "note": "Benötigt Windows 11+ und Git.",
+    "soon": "Installer kommt bald",
+    "build": "Aus dem Quellcode bauen",
+    "planned": "Geplant",
+    "button": "Download",
+    "for": "Download für {platform}",
+    "available": "Verfügbar für {platforms}",
+    "latest": "Den neuesten Build gibt es auf GitHub",
+    "releases": "Releases auf GitHub",
+    "help": {
+      "title": "„Der Computer wurde durch Windows geschützt“?",
+      "body": "GetContext ist neu und der Installer noch nicht signiert, daher kann SmartScreen beim ersten Start warnen. Wähle „Weitere Informationen“ und dann „Trotzdem ausführen“.",
+      "build": "Oder bau es aus dem Quellcode"
+    }
+  },
+  "foot": {
+    "releases": "Releases",
+    "issues": "Issues",
+    "license": "MIT-Lizenz",
+    "legal": "© 2026 Shilo. GetContext ist unabhängig und steht in keiner Verbindung zu den Herstellern der KI-Tools, mit denen es arbeitet."
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · Cliente Git para desarrollo con IA",
+    "description": "Cliente Git para desarrollo con IA. Revisa cambios en varios repos, convierte notas de revisión en prompts para IA, haz commit con IA en un clic y limpia ramas y worktrees obsoletos."
+  },
+  "nav": {
+    "skip": "Saltar al contenido",
+    "home": "Inicio de GetContext",
+    "sections": "Secciones",
+    "download": "Descargar",
+    "language": "Idioma",
+    "automatic": "Automático",
+    "source": "Código fuente en GitHub",
+    "project": "Enlaces del proyecto"
+  },
+  "theme": {
+    "dark": "Cambiar al tema oscuro",
+    "light": "Cambiar al tema claro"
+  },
+  "hero": {
+    "title": "Cliente Git para desarrollo con IA.",
+    "lede": "Revisa cambios en varios repos, convierte notas de revisión en prompts para IA, haz commit con IA en un clic y limpia ramas y worktrees obsoletos.",
+    "source": "Código fuente",
+    "free": "Gratis y de código abierto",
+    "soon": "Instalador para Windows próximamente"
+  },
+  "demo": {
+    "try": "Prueba la demo en vivo",
+    "idle": "La interfaz real, con datos de ejemplo.",
+    "live": "Demo en vivo: datos de ejemplo y respuestas de IA simuladas. Nada de esto toca tu disco.",
+    "open": "Abrir en una pestaña nueva",
+    "close": "Cerrar demo",
+    "starting": "Iniciando la demo…",
+    "frame": "Demo en vivo de GetContext con datos de ejemplo"
+  },
+  "shots": {
+    "review": "GetContext revisando el worktree de un agente como un único diff continuo.",
+    "workReview": "La lista «To review»: worktrees de agentes de tres repositorios, cada uno con su número de archivos sin leer.",
+    "workUncommitted": "La lista «Uncommitted»: los mismos repositorios, cada carpeta con su número de archivos locales.",
+    "marks": "Un archivo revisado que volvió a cambiar, marcado como «Changed» y mostrando solo las cinco líneas añadidas desde la revisión.",
+    "prompt": "Un prompt listo para copiar para Claude: dos notas de revisión, cada una con su archivo, número de línea y el código al que se refiere.",
+    "commit": "Una rama revisada tras un clic: un nuevo commit con un mensaje redactado por Claude Code, opciones para editarlo o deshacerlo y botones para hacer push y abrir un pull request.",
+    "cleanup": "Dos worktrees fusionados seleccionados para eliminar, cada uno con el motivo por el que es seguro, y un botón para revisar la selección."
+  },
+  "features": {
+    "title": "Funciones"
+  },
+  "work": {
+    "title": "El trabajo de cada agente en una lista",
+    "body": "Elige tu carpeta de código y aparecerán todos los repos y worktrees de agente con cambios por revisar o sin commit.",
+    "review": "Cambios sin leer de los últimos 3 días.",
+    "uncommitted": "Ediciones locales de cualquier antigüedad, incluso tras revisarlas."
+  },
+  "marks": {
+    "title": "Revisa una vez, luego solo los cambios",
+    "body": "Marca un archivo como revisado. Si tu agente lo vuelve a editar, vuelve a aparecer con solo las líneas nuevas."
+  },
+  "prompt": {
+    "title": "Convierte tus notas en un prompt",
+    "body": "Haz clic en una línea, escribe una nota y pega un solo prompt de vuelta a tu agente."
+  },
+  "commit": {
+    "title": "Haz commit con IA en un clic",
+    "body": "La IA escribe el mensaje y hace el commit, con opción de deshacer. También redacta tus pull requests de GitHub."
+  },
+  "cleanup": {
+    "title": "Limpia ramas y worktrees obsoletos",
+    "body": "Un análisis de solo lectura encuentra trabajo fusionado y obsoleto. Tú eliges qué se va."
+  },
+  "principles": {
+    "title": "Trabaja junto a tus agentes, no en su lugar"
+  },
+  "rules": {
+    "click": {
+      "title": "Nada cambia sin tu clic",
+      "body": "Ninguna escritura, push, eliminación o solicitud a la IA ocurre por sí sola."
+    },
+    "ai": {
+      "title": "Usa tu propia IA",
+      "body": "Claude Code, Codex, OpenCode o una clave de API de DeepSeek u OpenAI guardada en Windows Credential Manager."
+    }
+  },
+  "download": {
+    "title": "Descarga GetContext",
+    "note": "Requiere Windows 11+ y Git.",
+    "soon": "Instalador próximamente",
+    "build": "Compilar desde el código",
+    "planned": "Previsto",
+    "button": "Descargar",
+    "for": "Descargar para {platform}",
+    "available": "Disponible para {platforms}",
+    "latest": "Consulta la última versión en GitHub",
+    "releases": "Releases en GitHub",
+    "help": {
+      "title": "¿Windows dice que protegió tu PC?",
+      "body": "GetContext es nuevo y su instalador aún no tiene firma de código, así que SmartScreen puede avisar en la primera ejecución. Elige «Más información» y luego «Ejecutar de todas formas».",
+      "build": "O compílalo desde el código fuente"
+    }
+  },
+  "foot": {
+    "releases": "Releases",
+    "issues": "Issues",
+    "license": "Licencia MIT",
+    "legal": "© 2026 Shilo. GetContext es independiente y no está afiliado a los creadores de las herramientas de IA con las que funciona."
+  }
+}

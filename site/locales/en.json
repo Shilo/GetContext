@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · Git client for AI-assisted development",
+    "description": "Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees."
+  },
+  "nav": {
+    "skip": "Skip to content",
+    "home": "GetContext home",
+    "sections": "Sections",
+    "download": "Download",
+    "language": "Language",
+    "automatic": "Automatic",
+    "source": "Source code on GitHub",
+    "project": "Project links"
+  },
+  "theme": {
+    "dark": "Switch to dark theme",
+    "light": "Switch to light theme"
+  },
+  "hero": {
+    "title": "Git client for AI-assisted development.",
+    "lede": "Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
+    "source": "Source code",
+    "free": "Free and open source",
+    "soon": "Windows installer coming soon"
+  },
+  "demo": {
+    "try": "Try the live demo",
+    "idle": "The real interface, running on sample data.",
+    "live": "Live demo: sample data and scripted AI replies. Nothing here touches your disk.",
+    "open": "Open in a new tab",
+    "close": "Close demo",
+    "starting": "Starting the demo…",
+    "frame": "GetContext live demo with sample data"
+  },
+  "shots": {
+    "review": "GetContext reviewing an agent worktree as one continuous diff.",
+    "workReview": "The To review list: agent worktrees from three repositories, each with its count of unread files.",
+    "workUncommitted": "The Uncommitted list: the same repositories, each folder with its count of local files.",
+    "marks": "A reviewed file that changed again, marked Changed and showing only the five lines added since the review.",
+    "prompt": "A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.",
+    "commit": "A reviewed branch after one click: a new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request.",
+    "cleanup": "Two merged worktrees selected for removal, each with the reason it is safe, and a button to review the selection."
+  },
+  "features": {
+    "title": "Features"
+  },
+  "work": {
+    "title": "Every agent's work in one list",
+    "body": "Point it at your code folder. Every repo and agent worktree with changes to review or commit shows up.",
+    "review": "Unread changes from the last 3 days.",
+    "uncommitted": "Local edits of any age, even after review."
+  },
+  "marks": {
+    "title": "Review once, then only what changed",
+    "body": "Mark a file reviewed. If your agent edits it again, it comes back with just the new lines."
+  },
+  "prompt": {
+    "title": "Turn review notes into one prompt",
+    "body": "Click a line, write a note, paste one prompt back to your agent."
+  },
+  "commit": {
+    "title": "Commit with AI in one click",
+    "body": "AI writes the message and commits, with undo. It drafts your GitHub pull requests too."
+  },
+  "cleanup": {
+    "title": "Clean up stale branches and worktrees",
+    "body": "A read-only scan finds merged, stale work. You pick what goes."
+  },
+  "principles": {
+    "title": "Works beside your agents, not instead of them"
+  },
+  "rules": {
+    "click": {
+      "title": "Nothing changes without your click",
+      "body": "No write, push, delete or AI request happens on its own."
+    },
+    "ai": {
+      "title": "Bring your own AI",
+      "body": "Claude Code, Codex, OpenCode, or a DeepSeek or OpenAI API key stored in Windows Credential Manager."
+    }
+  },
+  "download": {
+    "title": "Download GetContext",
+    "note": "Needs Windows 11+ and Git.",
+    "soon": "Installer coming soon",
+    "build": "Build from source",
+    "planned": "Planned",
+    "button": "Download",
+    "for": "Download for {platform}",
+    "available": "Available for {platforms}",
+    "latest": "See GitHub for the latest build",
+    "releases": "Releases on GitHub",
+    "help": {
+      "title": "Windows says it protected your PC?",
+      "body": "GetContext is new and its installer is not code signed yet, so SmartScreen may warn on the first run. Choose \"More info\", then \"Run anyway\".",
+      "build": "Or build it from source"
+    }
+  },
+  "foot": {
+    "releases": "Releases",
+    "issues": "Issues",
+    "license": "MIT license",
+    "legal": "© 2026 Shilo. GetContext is independent and not affiliated with the makers of the AI tools it works with."
+  }
+}

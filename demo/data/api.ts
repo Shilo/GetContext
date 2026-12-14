@@ -270,6 +270,20 @@ once; the storefront shows "Too many orders. Try again shortly."
 Counts live in memory, so each API instance limits on its own.
 `;
 
+const healthRoute = `import type { ServerResponse } from 'node:http';
+import { sql } from '../db.ts';
+
+/** Answers 200 while the database does, and 503 when it does not. */
+export async function health(response: ServerResponse) {
+  try {
+    await sql\`select 1\`;
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"status":"ok"}');
+  } catch {
+    response.writeHead(503, { 'Content-Type': 'application/json' }).end('{"status":"down"}');
+  }
+}
+`;
+
 const configWithLogs = files['src/config.ts'].replace(`  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',`,
   `  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   logLevel: (process.env.LOG_LEVEL ?? 'info') as 'debug' | 'info' | 'warn' | 'error',`);
@@ -344,6 +358,14 @@ server reads in the README.`,
   addCheckout(repository, {
     id: 'api-healthcheck', path: 'C:\\Users\\dev\\.t3\\worktrees\\api\\healthcheck', branch: 't3/healthcheck', tool: 't3',
     head: main, fork: main, base: 'main', lastChanged: daysAgo(3.5),
+    // Older than the To review list reaches, so this one shows only under Uncommitted.
+    working: { 'src/routes/health.ts': healthRoute }, untracked: ['src/routes/health.ts'],
+    ai: {
+      findings: [],
+      walk: [{ path: 'src/routes/health.ts', why: 'One route: 200 while the database answers, 503 when it does not.' }],
+      commit: 'feat(health): add a health check route',
+      pullRequest: 'Add a health check\n\nAnswers 200 while the database does, and 503 when it does not.',
+    },
   });
   addCheckout(repository, {
     id: 'api-retry-queue', path: 'D:\\worktrees\\api\\retry-queue', branch: 'fix/retry-queue', tool: null,

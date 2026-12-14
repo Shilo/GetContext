@@ -1,6 +1,6 @@
 // Builds and previews the GetContext website (https://shilo.github.io/GetContext/).
 //
-//   node scripts/site.mjs build   Assemble _site/: the page, brand files and the live demo.
+//   node scripts/site.mjs build   Assemble _site/: the page, brand files, language module and the live demo.
 //   node scripts/site.mjs serve   Preview at http://localhost:4173/GetContext/ (page edits show on reload).
 //
 // GitHub Pages serves the site under /GetContext/, so the preview uses the same sub-path.
@@ -10,18 +10,42 @@ import { cpSync, createReadStream, existsSync, mkdirSync, rmSync, statSync } fro
 import { createServer } from 'node:http';
 import { basename, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build as bundle } from 'vite';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const out = join(root, '_site');
 const BASE = '/GetContext/';
 
-function build() {
+// The language module: scripts/site-i18n.js and the whisper-i18n library as one small file. The page
+// fetches it only for a reader who needs a language other than English.
+async function buildLanguages() {
+  await bundle({
+    configFile: false,
+    root,
+    logLevel: 'warn',
+    publicDir: false,
+    build: {
+      outDir: join(out, 'assets'),
+      emptyOutDir: false,
+      target: 'es2022',
+      minify: true,
+      rollupOptions: {
+        input: join(root, 'scripts', 'site-i18n.js'),
+        preserveEntrySignatures: 'strict',
+        output: { format: 'es', entryFileNames: 'i18n.js' },
+      },
+    },
+  });
+}
+
+async function build() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  // Provenance notes beside the captures (*.webp.json) are tooling files, not part of the site.
-  cpSync(join(root, 'site'), out, { recursive: true, filter: (path) => !path.endsWith('.webp.json') });
+  // Provenance notes beside the captures (*.webp.json) and notes for translators and the page's test are not part of the site.
+  cpSync(join(root, 'site'), out, { recursive: true, filter: (path) => !/\.webp\.json$|\.md$|\.test\.ts$/.test(path) });
   cpSync(join(root, 'public', 'brand'), join(out, 'brand'), { recursive: true });
   cpSync(join(root, 'public', 'og.png'), join(out, 'og.png'));
+  await buildLanguages();
   // The demo is the real interface with sample data. Vite writes it to _site/demo.
   const vite = join(root, 'node_modules', 'vite', 'bin', 'vite.js');
   const result = spawnSync(process.execPath, [vite, 'build', '--config', 'vite.demo.config.ts'], { cwd: root, stdio: 'inherit' });
@@ -92,7 +116,7 @@ function serve() {
 }
 
 const command = process.argv[2];
-if (command === 'build') build();
+if (command === 'build') await build();
 else if (command === 'serve') serve();
 else {
   console.error('Usage: node scripts/site.mjs build | serve [--built]');

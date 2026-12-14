@@ -15,7 +15,9 @@
     "tauri": "tauri",
     "site:build": "node scripts/site.mjs build",
     "site:serve": "node scripts/site.mjs serve",
-    "site:shots": "node scripts/site-shots.mjs"
+    "site:shots": "node scripts/site-shots.mjs",
+    "site:smoke": "node scripts/site-smoke.mjs",
+    "site:locales": "whisper-i18n check"
   },
   "dependencies": {
     "@lucide/svelte": "1.84.0",
@@ -31,6 +33,11 @@
     "svelte-check": "4.7.9",
     "typescript": "6.0.3",
     "vite": "8.4.0",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "whisper-i18n": "3.0.4"
+  },
+  "whisper-i18n": {
+    "locales": "site/locales",
+    "source": "en"
   }
 }

@@ -8,7 +8,11 @@ on:
       - 'demo/**'
       - 'src/**'
       - 'scripts/site.mjs'
+      - 'scripts/site-i18n.js'
+      - 'scripts/site-smoke.mjs'
       - 'vite.demo.config.ts'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
       - 'package.json'
       - 'package-lock.json'
       - 'svelte.config.js'
@@ -35,8 +39,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Vite neither type checks nor runs the demo, so these stop a publish when the app and demo drift apart.
+      - run: npm run check
+      - run: npm test
+      # Every language file has the same keys and placeholders as the English one.
+      - run: npm run site:locales
       # Assembles _site: the page, the brand files and the live demo built from src/.
       - run: npm run site:build
+      # Opens the built demo, and the page in another language, in a headless browser. Fails on any page error.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run site:smoke
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

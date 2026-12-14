@@ -1,4 +1,4 @@
-// GetContext website: theme switch, in-place live demo and release-aware downloads.
+// GetContext website: theme switch, languages, in-place live demo and release-aware downloads.
 (() => {
   'use strict';
 
@@ -13,6 +13,108 @@
   const currentTheme = () => forcedTheme() ?? systemTheme();
 
   const demoUrl = (theme) => `demo/?theme=${theme}`;
+
+  // ---- Language -------------------------------------------------------------
+
+  // English is the page as written. Any other language loads on demand (assets/i18n.js and one file
+  // from locales/), so a reader of English downloads neither. Text this script writes is listed here
+  // and again in site/locales/en.json; the rest is read from the markup before anything changes it.
+  const LOCALE_KEY = 'getcontext-locale';
+  const english = {
+    'theme.dark': 'Switch to dark theme',
+    'theme.light': 'Switch to light theme',
+    'demo.starting': 'Starting the demo…',
+    'demo.frame': 'GetContext live demo with sample data',
+    'download.for': 'Download for {platform}',
+    'download.available': 'Available for {platforms}',
+    'download.latest': 'See GitHub for the latest build',
+    'download.releases': 'Releases on GitHub',
+  };
+  for (const element of document.querySelectorAll('[data-i18n]')) english[element.dataset.i18n] = element.textContent;
+  for (const element of document.querySelectorAll('[data-i18n-attr]')) {
+    for (const pair of element.dataset.i18nAttr.split(';')) {
+      const [name, key] = pair.split(':');
+      english[key] = element.getAttribute(name);
+    }
+  }
+
+  let language = null; // The language module, once a reader needs more than English.
+  let languageLoading = null;
+  let picking = false; // A choice from the menu is on its way, so the menu keeps showing it.
+  let renderDownloads = null; // Draws the download buttons again, once GitHub has answered.
+  const text = (key, values = {}) =>
+    language ? language.t(key, values) : english[key].replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+
+  const languageMenu = document.querySelector('[data-language-select]');
+
+  function storedLocale() {
+    try {
+      return localStorage.getItem(LOCALE_KEY) ?? '';
+    } catch (error) {
+      return ''; // Storage can be blocked. The page then follows the browser's language.
+    }
+  }
+
+  function syncLanguageMenu() {
+    if (!languageMenu || picking) return;
+    // Before the module loads the page is in English: asked for in the address, chosen earlier, or the browser's.
+    const chosen = language ? language.choice() : root.dataset.localeAsked || storedLocale();
+    languageMenu.value = [...languageMenu.options].some((option) => option.value === chosen) ? chosen : '';
+  }
+
+  // Runs after every change of language: the module has rewritten the marked text, this script's own follows.
+  function renderLanguage() {
+    applyTheme();
+    if (stage) setStage(stage.dataset.state);
+    if (demoFrame) demoFrame.title = text('demo.frame');
+    renderDownloads?.();
+    syncLanguageMenu();
+  }
+
+  // Resolves to the module as soon as it has started, so a choice from the menu need not wait for
+  // the first language to finish loading.
+  function loadLanguage() {
+    if (languageLoading) return languageLoading;
+    // The page may be waiting, hidden, for its first language. It shows once that is in place, or failed.
+    const show = () => { delete root.dataset.i18nPending; };
+    languageLoading = import('./i18n.js').then((module) => {
+      const asked = root.dataset.localeAsked ?? '';
+      language = module.start({ english, storageKey: LOCALE_KEY, asked, render: renderLanguage });
+      language.ready.then(show, show);
+      return language;
+    });
+    // A failed download leaves the page in English, and a later choice may try again.
+    languageLoading.catch(() => {
+      languageLoading = null;
+      show();
+    });
+    return languageLoading;
+  }
+
+  languageMenu?.addEventListener('change', async () => {
+    const locale = languageMenu.value;
+    // A choice made here replaces a language named in the address.
+    delete root.dataset.localeAsked;
+    const url = new URL(location.href);
+    if (url.searchParams.has('lang')) {
+      url.searchParams.delete('lang');
+      history.replaceState(null, '', url);
+    }
+    picking = true;
+    try {
+      await (await loadLanguage()).pick(locale);
+    } catch (error) {
+      // The language could not be downloaded. The menu goes back to what the page shows.
+    }
+    // A newer choice may have started while this one loaded. The menu follows the page once none is left.
+    picking = languageMenu.value !== locale;
+    syncLanguageMenu();
+  });
+  if (languageMenu) {
+    syncLanguageMenu();
+    languageMenu.closest('[data-language]').hidden = false; // Hidden in the markup: it needs this script.
+  }
+  if (root.dataset.locale) loadLanguage().catch(() => {});
 
   // ---- Theme ----------------------------------------------------------------
 
@@ -37,9 +139,9 @@
     for (const link of document.querySelectorAll('a[data-demo-start]')) link.href = forced ? demoUrl(forced) : 'demo/';
     themeColors.forEach((meta, index) => { meta.content = forced ? GROUND[forced] : systemColors[index]; });
     if (themeToggle) {
-      const next = currentTheme() === 'dark' ? 'light' : 'dark';
-      themeToggle.setAttribute('aria-label', `Switch to ${next} theme`);
-      themeToggle.title = `Switch to ${next} theme`;
+      const label = text(currentTheme() === 'dark' ? 'theme.light' : 'theme.dark');
+      themeToggle.setAttribute('aria-label', label);
+      themeToggle.title = label;
     }
     syncDemoTheme();
   }
@@ -69,12 +171,12 @@
   const MIN_INLINE_WIDTH = 940;
   const stage = document.querySelector('[data-stage]');
   const stageScreen = stage?.querySelector('[data-stage-screen]');
-  const stageLabel = stage?.querySelector('[data-stage-label]');
+  const stageIdle = stage?.querySelector('[data-stage-idle]');
+  const stageLive = stage?.querySelector('[data-stage-live]');
   const stageStatus = stage?.querySelector('[data-stage-status]');
   const demoStart = stage?.querySelector('[data-demo-bar]');
   const demoOpen = stage?.querySelector('[data-demo-open]');
   const demoExit = stage?.querySelector('[data-demo-exit]');
-  const idleLabel = stageLabel?.textContent ?? '';
   const REVEAL_TIMEOUT_MS = 6000;
   let demoFrame = null;
   let demoTheme = null;
@@ -92,8 +194,10 @@
     demoStart.hidden = live || !demoInBar;
     demoOpen.hidden = !live;
     demoExit.hidden = !live;
-    stageLabel.textContent = live ? 'Live demo: sample data and scripted AI replies. Nothing here touches your disk.' : idleLabel;
-    stageStatus.textContent = state === 'loading' ? 'Starting the demo…' : '';
+    stageIdle.hidden = live;
+    stageLive.hidden = !live;
+    const status = state === 'loading' ? text('demo.starting') : '';
+    if (stageStatus.textContent !== status) stageStatus.textContent = status; // Written once, so it is announced once.
   }
 
   function startDemo(event) {
@@ -105,7 +209,7 @@
     demoTrigger = event.currentTarget;
     demoTheme = wantedDemoTheme();
     demoFrame = document.createElement('iframe');
-    demoFrame.title = 'GetContext live demo with sample data';
+    demoFrame.title = text('demo.frame');
     demoFrame.allow = 'clipboard-write';
     // The demo announces its first painted diff. The timer covers a demo that never does.
     demoFrame.addEventListener('load', () => {
@@ -270,8 +374,10 @@
     return null;
   }
 
-  function setSlotLink(link, label, text, href, primary, icon) {
-    label.textContent = text;
+  // The slot's words now come from this script, so the language module leaves them alone.
+  function setSlotLink(link, label, words, href, primary, icon) {
+    delete label.dataset.i18n;
+    label.textContent = words;
     link.href = href;
     link.classList.toggle('primary', primary);
     link.classList.toggle('bordered', !primary);
@@ -291,8 +397,9 @@
       installers[platform] = installer;
       if (installer) {
         slot.dataset.state = 'available';
+        delete status.dataset.i18n;
         status.textContent = [release.version, formatSize(installer.size), details.requirement].filter(Boolean).join(' · ');
-        setSlotLink(link, label, 'Download', installer.url, true, '#i-download');
+        setSlotLink(link, label, text('download.button'), installer.url, true, '#i-download');
       }
       // Without an installer the slot keeps what the markup says: coming soon, or planned.
     }
@@ -323,14 +430,14 @@
     if (visitor && installers[visitor]) {
       // The visitor's own platform has an installer: the button downloads it.
       primary.href = installers[visitor].url;
-      primaryLabel.textContent = `Download for ${PLATFORMS[visitor].name}`;
-      if (note) note.textContent = `${[PLATFORMS[visitor].requirement, formatSize(installers[visitor].size)].filter(Boolean).join(', ')}.`;
+      primaryLabel.textContent = text('download.for', { platform: PLATFORMS[visitor].name });
+      if (note) note.textContent = [PLATFORMS[visitor].requirement, formatSize(installers[visitor].size)].filter(Boolean).join(', ');
     } else {
       // Another platform, or a phone: show what exists and let the visitor choose below.
       primary.href = '#download';
-      primaryLabel.textContent = 'Download';
+      primaryLabel.textContent = text('download.button');
       const names = available.map((platform) => PLATFORMS[platform].name);
-      if (note) note.textContent = `Available for ${names.join(', ')}.`;
+      if (note) note.textContent = text('download.available', { platforms: names.join(', ') });
     }
     primary.append(version);
   }
@@ -344,10 +451,14 @@
     const label = slot?.querySelector('[data-platform-label]');
     if (!status || !link || !label) return;
     slot.dataset.state = 'unknown';
-    status.textContent = 'See GitHub for the latest build';
-    setSlotLink(link, label, 'Releases on GitHub', RELEASES_URL, false, '#i-external');
+    delete status.dataset.i18n;
+    status.textContent = text('download.latest');
+    setSlotLink(link, label, text('download.releases'), RELEASES_URL, false, '#i-external');
   }
 
   applyTheme();
-  latestRelease().then(showDownloads).catch(showReleasesLink);
+  latestRelease()
+    .then((release) => { renderDownloads = () => showDownloads(release); })
+    .catch(() => { renderDownloads = showReleasesLink; })
+    .then(() => renderDownloads());
 })();

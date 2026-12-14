@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · Klien Git untuk pengembangan berbantuan AI",
+    "description": "Klien Git untuk pengembangan berbantuan AI. Tinjau perubahan di banyak repo, ubah catatan tinjauan jadi prompt AI, commit dengan AI dalam satu klik, dan bersihkan branch serta worktree lama."
+  },
+  "nav": {
+    "skip": "Langsung ke konten",
+    "home": "Beranda GetContext",
+    "sections": "Bagian",
+    "download": "Unduh",
+    "language": "Bahasa",
+    "automatic": "Otomatis",
+    "source": "Kode sumber di GitHub",
+    "project": "Tautan proyek"
+  },
+  "theme": {
+    "dark": "Ganti ke tema gelap",
+    "light": "Ganti ke tema terang"
+  },
+  "hero": {
+    "title": "Klien Git untuk pengembangan berbantuan AI.",
+    "lede": "Tinjau perubahan di banyak repo, ubah catatan tinjauan jadi prompt AI, commit dengan AI dalam satu klik, dan bersihkan branch serta worktree lama.",
+    "source": "Kode sumber",
+    "free": "Gratis dan open source",
+    "soon": "Installer Windows segera hadir"
+  },
+  "demo": {
+    "try": "Coba demo langsung",
+    "idle": "Antarmuka asli, berjalan dengan data contoh.",
+    "live": "Demo langsung: data contoh dan balasan AI yang sudah disiapkan. Tidak ada yang menyentuh disk kamu.",
+    "open": "Buka di tab baru",
+    "close": "Tutup demo",
+    "starting": "Memulai demo…",
+    "frame": "Demo langsung GetContext dengan data contoh"
+  },
+  "shots": {
+    "review": "GetContext meninjau worktree agen sebagai satu diff yang utuh.",
+    "workReview": "Daftar “To review”: worktree agen dari tiga repositori, masing-masing dengan jumlah file yang belum dibaca.",
+    "workUncommitted": "Daftar “Uncommitted”: repositori yang sama, tiap folder dengan jumlah file lokalnya.",
+    "marks": "File yang sudah ditinjau lalu berubah lagi, ditandai “Changed” dan hanya menampilkan lima baris yang ditambahkan sejak ditinjau.",
+    "prompt": "Prompt siap salin untuk Claude: dua catatan tinjauan, masing-masing dengan file, nomor baris, dan kode yang dirujuk.",
+    "commit": "Branch yang sudah ditinjau setelah satu klik: commit baru dengan pesan yang disusun Claude Code, opsi untuk mengedit atau membatalkannya, serta tombol untuk push dan membuka pull request.",
+    "cleanup": "Dua worktree yang sudah di-merge dipilih untuk dihapus, masing-masing dengan alasan aman dihapus, dan tombol untuk meninjau pilihan."
+  },
+  "features": {
+    "title": "Fitur"
+  },
+  "work": {
+    "title": "Pekerjaan semua agen di satu daftar",
+    "body": "Arahkan ke folder kode kamu. Setiap repo dan worktree agen yang punya perubahan untuk ditinjau atau di-commit akan muncul.",
+    "review": "Perubahan belum dibaca dari 3 hari terakhir.",
+    "uncommitted": "Edit lokal dari kapan pun, bahkan setelah ditinjau."
+  },
+  "marks": {
+    "title": "Tinjau sekali, lalu hanya yang berubah",
+    "body": "Tandai file sudah ditinjau. Jika agen kamu mengeditnya lagi, file itu kembali hanya dengan baris barunya."
+  },
+  "prompt": {
+    "title": "Catatan tinjauan jadi satu prompt",
+    "body": "Klik baris, tulis catatan, tempel satu prompt kembali ke agen kamu."
+  },
+  "commit": {
+    "title": "Commit dengan AI dalam satu klik",
+    "body": "AI menulis pesannya dan melakukan commit, bisa dibatalkan. Draf pull request GitHub kamu juga disusunnya."
+  },
+  "cleanup": {
+    "title": "Bersihkan branch dan worktree lama",
+    "body": "Pemindaian read-only menemukan pekerjaan lama yang sudah di-merge. Kamu yang pilih mana yang dihapus."
+  },
+  "principles": {
+    "title": "Mendampingi agen kamu, bukan menggantikannya"
+  },
+  "rules": {
+    "click": {
+      "title": "Tak ada yang berubah tanpa klik kamu",
+      "body": "Tidak ada penulisan, push, penghapusan, atau permintaan AI yang terjadi dengan sendirinya."
+    },
+    "ai": {
+      "title": "Pakai AI pilihan kamu",
+      "body": "Claude Code, Codex, OpenCode, atau API key DeepSeek atau OpenAI yang disimpan di Windows Credential Manager."
+    }
+  },
+  "download": {
+    "title": "Unduh GetContext",
+    "note": "Butuh Windows 11+ dan Git.",
+    "soon": "Installer segera hadir",
+    "build": "Build dari kode sumber",
+    "planned": "Direncanakan",
+    "button": "Unduh",
+    "for": "Unduh untuk {platform}",
+    "available": "Tersedia untuk {platforms}",
+    "latest": "Lihat build terbaru di GitHub",
+    "releases": "Rilis di GitHub",
+    "help": {
+      "title": "Windows bilang telah melindungi PC kamu?",
+      "body": "GetContext masih baru dan installer-nya belum punya tanda tangan kode, jadi SmartScreen bisa memberi peringatan saat pertama dijalankan. Pilih “Info selengkapnya”, lalu “Tetap jalankan”.",
+      "build": "Atau build dari kode sumber"
+    }
+  },
+  "foot": {
+    "releases": "Rilis",
+    "issues": "Issues",
+    "license": "Lisensi MIT",
+    "legal": "© 2026 Shilo. GetContext adalah proyek independen dan tidak berafiliasi dengan pembuat alat AI yang didukungnya."
+  }
+}

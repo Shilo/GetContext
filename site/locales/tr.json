@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · AI destekli geliştirme için Git istemcisi",
+    "description": "AI destekli geliştirme için Git istemcisi. Repolardaki değişiklikleri incele, inceleme notlarını AI prompt'larına dönüştür, tek tıkla AI ile commit et, eski branch ve worktree'leri temizle."
+  },
+  "nav": {
+    "skip": "İçeriğe geç",
+    "home": "GetContext ana sayfa",
+    "sections": "Bölümler",
+    "download": "İndir",
+    "language": "Dil",
+    "automatic": "Otomatik",
+    "source": "GitHub'da kaynak kod",
+    "project": "Proje bağlantıları"
+  },
+  "theme": {
+    "dark": "Koyu temaya geç",
+    "light": "Açık temaya geç"
+  },
+  "hero": {
+    "title": "AI destekli geliştirme için Git istemcisi.",
+    "lede": "Repolardaki değişiklikleri incele, inceleme notlarını AI prompt'larına dönüştür, tek tıkla AI ile commit et, eski branch ve worktree'leri temizle.",
+    "source": "Kaynak kod",
+    "free": "Ücretsiz ve açık kaynak",
+    "soon": "Windows yükleyicisi yakında"
+  },
+  "demo": {
+    "try": "Canlı demoyu dene",
+    "idle": "Gerçek arayüz, örnek verilerle çalışıyor.",
+    "live": "Canlı demo: örnek veriler ve hazır AI yanıtları. Buradaki hiçbir şey diskine dokunmaz.",
+    "open": "Yeni sekmede aç",
+    "close": "Demoyu kapat",
+    "starting": "Demo başlatılıyor…",
+    "frame": "Örnek verilerle GetContext canlı demosu"
+  },
+  "shots": {
+    "review": "GetContext, bir ajan worktree'sini tek ve kesintisiz bir diff olarak inceliyor.",
+    "workReview": "“To review” listesi: üç repodan ajan worktree'leri, her biri okunmamış dosya sayısıyla.",
+    "workUncommitted": "“Uncommitted” listesi: aynı repolar, her klasör yerel dosya sayısıyla.",
+    "marks": "Yeniden değişen, incelenmiş bir dosya: “Changed” olarak işaretli ve yalnızca incelemeden sonra eklenen beş satırı gösteriyor.",
+    "prompt": "Claude için kopyalanmaya hazır bir prompt: her biri dosyası, satır numarası ve ilgili koduyla iki inceleme notu.",
+    "commit": "Tek tıktan sonra incelenmiş bir branch: Claude Code'un yazdığı mesajla yeni bir commit, düzenleme ya da geri alma seçenekleri, push ve pull request açma düğmeleri.",
+    "cleanup": "Kaldırmak için seçilmiş, merge edilmiş iki worktree, her birinde neden güvenli olduğu yazıyor, ayrıca seçimi incelemek için bir düğme."
+  },
+  "features": {
+    "title": "Özellikler"
+  },
+  "work": {
+    "title": "Tüm ajanların işi tek listede",
+    "body": "Kod klasörünü seç. İncelenecek ya da commit edilecek değişikliği olan her repo ve ajan worktree'si listede görünür.",
+    "review": "Son 3 günün okunmamış değişiklikleri.",
+    "uncommitted": "Ne kadar eski olursa olsun yerel değişiklikler, incelemeden sonra bile."
+  },
+  "marks": {
+    "title": "Bir kez incele, sonra sadece değişeni",
+    "body": "Bir dosyayı incelendi olarak işaretle. Ajanın onu yeniden düzenlerse, yalnızca yeni satırlarla geri gelir."
+  },
+  "prompt": {
+    "title": "İnceleme notlarını tek prompt yap",
+    "body": "Bir satıra tıkla, not yaz, tek bir prompt'u ajanına geri yapıştır."
+  },
+  "commit": {
+    "title": "Tek tıkla AI ile commit",
+    "body": "AI mesajı yazar ve commit eder, geri alabilirsin. GitHub pull request'lerinin taslağını da hazırlar."
+  },
+  "cleanup": {
+    "title": "Eski branch ve worktree'leri temizle",
+    "body": "Salt okunur bir tarama merge edilmiş, eskimiş işleri bulur. Neyin gideceğini sen seçersin."
+  },
+  "principles": {
+    "title": "Ajanlarının yerine değil, yanında çalışır"
+  },
+  "rules": {
+    "click": {
+      "title": "Tıklamadan hiçbir şey değişmez",
+      "body": "Hiçbir yazma, push, silme ya da AI isteği kendiliğinden olmaz."
+    },
+    "ai": {
+      "title": "İstediğin AI'ı kullan",
+      "body": "Claude Code, Codex, OpenCode ya da Windows Credential Manager'da saklanan bir DeepSeek veya OpenAI API anahtarı."
+    }
+  },
+  "download": {
+    "title": "GetContext'i indir",
+    "note": "Windows 11+ ve Git gerekir.",
+    "soon": "Yükleyici yakında",
+    "build": "Kaynak koddan derle",
+    "planned": "Planlanıyor",
+    "button": "İndir",
+    "for": "{platform} için indir",
+    "available": "{platforms} için mevcut",
+    "latest": "En son derleme için GitHub'a bak",
+    "releases": "GitHub'daki sürümler",
+    "help": {
+      "title": "Windows bilgisayarını korudu mu diyor?",
+      "body": "GetContext yeni ve yükleyicisi henüz kod imzalı değil, bu yüzden SmartScreen ilk çalıştırmada uyarabilir. Önce “Ek bilgi”, sonra “Yine de çalıştır” seçeneğine tıkla.",
+      "build": "Ya da kaynak koddan derle"
+    }
+  },
+  "foot": {
+    "releases": "Sürümler",
+    "issues": "Issues",
+    "license": "MIT lisansı",
+    "legal": "© 2026 Shilo. GetContext bağımsızdır; birlikte çalıştığı AI araçlarının yapımcılarıyla bağlantılı değildir."
+  }
+}

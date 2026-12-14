@@ -94,24 +94,60 @@ async function boxOf(locator) {
   return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) };
 }
 
-/** Recent work: every checkout with something to review, across repositories. */
-async function recentWork(page) {
+/** Recent work on one of its two tabs, cropped to the list. Both tabs get the longer list's height. */
+async function workList(page, tab) {
+  const side = page.getByRole('complementary', { name: 'Recent work' });
+  const tabs = side.locator('.work-filters button');
+  let bottom = 0;
+  for (const index of [1 - tab, tab]) {
+    await tabs.nth(index).click();
+    await rest(page);
+    const last = await boxOf(side.locator('.work-list .work').last());
+    bottom = Math.max(bottom, last.y + last.height);
+  }
+  const box = await boxOf(side);
+  return { x: box.x, y: box.y, width: box.width, height: bottom + 14 - box.y };
+}
+
+/** The same list as a narrow window shows it: opened from the rail, over the review. */
+async function workListNarrow(page) {
   await page.getByRole('button', { name: /^Show recent work/ }).click();
   const list = page.getByRole('dialog', { name: 'Recent work' }).or(page.locator('.work-pop[aria-label="Recent work"]')).first();
   await list.getByText('design-tokens').waitFor();
   await page.mouse.move(1, 1);
   await page.waitForTimeout(400);
-  return boxOf(list);
+  // The list ends above its search row, a keyboard shortcut the page has no use for.
+  const box = await boxOf(list);
+  const search = await boxOf(list.getByRole('button', { name: /^Search all repositories/ }));
+  return { ...box, height: search.y - box.y };
 }
 
-/** One search across every repository: an agent's worktrees, each with what is left to review. */
-async function search(page) {
-  await page.keyboard.press('Control+p');
-  const dialog = page.getByRole('dialog', { name: /checkout/i });
-  await dialog.waitFor();
-  await page.getByRole('combobox', { name: 'Search all checkouts' }).fill('claude');
+/** A reviewed file the agent edited again, showing only what is new since that review. */
+async function changedFile(page) {
+  const file = page.locator('.page-scroll section.filewrap', { has: page.locator('em.changed') }).first();
+  await file.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(600);
+  await file.getByRole('button', { name: /only what is new|only new/i }).click();
+  await file.getByText('Only what changed since you reviewed this file.').waitFor();
+  // The shorter diff is drawn a moment later. Scroll only once the file has stopped changing height.
+  let height = -1;
+  for (let same = 0; same < 3; ) {
+    await page.waitForTimeout(300);
+    const now = (await boxOf(file)).height;
+    same = now === height ? same + 1 : 0;
+    height = now;
+  }
+  // The file's heading sticks under the page's bars. Bring the file's own top to just below that
+  // spot, so the heading rests in its place with the note and the diff under it.
+  await file.evaluate((element) => {
+    const scroller = document.querySelector('.page-scroll');
+    element.scrollIntoView({ block: 'start' });
+    scroller.scrollTop += 40; // Far enough for the heading to be stuck.
+    const stuck = element.querySelector('em.changed').parentElement.getBoundingClientRect().top;
+    scroller.scrollTop -= stuck - element.getBoundingClientRect().top + 6;
+  });
   await rest(page);
-  return boxOf(dialog);
+  return boxOf(file);
 }
 
 /** Two line notes gathered into the one prompt to paste back. */
@@ -175,11 +211,14 @@ const SHOTS = [
   { name: 'review-tablet', run: (page, theme) => open(page, theme, 760, 480) },
   { name: 'review-phone', run: (page, theme) => open(page, theme, 420, 440) },
   ...[
-    ['find', 490, search],
+    ['work-review', 1200, (page) => workList(page, 0), 680],
+    ['work-uncommitted', 1200, (page) => workList(page, 1), 680],
+    ['marks', 686, changedFile],
     ['prompt', 686, prompt],
     ['commit', 686, (page) => committed(page, 2)],
     ['cleanup', 560, (page) => cleanup(page, 84)],
-    ['find-phone', 420, recentWork], // Narrow windows keep this list on the rail, so the image shows it.
+    ['work-phone', 420, workListNarrow],
+    ['marks-phone', 420, changedFile],
     ['prompt-phone', 420, prompt, 720], // Tall enough for the dialog to show the whole prompt.
     ['commit-phone', 420, (page) => committed(page, 1)],
     ['cleanup-phone', 420, (page) => cleanup(page, 132)], // The selection bar takes two rows here.

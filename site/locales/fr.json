@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "title": "GetContext · Client Git pour le développement avec l’IA",
+    "description": "Client Git pour le développement avec l’IA. Relisez les changements de tous vos dépôts, transformez vos notes de revue en prompts, faites un commit avec l’IA en un clic et nettoyez les branches et worktrees obsolètes."
+  },
+  "nav": {
+    "skip": "Aller au contenu",
+    "home": "Accueil GetContext",
+    "sections": "Sections",
+    "download": "Télécharger",
+    "language": "Langue",
+    "automatic": "Automatique",
+    "source": "Code source sur GitHub",
+    "project": "Liens du projet"
+  },
+  "theme": {
+    "dark": "Passer au thème sombre",
+    "light": "Passer au thème clair"
+  },
+  "hero": {
+    "title": "Client Git pour le développement avec l’IA.",
+    "lede": "Relisez les changements de tous vos dépôts, transformez vos notes de revue en prompts, faites un commit avec l’IA en un clic et nettoyez les branches et worktrees obsolètes.",
+    "source": "Code source",
+    "free": "Gratuit et open source",
+    "soon": "Installateur Windows bientôt disponible"
+  },
+  "demo": {
+    "try": "Essayer la démo en direct",
+    "idle": "La vraie interface, avec des données d’exemple.",
+    "live": "Démo en direct : données d’exemple et réponses d’IA scriptées. Rien ici ne touche à votre disque.",
+    "open": "Ouvrir dans un nouvel onglet",
+    "close": "Fermer la démo",
+    "starting": "Démarrage de la démo…",
+    "frame": "Démo en direct de GetContext avec des données d’exemple"
+  },
+  "shots": {
+    "review": "GetContext affichant le worktree d’un agent en un seul diff continu.",
+    "workReview": "La liste « To review » : worktrees d’agents de trois dépôts, chacun avec son nombre de fichiers non lus.",
+    "workUncommitted": "La liste « Uncommitted » : les mêmes dépôts, chaque dossier avec son nombre de fichiers locaux.",
+    "marks": "Un fichier relu qui a de nouveau changé, marqué « Changed », n’affichant que les cinq lignes ajoutées depuis la relecture.",
+    "prompt": "Un prompt prêt à copier pour Claude : deux notes de revue, chacune avec son fichier, son numéro de ligne et le code concerné.",
+    "commit": "Une branche relue après un clic : un nouveau commit avec un message rédigé par Claude Code, des options pour le modifier ou l’annuler, et des boutons pour faire un push et ouvrir une pull request.",
+    "cleanup": "Deux worktrees fusionnés sélectionnés pour suppression, chacun avec la raison pour laquelle c’est sans risque, et un bouton pour vérifier la sélection."
+  },
+  "features": {
+    "title": "Fonctionnalités"
+  },
+  "work": {
+    "title": "Tous vos agents, une seule liste",
+    "body": "Indiquez votre dossier de code. Tout dépôt ou worktree d’agent avec des changements à relire ou à commiter apparaît dans la liste.",
+    "review": "Changements non lus des 3 derniers jours.",
+    "uncommitted": "Modifications locales de tout âge, même après relecture."
+  },
+  "marks": {
+    "title": "Relisez une fois, puis seulement ce qui change",
+    "body": "Marquez un fichier comme relu. Si votre agent le modifie à nouveau, il revient avec les seules nouvelles lignes."
+  },
+  "prompt": {
+    "title": "Vos notes de revue en un seul prompt",
+    "body": "Cliquez sur une ligne, écrivez une note, collez un seul prompt dans votre agent."
+  },
+  "commit": {
+    "title": "Commit avec l’IA en un clic",
+    "body": "L’IA écrit le message et fait le commit, avec annulation possible. Elle rédige aussi vos pull requests GitHub."
+  },
+  "cleanup": {
+    "title": "Nettoyez branches et worktrees obsolètes",
+    "body": "Une analyse en lecture seule trouve le travail fusionné et obsolète. Vous choisissez ce qui part."
+  },
+  "principles": {
+    "title": "À côté de vos agents, pas à leur place"
+  },
+  "rules": {
+    "click": {
+      "title": "Rien ne change sans votre clic",
+      "body": "Rien n’est écrit, poussé, supprimé ou envoyé à l’IA tout seul."
+    },
+    "ai": {
+      "title": "Choisissez votre IA",
+      "body": "Claude Code, Codex, OpenCode ou une clé d’API DeepSeek ou OpenAI conservée dans Windows Credential Manager."
+    }
+  },
+  "download": {
+    "title": "Télécharger GetContext",
+    "note": "Nécessite Windows 11+ et Git.",
+    "soon": "Installateur bientôt disponible",
+    "build": "Compiler depuis les sources",
+    "planned": "Prévu",
+    "button": "Télécharger",
+    "for": "Télécharger pour {platform}",
+    "available": "Disponible pour {platforms}",
+    "latest": "Dernière version sur GitHub",
+    "releases": "Versions sur GitHub",
+    "help": {
+      "title": "Windows dit avoir protégé votre ordinateur ?",
+      "body": "GetContext est récent et son installateur n’est pas encore signé, SmartScreen peut donc afficher un avertissement au premier lancement. Choisissez « Informations complémentaires », puis « Exécuter quand même ».",
+      "build": "Ou compilez-le depuis les sources"
+    }
+  },
+  "foot": {
+    "releases": "Versions",
+    "issues": "Issues",
+    "license": "Licence MIT",
+    "legal": "© 2026 Shilo. GetContext est indépendant et n’est pas affilié aux éditeurs des outils d’IA avec lesquels il fonctionne."
+  }
+}

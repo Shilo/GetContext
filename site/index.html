@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>GetContext · Git client for AI-assisted development</title>
-    <meta name="description" content="Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.">
+    <title data-i18n="meta.title">GetContext · Git client for AI-assisted development</title>
+    <meta name="description" data-i18n-attr="content:meta.description" content="Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.">
     <link rel="canonical" href="https://shilo.github.io/GetContext/">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" content="#f0f0f7" media="(prefers-color-scheme: light)">
@@ -32,11 +32,36 @@
     <link rel="apple-touch-icon" href="brand/icon.png">
 
     <script>
-      // Apply a saved theme choice before the first paint.
-      try {
-        var saved = localStorage.getItem('getcontext-theme');
-        if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
-      } catch (error) { /* Storage can be blocked; the page then follows the system theme. */ }
+      // Before the first paint: apply a saved theme, and start loading a reader's language.
+      (function (root) {
+        var read = function (key) { try { return localStorage.getItem(key); } catch (error) { return null; } };
+        var theme = read('getcontext-theme');
+        if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+        // English is in the page. Any other language is fetched, and the page waits briefly for it.
+        var known = { en: 'en', es: 'es', zh: 'zh-Hans', pt: 'pt-BR', ja: 'ja', de: 'de', fr: 'fr', ko: 'ko', tr: 'tr', id: 'id' };
+        var match = function (tag) {
+          var language = String(tag || '').split('-')[0].toLowerCase();
+          return known[language === 'in' ? 'id' : language]; // Some browsers still report Indonesian as "in".
+        };
+        // A language named in the address (?lang=de) wins for this visit and is not remembered.
+        var asked = match(new URLSearchParams(location.search).get('lang'));
+        if (asked) root.dataset.localeAsked = asked;
+        var locale = asked || match(read('getcontext-locale'));
+        for (var list = navigator.languages || [navigator.language], i = 0; !locale && i < list.length; i++) locale = match(list[i]);
+        if (!locale || locale === 'en') return;
+        root.dataset.locale = locale;
+        root.dataset.i18nPending = '';
+        setTimeout(function () { delete root.dataset.i18nPending; }, 1500);
+        var load = function (rel, href, as) {
+          var link = document.createElement('link');
+          link.rel = rel;
+          link.href = href;
+          if (as) { link.as = as; link.crossOrigin = 'anonymous'; }
+          document.head.append(link);
+        };
+        load('modulepreload', 'assets/i18n.js');
+        load('preload', 'locales/' + locale + '.json', 'fetch');
+      })(document.documentElement);
     </script>
     <link rel="stylesheet" href="assets/site.css">
     <script src="assets/site.js" defer></script>
@@ -69,27 +94,45 @@
       <symbol id="i-windows" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
       <symbol id="i-macos" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
       <symbol id="i-linux" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+      <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
       <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
     </svg>
 
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main" data-i18n="nav.skip">Skip to content</a>
 
     <header class="top">
-      <a class="logo" href="./" aria-label="GetContext home">
+      <a class="logo" href="./" aria-label="GetContext home" data-i18n-attr="aria-label:nav.home">
         <picture>
           <source data-theme-source="dark" srcset="brand/inline.svg" media="screen and (prefers-color-scheme: dark)">
           <img src="brand/inline-light.svg" width="896" height="164" alt="GetContext">
         </picture>
       </a>
-      <nav class="top-nav" aria-label="Sections">
-        <a href="#download">Download</a>
+      <nav class="top-nav" aria-label="Sections" data-i18n-attr="aria-label:nav.sections">
+        <a href="#download" data-i18n="nav.download">Download</a>
       </nav>
       <div class="top-actions">
+        <!-- A native menu over the icon: it needs the script, so it starts hidden. -->
+        <label class="icon-button language" title="Language" data-i18n-attr="title:nav.language" data-language hidden>
+          <svg aria-hidden="true" class="icon"><use href="#i-languages"/></svg>
+          <select aria-label="Language" data-i18n-attr="aria-label:nav.language" data-language-select autocomplete="off">
+            <option value="" data-i18n="nav.automatic">Automatic</option>
+            <option value="en" lang="en">English</option>
+            <option value="es" lang="es">Español</option>
+            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+            <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="ko" lang="ko">한국어</option>
+            <option value="tr" lang="tr">Türkçe</option>
+            <option value="id" lang="id">Bahasa Indonesia</option>
+          </select>
+        </label>
         <button class="icon-button" type="button" data-theme-toggle aria-label="Switch to dark theme" title="Switch theme" hidden>
           <svg aria-hidden="true" class="icon theme-icon-moon"><use href="#i-moon"/></svg>
           <svg aria-hidden="true" class="icon theme-icon-sun"><use href="#i-sun"/></svg>
         </button>
-        <a class="icon-button" href="https://github.com/Shilo/GetContext" aria-label="Source code on GitHub" title="Source code on GitHub">
+        <a class="icon-button" href="https://github.com/Shilo/GetContext" aria-label="Source code on GitHub" title="Source code on GitHub" data-i18n-attr="aria-label:nav.source;title:nav.source">
           <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
         </a>
       </div>
@@ -98,8 +141,8 @@
     <main id="main">
       <section class="hero">
         <div class="hero-copy">
-          <h1>Git client for AI-assisted development.</h1>
-          <p class="lede">Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.</p>
+          <h1 data-i18n="hero.title">Git client for AI-assisted development.</h1>
+          <p class="lede" data-i18n="hero.lede">Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.</p>
           <div class="hero-actions">
             <a class="button primary large" href="#download" data-download-primary hidden>
               <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
@@ -107,32 +150,35 @@
             </a>
             <a class="button primary large" href="demo/" target="_blank" rel="noopener" data-demo-start data-demo-hero>
               <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
-              <span>Try the live demo</span>
+              <span data-i18n="demo.try">Try the live demo</span>
             </a>
             <a class="button bordered large" href="https://github.com/Shilo/GetContext">
               <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
-              <span>Source code</span>
+              <span data-i18n="hero.source">Source code</span>
             </a>
           </div>
-          <p class="hero-note">Free and open source. <span data-release-note><a href="#download">Windows installer coming soon</a>.</span></p>
+          <p class="hero-note"><span data-i18n="hero.free">Free and open source</span><span data-release-note><a href="#download" data-i18n="hero.soon">Windows installer coming soon</a></span></p>
         </div>
 
         <div class="stage" id="demo" data-stage data-state="idle">
           <div class="stage-bar">
-            <p class="stage-label" data-stage-label>The real interface, running on sample data.</p>
+            <p class="stage-label">
+              <span data-stage-idle data-i18n="demo.idle">The real interface, running on sample data.</span>
+              <span data-stage-live data-i18n="demo.live" hidden>Live demo: sample data and scripted AI replies. Nothing here touches your disk.</span>
+            </p>
             <div class="stage-actions">
               <!-- Shown once Download takes the hero's main button, so the demo keeps one visible way in. -->
               <a class="button bordered" href="demo/" target="_blank" rel="noopener" data-demo-start data-demo-bar hidden>
                 <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
-                <span>Try the live demo</span>
+                <span data-i18n="demo.try">Try the live demo</span>
               </a>
               <a class="button" href="demo/" target="_blank" rel="noopener" data-demo-open hidden>
                 <svg aria-hidden="true" class="icon"><use href="#i-external"/></svg>
-                <span>Open in a new tab</span>
+                <span data-i18n="demo.open">Open in a new tab</span>
               </a>
               <button class="button" type="button" data-demo-exit hidden>
                 <svg aria-hidden="true" class="icon"><use href="#i-close"/></svg>
-                <span>Close demo</span>
+                <span data-i18n="demo.close">Close demo</span>
               </button>
             </div>
           </div>
@@ -143,11 +189,11 @@
               <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/review-tablet-dark.webp" width="1520" height="960">
               <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/review-tablet-light.webp" width="1520" height="960">
               <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/review-dark-1200.webp 1200w, shots/review-dark.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360">
-              <img src="shots/review-light.webp" srcset="shots/review-light-1200.webp 1200w, shots/review-light.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360" fetchpriority="high" decoding="async" alt="GetContext reviewing an agent worktree as one continuous diff.">
+              <img src="shots/review-light.webp" srcset="shots/review-light-1200.webp 1200w, shots/review-light.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360" fetchpriority="high" decoding="async" alt="GetContext reviewing an agent worktree as one continuous diff." data-i18n-attr="alt:shots.review">
             </picture>
             <!-- Pointer shortcut: the buttons do the same for keyboards and screen readers. -->
             <a class="stage-play" href="demo/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-demo-start>
-              <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>Try the live demo</span>
+              <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg><span data-i18n="demo.try">Try the live demo</span></span>
             </a>
             <p class="stage-status" role="status" aria-live="polite" data-stage-status></p>
           </div>
@@ -155,72 +201,100 @@
       </section>
 
       <section class="features" id="features" aria-labelledby="features-title">
-        <h2 class="visually-hidden" id="features-title">Features</h2>
+        <h2 class="visually-hidden" id="features-title" data-i18n="features.title">Features</h2>
+        <article class="lead">
+          <div class="lead-copy">
+            <h3 data-i18n="work.title">Every agent's work in one list</h3>
+            <p data-i18n="work.body">Point it at your code folder. Every repo and agent worktree with changes to review or commit shows up.</p>
+          </div>
+          <div class="lead-shots">
+            <figure class="panel">
+              <div class="shot">
+                <picture>
+                  <source data-theme-source="dark" data-media="(max-width: 600px)" media="screen and (max-width: 600px) and (prefers-color-scheme: dark)" srcset="shots/work-phone-dark.webp" width="808" height="820">
+                  <source data-theme-source="light" data-media="(max-width: 600px)" media="(max-width: 600px)" srcset="shots/work-phone-light.webp" width="808" height="820">
+                  <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/work-review-dark-276.webp 276w, shots/work-review-dark.webp 552w" sizes="276px" width="552" height="1056">
+                  <img src="shots/work-review-light.webp" srcset="shots/work-review-light-276.webp 276w, shots/work-review-light.webp 552w" sizes="276px" width="552" height="1056" loading="lazy" decoding="async" alt="The To review list: agent worktrees from three repositories, each with its count of unread files." data-i18n-attr="alt:shots.workReview">
+                </picture>
+              </div>
+              <figcaption><b>To review</b> <span data-i18n="work.review">Unread changes from the last 3 days.</span></figcaption>
+            </figure>
+            <figure class="panel">
+              <div class="shot">
+                <picture>
+                  <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/work-uncommitted-dark-276.webp 276w, shots/work-uncommitted-dark.webp 552w" sizes="276px" width="552" height="1056">
+                  <img src="shots/work-uncommitted-light.webp" srcset="shots/work-uncommitted-light-276.webp 276w, shots/work-uncommitted-light.webp 552w" sizes="276px" width="552" height="1056" loading="lazy" decoding="async" alt="The Uncommitted list: the same repositories, each folder with its count of local files." data-i18n-attr="alt:shots.workUncommitted">
+                </picture>
+              </div>
+              <figcaption><b>Uncommitted</b> <span data-i18n="work.uncommitted">Local edits of any age, even after review.</span></figcaption>
+            </figure>
+          </div>
+        </article>
         <div class="tile-row">
-          <article class="tile" style="--w: 466; --h: 282; --cw: 404; --ch: 450">
+          <article class="tile" style="--w: 612; --h: 320; --cw: 360; --ch: 352">
+            <h3 data-i18n="marks.title">Review once, then only what changed</h3>
+            <p data-i18n="marks.body">Mark a file reviewed. If your agent edits it again, it comes back with just the new lines.</p>
             <figure class="shot">
               <picture>
-                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/find-phone-dark.webp" width="808" height="900">
-                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/find-phone-light.webp" width="808" height="900">
-                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/find-dark-466.webp 466w, shots/find-dark.webp 932w" sizes="(min-width: 1296px) 570px, 47vw" width="932" height="564">
-                <img src="shots/find-light.webp" srcset="shots/find-light-466.webp 466w, shots/find-light.webp 932w" sizes="(min-width: 1296px) 570px, 47vw" width="932" height="564" loading="lazy" decoding="async" alt="Agent worktrees from two repositories in one list, with what is left to review and the agent that made each.">
+                <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/marks-phone-dark.webp" width="720" height="704">
+                <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/marks-phone-light.webp" width="720" height="704">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/marks-dark-612.webp 612w, shots/marks-dark.webp 1224w" sizes="(min-width: 1296px) 611px, 51vw" width="1224" height="640">
+                <img src="shots/marks-light.webp" srcset="shots/marks-light-612.webp 612w, shots/marks-light.webp 1224w" sizes="(min-width: 1296px) 611px, 51vw" width="1224" height="640" loading="lazy" decoding="async" alt="A reviewed file that changed again, marked Changed and showing only the five lines added since the review." data-i18n-attr="alt:shots.marks">
               </picture>
             </figure>
-            <h3>Review changes across repos</h3>
-            <p>Every repo, branch and agent worktree, with what is left to review.</p>
           </article>
           <article class="tile" style="--w: 640; --h: 364; --cw: 388; --ch: 479">
+            <h3 data-i18n="prompt.title">Turn review notes into one prompt</h3>
+            <p data-i18n="prompt.body">Click a line, write a note, paste one prompt back to your agent.</p>
             <figure class="shot">
               <picture>
                 <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/prompt-phone-dark.webp" width="776" height="958">
                 <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/prompt-phone-light.webp" width="776" height="958">
-                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/prompt-dark-640.webp 640w, shots/prompt-dark.webp 1280w" sizes="(min-width: 1296px) 606px, 50vw" width="1280" height="728">
-                <img src="shots/prompt-light.webp" srcset="shots/prompt-light-640.webp 640w, shots/prompt-light.webp 1280w" sizes="(min-width: 1296px) 606px, 50vw" width="1280" height="728" loading="lazy" decoding="async" alt="A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.">
+                <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/prompt-dark-640.webp 640w, shots/prompt-dark.webp 1280w" sizes="(min-width: 1296px) 561px, 47vw" width="1280" height="728">
+                <img src="shots/prompt-light.webp" srcset="shots/prompt-light-640.webp 640w, shots/prompt-light.webp 1280w" sizes="(min-width: 1296px) 561px, 47vw" width="1280" height="728" loading="lazy" decoding="async" alt="A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to." data-i18n-attr="alt:shots.prompt">
               </picture>
             </figure>
-            <h3>Turn review notes into one prompt</h3>
-            <p>Click a line, write a note, paste one prompt back to your agent.</p>
           </article>
         </div>
         <div class="tile-row">
           <article class="tile" style="--w: 622; --h: 263; --cw: 368; --ch: 308">
+            <h3 data-i18n="commit.title">Commit with AI in one click</h3>
+            <p data-i18n="commit.body">AI writes the message and commits, with undo. It drafts your GitHub pull requests too.</p>
             <figure class="shot">
               <picture>
                 <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/commit-phone-dark.webp" width="736" height="616">
                 <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/commit-phone-light.webp" width="736" height="616">
                 <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/commit-dark-622.webp 622w, shots/commit-dark.webp 1244w" sizes="(min-width: 1296px) 665px, 55vw" width="1244" height="526">
-                <img src="shots/commit-light.webp" srcset="shots/commit-light-622.webp 622w, shots/commit-light.webp 1244w" sizes="(min-width: 1296px) 665px, 55vw" width="1244" height="526" loading="lazy" decoding="async" alt="A reviewed branch after one click: a new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request.">
+                <img src="shots/commit-light.webp" srcset="shots/commit-light-622.webp 622w, shots/commit-light.webp 1244w" sizes="(min-width: 1296px) 665px, 55vw" width="1244" height="526" loading="lazy" decoding="async" alt="A reviewed branch after one click: a new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request." data-i18n-attr="alt:shots.commit">
               </picture>
             </figure>
-            <h3>Commit with AI in one click</h3>
-            <p>AI drafts the message and commits. Push and open the pull request the same way.</p>
           </article>
           <article class="tile" style="--w: 508; --h: 280; --cw: 368; --ch: 387">
+            <h3 data-i18n="cleanup.title">Clean up stale branches and worktrees</h3>
+            <p data-i18n="cleanup.body">A read-only scan finds merged, stale work. You pick what goes.</p>
             <figure class="shot">
               <picture>
                 <source data-theme-source="dark" data-media="(max-width: 980px)" media="screen and (max-width: 980px) and (prefers-color-scheme: dark)" srcset="shots/cleanup-phone-dark.webp" width="736" height="774">
                 <source data-theme-source="light" data-media="(max-width: 980px)" media="(max-width: 980px)" srcset="shots/cleanup-phone-light.webp" width="736" height="774">
                 <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/cleanup-dark-508.webp 508w, shots/cleanup-dark.webp 1016w" sizes="(min-width: 1296px) 511px, 43vw" width="1016" height="560">
-                <img src="shots/cleanup-light.webp" srcset="shots/cleanup-light-508.webp 508w, shots/cleanup-light.webp 1016w" sizes="(min-width: 1296px) 511px, 43vw" width="1016" height="560" loading="lazy" decoding="async" alt="Two merged worktrees selected for removal, each with the reason it is safe, and a button to review the selection.">
+                <img src="shots/cleanup-light.webp" srcset="shots/cleanup-light-508.webp 508w, shots/cleanup-light.webp 1016w" sizes="(min-width: 1296px) 511px, 43vw" width="1016" height="560" loading="lazy" decoding="async" alt="Two merged worktrees selected for removal, each with the reason it is safe, and a button to review the selection." data-i18n-attr="alt:shots.cleanup">
               </picture>
             </figure>
-            <h3>Clean up stale branches and worktrees</h3>
-            <p>A read-only scan finds merged, stale work. You pick what goes.</p>
           </article>
         </div>
       </section>
 
       <section class="principles" id="principles" aria-labelledby="principles-title">
         <div class="principles-inner">
-          <h2 id="principles-title">Works beside your agents, not instead of them</h2>
+          <h2 id="principles-title" data-i18n="principles.title">Works beside your agents, not instead of them</h2>
           <ul class="rules">
             <li>
-              <h3>Nothing runs without your click</h3>
-              <p>No write, push, delete or AI request happens on its own.</p>
+              <h3 data-i18n="rules.click.title">Nothing changes without your click</h3>
+              <p data-i18n="rules.click.body">No write, push, delete or AI request happens on its own.</p>
             </li>
             <li>
-              <h3>Bring your own AI</h3>
-              <p>Your Claude&nbsp;Code or Codex sign&#8209;in, or an API key in Windows Credential Manager.</p>
+              <h3 data-i18n="rules.ai.title">Bring your own AI</h3>
+              <p data-i18n="rules.ai.body">Claude Code, Codex, OpenCode, or a DeepSeek or OpenAI API key stored in Windows Credential Manager.</p>
             </li>
           </ul>
         </div>
@@ -229,41 +303,42 @@
       <section class="download" id="download" aria-labelledby="download-title">
         <div class="download-inner">
           <div class="download-head">
-            <h2 id="download-title">Download GetContext</h2>
-            <p class="download-note">Needs Windows&nbsp;11 and Git for Windows 2.37 or later.</p>
+            <h2 id="download-title" data-i18n="download.title">Download GetContext</h2>
+            <p class="download-note" data-i18n="download.note">Needs Windows 11+ and Git.</p>
           </div>
           <ul class="platforms">
             <li class="platform" data-platform="windows" data-state="soon">
               <svg aria-hidden="true" class="icon platform-icon"><use href="#i-windows"/></svg>
               <h3>Windows</h3>
-              <p class="platform-status" data-platform-status>Installer coming soon</p>
+              <p class="platform-status" data-platform-status data-i18n="download.soon">Installer coming soon</p>
               <a class="button bordered" href="https://github.com/Shilo/GetContext#run-on-windows" data-platform-link>
                 <svg aria-hidden="true" class="icon"><use href="#i-external"/></svg>
-                <span data-platform-label>Build from source</span>
+                <span data-platform-label data-i18n="download.build">Build from source</span>
               </a>
             </li>
             <li class="platform" data-platform="macos" data-state="planned">
               <svg aria-hidden="true" class="icon platform-icon"><use href="#i-macos"/></svg>
               <h3>macOS</h3>
-              <p class="platform-status" data-platform-status>Planned</p>
+              <p class="platform-status" data-platform-status data-i18n="download.planned">Planned</p>
               <a class="button primary" href="https://github.com/Shilo/GetContext/releases" data-platform-link hidden>
                 <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
-                <span data-platform-label>Download</span>
+                <span data-platform-label data-i18n="download.button">Download</span>
               </a>
             </li>
             <li class="platform" data-platform="linux" data-state="planned">
               <svg aria-hidden="true" class="icon platform-icon"><use href="#i-linux"/></svg>
               <h3>Linux</h3>
-              <p class="platform-status" data-platform-status>Planned</p>
+              <p class="platform-status" data-platform-status data-i18n="download.planned">Planned</p>
               <a class="button primary" href="https://github.com/Shilo/GetContext/releases" data-platform-link hidden>
                 <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
-                <span data-platform-label>Download</span>
+                <span data-platform-label data-i18n="download.button">Download</span>
               </a>
             </li>
           </ul>
           <details class="download-help" data-unsigned-help hidden>
-            <summary>Windows says it protected your PC?</summary>
-            <p>GetContext is new and its installer is not code signed yet, so SmartScreen may warn on the first run. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. If you would rather not, <a href="https://github.com/Shilo/GetContext#run-on-windows">build it from source</a>.</p>
+            <summary data-i18n="download.help.title">Windows says it protected your PC?</summary>
+            <p data-i18n="download.help.body">GetContext is new and its installer is not code signed yet, so SmartScreen may warn on the first run. Choose "More info", then "Run anyway".</p>
+            <p><a href="https://github.com/Shilo/GetContext#run-on-windows" data-i18n="download.help.build">Or build it from source</a></p>
           </details>
         </div>
       </section>
@@ -274,13 +349,13 @@
         <source data-theme-source="dark" srcset="brand/stacked.svg" media="screen and (prefers-color-scheme: dark)">
         <img src="brand/stacked-light.svg" width="896" height="226" loading="lazy" alt="GetContext() // Git client for AI-assisted development.">
       </picture>
-      <nav class="foot-nav" aria-label="Project links">
-        <a href="https://github.com/Shilo/GetContext">Source code</a>
-        <a href="https://github.com/Shilo/GetContext/releases">Releases</a>
-        <a href="https://github.com/Shilo/GetContext/issues">Issues</a>
-        <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE">MIT license</a>
+      <nav class="foot-nav" aria-label="Project links" data-i18n-attr="aria-label:nav.project">
+        <a href="https://github.com/Shilo/GetContext" data-i18n="hero.source">Source code</a>
+        <a href="https://github.com/Shilo/GetContext/releases" data-i18n="foot.releases">Releases</a>
+        <a href="https://github.com/Shilo/GetContext/issues" data-i18n="foot.issues">Issues</a>
+        <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE" data-i18n="foot.license">MIT license</a>
       </nav>
-      <p class="foot-legal">© 2026 Shilo. GetContext is independent and not affiliated with Claude&nbsp;Code, Codex or T3&nbsp;Code.</p>
+      <p class="foot-legal" data-i18n="foot.legal">© 2026 Shilo. GetContext is independent and not affiliated with the makers of the AI tools it works with.</p>
     </footer>
   </body>
 </html>
