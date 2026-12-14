@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { t } from 'whisper-i18n/svelte';
 import type { Ask, Help } from './ai-review';
 
 /** AI review and the reading order, through the review route chosen in Settings, read-only, on a click. */
@@ -16,7 +17,7 @@ export function createAiReviewClient(): AiReviewClient {
   if (import.meta.env.DEV && window.__IGC_TEST_AI__) return window.__IGC_TEST_AI__;
   if (!isTauri()) {
     return {
-      run: async () => ({ outcome: null, fallback: 'AI review runs in the desktop app.' }),
+      run: async () => ({ outcome: null, fallback: t('ai.desktopOnly') }),
       cancel: async () => {},
     };
   }

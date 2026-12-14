@@ -1,4 +1,8 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
+import type { WhisperKey } from 'whisper-i18n';
+export { formatSize as formatBytes } from './components/review-pane';
 
 export type ScanOutcome = 'complete' | 'cancelled' | 'entry_limit' | 'time_limit' | 'protection_unverified';
 export type Kind = 'build' | 'worktree' | 'branch' | 'leftover' | 'repository';
@@ -85,29 +89,36 @@ export function scanCleanup(onUpdate: (update: CleanupUpdate) => void, selectedC
   };
 }
 
-const bytes = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-export function formatBytes(value: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-  let index = 0;
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024;
-    index++;
-  }
-  return `${bytes.format(value)} ${units[index]}`;
+/** Marks where markup wraps a value inside a translated sentence; see `parts`. */
+export const slot = '\u0001';
+
+/** Splits a message translated with `slot` as one value, so the sentence stays whole around the markup. */
+export function parts(text: string): [string, string] {
+  const [before = '', after = ''] = text.split(slot);
+  return [before, after];
 }
 
-export const actions = {
-  build: { title: 'Compress build files', note: 'Keep the files in place', consequence: 'Windows will compress only the eligible files counted below. Files stay usable. Savings aren’t guaranteed and builds may take longer.' },
-  worktree: { title: 'Remove worktrees', note: 'Keep the branches', consequence: 'These working folders and their Git registrations will be permanently removed. The branches stay. Close any sessions using these folders. An interruption can leave a partially removed checkout.' },
-  branch: { title: 'Delete local branches', note: 'Little disk space saved', consequence: 'Remote branches stay unchanged. Cleanup history can recreate a name while its saved commit remains on the primary branch.' },
-} as const;
-export const actionOrder = Object.keys(actions) as ActionKind[];
-const plurals: Record<ActionKind, [string, string]> = {
-  build: ['build folder', 'build folders'], worktree: ['worktree', 'worktrees'], branch: ['local branch', 'local branches'],
+const actionKeys: Record<ActionKind, { title: WhisperKey; note: WhisperKey; consequence: WhisperKey }> = {
+  build: { title: 'cleanup.actions.build.title', note: 'cleanup.actions.build.note', consequence: 'cleanup.actions.build.consequence' },
+  worktree: { title: 'cleanup.actions.worktree.title', note: 'cleanup.actions.worktree.note', consequence: 'cleanup.actions.worktree.consequence' },
+  branch: { title: 'cleanup.actions.branch.title', note: 'cleanup.actions.branch.note', consequence: 'cleanup.actions.branch.consequence' },
+};
+export const actionOrder = Object.keys(actionKeys) as ActionKind[];
+
+/** The texts of an action in the active locale; call it where they are shown. */
+export function action(kind: ActionKind) {
+  const keys = actionKeys[kind];
+  return { title: t(keys.title), note: t(keys.note), consequence: t(keys.consequence) };
+}
+
+const reviewKeys: Record<ActionKind, [WhisperKey, WhisperKey]> = {
+  build: ['cleanup.review.build', 'cleanup.review.buildMatching'],
+  worktree: ['cleanup.review.worktree', 'cleanup.review.worktreeMatching'],
+  branch: ['cleanup.review.branch', 'cleanup.review.branchMatching'],
 };
 
 export function reviewLabel(kind: ActionKind, count: number, filtered: boolean) {
-  return `Review ${count} ${filtered ? 'matching ' : ''}${plurals[kind][count === 1 ? 0 : 1]}`;
+  return t(reviewKeys[kind][filtered ? 1 : 0], { count, n: formatNumber(count) });
 }
 
 /** Native execution may reorder the rows, but must return each requested item exactly once. */
@@ -116,8 +127,9 @@ export function sameSelection(ids: readonly string[], items: Item[]) {
   return ids.length > 0 && pending.size === ids.length && items.length === ids.length
     && items.every((item) => canSelect(item) && pending.delete(item.id));
 }
-export const nouns: Record<Kind, string> = {
-  build: 'Build folder', worktree: 'Worktree', branch: 'Local branch', leftover: 'Unmatched folder', repository: 'Repository',
+export const nouns: Record<Kind, WhisperKey> = {
+  build: 'cleanup.nouns.build', worktree: 'cleanup.nouns.worktree', branch: 'cleanup.nouns.branch',
+  leftover: 'cleanup.nouns.leftover', repository: 'cleanup.nouns.repository',
 };
 
 export function name(path: string): string {
@@ -126,7 +138,7 @@ export function name(path: string): string {
 
 export function label(item: Pick<Item, 'kind' | 'path' | 'branch'>): string {
   if (item.kind === 'branch') return item.branch ?? name(item.path);
-  if (item.kind === 'worktree') return item.branch ?? `${name(item.path)} · Detached`;
+  if (item.kind === 'worktree') return item.branch ?? t('cleanup.detached', { name: name(item.path) });
   return name(item.path);
 }
 
@@ -138,7 +150,7 @@ export function targetDrive(item: Item) {
 export function matches(item: Item, query: string) {
   const terms = query.toLowerCase().trim().split(/\s+/);
   const haystack = [item.path, item.branch, item.repository, item.origin?.tool, item.origin?.session,
-    item.reason, item.caution, item.oid, ...item.related, nouns[item.kind]].filter(Boolean).join(' ').toLowerCase();
+    item.reason, item.caution, item.oid, ...item.related, t(nouns[item.kind])].filter(Boolean).join(' ').toLowerCase();
   return terms.every((term) => /^[a-z]:/.test(term)
     ? item.path.toLowerCase().replaceAll('/', '\\').startsWith(term.replaceAll('/', '\\'))
     : haystack.includes(term));
@@ -149,19 +161,20 @@ export function canSelect(item: Item): item is Item & { kind: ActionKind } {
 }
 
 export function sections(items: Item[], query: string) {
+  const compare = intl('Collator', undefined, getLocale()).compare;
   const list = items.filter((item) => !query.trim() || matches(item, query))
-    .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0) || a.repository.localeCompare(b.repository) || label(a).localeCompare(label(b)));
+    .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0) || compare(a.repository, b.repository) || compare(label(a), label(b)));
   const protectedRows = list.filter((item) => !canSelect(item));
   const groups = actionOrder.map((kind) => ({
-    kind, ...actions[kind], rows: list.filter((item) => canSelect(item) && item.kind === kind),
+    kind, ...action(kind), rows: list.filter((item) => canSelect(item) && item.kind === kind),
   })).filter((group) => group.rows.length);
   const kept = [
-    { title: 'Unmatched folders', rows: protectedRows.filter((item) => item.kind === 'leftover') },
-    { title: 'Possible extra copies', rows: protectedRows.filter((item) => item.kind === 'repository' && item.related.length) },
-    { title: 'Protected worktrees', rows: protectedRows.filter((item) => item.kind === 'worktree') },
-    { title: 'Build folders kept', rows: protectedRows.filter((item) => item.kind === 'build') },
-    { title: 'Local branches kept', rows: protectedRows.filter((item) => item.kind === 'branch') },
-    { title: 'Main repositories', rows: protectedRows.filter((item) => item.kind === 'repository' && !item.related.length) },
+    { title: t('cleanup.kept.leftover'), rows: protectedRows.filter((item) => item.kind === 'leftover') },
+    { title: t('cleanup.kept.copies'), rows: protectedRows.filter((item) => item.kind === 'repository' && item.related.length) },
+    { title: t('cleanup.kept.worktrees'), rows: protectedRows.filter((item) => item.kind === 'worktree') },
+    { title: t('cleanup.kept.builds'), rows: protectedRows.filter((item) => item.kind === 'build') },
+    { title: t('cleanup.kept.branches'), rows: protectedRows.filter((item) => item.kind === 'branch') },
+    { title: t('cleanup.kept.repositories'), rows: protectedRows.filter((item) => item.kind === 'repository' && !item.related.length) },
   ].filter((group) => group.rows.length);
   const storage = groups.filter((group) => group.kind !== 'branch').flatMap((group) => group.rows);
   return { groups, kept, storage, eligible: groups.flatMap((g) => g.rows) };

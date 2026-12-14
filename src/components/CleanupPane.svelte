@@ -2,10 +2,12 @@
   import { ArrowLeft, ChevronRight, FolderPlus, HardDrive, History, RefreshCw, Search, ShieldCheck, SlidersHorizontal } from '@lucide/svelte';
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
   import type { RootFolder } from '../client';
   import {
-    canSelect, createCleanupClient, formatBytes, measured, reviewLabel, sameSelection, sections, targetDrive,
-    type Drive, type Issue, type Item, type Progress, type Review, type ScanOutcome,
+    canSelect, createCleanupClient, formatBytes, measured, parts, reviewLabel, sameSelection, sections, slot, targetDrive,
+    type ActionKind, type Drive, type Issue, type Item, type Progress, type Review, type ScanOutcome,
   } from '../cleanup-client';
   import CleanupDialog from './CleanupDialog.svelte';
   import CleanupList from './CleanupList.svelte';
@@ -65,13 +67,22 @@
   const folderBytes = $derived(groups.storage.reduce((sum, row) => sum + (row.bytes ?? 0), 0));
   const bothFolders = $derived(groups.groups.filter((g) => g.kind !== 'branch').length > 1);
   const hidden = $derived(selected.size - groups.eligible.filter((item) => selected.has(item.id)).length);
-  const report: Record<ScanOutcome, string> = {
-    complete: 'Scan complete',
-    cancelled: 'Scan stopped. Scan again to enable cleanup.',
-    time_limit: 'Time limit reached. These results are incomplete.',
-    entry_limit: 'File limit reached. These results are incomplete.',
-    protection_unverified: 'Some protections could not be checked. Cleanup is unavailable.',
+  const report: Record<ScanOutcome, WhisperKey> = {
+    complete: 'cleanup.outcomes.complete',
+    cancelled: 'cleanup.outcomes.cancelled',
+    time_limit: 'cleanup.outcomes.timeLimit',
+    entry_limit: 'cleanup.outcomes.entryLimit',
+    protection_unverified: 'cleanup.outcomes.protectionUnverified',
   };
+  const checking: Record<Exclude<Progress['phase'], 'folders'>, WhisperKey> = {
+    repositories: 'cleanup.status.checkingRepositories', branches: 'cleanup.status.checkingBranches',
+  };
+  const kindButtons: Record<ActionKind, WhisperKey> = {
+    build: 'cleanup.quick.builds', branch: 'cleanup.quick.branches', worktree: 'cleanup.quick.worktrees',
+  };
+  const plural = (count: number) => ({ count, n: formatNumber(count) });
+  /** A message with markup around its {size} value: the sentence stays whole. */
+  const sized = (key: WhisperKey, vars: Record<string, unknown> = {}) => parts(t(key, { ...vars, size: slot }));
 
   onMount(() => {
     title.focus();
@@ -144,7 +155,7 @@
     if (progress) active = operation;
     void operation.done.catch((cause) => {
       if (run !== revision || disposed) return;
-      error = typeof cause === 'string' ? cause : 'Couldn’t scan local projects. Try again.';
+      error = typeof cause === 'string' ? cause : t('cleanup.errors.scan');
       progress = undefined;
       active = undefined;
     });
@@ -165,7 +176,7 @@
       error = '';
       try { await action(); }
       catch {
-        error = 'Couldn’t refresh the project folders. Try again.';
+        error = t('cleanup.errors.refresh');
         return;
       } finally { discovering = false; }
     }
@@ -175,13 +186,13 @@
   async function stop() {
     stopping = true;
     try { await active?.cancel(); }
-    catch { error = 'Couldn’t stop the scan. You can still go back.'; stopping = false; }
+    catch { error = t('cleanup.errors.stop'); stopping = false; }
   }
 
   async function skipBranches() {
     skipping = true;
     try { await active?.skipBranches(); }
-    catch { error = 'Couldn’t skip the remaining branches. You can still stop the scan.'; skipping = false; }
+    catch { error = t('cleanup.errors.skipBranches'); skipping = false; }
   }
 
   function showSelected(only: boolean) {
@@ -222,7 +233,7 @@
       }
       dialog = { review };
     } catch (cause) {
-      error = typeof cause === 'string' ? cause : 'The selection changed. Scan again.';
+      error = typeof cause === 'string' ? cause : t('cleanup.errors.selectionChanged');
       page.scrollTop = 0;
     } finally { preparing = false; }
   }
@@ -251,73 +262,77 @@
   <div class="content">
     <div class="page-title">
       <div class="title-group">
-        <button class="button" aria-label="Back" title="Back" onclick={onBack}><ArrowLeft /></button>
-        <h1 id="cleanup-title" tabindex="-1" bind:this={title}>Free up space</h1>
+        <button class="button" aria-label={t('cleanup.back')} title={t('cleanup.back')} onclick={onBack}><ArrowLeft /></button>
+        <h1 id="cleanup-title" tabindex="-1" bind:this={title}>{t('cleanup.title')}</h1>
       </div>
-      <button class="button" onclick={(event) => { opener = event.currentTarget; dialog = {}; }} disabled={scanning || preparing}><History /> Cleanup history</button>
+      <button class="button" onclick={(event) => { opener = event.currentTarget; dialog = {}; }} disabled={scanning || preparing}><History /> {t('cleanup.historyButton')}</button>
       {#if scanning}
         <div class="progress-actions">
           {#if progress?.phase === 'branches'}
-            <button class="button" disabled={stopping || skipping} onclick={skipBranches}>{skipping ? 'Finishing…' : 'Skip remaining branches'}</button>
+            <button class="button" disabled={stopping || skipping} onclick={skipBranches}>{skipping ? t('cleanup.finishing') : t('cleanup.skipBranches')}</button>
           {/if}
-          <button class="button bordered" disabled={waiting || discovering || stopping} onclick={stop}>{stopping ? 'Stopping…' : 'Stop scan'}</button>
+          <button class="button bordered" disabled={waiting || discovering || stopping} onclick={stop}>{stopping ? t('cleanup.stopping') : t('cleanup.stopScan')}</button>
         </div>
       {:else}
-        <button class="button bordered" title="Scan again" aria-label="Scan again" disabled={preparing || discoveryBusy} onclick={() => refresh(onRefresh)}><RefreshCw /></button>
+        <button class="button bordered" title={t('cleanup.scanAgain')} aria-label={t('cleanup.scanAgain')} disabled={preparing || discoveryBusy} onclick={() => refresh(onRefresh)}><RefreshCw /></button>
       {/if}
     </div>
     <div class="scope-row">
       <span role="status">
-        {#if waiting && readsBusy}Finishing current Git checks…
-        {:else if waiting || discovering}Finding repositories…
-        {:else if progress?.phase === 'folders'}Checked {progress.count} folders…
-        {:else if progress}Checking {progress.phase} · {progress.count} of {repositories} repositories…
-        {:else if outcome}{outcome === 'complete' && issues.length ? 'Scan finished with gaps' : report[outcome]} · {repositories} {repositories === 1 ? 'repository' : 'repositories'}
+        {#if waiting && readsBusy}{t('cleanup.status.finishingChecks')}
+        {:else if waiting || discovering}{t('cleanup.status.finding')}
+        {:else if progress?.phase === 'folders'}{t('cleanup.status.checkedFolders', plural(progress.count))}
+        {:else if progress}{t(checking[progress.phase], { ...plural(repositories), done: formatNumber(progress.count) })}
+        {:else if outcome}{t('cleanup.status.outcome', { ...plural(repositories), status: outcome === 'complete' && issues.length ? t('cleanup.outcomes.gaps') : t(report[outcome]) })}
         {/if}
       </span>
       <button class="button" aria-expanded={scopeOpen} onclick={() => { scopeOpen = !scopeOpen; }}>
-        <SlidersHorizontal /> Scan locations
+        <SlidersHorizontal /> {t('cleanup.scope.title')}
       </button>
     </div>
     <details class="scope" bind:open={scopeOpen}>
-      <summary>Scan locations</summary>
+      <summary>{t('cleanup.scope.title')}</summary>
       <div class="scope-body">
-        <h2>Repository folders</h2>
+        <h2>{t('cleanup.scope.folders')}</h2>
         {#each roots as root (root.id)}<p class="folder">{root.path}</p>
-        {:else}<p>Add a folder to include all the Git projects inside it.</p>{/each}
-        <button class="button bordered" disabled={scanning || preparing} onclick={() => refresh(onAdd)}><FolderPlus /> Add folder</button>
-        <p>Added folders stay in Settings. Cleanup checks fixed local drives, registered worktrees and standard locations for Claude, Codex, T3 Code, Cursor, Grok and OpenCode. Unrelated folders are skipped.</p>
+        {:else}<p>{t('cleanup.scope.noFolders')}</p>{/each}
+        <button class="button bordered" disabled={scanning || preparing} onclick={() => refresh(onAdd)}><FolderPlus /> {t('cleanup.addFolder')}</button>
+        <p>{t('cleanup.scope.locations')}</p>
         <label class="opt-in"><input type="checkbox" checked={matchSessions} disabled={scanning || preparing} onchange={(event) => {
           matchSessions = event.currentTarget.checked;
           void refresh();
-        }} /> Look for Codex thread IDs during this visit</label>
-        <p>Reads a local ownership record for registered Codex worktrees. Chat text stays private. Thread IDs are never saved here.</p>
+        }} /> {t('cleanup.scope.matchSessions')}</label>
+        <p>{t('cleanup.scope.matchSessionsNote')}</p>
       </div>
     </details>
     {#if error}<p class="warning" role="alert">{error}</p>{/if}
-    {#if changed}<p class="warning" role="status">The open checkout changed. Scan again before selecting anything.</p>{/if}
+    {#if changed}<p class="warning" role="status">{t('cleanup.checkoutChanged')}</p>{/if}
     {#if issues.length}
       <details class="skipped">
-        <summary><ChevronRight /> {issues.length} {issues.length === 1 ? 'check' : 'checks'} skipped</summary>
+        <summary><ChevronRight /> {t('cleanup.skippedChecks', plural(issues.length))}</summary>
         {#each issues as issue (issue)}<p><bdi>{issue.path}</bdi> · {issue.message}</p>{/each}
       </details>
     {/if}
     {#if drives.length || scanning || totals.count}
       <div class="storage">
         {#each drives.filter((disk) => scanning || !drive || disk.drive === drive) as disk (disk.drive)}
+          {@const [before, after] = sized('cleanup.storage.free', { total: formatBytes(disk.total) })}
           <div class="drive">
             <HardDrive aria-hidden="true" />
             <strong>{disk.drive}</strong>
-            <meter min="0" max={disk.total} value={disk.total - disk.available} aria-label={`Used space on ${disk.drive}`}></meter>
-            <span><strong>{formatBytes(disk.available)}</strong> free of {formatBytes(disk.total)}</span>
+            <meter min="0" max={disk.total} value={disk.total - disk.available} aria-label={t('cleanup.storage.used', { drive: disk.drive })}></meter>
+            <span>{before}<strong>{formatBytes(disk.available)}</strong>{after}</span>
           </div>
         {/each}
         {#if scanning}
-          <p>{#if measuredSoFar}<strong>{formatBytes(measuredSoFar)}</strong> measured so far.{:else}Reading local Git and file information.{/if} Nothing changes during a scan.</p>
+          {@const [before, after] = sized('cleanup.storage.measuredSoFar')}
+          <p>{#if measuredSoFar}{before}<strong>{formatBytes(measuredSoFar)}</strong>{after}{:else}{t('cleanup.storage.reading')}{/if} {t('cleanup.storage.noChanges')}</p>
         {:else if totals.count}
-          <p><strong>{formatBytes(totals.bytes)}</strong> measured in {totals.count} {totals.count === 1 ? 'folder' : 'folders'}{totals.partial || outcome !== 'complete' ? ' so far' : ''}, including protected files.
+          {@const [before, after] = sized(totals.partial || outcome !== 'complete' ? 'cleanup.storage.measuredInSoFar' : 'cleanup.storage.measuredIn', plural(totals.count))}
+          {@const [eligibleBefore, eligibleAfter] = sized(selectedOnly ? 'cleanup.storage.selected' : filtered ? 'cleanup.storage.eligibleMatches' : 'cleanup.storage.eligible')}
+          <p>{before}<strong>{formatBytes(totals.bytes)}</strong>{after}
             {#if outcome === 'complete' && !changed && groups.storage.length}
-              <strong>{formatBytes(folderBytes)}</strong> {selectedOnly ? 'selected' : filtered ? 'eligible in these results' : 'eligible for review'}. Savings vary.
+              {eligibleBefore}<strong>{formatBytes(folderBytes)}</strong>{eligibleAfter}
             {/if}
           </p>
         {/if}
@@ -329,46 +344,48 @@
         <div class="filters">
           <label class="search">
             <Search aria-hidden="true" />
-            <input type="search" placeholder="Find a project, branch, path or tool" aria-label="Search cleanup results" readonly={preparing}
+            <input type="search" placeholder={t('cleanup.search.placeholder')} aria-label={t('cleanup.search.label')} readonly={preparing}
               oninput={() => { selectedOnly = false; }} bind:value={query} bind:this={search} />
           </label>
           {#if driveNames.length > 1}
-            <select aria-label="Filter by target drive" title="Changing drives clears the selection" value={drive} disabled={preparing}
+            <select aria-label={t('cleanup.drives.label')} title={t('cleanup.drives.title')} value={drive} disabled={preparing}
               onchange={(event) => { drive = event.currentTarget.value; selected.clear(); selectedOnly = false; }}>
-              <option value="">All drives</option>
-              {#each driveNames as name (name)}<option value={name}>{name} drive</option>{/each}
+              <option value="">{t('cleanup.drives.all')}</option>
+              {#each driveNames as name (name)}<option value={name}>{t('cleanup.drives.drive', { name })}</option>{/each}
             </select>
           {/if}
         </div>
       {/if}
 
       <div class={['review-bar selection', { 'empty-selection': !selected.size }]}>
-        <strong aria-live="polite" aria-atomic="true">{selected.size} selected</strong>
+        <strong aria-live="polite" aria-atomic="true">{t('cleanup.selection.count', plural(selected.size))}</strong>
         {#if selected.size}
           <button class="button reveal" disabled={preparing} onclick={() => showSelected(!selectedOnly)}>
-            {selectedOnly ? 'Show all results' : 'Show selected'}{hidden > 0 ? ` (${hidden} hidden)` : ''}
+            {hidden > 0
+              ? t(selectedOnly ? 'cleanup.selection.showAllHidden' : 'cleanup.selection.showSelectedHidden', plural(hidden))
+              : t(selectedOnly ? 'cleanup.selection.showAll' : 'cleanup.selection.showSelected')}
           </button>
-          <button class="button clear" disabled={preparing} onclick={() => { selected.clear(); selectedOnly = false; search?.focus(); }}>Clear</button>
-          <button class="button primary" disabled={disabled} onclick={(event) => prepare(event.currentTarget)}>Review {selected.size} selected</button>
+          <button class="button clear" disabled={preparing} onclick={() => { selected.clear(); selectedOnly = false; search?.focus(); }}>{t('cleanup.selection.clear')}</button>
+          <button class="button primary" disabled={disabled} onclick={(event) => prepare(event.currentTarget)}>{t('cleanup.selection.review', plural(selected.size))}</button>
         {/if}
       </div>
       {#if !selected.size && outcome === 'complete' && !changed && groups.eligible.length}
-        <div class="review-bar quick" role="group" aria-label={filtered ? 'Review matching items' : 'Review eligible items'}>
+        <div class="review-bar quick" role="group" aria-label={filtered ? t('cleanup.quick.labelMatches') : t('cleanup.quick.label')}>
           {#if groups.groups.length > 1}
-            <span>{filtered ? 'Review matches by type' : 'Review by type'}</span>
+            <span>{filtered ? t('cleanup.quick.byTypeMatches') : t('cleanup.quick.byType')}</span>
             {#each groups.groups as group (group.kind)}
               <button class="button bordered" disabled={disabled} aria-label={reviewLabel(group.kind, group.rows.length, filtered)}
                 onclick={(event) => prepare(event.currentTarget, group.rows)}>
-                {group.kind === 'build' ? 'Build files' : group.kind === 'branch' ? 'Branches' : 'Worktrees'} <span>{group.rows.length}</span>
+                {t(kindButtons[group.kind])} <span>{formatNumber(group.rows.length)}</span>
               </button>
             {/each}
             {#if bothFolders}
               <button class="button primary" disabled={disabled} onclick={(event) => prepare(event.currentTarget, groups.storage)}>
-                {filtered ? `Review ${groups.storage.length} matching folders` : `Review all folders (${groups.storage.length})`}
+                {t(filtered ? 'cleanup.quick.foldersMatching' : 'cleanup.quick.folders', plural(groups.storage.length))}
               </button>
             {/if}
           {:else}
-            <span>Nothing changes until you confirm.</span>
+            <span>{t('cleanup.quick.confirmNote')}</span>
             <button class="button primary" disabled={disabled} onclick={(event) => prepare(event.currentTarget, groups.eligible)}>
               {reviewLabel(groups.groups[0].kind, groups.eligible.length, filtered)}
             </button>
@@ -380,16 +397,17 @@
         <div class="empty">
           <ShieldCheck aria-hidden="true" />
           <div>
-            <h2>{filtered ? 'No matching cleanup actions' : issues.length ? 'No eligible items in the folders checked' : 'Nothing ready to clean up'}</h2>
-            <p>{filtered ? 'Try another search or check the protected results below.' : issues.length ? 'Review the skipped checks above and scan again.' : 'Only verified items can be selected. Projects and uncertain files stay in place.'}</p>
-            {#if !roots.length}<button class="button bordered" onclick={() => refresh(onAdd)} disabled={preparing}><FolderPlus /> Add folder</button>{/if}
+            <h2>{filtered ? t('cleanup.empty.noMatches') : issues.length ? t('cleanup.empty.noEligible') : t('cleanup.empty.nothing')}</h2>
+            <p>{filtered ? t('cleanup.empty.noMatchesNote') : issues.length ? t('cleanup.empty.noEligibleNote') : t('cleanup.empty.nothingNote')}</p>
+            {#if !roots.length}<button class="button bordered" onclick={() => refresh(onAdd)} disabled={preparing}><FolderPlus /> {t('cleanup.addFolder')}</button>{/if}
           </div>
         </div>
       {/if}
 
       {#each groups.groups as group (group.kind)}
         {@const count = group.rows.filter((row) => selected.has(row.id)).length}
-        {@const selectAll = group.rows.length === 1 ? 'Select all' : `Select all ${group.rows.length}${filtered ? ' matches' : ''}`}
+        {@const selectAll = group.rows.length === 1 ? t('cleanup.selectAll.single')
+          : t(filtered ? 'cleanup.selectAll.matches' : 'cleanup.selectAll.many', plural(group.rows.length))}
         <section class="action" aria-label={group.title}>
           <div class="group-heading">
             <h2>{group.title}</h2>
@@ -397,7 +415,7 @@
             {#if outcome === 'complete' && !changed}
               <label>
                 <input type="checkbox" disabled={disabled} checked={count === group.rows.length} indeterminate={count > 0 && count < group.rows.length}
-                  aria-label={`${selectAll} · ${group.title}`}
+                  aria-label={t('cleanup.selectAll.label', { action: selectAll, group: group.title })}
                   onchange={(event) => toggle(group.rows, event.currentTarget.checked)} />
                 {selectAll}
               </label>
@@ -409,11 +427,11 @@
 
       {#if groups.kept.length}
         <div class="protected">
-          <h2><ShieldCheck /> Kept out of cleanup</h2>
+          <h2><ShieldCheck /> {t('cleanup.kept.title')}</h2>
           {#each groups.kept as group (group.title)}
             {@const size = measured(group.rows)}
             <details open={!!query.trim()}>
-              <summary><ChevronRight /> {group.title} <span>{#if size.count}{size.partial ? '≥ ' : ''}{formatBytes(size.bytes)} · {/if}{group.rows.length}</span></summary>
+              <summary><ChevronRight /> {group.title} <span>{#if size.count}{size.partial ? t('cleanup.atLeast', { size: formatBytes(size.bytes) }) : formatBytes(size.bytes)} · {/if}{formatNumber(group.rows.length)}</span></summary>
               <CleanupList rows={group.rows} {selected} {toggle} {onReview} {disabled} />
             </details>
           {/each}

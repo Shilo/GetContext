@@ -10,7 +10,8 @@
   import { newRequest, noticed, splitDraft, usable } from '../next-step-client';
   import type { Assist, GhState, NextStepClient, PullRequestMemory, RouteInfo } from '../next-step-client';
   import type { ReviewPage } from '../review-client';
-  import { plural } from '../review-page';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
   import { inStack } from '../message-stack';
   import '../next-step.css';
 
@@ -58,7 +59,10 @@
   let formTitle = $state('');
   let formBody = $state('');
   let formError = $state('');
-  let busy = $state('');
+  /** What is running now, as the key of its status line. */
+  let busy = $state<WhisperKey | ''>('');
+  /** An AI draft is being written: Stop is offered. */
+  const writing = $derived(busy === 'next.writingMessage' || busy === 'next.writingPullRequest');
   let anchor = $state<HTMLElement>();
 
   const commitRoute = $derived(usable(assist?.commitDraft));
@@ -133,10 +137,10 @@
   }
 
   async function push(head: string | null, branch: string | null): Promise<string | undefined> {
-    if (!head || !branch) return 'This folder is on no branch.';
+    if (!head || !branch) return t('next.noBranch');
     const needsUpstream = !status.upstream;
     const setUpstream = needsUpstream && await approveUpstream(branch);
-    if (needsUpstream && !setUpstream) return 'Publishing was canceled.';
+    if (needsUpstream && !setUpstream) return t('next.publishCanceled');
     try {
       await client.push(checkoutId, head, branch, setUpstream);
       onComplete('push');
@@ -158,7 +162,7 @@
     withNotice(route, () => {
       if (gone) return;
       if (step.kind !== 'commit' || snapshot !== status || route.key !== commitRoute?.key) {
-        notify('The checkout or writer changed. Check your files before committing.');
+        notify(t('next.writerChanged'));
         return;
       }
       void aiCommit(thenPush, route);
@@ -173,17 +177,17 @@
     const files = groupFiles(snapshot);
     const id = startRequest();
     const folder = checkoutId;
-    busy = 'Writing message…';
+    busy = 'next.writingMessage';
     try {
       const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
       if (!wanted(id, folder)) return;
       const draft = await client.draftCommit(folder, preview.id, route.key, id);
       if (gone || checkoutId !== folder) return;
       if (!draft.text || !wanted(id, folder)) {
-        commitBox.start({ push: thenPush, fallback: draft.text ? 'Stopped. Nothing was committed.' : draft.fallback ?? undefined });
+        commitBox.start({ push: thenPush, fallback: draft.text ? t('next.stoppedCommit') : draft.fallback ?? undefined });
         return;
       }
-      busy = 'Committing…';
+      busy = 'next.committing';
       const outcome = await commitClient.confirm(checkoutId, preview.id, draft.text);
       if (outcome.state !== 'complete') {
         notify(commitRecovery(outcome));
@@ -192,7 +196,7 @@
       }
       last = { receipt: outcome.receipt, files: preview.files.length, wrote: route.tool, pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
       if (thenPush) {
-        busy = 'Pushing…';
+        busy = 'next.pushing';
         const failed = await push(outcome.receipt.oid, snapshot.branch);
         last = { ...last, ...(failed ? { pushError: failed } : { pushed: true }) };
       }
@@ -203,7 +207,7 @@
       // committed, so the form opens on what is there now.
       if (!gone) {
         busy = '';
-        commitBox.start({ push: thenPush, fallback: `${message(failure)} Nothing was committed.` });
+        commitBox.start({ push: thenPush, fallback: t('next.failedCommit', { error: message(failure) }) });
       }
     } finally {
       busy = '';
@@ -213,7 +217,7 @@
   async function pushOnly(count: number) {
     if (busy) return;
     const head = status.head;
-    busy = 'Pushing…';
+    busy = 'next.pushing';
     const failed = await push(head, status.branch);
     busy = '';
     if (failed) notify(failed);
@@ -222,7 +226,7 @@
         last = { ...last, pushed: true };
         if (!last.dismissed) return;
       }
-      notify(`Pushed ${plural(count, 'commit')}.`);
+      notify(t('next.pushed', { count, n: formatNumber(count) }));
     }
   }
 
@@ -267,13 +271,13 @@
     if (gone || !target) return;
     const id = startRequest();
     const folder = checkoutId;
-    busy = 'Writing title and description…';
+    busy = 'next.writingPullRequest';
     try {
       const draft = await client.draftPullRequest(folder, route.key, id, target.head);
       if (gone || checkoutId !== folder) return;
       busy = '';
       if (!wanted(id, folder)) {
-        writeYourself('create', suggestedTitle(), '', 'Stopped. Nothing was published.');
+        writeYourself('create', suggestedTitle(), '', t('next.stoppedPublish'));
         return;
       }
       if (!draft.text) {
@@ -283,14 +287,14 @@
       const { title, body } = splitDraft(draft.text);
       // The branch moved while the text was written: show it instead of publishing.
       if (!sameTarget(target, currentTarget())) {
-        writeYourself('create', title, body, 'The branch changed while the text was written. Check it before opening the pull request.');
+        writeYourself('create', title, body, t('next.branchChangedCheck'));
         return;
       }
       await create(title, body, route.tool, target);
     } catch (failure) {
       busy = '';
       if (gone || checkoutId !== folder) return;
-      writeYourself('create', suggestedTitle(), '', `${message(failure)} Nothing was published.`);
+      writeYourself('create', suggestedTitle(), '', t('next.failedPublish', { error: message(failure) }));
     }
   }
 
@@ -299,22 +303,22 @@
     if (gone || !target) return;
     const id = startRequest();
     const folder = checkoutId;
-    busy = 'Writing title and description…';
+    busy = 'next.writingPullRequest';
     formError = '';
     try {
       const draft = await client.draftPullRequest(folder, route.key, id, target.head);
       if (gone || checkoutId !== folder) return;
       if (!wanted(id, folder)) {
-        formError = 'Stopped. Your title and description are unchanged.';
+        formError = t('next.stoppedUnchanged');
         return;
       }
       if (!draft.text) {
-        formError = draft.fallback ?? `${route.tool} couldn’t write a draft. You can try again.`;
+        formError = draft.fallback ?? t('next.draftFailed', { tool: route.tool });
         return;
       }
       // Another branch or base now: this text describes the old one.
       if (!sameTarget(target, currentTarget())) {
-        formError = 'The branch changed while the text was written. Your title and description are unchanged.';
+        formError = t('next.branchChangedUnchanged');
         return;
       }
       const { title, body } = splitDraft(draft.text);
@@ -339,14 +343,14 @@
     const folder = checkoutId;
     const { upstream } = status;
     formError = '';
-    busy = 'Opening pull request…';
+    busy = 'next.openingPullRequest';
     try {
       const setUpstream = !upstream && await approveUpstream(branch);
       if (!upstream && !setUpstream) return false;
       // The upstream question waits on the user: check again that nothing moved meanwhile.
       if (gone || checkoutId !== folder) return false;
       if (!sameTarget(intended, currentTarget())) {
-        const changed = 'The branch or base changed before publishing. Nothing was published.';
+        const changed = t('next.targetChanged');
         if (form.open) formError = changed;
         else writeYourself('create', title, body, changed);
         return false;
@@ -375,7 +379,7 @@
     }
     const current = opened?.pullRequest ?? (gh?.gh === 'ready' ? gh.pullRequest : null);
     if (!current) return;
-    busy = 'Saving…';
+    busy = 'next.saving';
     try {
       const changed = await client.editPullRequest(checkoutId, current.number, formTitle.trim(), formBody);
       opened = { pullRequest: changed, wrote: 'You', edited: true };
@@ -399,48 +403,53 @@
 
 <span class="next-step" bind:this={anchor}>
   {#if busy}
-    <span class="status" role="status"><i class="pulse"></i>{busy}</span>
-    {#if busy.startsWith('Writing')}<button class="button" onclick={stop}>Stop</button>{/if}
+    <span class="status" role="status"><i class="pulse"></i>{t(busy)}</span>
+    {#if writing}<button class="button" onclick={stop}>{t('next.stop')}</button>{/if}
   {:else if step.kind === 'blocked'}
     <span class="status">{step.text}</span>
   {:else if step.kind === 'writing'}
-    <span class="status writing" role="status"><i class="pulse"></i>Files changed just now</span>
+    <span class="status writing" role="status"><i class="pulse"></i>{t('next.filesChanged')}</span>
     <button class="button bordered" onclick={onAnyway}
-      title="Show commit options until the next save or checkout switch">Skip wait</button>
+      title={t('next.skipWaitHint')}>{t('next.skipWait')}</button>
   {:else if step.kind === 'commit'}
+    {@const n = formatNumber(step.files)}
     <span class="go">
       <button class="go-main commit-button" onclick={() => commit()}
-        title={mixedVersions ? 'Choose between staged and working versions before committing.'
-          : commitTool ? `${commitTool} writes the message. You can edit or undo it afterwards.` : why}>
-        {mixedVersions ? 'Check versions…' : step.files === 1 ? 'Commit 1 file' : `Commit all ${step.files} files`}
+        title={mixedVersions ? t('next.chooseVersions')
+          : commitTool ? t('next.commitToolWrites', { tool: commitTool }) : why}>
+        {mixedVersions ? t('next.checkVersions') : t('next.commitAll', { count: step.files, n })}
       </button>
-      <button class="caret" aria-label="Commit options" title="Choose files, write a message, or commit and push"
+      <button class="caret" aria-label={t('next.commitOptions')} title={t('next.commitOptionsHint')}
         aria-haspopup="dialog" aria-expanded={menuOpen} onclick={showMenu}>
         <ChevronDown aria-hidden="true" />
       </button>
     </span>
   {:else if step.kind === 'pullRequest'}
-    {#if step.unread}<span class="status warn">{plural(step.unread, 'file')} not reviewed</span>{/if}
+    {@const commits = { count: step.commits, n: formatNumber(step.commits) }}
+    {#if step.unread}<span class="status warn">{t('next.notReviewed', { count: step.unread, n: formatNumber(step.unread) })}</span>{/if}
     <span class="go">
       <button class="go-main" onclick={pullRequest}
-        title={`${step.push ? `Pushes ${plural(step.commits, 'commit')}. ` : ''}${prTool ? `${prTool} writes the title and description.` : 'You write the title and description.'}`}>
-        {#if prTool}<Sparkles />{/if} Open pull request
+        title={step.push
+          ? prTool ? t('next.pushesToolWrites', { ...commits, tool: prTool }) : t('next.pushesYouWrite', commits)
+          : prTool ? t('next.toolWritesPullRequest', { tool: prTool }) : t('next.youWritePullRequest')}>
+        {#if prTool}<Sparkles />{/if} {t('next.openPullRequest')}
       </button>
-      <button class="caret" aria-label="Other ways to do this" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>
+      <button class="caret" aria-label={t('next.otherWays')} aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>
     </span>
   {:else if step.kind === 'push'}
     <span class="go">
-      <button class="go-main" onclick={() => pushOnly(step.commits)} title={step.enable ?? 'Pushes this branch to its remote'}>
-        <ArrowUp /> Push {plural(step.commits, 'commit')}
+      <button class="go-main" onclick={() => pushOnly(step.commits)} title={step.enable ? t(step.enable) : t('next.pushHint')}>
+        <ArrowUp /> {t('next.pushCommits', { count: step.commits, n: formatNumber(step.commits) })}
       </button>
-      {#if step.enable}<button class="caret" aria-label="About pull requests" aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>{/if}
+      {#if step.enable}<button class="caret" aria-label={t('next.aboutPullRequests')} aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>{/if}
     </span>
   {:else if step.kind === 'open'}
-    <span class="status pr-status" title={step.pullRequest.title}>
-      {#if step.pullRequest.checks === 'Checks passing'}<Check />{/if}
-      PR #{step.pullRequest.number}{step.pullRequest.draft ? ' (draft)' : ''} · {step.pullRequest.checks}
+    {@const pr = step.pullRequest}
+    <span class="status pr-status" title={pr.title}>
+      {#if pr.checks === 'Checks passing'}<Check />{/if}
+      {pr.draft ? t('next.prStatusDraft', { number: pr.number, checks: pr.checks }) : t('next.prStatus', { number: pr.number, checks: pr.checks })}
     </span>
-    <button class="button bordered" onclick={() => openOnGitHub(step.pullRequest.number)}><ExternalLink /> Open on GitHub</button>
+    <button class="button bordered" onclick={() => openOnGitHub(step.pullRequest.number)}><ExternalLink /> {t('next.openOnGitHub')}</button>
   {/if}
 </span>
 
@@ -449,40 +458,43 @@
   onComplete={() => onComplete('commit')} onPush={push} />
 
 {#if opened && !opened.dismissed}
-  <section class="step-message" aria-label="Pull request" {@attach inStack}>
+  {@const vars = { number: opened.pullRequest.number, title: '{title}' }}
+  {@const [before, after = ''] = (opened.edited ? t('next.prUpdated', vars) : t('next.prOpened', vars)).split('{title}')}
+  <section class="step-message" aria-label={t('next.pullRequest')} {@attach inStack}>
+    <!-- The title is bold inside the sentence, so the sentence is split where it goes. -->
     <p role="status">
-      {opened.edited ? 'Updated' : 'Opened'} PR #{opened.pullRequest.number} “<b>{opened.pullRequest.title}</b>”.
-      {#if opened.wrote !== 'You'}Drafted by {opened.wrote}.{/if}
+      {before}<b>{opened.pullRequest.title}</b>{after}
+      {#if opened.wrote !== 'You'}{t('next.draftedBy', { tool: opened.wrote })}{/if}
     </p>
     <span class="message-actions">
-      <button class="text-action" onclick={() => opened && writeYourself('edit', opened.pullRequest.title, opened.pullRequest.body)}>Edit title and description</button>
+      <button class="text-action" onclick={() => opened && writeYourself('edit', opened.pullRequest.title, opened.pullRequest.body)}>{t('next.editPullRequest')}</button>
       {#if step.kind !== 'open' || step.pullRequest.number !== opened.pullRequest.number}
-        <button class="text-action" onclick={() => opened && openOnGitHub(opened.pullRequest.number)}>Open on GitHub</button>
+        <button class="text-action" onclick={() => opened && openOnGitHub(opened.pullRequest.number)}>{t('next.openOnGitHub')}</button>
       {/if}
-      <button class="icon-button" aria-label="Dismiss the pull request message" onclick={() => { if (opened) opened = { ...opened, dismissed: true }; }}><X /></button>
+      <button class="icon-button" aria-label={t('next.dismissPullRequest')} onclick={() => { if (opened) opened = { ...opened, dismissed: true }; }}><X /></button>
     </span>
   </section>
 {/if}
 
-<dialog bind:this={menu} class="work-pop step-menu" aria-label="Other ways to do this" style={menuPlace}
+<dialog bind:this={menu} class="work-pop step-menu" aria-label={t('next.otherWays')} style={menuPlace}
   onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
     <div class="pop-content">
       {#if step.kind === 'commit'}
-        <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>Choose which files to commit…</span></button>
-        <button class="menu-item" onclick={() => choose(() => commitBox.start({ versions: mixedVersions }))}><span>Write the message myself…</span></button>
-        <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? 'Check versions and push…' : 'Commit and push'}</span></button>
-        <p class="hint">{mixedVersions ? 'Staged and working versions differ. Check which version to include before drafting.' : commitTool ? `${commitTool} writes the message for all files when you use the main button.` : why}</p>
+        <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>{t('next.chooseFiles')}</span></button>
+        <button class="menu-item" onclick={() => choose(() => commitBox.start({ versions: mixedVersions }))}><span>{t('next.writeMessageMyself')}</span></button>
+        <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? t('next.checkVersionsAndPush') : t('next.commitAndPush')}</span></button>
+        <p class="hint">{mixedVersions ? t('next.versionsDiffer') : commitTool ? t('next.commitToolHint', { tool: commitTool }) : why}</p>
       {:else if step.kind === 'pullRequest'}
-        <button class="menu-item" onclick={() => choose(() => void pushOnly(step.commits))}><span>Push only</span></button>
-        <button class="menu-item" onclick={() => choose(() => writeYourself('create', suggestedTitle()))}><span>Write the title and description myself…</span></button>
+        <button class="menu-item" onclick={() => choose(() => void pushOnly(step.commits))}><span>{t('next.pushOnly')}</span></button>
+        <button class="menu-item" onclick={() => choose(() => writeYourself('create', suggestedTitle()))}><span>{t('next.writePullRequestMyself')}</span></button>
         <p class="hint">
-          {step.push ? 'The main button pushes the branch and opens a pull request on' : 'The main button opens a pull request on'} {page.base} with gh.
-          {prTool ? `${prTool} writes the title and description.` : ''}
+          {step.push ? t('next.mainButtonPushes', { base: page.base ?? '' }) : t('next.mainButtonOpens', { base: page.base ?? '' })}
+          {prTool ? t('next.toolWritesPullRequest', { tool: prTool }) : ''}
         </p>
       {:else if step.kind === 'push' && step.enable}
-        <p class="hint">{step.enable}</p>
+        <p class="hint">{t(step.enable)}</p>
       {/if}
     </div>
   {/if}
@@ -490,23 +502,28 @@
 
 <dialog bind:this={notice} class="popover step-dialog" aria-labelledby="ai-notice-heading">
   <div class="step-form">
-    <h2 id="ai-notice-heading">{pendingAi?.route.tool} writes it</h2>
-    <p>The app gives {pendingAi?.route.tool} the selected patch for a commit, or the branch’s commit subjects for a pull request. It goes to {pendingAi?.route.recipient}{pendingAi?.route.model ? ` (${pendingAi.route.model})` : ''}. It’s paid by {pendingAi?.route.billing}.</p>
-    <p class="muted">Choose another writer, or turn this off, in Settings › AI.</p>
+    {#if pendingAi}
+      {@const route = pendingAi.route}
+      <h2 id="ai-notice-heading">{t('next.writesIt', { tool: route.tool })}</h2>
+      <p>{route.model
+        ? t('next.noticeModel', { tool: route.tool, recipient: route.recipient, model: route.model, billing: route.billing })
+        : t('next.notice', { tool: route.tool, recipient: route.recipient, billing: route.billing })}</p>
+    {/if}
+    <p class="muted">{t('next.noticeSettings')}</p>
     <footer>
-      <button class="button" onclick={() => { notice.close(); pendingAi = undefined; }}>Cancel</button>
-      <button class="button primary" onclick={async () => { notice.close(); const action = pendingAi; pendingAi = undefined; if (action) { await onNotice(action.route.key); action.run(); } }}>Continue</button>
+      <button class="button" onclick={() => { notice.close(); pendingAi = undefined; }}>{t('next.cancel')}</button>
+      <button class="button primary" onclick={async () => { notice.close(); const action = pendingAi; pendingAi = undefined; if (action) { await onNotice(action.route.key); action.run(); } }}>{t('next.continue')}</button>
     </footer>
   </div>
 </dialog>
 
 <dialog bind:this={upstreamDialog} class="popover step-dialog" aria-labelledby="upstream-heading">
   <form class="step-form" method="dialog">
-    <h2 id="upstream-heading">Publish {status.branch} and set its upstream?</h2>
-    <p>The app pushes this branch and saves its upstream in this repository’s local Git config. Future pushes and pulls will use that upstream.</p>
+    <h2 id="upstream-heading">{t('next.publishHeading', { branch: status.branch ?? '' })}</h2>
+    <p>{t('next.publishBody')}</p>
     <footer>
-      <button class="button" value="cancel">Cancel</button>
-      <button class="button primary" value="publish">Publish and set upstream</button>
+      <button class="button" value="cancel">{t('next.cancel')}</button>
+      <button class="button primary" value="publish">{t('next.publish')}</button>
     </footer>
   </form>
 </dialog>
@@ -514,24 +531,24 @@
 <dialog bind:this={form} class="popover step-dialog" aria-labelledby="pr-form-heading"
   oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <form class="step-form" onsubmit={(event) => { event.preventDefault(); void submitForm(); }}>
-    <h2 id="pr-form-heading">{formMode === 'create' ? `Open a pull request on ${page.base}` : 'Edit the pull request'}</h2>
-    {#if formMode === 'create'}<p class="muted">The app pushes {status.branch} and opens the pull request with gh.</p>{/if}
-    <label>Title <input bind:value={formTitle} maxlength="256" required readonly={Boolean(busy)} /></label>
-    <label>Description <textarea bind:value={formBody} rows="8" readonly={Boolean(busy)}></textarea></label>
+    <h2 id="pr-form-heading">{formMode === 'create' ? t('next.formHeading', { base: page.base ?? '' }) : t('next.editHeading')}</h2>
+    {#if formMode === 'create'}<p class="muted">{t('next.formHint', { branch: status.branch ?? '' })}</p>{/if}
+    <label>{t('next.titleLabel')} <input bind:value={formTitle} maxlength="256" required readonly={Boolean(busy)} /></label>
+    <label>{t('next.descriptionLabel')} <textarea bind:value={formBody} rows="8" readonly={Boolean(busy)}></textarea></label>
     {#if formError}<p class="warning-text" role="alert">{formError}</p>{/if}
     <footer>
-      {#if busy}<span class="muted" role="status">{busy}</span>{/if}
+      {#if busy}<span class="muted" role="status">{t(busy)}</span>{/if}
       {#if formMode === 'create' && prRoute}
-        {#if busy.startsWith('Writing')}
-          <button class="button" type="button" onclick={stop}>Stop</button>
+        {#if writing}
+          <button class="button" type="button" onclick={stop}>{t('next.stop')}</button>
         {:else}
           <button class="button" type="button" disabled={Boolean(busy)}
-            onclick={() => { const route = prRoute; if (route) withNotice(route, () => void draftIntoForm(route)); }}>Generate title and description</button>
+            onclick={() => { const route = prRoute; if (route) withNotice(route, () => void draftIntoForm(route)); }}>{t('next.generatePullRequest')}</button>
         {/if}
       {/if}
-      <button class="button" type="button" disabled={Boolean(busy)} onclick={() => form.close()}>Cancel</button>
+      <button class="button" type="button" disabled={Boolean(busy)} onclick={() => form.close()}>{t('next.cancel')}</button>
       <button class="button primary" type="submit" disabled={Boolean(busy) || !formTitle.trim()}>
-        {formMode === 'create' ? 'Open pull request' : 'Save'}
+        {formMode === 'create' ? t('next.openPullRequest') : t('next.save')}
       </button>
     </footer>
   </form>

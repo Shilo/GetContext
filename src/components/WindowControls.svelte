@@ -2,6 +2,7 @@
   import { Minus, Square, X } from '@lucide/svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
+  import { t } from 'whisper-i18n/svelte';
 
   let { onError }: { onError: (message: string) => void } = $props();
   const window = getCurrentWindow();
@@ -36,21 +37,21 @@
       await window[action]();
       if (action === 'toggleMaximize') maximized = await window.isMaximized();
     } catch {
-      onError('Couldn’t change the window state.');
+      onError(t('window.stateFailed'));
     }
   }
 </script>
 
-<div class="window-controls" role="group" aria-label="Window controls">
-  <button aria-label="Minimize" title="Minimize" onclick={() => act('minimize')}><Minus /></button>
-  <button aria-label={maximized ? 'Restore down' : 'Maximize'} title={maximized ? 'Restore down' : 'Maximize'} onclick={() => act('toggleMaximize')}>
+<div class="window-controls" role="group" aria-label={t('window.controls')}>
+  <button aria-label={t('window.minimize')} title={t('window.minimize')} onclick={() => act('minimize')}><Minus /></button>
+  <button aria-label={maximized ? t('window.restore') : t('window.maximize')} title={maximized ? t('window.restore') : t('window.maximize')} onclick={() => act('toggleMaximize')}>
     {#if maximized}
       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4.5 3.5v-2h6v6h-2m-7-4h7v7h-7z" /></svg>
     {:else}
       <Square />
     {/if}
   </button>
-  <button class="close-window" aria-label="Close" title="Close" onclick={() => act('close')}><X /></button>
+  <button class="close-window" aria-label={t('window.close')} title={t('window.close')} onclick={() => act('close')}><X /></button>
 </div>
 
 <style>

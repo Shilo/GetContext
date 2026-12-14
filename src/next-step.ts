@@ -1,3 +1,5 @@
+import { t } from 'whisper-i18n/svelte';
+import type { WhisperKey } from 'whisper-i18n';
 import type { CheckoutStatus } from './client';
 import type { GhState, PullRequest } from './next-step-client';
 
@@ -8,10 +10,10 @@ export const SETTLE_MS = 45_000;
 export type Step =
   | { kind: 'none' }
   | { kind: 'blocked'; text: string }
-  | { kind: 'writing'; tool: string; files: number }
+  | { kind: 'writing'; files: number }
   | { kind: 'commit'; files: number }
   | { kind: 'pullRequest'; commits: number; unread: number; push: boolean }
-  | { kind: 'push'; commits: number; enable?: string }
+  | { kind: 'push'; commits: number; enable?: WhisperKey }
   | { kind: 'open'; pullRequest: PullRequest };
 
 export interface StepInput {
@@ -26,8 +28,6 @@ export interface StepInput {
   writing: boolean;
   /** The wait for the last file event was skipped for this visit. */
   anyway: boolean;
-  /** The tool that made this work, as people call it. */
-  tool: string;
   gh: GhState | undefined;
 }
 
@@ -36,17 +36,18 @@ export function commitFiles(status: CheckoutStatus): number {
   return new Set(status.files.filter((file) => file.kind !== 'conflict').map((file) => file.path)).size;
 }
 
-export const ENABLE_PULL_REQUESTS = 'To open pull requests from here, install GitHub CLI and run “gh auth login” once.';
+/** Why pull requests are off: a key, translated where it is shown. */
+export const ENABLE_PULL_REQUESTS: WhisperKey = 'next.enablePullRequests';
 
 export function nextStep(input: StepInput): Step {
   const { status, base, gh } = input;
   const files = commitFiles(status);
   const unpushed = !status.upstream || status.ahead > 0;
-  if (status.operation) return { kind: 'blocked', text: `Finish the ${status.operation} in your agent or a terminal first` };
-  if (status.files.some((file) => file.kind === 'conflict')) return { kind: 'blocked', text: 'Resolve the conflicts first' };
+  if (status.operation) return { kind: 'blocked', text: t('next.finishOperation', { operation: status.operation }) };
+  if (status.files.some((file) => file.kind === 'conflict')) return { kind: 'blocked', text: t('next.resolveConflicts') };
   if (files) {
-    if (!status.branch) return { kind: 'blocked', text: 'This folder is on no branch, so it can’t commit here' };
-    if (input.writing && !input.anyway) return { kind: 'writing', tool: input.tool, files };
+    if (!status.branch) return { kind: 'blocked', text: t('next.noBranchCommit') };
+    if (input.writing && !input.anyway) return { kind: 'writing', files };
     return { kind: 'commit', files };
   }
   if (!status.branch || !status.head) return { kind: 'none' };

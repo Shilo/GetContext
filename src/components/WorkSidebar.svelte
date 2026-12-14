@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PanelLeft } from '@lucide/svelte';
+  import { t } from 'whisper-i18n/svelte';
   import { untrack, type Snippet } from 'svelte';
   import WorkList from './WorkList.svelte';
   import { holdOrder } from '../recent-work';
@@ -24,11 +25,11 @@
   const shown = $derived(held ? holdOrder(held, work) : work);
 </script>
 
-<aside class="side" aria-label="Recent work">
+<aside class="side" aria-label={t('work.title')}>
   <div class="side-head">
-    <h2>Recent work</h2>
+    <h2>{t('work.title')}</h2>
     <span class="grow"></span>
-    <button class="icon" aria-label="Hide sidebar" title="Hide sidebar (Ctrl+\)" onclick={onHide}><PanelLeft /></button>
+    <button class="icon" aria-label={t('work.hideSidebar')} title={t('work.hideSidebarShortcut')} onclick={onHide}><PanelLeft /></button>
   </div>
   <div class="side-scroll" role="presentation"
     onfocusin={() => { held ??= untrack(() => shown); }}

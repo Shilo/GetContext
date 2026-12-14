@@ -3,6 +3,9 @@
   import { Check, Search } from '@lucide/svelte';
   import { toRead } from '../review-page';
   import type { Section } from '../review-page';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
+  import type { PageStatus } from '../review-client';
 
   let { list, current, base, actions, onChoose }: {
     list: Section[];
@@ -11,6 +14,11 @@
     base: string | null;
     onChoose: (key: string) => void;
   } = $props();
+
+  const statusLabels: Record<PageStatus, WhisperKey> = {
+    added: 'review.outline.status.added', modified: 'review.outline.status.modified', deleted: 'review.outline.status.deleted',
+    renamed: 'review.outline.status.renamed', copied: 'review.outline.status.copied', conflict: 'review.outline.status.conflict',
+  };
 
   let query = $state('');
   let unreadOnly = $state(false);
@@ -26,24 +34,26 @@
 
 <div class="outline">
   <div class="summary">
-    <div class="total">Changed files</div>
-    <div class="scope" title={base ?? undefined}>{base ? `Compared with ${base}` : 'Local edits and recent commits'}</div>
+    <div class="total">{t('review.outline.title')}</div>
+    <div class="scope" title={base ?? undefined}>{base ? t('review.outline.comparedWith', { base }) : t('review.outline.local')}</div>
     {#if files.length}
-      <progress max={files.length} value={reviewed} aria-label="Review progress"></progress>
-      <p>{reviewed} of {files.length} reviewed{generated ? ` · ${generated} generated` : ''}</p>
+      <progress max={files.length} value={reviewed} aria-label={t('review.outline.progress')}></progress>
+      <p>{generated
+        ? t('review.outline.reviewedGenerated', { reviewed: formatNumber(reviewed), total: formatNumber(files.length), generated: formatNumber(generated) })
+        : t('review.outline.reviewed', { reviewed: formatNumber(reviewed), total: formatNumber(files.length) })}</p>
     {:else}
-      <p>Generated files only</p>
+      <p>{t('review.outline.generatedOnly')}</p>
     {/if}
   </div>
   <div class="find-row">
-    <label><Search /><input type="search" placeholder="Filter files" aria-label="Find a changed file" bind:value={query}
+    <label><Search /><input type="search" placeholder={t('review.outline.filter')} aria-label={t('review.outline.find')} bind:value={query}
       onkeydown={(event) => {
         if (event.key !== 'Enter' || event.isComposing || !matches.length) return;
         // Focus moves to the file's fold button. Do not activate it with the same Enter.
         event.preventDefault();
         onChoose(matches[0].entries[0].key);
       }} /></label>
-    <button class="only" aria-pressed={unreadOnly} onclick={() => { unreadOnly = !unreadOnly; }}>Unread only</button>
+    <button class="only" aria-pressed={unreadOnly} onclick={() => { unreadOnly = !unreadOnly; }}>{t('review.outline.unreadOnly')}</button>
   </div>
   <div class="actions">{@render actions()}</div>
   <div class="entries">
@@ -54,17 +64,17 @@
         <button class={{ changed }} aria-current={item.key === current ? 'true' : undefined} title={item.path}
           onclick={() => onChoose(item.key)}>
           <span class="name"><b>{item.name}</b>{#if item.directory}<small>{item.directory}</small>{/if}</span>
-          {#if item.file.generated}<span>Generated</span>
-          {:else if !toRead(item.file)}<Check aria-label="Reviewed" />
-          {:else if changed}<span>Changed since review</span>
-          {:else}<span class="kind" data-kind={item.file.status}>{item.file.status === 'added' ? 'New' : item.file.status}</span>{/if}
+          {#if item.file.generated}<span>{t('review.outline.generated')}</span>
+          {:else if !toRead(item.file)}<Check aria-label={t('review.outline.reviewedMark')} />
+          {:else if changed}<span>{t('review.changedSinceReview')}</span>
+          {:else}<span class="kind" data-kind={item.file.status}>{t(statusLabels[item.file.status])}</span>{/if}
         </button>
       {/each}
     {:else}
-      <p role="status">No matching files</p>
+      <p role="status">{t('review.outline.noMatch')}</p>
     {/each}
   </div>
-  <div class="hint"><kbd>J</kbd> <kbd>K</kbd> Step between files</div>
+  <div class="hint"><kbd>J</kbd> <kbd>K</kbd> {t('review.outline.stepHint')}</div>
 </div>
 
 <style>
@@ -99,7 +109,6 @@
   .name { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
   .name b { color: var(--ink); font-size: 13px; font-weight: 500; flex-shrink: 0; max-width: 80%; }
   small { font-size: 12px; }
-  .kind { text-transform: capitalize; }
   .changed, .kind[data-kind="conflict"] { color: var(--amber-text); }
   .kind[data-kind="added"] { color: var(--add-text); }
   .kind[data-kind="deleted"] { color: var(--remove-text); }

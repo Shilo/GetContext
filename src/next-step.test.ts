@@ -11,7 +11,7 @@ const status = (change: Partial<CheckoutStatus> = {}): CheckoutStatus => ({
 });
 const pullRequest: PullRequest = { number: 12, title: 'Cart', body: '', url: 'https://github.com/o/r/pull/12', state: 'OPEN', draft: false, checks: 'Checks passing' };
 const input = (change: Partial<StepInput> = {}): StepInput => ({
-  status: status(), branchCommits: 2, unread: 0, base: 'main', writing: false, anyway: false, tool: 'T3 Code',
+  status: status(), branchCommits: 2, unread: 0, base: 'main', writing: false, anyway: false,
   gh: { gh: 'ready', pullRequest: null }, ...change,
 });
 
@@ -23,7 +23,7 @@ describe('the next step', () => {
 
   it('waits after a save until the user skips the wait', () => {
     const files = [file('a.ts')];
-    expect(nextStep(input({ status: status({ files }), writing: true }))).toEqual({ kind: 'writing', tool: 'T3 Code', files: 1 });
+    expect(nextStep(input({ status: status({ files }), writing: true }))).toEqual({ kind: 'writing', files: 1 });
     expect(nextStep(input({ status: status({ files }), writing: true, anyway: true }))).toEqual({ kind: 'commit', files: 1 });
     // With nothing to commit, writing does not hold anything back.
     expect(nextStep(input({ writing: true })).kind).toBe('pullRequest');

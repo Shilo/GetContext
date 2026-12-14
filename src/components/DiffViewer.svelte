@@ -1,6 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { lineText } from '../notes';
+  import { t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
   import type { Snippet } from 'svelte';
   import type { SelectedLineRange } from '@pierre/diffs';
   import type { DiffInput } from '../diff/patch';
@@ -27,18 +29,28 @@
     split = false, state: diffState = 'text', placeholder, onLine, marks,
   }: Props = $props();
 
-  const messages = {
-    loading: 'Loading diff…',
-    empty: 'No text changes.',
-    binary: 'This file contains binary data.',
-    large: 'This diff is too large to display.',
-    error: 'Could not load the diff.',
+  const messages: Record<UnavailableState, WhisperKey> = {
+    loading: 'diff.state.loading',
+    empty: 'diff.state.empty',
+    binary: 'diff.state.binary',
+    large: 'diff.state.large',
+    error: 'diff.state.error',
   };
+
+  /** A CSS string literal, for the labels the viewer's shadow CSS shows beside noted lines. */
+  const cssText = (text: string) => `"${text.replace(/["\\]/g, '\\$&').replace(/\n/g, ' ')}"`;
+  // Custom properties cross into Pierre's shadow root, where noteCSS reads them with var().
+  const markLabels = $derived([
+    `--igc-add-note: ${cssText(t('diff.mark.add'))}`,
+    `--igc-your-note: ${cssText(t('diff.mark.note'))}`,
+    `--igc-kept-note: ${cssText(t('diff.mark.kept'))}`,
+    `--igc-ai-finding: ${cssText(t('diff.mark.flag'))}`,
+  ].join('; '));
 
   let controls = $state.raw<ViewerControls>();
   let ready = $state(false);
   let selection = $state.raw<SelectedLineRange | null>(null);
-  let copyStatus = $state('');
+  let copyStatus = $state<WhisperKey | ''>('');
   let pendingFind: { query?: string } | undefined;
   /** The keyboard's line, shown as the selected line. */
   let cursor = $state.raw<ViewerLine | null>(null);
@@ -148,9 +160,9 @@
     const source = controls;
     try {
       await navigator.clipboard.writeText(text);
-      if (controls === source) copyStatus = 'Copied lines';
+      if (controls === source) copyStatus = 'diff.copied';
     } catch {
-      if (controls === source) copyStatus = 'Could not copy lines';
+      if (controls === source) copyStatus = 'diff.copyFailed';
     }
   }
 
@@ -183,7 +195,8 @@
     const code = compare
       ? (next.side === 'deletions' ? compare.oldText : compare.newText).split('\n')[next.line - 1]
       : lineText(patch, next.side, next.line);
-    cursorText = `Line ${next.line}${next.side === 'deletions' ? ', removed' : ''}. ${code?.trim() ?? ''} Enter adds a note.`;
+    const spoken = { line: next.line, code: code?.trim() ?? '' };
+    cursorText = next.side === 'deletions' ? t('diff.cursorRemoved', spoken) : t('diff.cursor', spoken);
     showLine(next);
     return true;
   }
@@ -218,17 +231,17 @@
   }
 </script>
 
-<div class={['diff-viewer', { fit }]} data-theme={theme} data-colorblind={colorblind} aria-label={`Diff for ${path}`} role="region">
+<div class={['diff-viewer', { fit }]} data-theme={theme} data-colorblind={colorblind} style={markLabels} aria-label={t('diff.region', { path })} role="region">
   {#if diffState !== 'text'}
     {#if placeholder}
       {@render placeholder(diffState)}
     {:else}
-      <p class="empty" role={diffState === 'error' ? 'alert' : 'status'}>{messages[diffState]}</p>
+      <p class="empty" role={diffState === 'error' ? 'alert' : 'status'}>{t(messages[diffState])}</p>
     {/if}
   {:else if patch || compare}
     {#if !ready && patch}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the patch.) -->
-      <pre tabindex="0" class="plain" aria-label="Git patch">{patch}</pre>
+      <pre tabindex="0" class="plain" aria-label={t('diff.patch')}>{patch}</pre>
     {/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll and search the diff.) -->
     <div
@@ -236,7 +249,7 @@
       inert={!ready}
       tabindex="0"
       role="group"
-      aria-label={onLine ? 'Diff lines. Arrow keys move between lines and Enter adds a note. Press Control F to find.' : 'Diff lines. Press Control or Command F to find.'}
+      aria-label={onLine ? t('diff.linesWithNotes') : t('diff.lines')}
       {@attach (node) => {
         const input = { patch, path, oldText, newText, compare, metadata: metadata?.previousPath ? { previousPath: metadata.previousPath } : undefined };
         return untrack(() => attachViewer(node, input));
@@ -245,15 +258,15 @@
     {#if onLine}<span class="visually-hidden" role="status">{cursorText}</span>{/if}
     {#if selection}
       <div class="selection-actions">
-        <span role="status">{copyStatus}</span>
-        <button type="button" onclick={copySelection}>Copy lines</button>
+        <span role="status">{copyStatus ? t(copyStatus) : ''}</span>
+        <button type="button" onclick={copySelection}>{t('diff.copyLines')}</button>
       </div>
     {/if}
   {:else}
     {#if placeholder}
       {@render placeholder('empty')}
     {:else}
-      <p class="empty">{messages.empty}</p>
+      <p class="empty">{t(messages.empty)}</p>
     {/if}
   {/if}
 </div>

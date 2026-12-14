@@ -1,3 +1,4 @@
+import { t } from 'whisper-i18n/svelte';
 import type { AgentTool, Checkout, Repository } from './client';
 
 export interface CheckoutChoice {
@@ -14,7 +15,7 @@ export const toolNames: Record<AgentTool, string> = {
 };
 
 export function checkoutLabel(checkout: Checkout): string {
-  return checkout.branch ?? (checkout.head ? `Detached · ${checkout.head.slice(0, 8)}` : 'No commits');
+  return checkout.branch ?? (checkout.head ? t('checkouts.detached', { head: checkout.head.slice(0, 8) }) : t('checkouts.noCommits'));
 }
 
 export function choicesFor(repositories: readonly Repository[]): CheckoutChoice[] {

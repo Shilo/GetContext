@@ -40,6 +40,8 @@
   import { changedFiles, unreadCount } from './review-page';
   import { currentBranch, readWorkBatches, recentWork, workName, workOrder } from './recent-work';
   import type { WorkSummary } from './recent-work';
+  import { getLocale, getLocales, localeName, resetLocale, setLocale, t } from 'whisper-i18n/svelte';
+  import { chosenLanguage } from './i18n';
 
   type Page = 'review' | 'settings' | 'compare' | 'cleanup';
   type Sidebar = 'open' | 'collapsed';
@@ -133,6 +135,8 @@
   let cleanupReturnPage: Exclude<Page, 'cleanup'> = 'review';
   let tab = $state<ReviewTab>('Review');
   let theme = $state<Theme>('system');
+  /** The language picked in Settings, or '' to follow the system. */
+  let language = $state(chosenLanguage() ?? '');
   let colorblind = $state(false);
   /** Whether the agent CLI may draft commit messages and pull requests. On unless turned off. */
   let aiDrafts = $state(true);
@@ -179,7 +183,6 @@
     return status.behind > 0 ? 'pull_fast_forward' : status.ahead > 0 ? 'push' : 'fetch';
   });
   const writingIds = $derived(new Set([...writes].filter(([, at]) => isWriting(at, settleClock)).map(([id]) => id)));
-  const targetTool = $derived(target?.checkout.tool ? toolNames[target.checkout.tool] : target?.checkout.main ? 'Something' : 'An agent');
   const step = $derived(targetId && displayedStatus && targetPage ? nextStep({
     status: displayedStatus,
     branchCommits: targetPage.base ? targetPage.sections.filter((section) => section.kind === 'commit').length : 0,
@@ -187,7 +190,6 @@
     base: targetPage.base,
     writing: writingIds.has(targetId),
     anyway: skippedWait === targetId,
-    tool: targetTool,
     gh: ghStates.get(targetId),
   }) : undefined);
   // Notes belong to the checkout: read once, then kept here across switches.
@@ -201,7 +203,7 @@
       notesBy.set(id, [...list, ...added]);
     }, (error: unknown) => {
       notesRead.delete(id);
-      notice = `Couldn’t read the notes. ${message(error)}`;
+      notice = t('app.notesReadFailed', { error: message(error) });
     });
   });
   const reviewedSync = $derived(syncTarget?.id === targetId && syncTarget?.status === displayedStatus ? syncTarget : undefined);
@@ -239,8 +241,8 @@
   const branchSlash = $derived(targetBranch ? targetBranch.indexOf('/') + 1 : 0);
   const repoQualifier = $derived(target ? repoPathQualifier(target.repository, shownRepositories) : undefined);
   const where = $derived(target ? [
-    target.checkout.main ? 'Main folder' : '',
-    work.all.get(target.checkout.id)?.folder ? `folder ${work.all.get(target.checkout.id)?.folder}` : '',
+    target.checkout.main ? t('app.mainFolder') : '',
+    work.all.get(target.checkout.id)?.folder ? t('app.folderNamed', { folder: work.all.get(target.checkout.id)?.folder ?? '' }) : '',
   ].filter(Boolean).join(' · ') : '');
 
   function message(error: unknown): string {
@@ -251,7 +253,7 @@
     if (!desktop) return;
     const previous = preferenceWrites.get(key) ?? Promise.resolve();
     const write = previous.then(() => client.setPreference(key, value)).catch((error) => {
-      notice = `Couldn’t save the setting. ${message(error)}`;
+      notice = t('app.settingSaveFailed', { error: message(error) });
     });
     preferenceWrites.set(key, write);
   }
@@ -395,7 +397,7 @@
       sidebar = preferences.sidebar === 'collapsed' ? 'collapsed' : 'open';
     }
     const failure = [rootResult, repositoryResult, preferenceResult].find((result) => result.status === 'rejected');
-    if (failure?.status === 'rejected') startupError = `Couldn’t load the saved workspace. ${message(failure.reason)}`;
+    if (failure?.status === 'rejected') startupError = t('app.workspaceLoadFailed', { error: message(failure.reason) });
     initializing = false;
     loadTarget();
     loadAssist();
@@ -433,7 +435,7 @@
       if (disposed) stop();
       else unlisten = stop;
     }).catch((error) => {
-      if (!disposed) notice = `Live updates aren’t available. ${message(error)}`;
+      if (!disposed) notice = t('app.liveUpdatesUnavailable', { error: message(error) });
     });
     return () => {
       disposed = true;
@@ -498,7 +500,7 @@
       repositories = [...stable, ...byId.values()];
       loadTarget();
     } catch (error) {
-      if (!disposed && revision === catalogRevision) notice = `Couldn’t update the repository list. ${message(error)}`;
+      if (!disposed && revision === catalogRevision) notice = t('app.repositoryListFailed', { error: message(error) });
     }
   }
 
@@ -516,7 +518,7 @@
         if (update.kind === 'repository') mergeRepository(update.repository);
         if (update.kind === 'warning') warning ??= `${update.path} · ${update.message}`;
       }, page === 'cleanup');
-      if (!result.complete) warning ??= 'The scan did not finish.';
+      if (!result.complete) warning ??= t('app.scanIncomplete');
     } catch (error) {
       warning = message(error);
     }
@@ -537,7 +539,7 @@
       if (!roots.some(({ id }) => id === root.id)) roots = [...roots, root];
       await scan(root.id);
     } catch (error) {
-      notice = `Couldn’t add the folder. ${message(error)}`;
+      notice = t('app.addFolderFailed', { error: message(error) });
     } finally {
       choosing = false;
     }
@@ -558,7 +560,7 @@
       loadTarget();
       if (!scanning) await reconcileCatalog();
     } catch (error) {
-      notice = `Couldn’t remove the folder from the client. ${message(error)}`;
+      notice = t('app.removeFolderFailed', { error: message(error) });
     } finally {
       removing = undefined;
     }
@@ -667,7 +669,7 @@
       })) };
       pages.set(id, { ...next, toReview: unreadCount(next) });
     } catch {
-      notice = 'Couldn’t update review marks. Refresh changes to try again.';
+      notice = t('app.reviewMarksFailed');
     }
   }
 
@@ -708,7 +710,7 @@
 
   function selectCheckout(id: string) {
     if (!choices.some(({ checkout }) => checkout.id === id)) {
-      notice = 'This checkout has been removed. Choose another checkout.';
+      notice = t('app.checkoutRemoved');
       return;
     }
     if (id !== targetId) {
@@ -770,6 +772,18 @@
   }
 
   let returnFocus: HTMLElement | null = null;
+  async function chooseLanguage(select: HTMLSelectElement) {
+    const id = select.value;
+    if (!id) {
+      language = '';
+      await resetLocale();
+      return;
+    }
+    // Not true: the language did not load, or a newer choice overtook it. Show what is active.
+    if (await setLocale(id)) language = id;
+    else select.value = language;
+  }
+
   function closeSettings() {
     page = preferenceReturnPage;
     void tick().then(() => {
@@ -792,7 +806,7 @@
       nativeTitleBar = native;
       if (persist) savePreference('nativeTitleBar', String(native));
     } catch {
-      notice = 'Couldn’t change the title bar.';
+      notice = t('app.titleBarFailed');
     } finally {
       changingTitleBar = false;
     }
@@ -818,7 +832,7 @@
       if (hidden && !choices.some(({ checkout }) => checkout.id === savedCheckoutId)) savedCheckoutId = undefined;
       loadTarget();
     } catch (error) {
-      notice = `Couldn’t update repository visibility. ${message(error)}`;
+      notice = t('app.visibilityFailed', { error: message(error) });
     }
   }
 
@@ -855,7 +869,7 @@
     try {
       await navigator.clipboard.writeText(path);
       handoff.close();
-      notice = 'Checkout path copied.';
+      notice = t('app.pathCopied');
     } catch {
       const field = handoff.querySelector('input');
       field?.focus();
@@ -878,12 +892,12 @@
     const id = targetId;
     const token = reviewedSync?.token;
     const destination = [target?.repository.name, targetName, target?.checkout.path].filter(Boolean).join(' · ');
-    const feedback = (text: string) => targetId === id ? text : `${destination} — ${text}`;
+    const feedback = (text: string) => targetId === id ? text : t('app.elsewhere', { destination, message: text });
     if (!action || !id || !token || syncing) return;
     syncing = id;
     try {
       await reviewClient.sync(id, action, token);
-      notice = feedback(action === 'push' ? 'Commits pushed.' : action === 'fetch' ? 'Upstream fetched.' : 'Checkout updated.');
+      notice = feedback(action === 'push' ? t('app.pushed') : action === 'fetch' ? t('app.fetched') : t('app.updated'));
       refreshStatus(id);
       if (action !== 'push') void readPullRequest(id);
     } catch (error) {
@@ -894,20 +908,20 @@
   }
 
   const actions = $derived([
-    { label: 'Switch checkout', run: () => picker.show(target?.repository.id), shortcut: 'Ctrl+P', enabled: Boolean(choices.length) },
-    { label: 'Previous checkout', run: () => { if (previousCheckout) selectCheckout(previousCheckout.checkout.id); }, enabled: Boolean(previousCheckout), shortcut: 'Ctrl+Shift+L' },
-    { label: 'Next folder to review', run: openNextReview, shortcut: 'Ctrl+Shift+J', enabled: Boolean(nextReviewId) },
-    { label: 'Add folder', run: chooseFolder, enabled: desktop && !choosing },
-    { label: 'Clone repository', run: () => clone.show(), enabled: desktop && !initializing },
-    { label: 'Hide current repository', run: () => { if (target) return setHidden(target.repository, true); }, enabled: Boolean(target) },
-    { label: 'Refresh changes', run: applyStatus, enabled: Boolean(target?.checkout.available) },
-    { label: 'Compare with branch', run: () => { page = 'compare'; }, enabled: Boolean(displayedStatus?.head) },
-    { label: 'Fetch', run: () => syncCheckout('fetch'), enabled: Boolean(reviewedSync?.token && !syncing) },
-    { label: 'Open in', run: showHandoff, enabled: Boolean(target) },
-    { label: sideOpen ? 'Hide sidebar' : 'Show sidebar', run: toggleSidebar, enabled: desktop, shortcut: 'Ctrl+\\' },
-    { label: 'Settings', run: showSettings, enabled: desktop },
-    { label: 'Free up space', keywords: 'cleanup clean up storage disk', run: showCleanup, enabled: desktop },
-  ].filter((action) => action.enabled && `${action.label} ${action.keywords ?? ''}`.toLowerCase().includes(commandQuery.trim().toLowerCase())));
+    { label: t('commands.switchCheckout'), run: () => picker.show(target?.repository.id), shortcut: 'Ctrl+P', enabled: Boolean(choices.length) },
+    { label: t('commands.previousCheckout'), run: () => { if (previousCheckout) selectCheckout(previousCheckout.checkout.id); }, enabled: Boolean(previousCheckout), shortcut: 'Ctrl+Shift+L' },
+    { label: t('commands.nextReview'), run: openNextReview, shortcut: 'Ctrl+Shift+J', enabled: Boolean(nextReviewId) },
+    { label: t('commands.addFolder'), run: chooseFolder, enabled: desktop && !choosing },
+    { label: t('commands.cloneRepository'), run: () => clone.show(), enabled: desktop && !initializing },
+    { label: t('commands.hideRepository'), run: () => { if (target) return setHidden(target.repository, true); }, enabled: Boolean(target) },
+    { label: t('commands.refreshChanges'), run: applyStatus, enabled: Boolean(target?.checkout.available) },
+    { label: t('commands.compare'), run: () => { page = 'compare'; }, enabled: Boolean(displayedStatus?.head) },
+    { label: t('commands.fetch'), run: () => syncCheckout('fetch'), enabled: Boolean(reviewedSync?.token && !syncing) },
+    { label: t('commands.openIn'), run: showHandoff, enabled: Boolean(target) },
+    { label: sideOpen ? t('commands.hideSidebar') : t('commands.showSidebar'), run: toggleSidebar, enabled: desktop, shortcut: 'Ctrl+\\' },
+    { label: t('commands.settings'), run: showSettings, enabled: desktop },
+    { label: t('commands.freeUpSpace'), keywords: 'cleanup clean up storage disk', run: showCleanup, enabled: desktop },
+  ].filter((action) => action.enabled && `${action.label} ${action.keywords ?? ''}`.toLocaleLowerCase(getLocale()).includes(commandQuery.trim().toLocaleLowerCase(getLocale()))));
 
   function openNextReview() {
     if (nextReviewId) openWork(nextReviewId);
@@ -954,12 +968,12 @@
 {#snippet workspaceTools(buttonClass: 'button' | 'rail-button')}
   {#if desktop}
     <button class={buttonClass} bind:this={cleanupButton} aria-current={page === 'cleanup' ? 'page' : undefined}
-      title="Free up space across projects" onclick={showCleanup}>
-      <HardDrive /><span>Cleanup</span>
+      title={t('app.cleanupTitle')} onclick={showCleanup}>
+      <HardDrive /><span>{t('app.cleanup')}</span>
     </button>
   {/if}
   <button class={buttonClass} aria-current={page === 'settings' ? 'page' : undefined} onclick={showSettings}>
-    <Settings2 /><span>Settings</span>
+    <Settings2 /><span>{t('app.settings')}</span>
   </button>
 {/snippet}
 
@@ -968,13 +982,13 @@
     {#if target}
       <div class="crumb">
         <button class="chip checkout-trigger" bind:this={checkoutTrigger} aria-haspopup="dialog" aria-controls="checkout-picker"
-          aria-keyshortcuts="Control+P" title={`Switch checkout · ${target.checkout.path}`}
+          aria-keyshortcuts="Control+P" title={t('app.switchCheckoutTitle', { path: target.checkout.path })}
           onclick={() => picker.show(target?.repository.id)}>
           <FolderGit2 />
-          <b class="repo-name">{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
+          <b class="repo-name">{target.repository.name}{#if repoQualifier}{' '}<span class="qual">{t('app.inQualifier', { qualifier: repoQualifier })}</span>{/if}</b>
           <GitBranch />
           <span class="branch">{#if branchSlash}<span class="prefix">{targetName.slice(0, branchSlash)}</span>{/if}{targetName.slice(branchSlash)}</span>
-          {#if !targetBranch}<span class="detached">No branch</span>{/if}
+          {#if !targetBranch}<span class="detached">{t('app.noBranch')}</span>{/if}
           <ChevronDown />
         </button>
         {#if target.checkout.tool}<span class="where">{toolNames[target.checkout.tool]}</span>{/if}
@@ -996,17 +1010,17 @@
         {#if syncAction && syncAction !== 'fetch' && step?.kind !== 'push'}
           <button class="button" onclick={() => syncCheckout()} disabled={Boolean(syncing || !reviewedSync?.token)}
             title={displayedStatus?.operation ?? reviewedSync?.error ?? displayedStatus?.upstream ?? ''}>
-            {#if syncAction === 'push'}<ArrowUp /> Push {displayedStatus?.ahead ?? ''}
-            {:else}<ArrowDown /> Pull {displayedStatus?.behind ?? ''}{/if}
+            {#if syncAction === 'push'}<ArrowUp /> {t('app.push', { n: displayedStatus?.ahead ?? '' })}
+            {:else}<ArrowDown /> {t('app.pull', { n: displayedStatus?.behind ?? '' })}{/if}
           </button>
         {/if}
         <button class="button outlined" aria-haspopup="dialog" aria-controls="handoff-dialog" onclick={showHandoff}>
-          Open in <ChevronDown class="disclosure-icon" />
+          {t('app.openIn')} <ChevronDown class="disclosure-icon" />
         </button>
       {/if}
-      {#if firstRun}<button class="button" onclick={showSettings}><Settings2 /> Settings</button>{/if}
-      {#if !target}<button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title="Commands (Ctrl+K)" onclick={showCommands}>
-        <Search /> <span>Commands</span> <kbd>Ctrl K</kbd>
+      {#if firstRun}<button class="button" onclick={showSettings}><Settings2 /> {t('app.settings')}</button>{/if}
+      {#if !target}<button class="button commands-trigger" aria-label={t('commands.label')} aria-haspopup="dialog" title={t('commands.title')} onclick={showCommands}>
+        <Search /> <span>{t('commands.label')}</span> <kbd>Ctrl K</kbd>
       </button>{/if}
     </div>
     {#if integratedTitleBar}<WindowControls onError={(value) => { notice = value; }} />{/if}
@@ -1027,68 +1041,77 @@
       {@render workspaceTools('button')}
     </WorkSidebar>
   {:else}
-    <nav class="rail" aria-label="Workspace">
+    <nav class="rail" aria-label={t('app.workspace')}>
       <button
         class="rail-button"
         bind:this={workButton}
-        aria-label={`Show recent work, ${work.count} to review${pendingNotes ? `, ${pendingNotes} notes to share` : ''}`}
+        aria-label={pendingNotes ? t('app.showWorkNotesLabel', { n: work.count, count: pendingNotes }) : t('app.showWorkLabel', { n: work.count })}
         aria-haspopup={narrow ? 'dialog' : undefined}
-        title="Show recent work (Ctrl+\)"
+        title={t('app.showWorkTitle')}
         onclick={showWork}
       >
-        <PanelLeft />{#if work.count}<span class="badge">{work.count}</span>{/if}<span>Work</span>
-        {#if pendingNotes}<span class="rail-notes">{pendingNotes} {pendingNotes === 1 ? 'note' : 'notes'}</span>{/if}
+        <PanelLeft />{#if work.count}<span class="badge">{work.count}</span>{/if}<span>{t('app.work')}</span>
+        {#if pendingNotes}<span class="rail-notes">{t('app.notes', { count: pendingNotes })}</span>{/if}
       </button>
       <span class="grow"></span>
       {@render workspaceTools('rail-button')}
     </nav>
   {/if}
 
-  <main class="main-content" aria-label="Workspace content">
+  <main class="main-content" aria-label={t('app.workspaceContent')}>
     {#if page === 'settings'}
       <div class="settings-page">
         <header class="settings-title">
-          <button class="button" aria-label="Back" title="Back" onclick={closeSettings}><ArrowLeft /></button>
-          <h1 tabindex="-1" {@attach (node) => { node.focus(); }}>Settings</h1>
+          <button class="button" aria-label={t('app.back')} title={t('app.back')} onclick={closeSettings}><ArrowLeft /></button>
+          <h1 tabindex="-1" {@attach (node) => { node.focus(); }}>{t('app.settings')}</h1>
         </header>
 
         {#if desktop}
           <section class="settings-section" aria-labelledby="storage-heading">
-            <h2 id="storage-heading">Storage</h2>
+            <h2 id="storage-heading">{t('settings.storage')}</h2>
             <div class="setting-row">
-              <span>Build files, worktrees and local branches</span>
-              <button id="storage-cleanup" class="button bordered" onclick={showCleanup}>Free up space</button>
+              <span>{t('settings.storageHint')}</span>
+              <button id="storage-cleanup" class="button bordered" onclick={showCleanup}>{t('settings.freeUpSpace')}</button>
             </div>
           </section>
         {/if}
 
         {#if hiddenRepositories.length}
           <section class="settings-section" aria-labelledby="hidden-heading">
-            <h2 id="hidden-heading">Hidden repositories</h2>
+            <h2 id="hidden-heading">{t('settings.hiddenRepositories')}</h2>
             {#each hiddenRepositories as repository (repository.id)}
               <div class="setting-row">
                 <span title={repository.path}>{repository.name}</span>
-                <button class="button bordered" onclick={() => setHidden(repository, false)}>Show repository</button>
+                <button class="button bordered" onclick={() => setHidden(repository, false)}>{t('settings.showRepository')}</button>
               </div>
             {/each}
           </section>
         {/if}
 
         <section class="settings-section" aria-labelledby="appearance-heading">
-          <h2 id="appearance-heading">Appearance</h2>
+          <h2 id="appearance-heading">{t('settings.appearance')}</h2>
           <label class="setting-row">
-            Theme
+            {t('settings.language')}
+            <select value={language} onchange={(event) => chooseLanguage(event.currentTarget)}>
+              <option value="">{t('settings.languageAutomatic')}</option>
+              {#each getLocales() as id (id)}
+                <option value={id}>{localeName(id)}</option>
+              {/each}
+            </select>
+          </label>
+          <label class="setting-row">
+            {t('settings.theme')}
             <select value={theme} onchange={(event) => {
               theme = event.currentTarget.value as Theme;
               if (desktop) savePreference('theme', theme);
             }}>
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
+              <option value="system">{t('settings.themeSystem')}</option>
+              <option value="light">{t('settings.themeLight')}</option>
+              <option value="dark">{t('settings.themeDark')}</option>
             </select>
           </label>
           <label class="setting-row">
-            Colorblind diff colors
+            {t('settings.colorblind')}
             <input type="checkbox" checked={colorblind} onchange={(event) => {
               colorblind = event.currentTarget.checked;
               if (desktop) savePreference('colorblindDiff', String(colorblind));
@@ -1096,7 +1119,7 @@
           </label>
           {#if nativeWindow}
             <label class="setting-row">
-              Use Windows title bar
+              {t('settings.windowsTitleBar')}
               <input type="checkbox" checked={nativeTitleBar} disabled={changingTitleBar} onchange={(event) => changeTitleBar(event.currentTarget.checked)} />
             </label>
           {/if}
@@ -1109,40 +1132,40 @@
         {#if desktop}
           <section class="settings-section" aria-labelledby="folder-heading">
             <div class="section-heading">
-              <h2 id="folder-heading">Repository folders</h2>
-              <button class="button bordered" onclick={chooseFolder} disabled={choosing}><FolderPlus /> Add folder</button>
+              <h2 id="folder-heading">{t('settings.repositoryFolders')}</h2>
+              <button class="button bordered" onclick={chooseFolder} disabled={choosing}><FolderPlus /> {t('settings.addFolder')}</button>
             </div>
             {#each roots as root (root.id)}
               {@const state = scans.get(root.id)}
               <div class="root-row">
                 <div>
                   <div class="path" title={root.path}>{root.path}</div>
-                  {#if root.checkoutOnly}<p class="muted">Cloned repository</p>{/if}
-                  {#if state?.running}<p class="muted">Scanning…</p>{/if}
+                  {#if root.checkoutOnly}<p class="muted">{t('settings.clonedRepository')}</p>{/if}
+                  {#if state?.running}<p class="muted">{t('settings.scanning')}</p>{/if}
                   {#if state?.warning}<p class="warning-text">{state.warning}</p>{/if}
                 </div>
                 {#if state?.warning && !state.running}
-                  <button class="button" onclick={() => scan(root.id)}>Retry scan</button>
+                  <button class="button" onclick={() => scan(root.id)}>{t('settings.retryScan')}</button>
                 {/if}
-                <button class="button" disabled={state?.running || removing !== undefined} aria-label={`Remove folder ${root.path} from client`} onclick={() => removeFolder(root)}>Remove</button>
+                <button class="button" disabled={state?.running || removing !== undefined} aria-label={t('settings.removeFolderLabel', { path: root.path })} onclick={() => removeFolder(root)}>{t('settings.removeFolder')}</button>
               </div>
             {:else}
-              <p class="muted">Add a parent folder to discover its Git repositories.</p>
+              <p class="muted">{t('settings.noFolders')}</p>
             {/each}
           </section>
         {/if}
       </div>
     {:else if page === 'cleanup'}
       {#await import('./components/CleanupPane.svelte')}
-        <p class="muted" role="status">Opening Free up space…</p>
+        <p class="muted" role="status">{t('app.openingCleanup')}</p>
       {:then module}
         <module.default onBack={closeCleanup} onReview={openWork}
           {roots} {discoveryIssues} {draftCheckouts} selectedCheckout={targetId} onAdd={chooseFolder}
           onRefresh={() => Promise.all(roots.map((root) => scan(root.id))).then(() => {})}
           discoveryBusy={initializing || scanning} readsBusy={workRunning || readingStatus.size > 0} />
       {:catch}
-        <button class="button" onclick={closeCleanup}><ArrowLeft /> Back</button>
-        <p role="alert">Couldn’t open Free up space. Reopen the app to try again.</p>
+        <button class="button" onclick={closeCleanup}><ArrowLeft /> {t('app.back')}</button>
+        <p role="alert">{t('app.cleanupFailed')}</p>
       {/await}
     {:else if page === 'compare' && target && displayedStatus?.head}
       {#key target.checkout.id}
@@ -1220,11 +1243,11 @@
             <div class="page-bar">{@render tabBar()}</div>
             <div class="review-placeholder">
               {#if review?.error}
-                <h2>Couldn’t read the changes</h2>
+                <h2>{t('app.changesFailed')}</h2>
                 <p>{review.error}</p>
-                <button class="button bordered" onclick={applyStatus}>Try again</button>
+                <button class="button bordered" onclick={applyStatus}>{t('app.tryAgain')}</button>
               {:else}
-                <h2 role="status">Reading changes…</h2>
+                <h2 role="status">{t('app.readingChanges')}</h2>
               {/if}
             </div>
           {/if}
@@ -1250,29 +1273,29 @@
         <div class="empty-content">
           <div class="empty-icon"><FolderGit2 /></div>
           {#if !desktop}
-            <h1>Open the desktop app</h1>
-            <p>Local repositories are available from GetContext on your computer.</p>
+            <h1>{t('app.empty.desktopTitle')}</h1>
+            <p>{t('app.empty.desktopText')}</p>
           {:else if initializing}
-            <h1>Opening your workspace</h1>
-            <p role="status">Loading saved repositories…</p>
+            <h1>{t('app.empty.openingTitle')}</h1>
+            <p role="status">{t('app.empty.openingText')}</p>
           {:else if startupError}
-            <h1>Couldn’t open your workspace</h1>
+            <h1>{t('app.empty.failedTitle')}</h1>
             <p>{startupError}</p>
-            <button class="button primary" onclick={initialize}>Try again</button>
+            <button class="button primary" onclick={initialize}>{t('app.tryAgain')}</button>
           {:else if scanning}
-            <h1>Finding repositories</h1>
-            <p role="status">Repositories will appear as they’re found.</p>
+            <h1>{t('app.empty.findingTitle')}</h1>
+            <p role="status">{t('app.empty.findingText')}</p>
           {:else}
-            <h1>{roots.length ? 'No Git checkouts found' : 'Find your repositories'}</h1>
-            {#if roots.length}<p>Choose another folder or review your scan folders in Settings.</p>{/if}
+            <h1>{roots.length ? t('app.empty.noneTitle') : t('app.empty.startTitle')}</h1>
+            {#if roots.length}<p>{t('app.empty.noneText')}</p>{/if}
             <div class="empty-actions">
-              <button class="start-option" onclick={chooseFolder} disabled={choosing} aria-label={choosing ? 'Opening picker…' : 'Add folder'} aria-describedby="local-help">
-                <FolderPlus /><span><strong>{choosing ? 'Opening picker…' : 'Add folder'}</strong>
-                <small id="local-help">Find local projects and linked worktrees in a parent folder.</small></span>
+              <button class="start-option" onclick={chooseFolder} disabled={choosing} aria-label={choosing ? t('app.empty.openingPicker') : t('app.empty.addFolder')} aria-describedby="local-help">
+                <FolderPlus /><span><strong>{choosing ? t('app.empty.openingPicker') : t('app.empty.addFolder')}</strong>
+                <small id="local-help">{t('app.empty.addFolderHelp')}</small></span>
               </button>
-              <button class="start-option" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()} aria-label="Clone repository" aria-describedby="clone-help">
-                <GitFork /><span><strong>Clone repository</strong>
-                <small id="clone-help">Download a project from a Git URL.</small></span>
+              <button class="start-option" aria-haspopup="dialog" aria-controls="clone-dialog" onclick={() => clone.show()} aria-label={t('app.empty.clone')} aria-describedby="clone-help">
+                <GitFork /><span><strong>{t('app.empty.clone')}</strong>
+                <small id="clone-help">{t('app.empty.cloneHelp')}</small></span>
               </button>
             </div>
           {/if}
@@ -1284,8 +1307,8 @@
   {#if page !== 'settings' && (scanning && target || scanWarnings > 0 || startupError && target)}
     <div class="background-status" role="status">
       {#if startupError && target}<span>{startupError}</span>{/if}
-      {#if scanning && target}<span>Finding repositories…</span>{/if}
-      {#if scanWarnings > 0}<button class="text-button" onclick={showSettings}>Review scan issues</button>{/if}
+      {#if scanning && target}<span>{t('app.findingRepositories')}</span>{/if}
+      {#if scanWarnings > 0}<button class="text-button" onclick={showSettings}>{t('app.scanIssues')}</button>{/if}
     </div>
   {/if}
 
@@ -1293,7 +1316,7 @@
     {#if notice}
       <div class="notice">
         <span role="status">{notice}</span>
-        <button class="icon-button" aria-label="Dismiss message" onclick={() => { notice = ''; }}><X /></button>
+        <button class="icon-button" aria-label={t('app.dismiss')} onclick={() => { notice = ''; }}><X /></button>
       </div>
     {/if}
     <CloneRepository bind:this={clone} {client} lastParent={cloneParent}
@@ -1306,32 +1329,32 @@
     onOpen={openWork} onSearch={() => picker.show()} />
 
 
-  <dialog class="popover commands-popover" aria-label="Commands" bind:this={commands} onkeydown={commandKeys} onclick={(event) => { if (event.target === commands) commands.close(); }}>
+  <dialog class="popover commands-popover" aria-label={t('commands.label')} bind:this={commands} onkeydown={commandKeys} onclick={(event) => { if (event.target === commands) commands.close(); }}>
     <div class="popover-content">
-      <label class="search-field"><Search /> <input type="search" aria-label="Search commands" placeholder="Search commands" bind:value={commandQuery} /></label>
+      <label class="search-field"><Search /> <input type="search" aria-label={t('commands.search')} placeholder={t('commands.search')} bind:value={commandQuery} /></label>
       <div class="command-list">
         {#each actions as action (action.label)}
           <button class="picker-row" onclick={() => { commands.close(); void action.run(); }}>
             {action.label}{#if action.shortcut}<kbd>{action.shortcut}</kbd>{/if}
           </button>
         {:else}
-          <p class="picker-empty">No commands available.</p>
+          <p class="picker-empty">{t('commands.none')}</p>
         {/each}
       </div>
     </div>
   </dialog>
 
-  <dialog class="popover handoff-popover" id="handoff-dialog" aria-label="Open in" bind:this={handoff} onkeydown={(event) => menuKeys(event, handoff)} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
+  <dialog class="popover handoff-popover" id="handoff-dialog" aria-label={t('app.openIn')} bind:this={handoff} onkeydown={(event) => menuKeys(event, handoff)} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
     <div class="popover-content handoff-content">
       {#if handoffTool === 'T3 Code' || handoffTool === 'Codex'}
         <button class="picker-row" onclick={() => openCheckout(handoffTool === 'Codex' ? 'codex' : 't3_code')}><FolderOpen /> {handoffTool}</button>
       {/if}
-      <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> Copy checkout path{handoffTool ? ` for ${handoffTool}` : ''}</button>
+      <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> {handoffTool ? t('handoff.copyPathFor', { tool: handoffTool }) : t('handoff.copyPath')}</button>
       <button class="picker-row" onclick={() => openCheckout('vs_code')}><FolderOpen /> Visual Studio Code</button>
       <button class="picker-row" onclick={() => openCheckout('cursor')}><FolderOpen /> Cursor</button>
-      <button class="picker-row" onclick={() => openCheckout('explorer')}><FolderOpen /> File Explorer</button>
-      <button class="picker-row" onclick={() => openCheckout('terminal')}><SquareTerminal /> Terminal</button>
-      <input class="handoff-path path" aria-label="Checkout path" readonly value={copyPath} />
+      <button class="picker-row" onclick={() => openCheckout('explorer')}><FolderOpen /> {t('handoff.explorer')}</button>
+      <button class="picker-row" onclick={() => openCheckout('terminal')}><SquareTerminal /> {t('handoff.terminal')}</button>
+      <input class="handoff-path path" aria-label={t('handoff.pathLabel')} readonly value={copyPath} />
     </div>
   </dialog>
 </div>

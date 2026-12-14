@@ -5,11 +5,13 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "engines": { "node": "^22.12.0 || >=24.0.0" },
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
   "scripts": {
     "dev": "vite --host localhost --port 1420 --strictPort",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && npm run check:locales",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "tauri": "tauri",
@@ -18,7 +20,9 @@
     "site:serve": "node scripts/site.mjs serve",
     "site:shots": "node scripts/site-shots.mjs",
     "site:smoke": "node scripts/site-smoke.mjs",
-    "site:locales": "whisper-i18n check"
+    "site:locales": "whisper-i18n check",
+    "check:locales": "whisper-i18n check --dir src/locales --usage src --draft",
+    "check:locales:release": "whisper-i18n check --dir src/locales --usage src"
   },
   "dependencies": {
     "@lucide/svelte": "1.84.0",
@@ -35,7 +39,7 @@
     "typescript": "6.0.3",
     "vite": "8.4.0",
     "vitest": "4.1.12",
-    "whisper-i18n": "3.0.4"
+    "whisper-i18n": "file:../whisper-i18n-next.tgz"
   },
   "whisper-i18n": {
     "locales": "site/locales",

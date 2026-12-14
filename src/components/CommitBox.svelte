@@ -7,7 +7,7 @@
   import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory, CommitPreview } from '../commit-client';
   import { textOf } from '../review-client';
-  import { plural } from '../review-page';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
   import { inStack } from '../message-stack';
 
   /** The manual commit: the message form, file choices, Edit message, and the message after a commit. */
@@ -51,7 +51,7 @@
   function stopDraft() {
     if (drafting === undefined) return;
     void next.cancelDraft(drafting).catch(() => {
-      draftFallback = 'Couldn’t reach the writer to stop it. Its answer will be ignored.';
+      draftFallback = t('commit.stopUnreached');
     });
     drafting = undefined;
   }
@@ -70,7 +70,7 @@
         const result = await next.draftCommit(checkoutId, preview.id, route.key, id);
         if (drafting !== id || !dialog?.open || prepared !== preview) return;
         if (!result.text) {
-          draftFallback = result.fallback || 'Couldn’t generate a message. Write one below.';
+          draftFallback = result.fallback || t('commit.generateFailed');
           return;
         }
         generated = { ...splitDraft(result.text), tool: route.tool };
@@ -137,7 +137,7 @@
         draftSubject = '';
         draftBody = '';
       } else if (draftSubject || draftBody) {
-        draftFallback = 'The selected files changed. Check your edited message before committing.';
+        draftFallback = t('commit.selectionChanged');
       }
       generated = undefined;
     }
@@ -237,21 +237,24 @@
 </script>
 
 {#if shown && last}
-  <section class="step-message" aria-label="Last commit" {@attach inStack}>
+  <section class="step-message" aria-label={t('commit.lastCommit')} {@attach inStack}>
     {#if last.notice}<p class="warning-text" role="alert">{last.notice}</p>{/if}
     {#if receipt}
+      {@const count = last.files || 1}
+      {@const [before, after = ''] = t('commit.committed', { count, n: formatNumber(count), subject: '{subject}' }).split('{subject}')}
+      <!-- The subject is bold inside the sentence, so the sentence is split where it goes. -->
       <p role="status">
-        Committed {plural(last.files || 1, 'file')}: “<b title={receipt.oid}>{receipt.subject}</b>”.
-        {#if last.wrote !== 'You'}Drafted by {last.wrote}.{/if}
-        {#if last.pushed}{' '}Pushed.{/if}
-        {#if last.pushError}{' '}<span class="warning-text">Not pushed: {last.pushError}</span>{/if}
+        {before}<b title={receipt.oid}>{receipt.subject}</b>{after}
+        {#if last.wrote !== 'You'}{t('commit.draftedBy', { tool: last.wrote })}{/if}
+        {#if last.pushed}{' '}{t('commit.pushed')}{/if}
+        {#if last.pushError}{' '}<span class="warning-text">{t('commit.notPushed', { error: last.pushError })}</span>{/if}
       </p>
       {#each receipt.hookWarnings as warning (warning)}<p class="muted">{warning}</p>{/each}
     {/if}
     <span class="message-actions">
-      {#if canRewrite}<button class="text-action" disabled={busy} onclick={editMessage}>Edit message</button>{/if}
-      {#if canUndo}<button class="text-action" disabled={busy} onclick={undo}>Undo</button>{/if}
-      <button class="icon-button" aria-label="Dismiss the commit message" onclick={() => remember({ dismissed: true })}><X /></button>
+      {#if canRewrite}<button class="text-action" disabled={busy} onclick={editMessage}>{t('commit.editMessage')}</button>{/if}
+      {#if canUndo}<button class="text-action" disabled={busy} onclick={undo}>{t('commit.undo')}</button>{/if}
+      <button class="icon-button" aria-label={t('commit.dismiss')} onclick={() => remember({ dismissed: true })}><X /></button>
     </span>
     {#if error && !dialog?.open}<p class="warning-text" role="status">{error}</p>{/if}
   </section>
@@ -261,25 +264,25 @@
   onclose={closeReview} oncancel={(event) => { if (busy) event.preventDefault(); }}>
   <div class="commit-content">
     <header>
-      <div><h2 id="commit-heading">{editing ? 'Edit commit message' : 'Commit changes'}</h2>
+      <div><h2 id="commit-heading">{editing ? t('commit.editHeading') : t('commit.heading')}</h2>
           <p class="destination"><strong>{repository}</strong> · {editing ? status.branch : frozen?.branch}</p>
           <p class="destination muted">{folder}</p></div>
-      <button class="button" type="button" aria-label="Close commit" onclick={() => dialog?.close()} disabled={busy}><X /></button>
+      <button class="button" type="button" aria-label={t('commit.close')} onclick={() => dialog?.close()} disabled={busy}><X /></button>
     </header>
     {#if editing}
-      <p class="muted">Saving replaces the current commit. If you shared it outside this app, keep its original message.</p>
-      <label>Commit message <textarea bind:value={draftMessage} rows="8"></textarea></label>
+      <p class="muted">{t('commit.rewriteWarning')}</p>
+      <label>{t('commit.messageLabel')} <textarea bind:value={draftMessage} rows="8"></textarea></label>
     {:else}
       {#if draftFallback}<p class="muted" role="status">{draftFallback}</p>{/if}
       {#if frozenFiles.some(file => file.staged && file.working)}
-        <p class="warning-text">Choose the staged version or the latest file on disk for each partially staged file.</p>
+        <p class="warning-text">{t('commit.chooseVersions')}</p>
       {/if}
       <details class="file-options" open={chooseOpen}>
-        <summary>Choose files · {included.length} selected</summary>
+        <summary>{t('commit.chooseFiles', { count: included.length, n: formatNumber(included.length) })}</summary>
         {#if frozenFiles.length > 1}
           <div class="selection-tools">
             {#if frozenFiles.length > 8}
-              <input type="search" aria-label="Filter files to commit" placeholder="Filter files to commit" spellcheck="false"
+              <input type="search" aria-label={t('commit.filter')} placeholder={t('commit.filter')} spellcheck="false"
                 bind:value={query} onkeydown={(event) => {
                   if (event.key === 'Escape' && query) {
                     event.preventDefault();
@@ -292,55 +295,55 @@
               <button class="button" disabled={locked} onclick={() => {
                 included = included.length ? [] : frozenFiles.map(file => file.path);
                 void prepare();
-              }}>{included.length ? 'Clear selection' : 'Select all'}</button>
+              }}>{included.length ? t('commit.clearSelection') : t('commit.selectAll')}</button>
             {/if}
           </div>
-          {#if hiddenCount}<p role="status">{hiddenCount} selected outside this filter</p>{/if}
+          {#if hiddenCount}<p role="status">{t('commit.hiddenSelected', { count: hiddenCount, n: formatNumber(hiddenCount) })}</p>{/if}
         {/if}
         {#each visibleFiles as file (file.path)}
           <div class="file-option">
             <label class="file-choice"><input type="checkbox" checked={selected.has(file.path)} onchange={() => toggle(file.path)} disabled={locked} /> <span class="path">{file.path}</span></label>
             {#if file.staged && file.working}
-              <select aria-label={`Version of ${file.path}`} value={workingFiles.includes(file.path) ? 'working' : 'staged'}
+              <select aria-label={t('commit.versionOf', { path: file.path })} value={workingFiles.includes(file.path) ? 'working' : 'staged'}
                 disabled={locked || !selected.has(file.path)} onchange={(event) => changeSource(file.path, event.currentTarget.value === 'working')}>
-                <option value="staged">Staged</option>
-                <option value="working">Working file</option>
+                <option value="staged">{t('commit.staged')}</option>
+                <option value="working">{t('commit.workingFile')}</option>
               </select>
             {/if}
           </div>
         {:else}
-          <p role="status">No matching files</p>
+          <p role="status">{t('commit.noMatches')}</p>
         {/each}
       </details>
       {#if writer && !draftSubject && !draftBody}
         <div class="draft-actions">
           {#if drafting !== undefined}
-            <span role="status">Writing message…</span>
-            <button class="button bordered" onclick={stopDraft}>Stop</button>
+            <span role="status">{t('commit.writingMessage')}</span>
+            <button class="button bordered" onclick={stopDraft}>{t('commit.stop')}</button>
           {:else}
             <button class="button bordered" onclick={generate} disabled={!prepared || locked}>
-              <Sparkles /> Generate message with {writer.tool}
+              <Sparkles /> {t('commit.generate', { tool: writer.tool })}
             </button>
           {/if}
         </div>
       {/if}
-      {#if generated}<span class="muted">Drafted by {generated.tool}</span>{/if}
-      <label>Summary <input bind:value={draftSubject} maxlength="200" disabled={locked} /></label>
-      <label>Description <textarea bind:value={draftBody} rows="3" disabled={locked}></textarea></label>
+      {#if generated}<span class="muted">{t('commit.draftedByLabel', { tool: generated.tool })}</span>{/if}
+      <label>{t('commit.summary')} <input bind:value={draftSubject} maxlength="200" disabled={locked} /></label>
+      <label>{t('commit.description')} <textarea bind:value={draftBody} rows="3" disabled={locked}></textarea></label>
       {#if prepared}
         {#key prepared.id}
-          <section class="commit-review" aria-label="Prepared changes">
-            <h3>Changes to commit</h3>
+          <section class="commit-review" aria-label={t('commit.prepared')}>
+            <h3>{t('commit.changesToCommit')}</h3>
             <div class="review-files">
               {#each prepared.files as file, index (textOf(file.path))}
                 <details open={index === 0}>
-                  <summary class="path">{textOf(file.path)} <span class="muted">· {file.staged ? 'Staged' : 'Working file'}</span></summary>
+                  <summary class="path">{textOf(file.path)} <span class="muted">· {file.staged ? t('commit.staged') : t('commit.workingFile')}</span></summary>
                   {#each file.patches as patch (patch.source)}
-                    <h4>{patch.source === 'staged' ? 'Last commit → staged'
-                      : patch.source === 'untracked' ? 'New file contents'
-                      : file.patches.length > 1 ? 'Staged → working file' : 'Last commit → working file'}</h4>
+                    <h4>{patch.source === 'staged' ? t('commit.lastToStaged')
+                      : patch.source === 'untracked' ? t('commit.newFileContents')
+                      : file.patches.length > 1 ? t('commit.stagedToWorking') : t('commit.lastToWorking')}</h4>
                     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll long lines.) -->
-                    <pre tabindex="0" role="region" aria-label={`Patch for ${textOf(file.path)}`}>{patch.text}</pre>
+                    <pre tabindex="0" role="region" aria-label={t('commit.patchFor', { path: textOf(file.path) })}>{patch.text}</pre>
                   {/each}
                 </details>
               {/each}
@@ -351,13 +354,14 @@
     {/if}
     {#if error}
       <p class="warning-text" role="alert">{error}</p>
-      {#if !editing && !prepared && included.length}<button class="button bordered" type="button" onclick={prepare}>Prepare again</button>{/if}
+      {#if !editing && !prepared && included.length}<button class="button bordered" type="button" onclick={prepare}>{t('commit.prepareAgain')}</button>{/if}
     {/if}
     <footer>
-      {#if preparing}<span class="muted" role="status">Reading selected changes…</span>{/if}
-      <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>Cancel</button>
+      {#if preparing}<span class="muted" role="status">{t('commit.reading')}</span>{/if}
+      <button class="button" type="button" disabled={busy} onclick={() => dialog?.close()}>{t('commit.cancel')}</button>
       <button class="button primary" type="button" onclick={submit} disabled={locked || (editing ? !draftMessage.trim() : !draftSubject.trim() || !prepared)}>
-        {busy ? 'Saving…' : editing ? 'Save message' : thenPush ? 'Commit and push' : !included.length ? 'Select files to commit' : 'Commit ' + plural(included.length, 'file')}
+        {busy ? t('commit.saving') : editing ? t('commit.saveMessage') : thenPush ? t('commit.commitAndPush') : !included.length ? t('commit.selectFiles')
+          : t('commit.commitFiles', { count: included.length, n: formatNumber(included.length) })}
       </button>
     </footer>
   </div>

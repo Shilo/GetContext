@@ -4,6 +4,8 @@
   import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '@lucide/svelte';
   import { navigateRows, childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
   import { bytesOf, textOf, type BinaryResponse, type FileMetadata, type ReviewClient, type ReviewRef, type ReviewTree, type TreeEntry } from '../review-client';
+  import { t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
   import './review-pane.css';
 
   let { checkoutId, client }: { checkoutId: string; client: ReviewClient } = $props();
@@ -23,7 +25,9 @@
   const id = $props.id();
   const head = bytesOf('HEAD');
   const directoryStates = new WeakMap<ReviewTree, SvelteMap<string, Directory>>();
-  const endings = { none: 'No line breaks', lf: 'LF', crlf: 'CRLF', mixed: 'Mixed line endings' };
+  const endings: Record<NonNullable<FileMetadata['line_endings']>, WhisperKey> = {
+    none: 'files.endings.none', lf: 'files.endings.lf', crlf: 'files.endings.crlf', mixed: 'files.endings.mixed',
+  };
   let revisionChoice = $state.raw<{ checkoutId: string; key: string; revision: number[]; customText?: string }>();
   let selected = $state.raw<SelectedFile>();
   let failedImage = $state.raw<BinaryResponse<FileMetadata>>();
@@ -83,21 +87,21 @@
 </script>
 
 {#snippet refPicker(options: ReviewRef[], disabled: boolean, hasMore = false)}
-  <select class="review-pane-action ref-select" aria-label="File revision" value={ref?.key ?? ''} {disabled}
+  <select class="review-pane-action ref-select" aria-label={t('files.revision')} value={ref?.key ?? ''} {disabled}
     onchange={(event) => chooseRef(event.currentTarget.value, options)}>
     <option value="">HEAD</option>
     {#each options as option (pathKey(option.name))}
       <option value={pathKey(option.name)} title={textOf(option.name)}>{refLabel(option.name)}</option>
     {/each}
-    <option value="custom">Other ref or commit…</option>
+    <option value="custom">{t('files.otherRef')}</option>
   </select>
   {#if ref?.key === 'custom'}
     <form class="ref-form" onsubmit={submitRevision}>
-      <input class="review-pane-action revision-input" name="revision" aria-label="Ref or commit hash" value={ref.customText ?? ''} required />
-      <button type="submit" class="review-pane-action">Go</button>
+      <input class="review-pane-action revision-input" name="revision" aria-label={t('files.refInput')} value={ref.customText ?? ''} required />
+      <button type="submit" class="review-pane-action">{t('files.go')}</button>
     </form>
   {:else if hasMore}
-    <p class="review-pane-meta ref-note">Use Other ref or commit to open a ref outside this list.</p>
+    <p class="review-pane-meta ref-note">{t('files.refNote')}</p>
   {/if}
 {/snippet}
 
@@ -119,17 +123,17 @@
           </button>
           {#if directory?.open}
             {#await directory.request}
-              <p class="review-pane-message folder-message" role="status">Loading folder…</p>
+              <p class="review-pane-message folder-message" role="status">{t('files.loadingFolder')}</p>
             {:then child}
               {#if child.entries.length}
                 {@render treeRows(tree, commit, child.entries, [...parents, { path, name: entry.name }], state)}
               {:else}
-                <p class="review-pane-message folder-message">Empty folder.</p>
+                <p class="review-pane-message folder-message">{t('files.emptyFolder')}</p>
               {/if}
             {:catch error}
               <div class="folder-message">
-                <p class="review-pane-meta" role="alert">{errorMessage(error, 'Could not load this folder.')}</p>
-                <button type="button" class="review-pane-action" onclick={() => loadDirectory(state, commit, path)}>Retry folder</button>
+                <p class="review-pane-meta" role="alert">{errorMessage(error, t('files.folderFailed'))}</p>
+                <button type="button" class="review-pane-action" onclick={() => loadDirectory(state, commit, path)}>{t('files.retryFolder')}</button>
               </div>
             {/await}
           {/if}
@@ -149,7 +153,7 @@
 {/snippet}
 
 <div class="review-pane-workspace">
-  <section class="review-pane-list" aria-label="File tree">
+  <section class="review-pane-list" aria-label={t('files.tree')}>
     <div class="review-pane-header ref-header">
       {#await refs}
         {@render refPicker([], true)}
@@ -157,36 +161,36 @@
         {@render refPicker(data.refs, false, data.has_more)}
       {:catch error}
         {@render refPicker([], false)}
-        <p class="review-pane-meta ref-note" role="alert">{errorMessage(error, 'Could not list refs.')}</p>
+        <p class="review-pane-meta ref-note" role="alert">{errorMessage(error, t('files.refsFailed'))}</p>
       {/await}
     </div>
     <div class="review-pane-scroll" id={`${id}-tree`} tabindex="-1" {@attach navigateRows}>
       {#await root}
-        <p class="review-pane-message" role="status">Loading files…</p>
+        <p class="review-pane-message" role="status">{t('files.loading')}</p>
       {:then tree}
         {#if !tree.commit}
-          <p class="review-pane-message">No commits at this revision.</p>
+          <p class="review-pane-message">{t('files.noCommits')}</p>
         {:else if tree.entries.length}
           {@render treeRows(tree, tree.commit, tree.entries, [], directories(tree))}
         {:else}
-          <p class="review-pane-message">This commit has no files.</p>
+          <p class="review-pane-message">{t('files.noFiles')}</p>
         {/if}
       {:catch error}
-        <p class="review-pane-message" role="alert">{errorMessage(error, 'Could not load the file tree.')}</p>
+        <p class="review-pane-message" role="alert">{errorMessage(error, t('files.treeFailed'))}</p>
       {/await}
     </div>
   </section>
 
-  <section class="review-pane-detail" aria-label="File preview">
+  <section class="review-pane-detail" aria-label={t('files.preview')}>
     {#await root then tree}
       {#if tree.commit && selected?.tree === tree}
         {@const current = selected}
         {@const name = textOf(current.entry.name)}
         {@const content = current.entry.kind === 'submodule' ? null : client.file(checkoutId, current.path, bytesOf(tree.commit))}
         <header class="review-pane-header file-header">
-          <nav aria-label="File path">
+          <nav aria-label={t('files.path')}>
             <ol class="breadcrumbs">
-              <li><button type="button" onclick={() => revealDirectory(tree, [])}>Root</button></li>
+              <li><button type="button" onclick={() => revealDirectory(tree, [])}>{t('files.root')}</button></li>
               {#each current.parents as parent, index (pathKey(parent.path))}
                 <li><button type="button" onclick={() => revealDirectory(tree, current.parents.slice(0, index + 1))}>{textOf(parent.name)}</button></li>
               {/each}
@@ -197,47 +201,48 @@
             {#if content}
               {#await content then file}
                 {#if !file.metadata.too_large && !file.metadata.binary && !file.metadata.lfs && file.bytes.length}
-                  <span>{formatSize(file.metadata.size)}{file.metadata.line_endings ? ` · ${endings[file.metadata.line_endings]}` : ''}</span>
+                  <span>{formatSize(file.metadata.size)}{file.metadata.line_endings ? ` · ${t(endings[file.metadata.line_endings])}` : ''}</span>
                 {/if}
               {:catch}
                 <!-- The preview reports the read error. -->
               {/await}
             {/if}
             <code title={tree.commit}>{tree.commit.slice(0, 8)}</code>
-            {#if current.entry.kind === 'symlink'}<span>Symbolic link</span>{/if}
+            {#if current.entry.kind === 'symlink'}<span>{t('files.symlink')}</span>{/if}
           </div>
         </header>
         <div class="review-pane-scroll">
           {#if !content}
-            <p class="review-pane-message">Submodule at <code>{current.entry.oid}</code></p>
+            {@const [before, after] = t('files.submodule', { oid: '\0' }).split('\0')}
+            <p class="review-pane-message">{before}<code>{current.entry.oid}</code>{after}</p>
           {:else}
             {#await content}
-              <p class="review-pane-message" role="status">Loading file…</p>
+              <p class="review-pane-message" role="status">{t('files.loadingFile')}</p>
             {:then file}
               {@const metadata = file.metadata}
               {@const mime = current.entry.kind === 'file' && imageMimeType(file.bytes)}
               {#if metadata.too_large}
-                <p class="review-pane-message">This file is too large to preview ({formatSize(metadata.size)}).</p>
+                <p class="review-pane-message">{t('files.tooLarge', { size: formatSize(metadata.size) })}</p>
               {:else if metadata.lfs}
-                <p class="review-pane-message">Git LFS pointer · {formatSize(metadata.lfs.size)} object</p>
+                <p class="review-pane-message">{t('files.lfs', { size: formatSize(metadata.lfs.size) })}</p>
               {:else if mime && failedImage !== file}
                 <img class="file-image" alt={name} {@attach (element) => previewImage(element, file.bytes, mime)} onerror={() => failedImage = file} />
               {:else if mime}
-                <p class="review-pane-message">Image preview unavailable ({formatSize(metadata.size)}).</p>
+                <p class="review-pane-message">{t('files.imageUnavailable', { size: formatSize(metadata.size) })}</p>
               {:else if metadata.binary}
-                <p class="review-pane-message">Binary file · {formatSize(metadata.size)}</p>
+                <p class="review-pane-message">{t('files.binary', { size: formatSize(metadata.size) })}</p>
               {:else if !file.bytes.length}
-                <p class="review-pane-message">Empty file.</p>
+                <p class="review-pane-message">{t('files.empty')}</p>
               {:else}
                 <pre class="review-pane-code">{textOf(file.bytes)}</pre>
               {/if}
             {:catch error}
-              <p class="review-pane-message" role="alert">{errorMessage(error, 'Could not load the file.')}</p>
+              <p class="review-pane-message" role="alert">{errorMessage(error, t('files.failed'))}</p>
             {/await}
           {/if}
         </div>
       {:else if tree.entries.length}
-        <p class="review-pane-message">Select a file to preview it.</p>
+        <p class="review-pane-message">{t('files.select')}</p>
       {/if}
     {:catch}
       <!-- The tree reports the same failed request. -->

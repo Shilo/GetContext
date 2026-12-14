@@ -3,6 +3,7 @@
   import DiffViewer from './DiffViewer.svelte';
   import type { HistoryPatch } from './review-pane';
   import { textOf, type ReviewClient, type ViewedState } from '../review-client';
+  import { t } from 'whisper-i18n/svelte';
 
   let { item, client, theme, colorblind, onMarked }: {
     item: HistoryPatch;
@@ -44,14 +45,14 @@
 <div class="history-patch">
   <div class="patch-actions">
     {#if metadata.review_identity && client.setViewed}
-      <button class="button" aria-pressed={viewed === 'seen'} disabled={saving} onclick={() => mark(viewed !== 'seen')}><Check /> Viewed</button>
+      <button class="button" aria-pressed={viewed === 'seen'} disabled={saving} onclick={() => mark(viewed !== 'seen')}><Check /> {t('history.viewed')}</button>
     {/if}
     {#if patchState === 'text'}
-      <button class="button" aria-label="Find in diff" title="Find in diff" onclick={() => viewer?.openFind()}><Search /></button>
-      <button class="button" aria-label={split ? 'Unified diff' : 'Split diff'} title={split ? 'Unified diff' : 'Split diff'} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
+      <button class="button" aria-label={t('diff.find')} title={t('diff.find')} onclick={() => viewer?.openFind()}><Search /></button>
+      <button class="button" aria-label={split ? t('diff.unified') : t('diff.split')} title={split ? t('diff.unified') : t('diff.split')} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
     {/if}
   </div>
-  {#if failed}<p role="status">Couldn’t save the viewed state.</p>{/if}
+  {#if failed}<p role="status">{t('history.viewedFailed')}</p>{/if}
   <DiffViewer {patch} path={textOf(item.change.path)} {theme} {colorblind} state={patchState} {split} bind:this={viewer} />
 </div>
 

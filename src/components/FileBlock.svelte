@@ -5,6 +5,9 @@
   import { bytesOf, textOf } from '../review-client';
   import type { BinaryResponse, PatchMetadata, PatchScope, ReviewClient, ReviewIdentity } from '../review-client';
   import type { Entry } from '../review-page';
+  import { t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
+  import type { PageStatus } from '../review-client';
   import type { LineMark, ViewerLine } from '../diff/viewer';
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
@@ -31,6 +34,11 @@
     /** This file's lines with notes. */
     marks?: ReadonlyMap<string, LineMark>;
   } = $props();
+
+  const kindLabels: Record<PageStatus, WhisperKey> = {
+    added: 'review.file.kind.added', modified: 'review.file.kind.modified', deleted: 'review.file.kind.deleted',
+    renamed: 'review.file.kind.renamed', copied: 'review.file.kind.copied', conflict: 'review.file.kind.conflict',
+  };
 
   let wrap: HTMLElement;
   let near = $state(false);
@@ -190,7 +198,7 @@
         file.source === 'committed' && after ? client.blob(checkoutId, after) : client.file(checkoutId, bytesOf(item.path)),
       ]);
       if (before.metadata.binary || now.metadata.binary || before.metadata.too_large || now.metadata.too_large) {
-        notify('This file can’t be compared line by line.');
+        notify(t('review.file.cantCompare'));
         return;
       }
       // Line endings differ between the object store and the folder.
@@ -198,7 +206,7 @@
       compare = { oldText: text(before.bytes), newText: text(now.bytes) };
       onlyNew = true;
     } catch {
-      notify('Couldn’t read the version you reviewed.');
+      notify(t('review.file.reviewedUnreadable'));
     } finally {
       comparing = false;
     }
@@ -221,50 +229,50 @@
     const ref = `${onOld ? 'Before change · ' : ''}@${path}${line}`;
     try {
       await navigator.clipboard.writeText([context, ref, content].filter(Boolean).join('\n\n'));
-      notify('Review context copied.');
+      notify(t('review.file.contextCopied'));
     } catch {
-      notify('Couldn’t access the clipboard.');
+      notify(t('review.file.clipboardFailed'));
     }
   }
 </script>
 
 <section class={['filewrap', { shut: !open, current }]} data-wrap={item.key} bind:this={wrap} aria-label={item.path}>
   <div class={['file', { seen: seen && !plain }]}>
-    <button class="fold" onclick={onFold} aria-expanded={open} title={open ? 'Fold this file' : 'Unfold this file'}>
+    <button class="fold" onclick={onFold} aria-expanded={open} title={open ? t('review.file.fold') : t('review.file.unfold')}>
       {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
       <span class="path" title={item.path}><span class="dir">{item.directory}</span><b>{item.name}</b></span>
     </button>
     {#if result && patch}<span class="stat"><span class="plus">+{stat.add}</span> <span class="minus">−{stat.del}</span></span>{/if}
     {#if file.status === 'added' || file.status === 'deleted' || (!open && !seen && file.status !== 'modified')}
-      <span class="kind" data-kind={file.status}>{file.status === 'added' ? 'new file' : file.status}</span>
+      <span class="kind" data-kind={file.status}>{t(kindLabels[file.status])}</span>
     {/if}
-    {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">Changed since review</span><span class="short">Changed</span></em>{/if}
+    {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">{t('review.changedSinceReview')}</span><span class="short">{t('review.file.changedShort')}</span></em>{/if}
     <span class="grow"></span>
     {#if open && viewState === 'text'}
       <span class="tools">
-        <button class="button small icon" title="Find in diff" aria-label={`Find in ${item.name}`} onclick={() => viewer?.openFind()}><Search /></button>
-        <button class="button small icon" title={split ? 'Unified diff' : 'Split diff'} aria-label={split ? 'Unified diff' : 'Split diff'} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
-        <button class="button small icon" title="Copy as prompt" aria-label={`Copy ${item.name} as prompt`} onclick={copyPrompt}><Copy /></button>
+        <button class="button small icon" title={t('diff.find')} aria-label={t('diff.findIn', { name: item.name })} onclick={() => viewer?.openFind()}><Search /></button>
+        <button class="button small icon" title={split ? t('diff.unified') : t('diff.split')} aria-label={split ? t('diff.unified') : t('diff.split')} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
+        <button class="button small icon" title={t('review.file.copyPrompt')} aria-label={t('review.file.copyPromptFor', { name: item.name })} onclick={copyPrompt}><Copy /></button>
       </span>
     {/if}
     {#if changed && open && !plain && file.reviewedBlob}
-      <button class="button small" aria-pressed={onlyNew} disabled={comparing} title="Hide the lines you already read" onclick={toggleOnlyNew}>
-        <span class="long">{onlyNew ? 'Show the whole change' : 'Show only what is new'}</span><span class="short">{onlyNew ? 'Show all' : 'Only new'}</span>
+      <button class="button small" aria-pressed={onlyNew} disabled={comparing} title={t('review.file.onlyNewTitle')} onclick={toggleOnlyNew}>
+        <span class="long">{onlyNew ? t('review.file.showWhole') : t('review.file.showOnlyNew')}</span><span class="short">{onlyNew ? t('review.file.showAll') : t('review.file.onlyNew')}</span>
       </button>
     {/if}
     {#if !plain && (open || seen)}
       <button class={['button', 'bordered', 'small', 'mark', { pressed: seen }]} aria-pressed={seen} disabled={file.beforeBaseline || file.source === 'conflict'}
-        title={file.beforeBaseline ? 'Committed before the app started keeping review marks, so it counts as reviewed' : undefined}
-        aria-label={seen ? `${item.name} is reviewed. Mark as not reviewed` : `Mark ${item.name} reviewed`}
+        title={file.beforeBaseline ? t('review.file.beforeBaseline') : undefined}
+        aria-label={seen ? t('review.file.unmarkLabel', { name: item.name }) : t('review.file.markLabel', { name: item.name })}
         onclick={() => onMark(!seen)}>
-        {#if seen}<Check /> Reviewed{:else}<CircleCheck aria-hidden="true" />Mark reviewed{/if}
+        {#if seen}<Check /> {t('review.file.reviewed')}{:else}<CircleCheck aria-hidden="true" />{t('review.file.mark')}{/if}
       </button>
     {/if}
   </div>
   {#if open}
     <div class="body">
       {#if onlyNew && compare}
-        <p class="only-new" role="status">Only what changed since you reviewed this file.</p>
+        <p class="only-new" role="status">{t('review.file.onlyNewNote')}</p>
         <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />
       {:else}
         <DiffViewer fit {patch} path={item.path} {theme} {colorblind} {split} state={viewState}
@@ -273,22 +281,22 @@
           {#snippet placeholder(state)}
             <div class="file-note">
               {#if file.source === 'conflict'}
-                <b>This file has a merge conflict.</b> Resolve it in your editor or agent tool.
+                <b>{t('review.file.conflict')}</b> {t('review.file.conflictHelp')}
               {:else if state === 'error'}
-                <b>Couldn’t open the diff.</b> {error}
-                <button class="button small" onclick={() => { loading = undefined; retry += 1; }}>Retry</button>
+                <b>{t('review.file.diffFailed')}</b> {error}
+                <button class="button small" onclick={() => { loading = undefined; retry += 1; }}>{t('review.file.retry')}</button>
               {:else if state === 'loading'}
-                <span role="status">Reading diff…</span>
+                <span role="status">{t('review.file.reading')}</span>
               {:else if image}
-                <img alt={`Current version of ${item.path}`} src={image} />
+                <img alt={t('review.file.imageAlt', { path: item.path })} src={image} />
               {:else if state === 'binary'}
-                {result?.metadata.after?.lfs || result?.metadata.before?.lfs ? 'Git LFS file.' : 'Binary file changed.'}
+                {result?.metadata.after?.lfs || result?.metadata.before?.lfs ? t('review.file.lfs') : t('review.file.binary')}
               {:else if state === 'large'}
-                This diff is past the preview limit. Open the folder in an editor for the whole file.
+                {t('review.file.large')}
               {:else if result?.metadata.line_endings_only}
-                Only line endings changed.
+                {t('review.file.lineEndings')}
               {:else}
-                No text changes to show.
+                {t('review.file.noText')}
               {/if}
             </div>
           {/snippet}

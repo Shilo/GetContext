@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ArrowLeft, GitCompare } from '@lucide/svelte';
+  import { t } from 'whisper-i18n/svelte';
   import { textOf } from '../review-client';
   import type { RangeFiles, ReviewChange, ReviewClient } from '../review-client';
   import DiffViewer from './DiffViewer.svelte';
@@ -28,56 +29,56 @@
 
 <section class="compare" aria-labelledby="compare-heading">
   <header>
-    <button class="button" onclick={onBack}><ArrowLeft /> Changes</button>
-    <h1 id="compare-heading">Branch comparison</h1>
+    <button class="button" onclick={onBack}><ArrowLeft /> {t('compare.back')}</button>
+    <h1 id="compare-heading">{t('compare.title')}</h1>
     {#await references}
-      <span class="muted" role="status">Finding branches…</span>
+      <span class="muted" role="status">{t('compare.finding')}</span>
     {:then { refs }}
       {@const branches = refs.filter(({ name }) => /^refs\/(?:heads|remotes)\//.test(textOf(name)))}
-      <select aria-label="Comparison base" onchange={(event) => compare(branches, event.currentTarget.value)}>
-        <option value="">Choose a base branch</option>
+      <select aria-label={t('compare.base')} onchange={(event) => compare(branches, event.currentTarget.value)}>
+        <option value="">{t('compare.chooseBase')}</option>
         {#each branches as branch, index (pathKey(branch.name))}
           <option value={index}>{textOf(branch.name).replace(/^refs\/(?:heads|remotes)\//, '')}</option>
         {/each}
       </select>
     {:catch error}
-      <p role="status">{errorMessage(error, 'Could not load branches.')}</p>
+      <p role="status">{errorMessage(error, t('compare.branchesFailed'))}</p>
     {/await}
   </header>
   {#if comparison}
     {#await comparison}
-      <div class="review-placeholder"><p role="status">Comparing branches…</p></div>
+      <div class="review-placeholder"><p role="status">{t('compare.comparing')}</p></div>
     {:then result}
       {@const file = selection?.range === result ? selection.file : result.files[0]}
       <div class="comparison-body">
-        <nav aria-label="Changed files">
+        <nav aria-label={t('compare.changedFiles')}>
           {#each result.files as candidate (pathKey(candidate.path))}
             <button class="file-row" aria-current={file === candidate ? 'true' : undefined}
               title={textOf(candidate.path)} onclick={() => { selection = { range: result, file: candidate }; }}>
               <span class="path">{textOf(candidate.path)}</span>
             </button>
           {:else}
-            <p class="muted">No committed differences.</p>
+            <p class="muted">{t('compare.noDifferences')}</p>
           {/each}
         </nav>
         <div class="comparison-patch">
           {#if file}
             {#await client.patch(checkoutId, { kind: 'range', range: result.range }, file.path, file.old_path ?? undefined)}
-              <div class="review-placeholder"><p role="status">Reading diff…</p></div>
+              <div class="review-placeholder"><p role="status">{t('compare.readingDiff')}</p></div>
             {:then patch}
               <DiffViewer patch={textOf(patch.bytes)} path={textOf(file.path)} {theme} {colorblind}
                 state={patch.metadata.too_large ? 'large' : patch.metadata.binary ? 'binary' : 'text'} />
             {:catch error}
-              <div class="review-placeholder"><p>{errorMessage(error, 'Could not load this diff.')}</p></div>
+              <div class="review-placeholder"><p>{errorMessage(error, t('compare.diffFailed'))}</p></div>
             {/await}
           {/if}
         </div>
       </div>
     {:catch error}
-      <div class="review-placeholder"><p>{errorMessage(error, 'Could not compare these branches.')}</p></div>
+      <div class="review-placeholder"><p>{errorMessage(error, t('compare.compareFailed'))}</p></div>
     {/await}
   {:else}
-    <div class="review-placeholder"><GitCompare /><h2>Choose a branch to compare</h2></div>
+    <div class="review-placeholder"><GitCompare /><h2>{t('compare.choose')}</h2></div>
   {/if}
 </section>
 

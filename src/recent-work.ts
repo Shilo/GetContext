@@ -1,3 +1,5 @@
+import { t, getLocale } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { repoPathQualifier, distinctSuffix } from './checkouts';
 import type { AgentTool, Checkout, Repository } from './client';
 
@@ -83,13 +85,13 @@ export function toolLetter(tool: AgentTool | null): ToolLetter {
 /** "12 min", "3 h", "yesterday", "2 days": how long ago, without "ago". */
 export function ago(minutes: number): string {
   const m = Math.max(0, Math.floor(minutes));
-  if (m < 3) return 'now';
-  if (m < 60) return `${m} min`;
-  if (m < DAY) return `${Math.round(m / 60)} h`;
-  if (m < 2 * DAY) return 'yesterday';
-  if (m < 14 * DAY) return `${Math.round(m / DAY)} days`;
-  if (m < 60 * DAY) return `${Math.round(m / (7 * DAY))} weeks`;
-  return `${Math.round(m / (30 * DAY))} months`;
+  if (m < 3) return t('work.ago.now');
+  if (m < 60) return t('work.ago.minutes', { count: m });
+  if (m < DAY) return t('work.ago.hours', { count: Math.round(m / 60) });
+  if (m < 2 * DAY) return t('work.ago.yesterday');
+  if (m < 14 * DAY) return t('work.ago.days', { count: Math.round(m / DAY) });
+  if (m < 60 * DAY) return t('work.ago.weeks', { count: Math.round(m / (7 * DAY)) });
+  return t('work.ago.months', { count: Math.round(m / (30 * DAY)) });
 }
 
 function baseName(path: string): string {
@@ -116,18 +118,19 @@ export function workName(checkout: Checkout, summary: WorkSummary | undefined): 
   if (branch) return splitBranch(branch, checkout.tool).rest;
   if (summary?.firstUncommitted) {
     const others = summary.uncommitted - 1;
-    return `${baseName(summary.firstUncommitted)}${others > 0 ? ` and ${others} more` : ''}`;
+    const file = baseName(summary.firstUncommitted);
+    return others > 0 ? t('work.fileAndMore', { file, count: others }) : file;
   }
   if (summary?.subject) return summary.subject;
   const head = summary?.head ?? checkout.head;
-  return head ? `No branch · ${head.slice(0, 7)}` : 'No commits';
+  return head ? t('work.noBranchHead', { head: head.slice(0, 7) }) : t('checkouts.noCommits');
 }
 
 function detailOf(summary: WorkSummary | undefined): string {
   const parts: string[] = [];
-  if (summary?.toReview) parts.push(`${summary.toReview} to review`);
-  if (summary?.uncommitted) parts.push(`${summary.uncommitted} uncommitted`);
-  if (summary && !parts.length) parts.push('Nothing to review');
+  if (summary?.toReview) parts.push(t('work.toReviewCount', { count: summary.toReview }));
+  if (summary?.uncommitted) parts.push(t('work.uncommittedCount', { count: summary.uncommitted }));
+  if (summary && !parts.length) parts.push(t('work.nothingToReview'));
   return parts.join(' · ');
 }
 
@@ -193,7 +196,7 @@ export function recentWork(
     const qualifier = repoPathQualifier(repository, shown) ?? '';
     const usable = new Set(repository.checkouts
       .filter((checkout) => repository.available && checkout.available).map((checkout) => checkout.id));
-    const label = qualifier ? `${repository.name} (in ${qualifier})` : repository.name;
+    const label = qualifier ? t('work.repositoryIn', { name: repository.name, folder: qualifier }) : repository.name;
     const rows = rowsOf(repository, label, summaries, now).filter((row) => usable.has(row.id));
     for (const row of rows) {
       // Live edits take precedence over a summary already in flight.
@@ -226,7 +229,8 @@ export function recentWork(
     addGroup(uncommitted, dirty);
   }
 
-  const newest = (a: WorkGroup, b: WorkGroup) => newestFirst(a.rows[0], b.rows[0]) || a.name.localeCompare(b.name);
+  const byName = intl('Collator', undefined, getLocale()).compare;
+  const newest = (a: WorkGroup, b: WorkGroup) => newestFirst(a.rows[0], b.rows[0]) || byName(a.name, b.name);
   groups.sort(newest);
   uncommitted.sort(newest);
   return { groups, uncommitted, dirtyCount, count, all, currentId };

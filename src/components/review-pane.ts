@@ -1,3 +1,5 @@
+import { formatNumber, t } from 'whisper-i18n/svelte';
+import type { WhisperKey } from 'whisper-i18n';
 import { textOf } from '../review-client';
 import type { BinaryResponse, PatchMetadata, ReviewChange, ReviewRange } from '../review-client';
 
@@ -57,8 +59,8 @@ export function childPath(directory: number[], name: number[]): number[] {
 
 export function refLabel(name: number[]): string {
   const ref = textOf(name);
-  if (ref.startsWith('refs/tags/')) return `Tag · ${ref.slice(10)}`;
-  if (ref.startsWith('refs/remotes/')) return `Remote · ${ref.slice(13)}`;
+  if (ref.startsWith('refs/tags/')) return t('files.ref.tag', { name: ref.slice(10) });
+  if (ref.startsWith('refs/remotes/')) return t('files.ref.remote', { name: ref.slice(13) });
   return ref.replace(/^refs\/heads\//, '');
 }
 
@@ -68,9 +70,9 @@ export function errorMessage(error: unknown, fallback: string): string {
 }
 
 export function formatSize(bytes: number): string {
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+  const units: WhisperKey[] = ['files.size.b', 'files.size.kib', 'files.size.mib', 'files.size.gib', 'files.size.tib', 'files.size.pib'];
   const magnitude = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log2(bytes) / 10)));
-  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(bytes / 1024 ** magnitude)} ${units[magnitude]}`;
+  return t(units[magnitude], { n: formatNumber(bytes / 1024 ** magnitude, { maximumFractionDigits: 1 }) });
 }
 
 export function imageMimeType(bytes: Uint8Array): string | undefined {

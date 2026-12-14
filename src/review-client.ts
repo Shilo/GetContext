@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { t } from 'whisper-i18n/svelte';
 import type { CheckoutStatus, FileChange } from './client';
 import type { WorkSummary } from './recent-work';
 
@@ -147,9 +148,9 @@ async function payload<T>(command: string, args: Record<string, unknown>): Promi
 }
 
 export function decodePayload<T>(response: ArrayBuffer): BinaryResponse<T> {
-  if (response.byteLength < 4) throw new Error('The review response is incomplete.');
+  if (response.byteLength < 4) throw new Error(t('review.responseIncomplete'));
   const size = new DataView(response, 0, 4).getUint32(0, true);
-  if (size > response.byteLength - 4) throw new Error('The review metadata is incomplete.');
+  if (size > response.byteLength - 4) throw new Error(t('review.metadataIncomplete'));
   const metadata = JSON.parse(new TextDecoder().decode(new Uint8Array(response, 4, size))) as T;
   return { metadata, bytes: new Uint8Array(response, 4 + size) };
 }

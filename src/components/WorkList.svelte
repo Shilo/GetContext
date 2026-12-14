@@ -1,6 +1,7 @@
 <script lang="ts">
   import { GitBranch, Folder, MessageSquareText, Search } from '@lucide/svelte';
   import { SvelteSet } from 'svelte/reactivity';
+  import { t, formatNumber } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';
   import { RECENT_WORK_DAYS } from '../recent-work';
   import type { RecentWork, WorkRow } from '../recent-work';
@@ -45,42 +46,42 @@
 
 {#snippet feedback(row: WorkRow)}
   {#if row.noteCount}
-    {row.noteCount} {row.noteCount === 1 ? 'note' : 'notes'}{row.draft ? ' · ' : ''}
+    {t('work.notes', { count: row.noteCount })}{row.draft ? ' · ' : ''}
   {/if}
-  {#if row.draft}Draft note{/if}
+  {#if row.draft}{t('work.draftNote')}{/if}
 {/snippet}
 
 {#snippet workRow(row: WorkRow)}
   <button
     class={['work', { unread: row.toReview > 0 }]}
     aria-current={row.id === selectedId ? 'true' : undefined}
-    title={[row.tool ? toolNames[row.tool] : '', writing.has(row.id) ? 'files changed recently' : '', row.when, row.detail, row.path].filter(Boolean).join(' · ')}
+    title={[row.tool ? toolNames[row.tool] : '', writing.has(row.id) ? t('work.filesChangedRecently') : '', row.when, row.detail, row.path].filter(Boolean).join(' · ')}
     onclick={() => onOpen(row.id)}
   >
     <span class={['tool', row.letter ? row.letter.toLowerCase() : 'n']} aria-hidden="true">{#if row.letter}{row.letter}{:else}<GitBranch />{/if}</span>
-    <span class="name"><span>{row.name}</span>{#if row.branchless}<span class="qual">&nbsp;· no branch</span>{/if}</span>
-    {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>just changed</span>{:else}<span class="when">{row.when}</span>{/if}
-    <span class="file-count" aria-hidden="true">{dirty ? row.uncommitted : row.toReview}</span>
+    <span class="name"><span>{row.name}</span>{#if row.branchless}<span class="qual">&nbsp;· {t('work.noBranch')}</span>{/if}</span>
+    {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>{t('work.justChanged')}</span>{:else}<span class="when">{row.when}</span>{/if}
+    <span class="file-count" aria-hidden="true">{formatNumber(dirty ? row.uncommitted : row.toReview)}</span>
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
     {#if row.tool}<span class="tool-name">{toolNames[row.tool]}</span>{/if}
     {#if row.noteCount || row.draft}
       <span class="pending"><MessageSquareText />{@render feedback(row)}</span>
     {/if}
-    {#if row.revised}<span class="revised">{row.revised} changed since review</span>{/if}
+    {#if row.revised}<span class="revised">{t('work.changedSinceReview', { count: row.revised })}</span>{/if}
     {#if row.folder}<span class="sub folder">{row.folder}</span>{/if}
   </button>
 {/snippet}
 
 <div class="work-controls">
-<div class="work-filters" role="group" aria-label="Filter folders">
+<div class="work-filters" role="group" aria-label={t('work.filterFolders')}>
   <button class="count" aria-pressed={!dirty} onclick={() => { dirty = false; }}
-    title={`Folders with unread changes in the last ${RECENT_WORK_DAYS} days`}>To review <span>{checking && !work.count ? '…' : work.count}</span></button>
+    title={t('work.toReviewHint', { count: RECENT_WORK_DAYS })}>{t('work.toReview')} <span>{checking && !work.count ? '…' : formatNumber(work.count)}</span></button>
   <button aria-pressed={dirty} onclick={() => { dirty = true; }}
-    title="All folders with uncommitted changes, even after review">Uncommitted <span>{checking && !work.dirtyCount ? '…' : work.dirtyCount}</span></button>
+    title={t('work.uncommittedHint')}>{t('work.uncommitted')} <span>{checking && !work.dirtyCount ? '…' : formatNumber(work.dirtyCount)}</span></button>
 </div>
 {#if dense}
   <label class="folder-filter"><Search />
-    <input type="search" aria-label="Filter recent folders" placeholder="Filter by project, folder or tool"
+    <input type="search" aria-label={t('work.filterLabel')} placeholder={t('work.filterPlaceholder')}
       spellcheck="false" bind:value={query} onkeydown={(event) => {
         if (event.isComposing) return;
         if (event.key === 'Escape' && query) {
@@ -102,34 +103,34 @@
 <div bind:this={results} class={['work-list', { dense }]}>
   {#if groups.length}
     <p class="filter-scope">
-      {terms.length ? `${matches} matching ${matches === 1 ? 'folder' : 'folders'}` : dirty ? 'Folders · all dates' : `Folders · last ${RECENT_WORK_DAYS} days`}
-      <span>{dirty ? 'Local files' : 'Unread files'}</span>
+      {terms.length ? t('work.matchingFolders', { count: matches, n: formatNumber(matches) }) : dirty ? t('work.allDates') : t('work.lastDays', { count: RECENT_WORK_DAYS })}
+      <span>{dirty ? t('work.localFiles') : t('work.unreadFiles')}</span>
     </p>
   {/if}
   {#if checking === 'paused' && (incomplete || (!groups.length && !terms.length))}
-    <p class="side-note" role="status">Recent work resumes when you leave cleanup.</p>
+    <p class="side-note" role="status">{t('work.paused')}</p>
   {:else if incomplete}
     <p class="side-note partial" role="status">
-      {checking ? 'Checking folders…' : `Partial results · ${incomplete} ${incomplete === 1 ? 'folder' : 'folders'} unavailable`}
-      {#if !checking}<button class="link" onclick={onRetry}>Retry</button>{/if}
+      {checking ? t('work.checkingFolders') : t('work.partial', { count: incomplete, n: formatNumber(incomplete) })}
+      {#if !checking}<button class="link" onclick={onRetry}>{t('work.retry')}</button>{/if}
     </p>
   {:else if terms.length && !groups.length && !pending.length}
-    <p class="side-note" role="status">No matching folders in this list.</p>
+    <p class="side-note" role="status">{t('work.noMatches')}</p>
   {:else if !groups.length && !terms.length}
     <p class="side-note" role="status">
-      {checking ? 'Checking your folders…' : dirty ? 'No uncommitted changes found.'
-        : `Nothing to review from the last ${RECENT_WORK_DAYS} days.`}
+      {checking ? t('work.checkingYourFolders') : dirty ? t('work.noUncommitted')
+        : t('work.nothingRecent', { count: RECENT_WORK_DAYS })}
       {#if !checking && !dirty && work.dirtyCount}
-        <button class="link" onclick={() => { dirty = true; }}>See uncommitted files</button>
+        <button class="link" onclick={() => { dirty = true; }}>{t('work.seeUncommitted')}</button>
       {/if}
       {#if !checking && onSearch}
-        <button class="link" onclick={onSearch}>Search all repositories…</button>
+        <button class="link" onclick={onSearch}>{t('work.searchAll')}</button>
       {/if}
     </p>
   {/if}
   {#if pending.length}
-    <section class="pending-list" aria-label="Notes to share">
-      <h3><MessageSquareText /> Notes to share</h3>
+    <section class="pending-list" aria-label={t('work.notesToShare')}>
+      <h3><MessageSquareText /> {t('work.notesToShare')}</h3>
       {#each pending as row (row.id)}
         <button aria-current={row.id === selectedId ? 'true' : undefined} title={row.path} onclick={() => onOpen(row.id)}>
           <span>{row.repository} · {row.name}{row.folder ? ' · ' + row.folder : ''}</span>
@@ -141,11 +142,13 @@
   {#each groups as group (group.id)}
     {@const main = group.main}
     <div class="work-group">
-      <Folder /><span class="repo">{group.name}{#if group.qualifier}&nbsp;<span class="qual">in {group.qualifier}</span>{/if}</span>
+      <Folder /><span class="repo">{group.name}{#if group.qualifier}&nbsp;<span class="qual">{t('work.inFolder', { folder: group.qualifier })}</span>{/if}</span>
       {#if main && !terms.length && !(expanded.has(group.id) ? group.matches : group.rows).some(row => row.id === main.id)}
         <button class="group" aria-current={main.id === selectedId ? 'true' : undefined}
-          aria-label={`${group.name}${group.qualifier ? ' in ' + group.qualifier : ''} · Open main folder · ${main.label}`}
-          title={`Open the main folder · ${group.path}`} onclick={() => onOpen(main.id)}>
+          aria-label={group.qualifier
+            ? t('work.openMainLabelIn', { name: group.name, folder: group.qualifier, branch: main.label })
+            : t('work.openMainLabel', { name: group.name, branch: main.label })}
+          title={t('work.openMainTitle', { path: group.path })} onclick={() => onOpen(main.id)}>
           <GitBranch /><span>{main.label}</span>
         </button>
       {/if}
@@ -156,9 +159,9 @@
       <button class="more" aria-expanded={expanded.has(group.id)} onclick={() => {
         if (!expanded.delete(group.id)) expanded.add(group.id);
       }}>
-        {#if expanded.has(group.id)}Show fewer
-        {:else if revised}+{group.more.length} more · <span class="revised">{revised} changed since review</span>
-        {:else}+{group.more.length} more{/if}
+        {#if expanded.has(group.id)}{t('work.showFewer')}
+        {:else if revised}{t('work.more', { count: group.more.length, n: formatNumber(group.more.length) })} · <span class="revised">{t('work.changedSinceReview', { count: revised })}</span>
+        {:else}{t('work.more', { count: group.more.length, n: formatNumber(group.more.length) })}{/if}
       </button>
       {#if expanded.has(group.id)}
         {#each group.more as row (row.id)}{@render workRow(row)}{/each}

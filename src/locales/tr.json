@@ -1,0 +1,1266 @@
+{
+  "app": {
+    "notesReadFailed": "Notlar okunamadı. {error}",
+    "mainFolder": "Ana klasör",
+    "folderNamed": "{folder} klasörü",
+    "settingSaveFailed": "Ayar kaydedilemedi. {error}",
+    "workspaceLoadFailed": "Kayıtlı çalışma alanı yüklenemedi. {error}",
+    "liveUpdatesUnavailable": "Canlı güncellemeler kullanılamıyor. {error}",
+    "repositoryListFailed": "Repo listesi güncellenemedi. {error}",
+    "scanIncomplete": "Tarama tamamlanmadı.",
+    "addFolderFailed": "Klasör eklenemedi. {error}",
+    "removeFolderFailed": "Klasör istemciden kaldırılamadı. {error}",
+    "reviewMarksFailed": "İnceleme işaretleri güncellenemedi. Yeniden denemek için değişiklikleri yenile.",
+    "checkoutRemoved": "Bu checkout kaldırıldı. Başka bir checkout seç.",
+    "titleBarFailed": "Başlık çubuğu değiştirilemedi.",
+    "visibilityFailed": "Repo görünürlüğü güncellenemedi. {error}",
+    "pathCopied": "Checkout yolu kopyalandı.",
+    "elsewhere": "{destination} — {message}",
+    "pushed": "Commit'ler push edildi.",
+    "fetched": "Upstream fetch edildi.",
+    "updated": "Checkout güncellendi.",
+    "cleanupTitle": "Projeler genelinde yer aç",
+    "cleanup": "Temizlik",
+    "settings": "Ayarlar",
+    "switchCheckoutTitle": "Checkout değiştir · {path}",
+    "inQualifier": "({qualifier} içinde)",
+    "noBranch": "Branch yok",
+    "push": "Push {n}",
+    "pull": "Pull {n}",
+    "openIn": "Şurada aç",
+    "workspace": "Çalışma alanı",
+    "workspaceContent": "Çalışma alanı içeriği",
+    "showWorkLabel": "Son işleri göster, {n} incelenecek",
+    "showWorkNotesLabel": {
+      "one": "Son işleri göster, {n} incelenecek, paylaşılacak {count} not",
+      "other": "Son işleri göster, {n} incelenecek, paylaşılacak {count} not"
+    },
+    "showWorkTitle": "Son işleri göster (Ctrl+\\)",
+    "work": "İşler",
+    "notes": {
+      "one": "{count} not",
+      "other": "{count} not"
+    },
+    "back": "Geri",
+    "openingCleanup": "Yer aç açılıyor…",
+    "cleanupFailed": "Yer aç açılamadı. Yeniden denemek için uygulamayı yeniden aç.",
+    "changesFailed": "Değişiklikler okunamadı",
+    "tryAgain": "Yeniden dene",
+    "readingChanges": "Değişiklikler okunuyor…",
+    "findingRepositories": "Repolar aranıyor…",
+    "scanIssues": "Tarama sorunlarını incele",
+    "dismiss": "Mesajı kapat",
+    "empty": {
+      "desktopTitle": "Masaüstü uygulamasını aç",
+      "desktopText": "Yerel repolara bilgisayarındaki GetContext üzerinden erişilir.",
+      "openingTitle": "Çalışma alanın açılıyor",
+      "openingText": "Kayıtlı repolar yükleniyor…",
+      "failedTitle": "Çalışma alanın açılamadı",
+      "findingTitle": "Repolar aranıyor",
+      "findingText": "Repolar bulundukça burada görünür.",
+      "noneTitle": "Git checkout'u bulunamadı",
+      "startTitle": "Repolarını bul",
+      "noneText": "Başka bir klasör seç ya da Ayarlar'daki tarama klasörlerini gözden geçir.",
+      "openingPicker": "Seçici açılıyor…",
+      "addFolder": "Klasör ekle",
+      "addFolderHelp": "Bir üst klasördeki yerel projeleri ve bağlı worktree'leri bul.",
+      "clone": "Repoyu klonla",
+      "cloneHelp": "Bir Git URL'sinden proje indir."
+    }
+  },
+  "settings": {
+    "storage": "Depolama",
+    "storageHint": "Build dosyaları, worktree'ler ve yerel branch'ler",
+    "freeUpSpace": "Yer aç",
+    "hiddenRepositories": "Gizli repolar",
+    "showRepository": "Repoyu göster",
+    "appearance": "Görünüm",
+    "language": "Dil",
+    "languageAutomatic": "Otomatik",
+    "theme": "Tema",
+    "themeSystem": "Sistem",
+    "themeLight": "Açık",
+    "themeDark": "Koyu",
+    "colorblind": "Renk körlüğüne uygun diff renkleri",
+    "windowsTitleBar": "Windows başlık çubuğunu kullan",
+    "repositoryFolders": "Repo klasörleri",
+    "addFolder": "Klasör ekle",
+    "clonedRepository": "Klonlanan repo",
+    "scanning": "Taranıyor…",
+    "retryScan": "Taramayı yeniden dene",
+    "removeFolderLabel": "{path} klasörünü istemciden kaldır",
+    "removeFolder": "Kaldır",
+    "noFolders": "İçindeki Git repolarını bulmak için bir üst klasör ekle."
+  },
+  "commands": {
+    "label": "Komutlar",
+    "title": "Komutlar (Ctrl+K)",
+    "search": "Komut ara",
+    "none": "Kullanılabilir komut yok.",
+    "switchCheckout": "Checkout değiştir",
+    "previousCheckout": "Önceki checkout",
+    "nextReview": "İncelenecek sonraki klasör",
+    "addFolder": "Klasör ekle",
+    "cloneRepository": "Repoyu klonla",
+    "hideRepository": "Geçerli repoyu gizle",
+    "refreshChanges": "Değişiklikleri yenile",
+    "compare": "Branch ile karşılaştır",
+    "fetch": "Fetch",
+    "openIn": "Şurada aç",
+    "hideSidebar": "Kenar çubuğunu gizle",
+    "showSidebar": "Kenar çubuğunu göster",
+    "settings": "Ayarlar",
+    "freeUpSpace": "Yer aç"
+  },
+  "handoff": {
+    "copyPath": "Checkout yolunu kopyala",
+    "copyPathFor": "{tool} için checkout yolunu kopyala",
+    "explorer": "Dosya Gezgini",
+    "terminal": "Terminal",
+    "pathLabel": "Checkout yolu"
+  },
+  "work": {
+    "title": "Son işler",
+    "hideSidebar": "Kenar çubuğunu gizle",
+    "hideSidebarShortcut": "Kenar çubuğunu gizle (Ctrl+\\)",
+    "searchAll": "Tüm repolarda ara…",
+    "ago": {
+      "now": "şimdi",
+      "minutes": {
+        "one": "{count} dk",
+        "other": "{count} dk"
+      },
+      "hours": {
+        "one": "{count} sa",
+        "other": "{count} sa"
+      },
+      "yesterday": "dün",
+      "days": {
+        "one": "{count} gün",
+        "other": "{count} gün"
+      },
+      "weeks": {
+        "one": "{count} hafta",
+        "other": "{count} hafta"
+      },
+      "months": {
+        "one": "{count} ay",
+        "other": "{count} ay"
+      }
+    },
+    "fileAndMore": {
+      "one": "{file} ve {count} dosya daha",
+      "other": "{file} ve {count} dosya daha"
+    },
+    "noBranchHead": "Branch yok · {head}",
+    "toReviewCount": {
+      "one": "{count} incelenecek",
+      "other": "{count} incelenecek"
+    },
+    "uncommittedCount": {
+      "one": "{count} commit edilmemiş",
+      "other": "{count} commit edilmemiş"
+    },
+    "nothingToReview": "İncelenecek bir şey yok",
+    "repositoryIn": "{name} ({folder} içinde)",
+    "notes": {
+      "one": "{count} not",
+      "other": "{count} not"
+    },
+    "draftNote": "Taslak not",
+    "filesChangedRecently": "dosyalar az önce değişti",
+    "noBranch": "branch yok",
+    "justChanged": "az önce değişti",
+    "changedSinceReview": {
+      "one": "incelemeden sonra {count} değişti",
+      "other": "incelemeden sonra {count} değişti"
+    },
+    "filterFolders": "Klasörleri filtrele",
+    "toReview": "İncelenecek",
+    "toReviewHint": {
+      "one": "Son {count} günde okunmamış değişikliği olan klasörler",
+      "other": "Son {count} günde okunmamış değişikliği olan klasörler"
+    },
+    "uncommitted": "Commit edilmemiş",
+    "uncommittedHint": "Commit edilmemiş değişikliği olan tüm klasörler, incelemeden sonra bile",
+    "filterLabel": "Son klasörleri filtrele",
+    "filterPlaceholder": "Proje, klasör ya da araca göre filtrele",
+    "matchingFolders": {
+      "one": "{n} eşleşen klasör",
+      "other": "{n} eşleşen klasör"
+    },
+    "allDates": "Klasörler · tüm tarihler",
+    "lastDays": {
+      "one": "Klasörler · son {count} gün",
+      "other": "Klasörler · son {count} gün"
+    },
+    "localFiles": "Yerel dosyalar",
+    "unreadFiles": "Okunmamış dosyalar",
+    "paused": "Son işler, temizlikten çıkınca devam eder.",
+    "checkingFolders": "Klasörler kontrol ediliyor…",
+    "partial": {
+      "one": "Kısmi sonuçlar · {n} klasör kullanılamıyor",
+      "other": "Kısmi sonuçlar · {n} klasör kullanılamıyor"
+    },
+    "retry": "Yeniden dene",
+    "noMatches": "Bu listede eşleşen klasör yok.",
+    "checkingYourFolders": "Klasörlerin kontrol ediliyor…",
+    "noUncommitted": "Commit edilmemiş değişiklik bulunamadı.",
+    "nothingRecent": {
+      "one": "Son {count} günden incelenecek bir şey yok.",
+      "other": "Son {count} günden incelenecek bir şey yok."
+    },
+    "seeUncommitted": "Commit edilmemiş dosyaları gör",
+    "notesToShare": "Paylaşılacak notlar",
+    "inFolder": "{folder} içinde",
+    "openMainLabel": "{name} · Ana klasörü aç · {branch}",
+    "openMainLabelIn": "{name}, {folder} içinde · Ana klasörü aç · {branch}",
+    "openMainTitle": "Ana klasörü aç · {path}",
+    "showFewer": "Daha az göster",
+    "more": {
+      "one": "+{n} daha",
+      "other": "+{n} daha"
+    }
+  },
+  "checkouts": {
+    "detached": "Detached · {head}",
+    "noCommits": "Commit yok"
+  },
+  "picker": {
+    "title": "Checkout değiştir",
+    "back": "Checkout'lara dön",
+    "browse": "Repolara göz at",
+    "commands": "Komutlar",
+    "search": "Tüm checkout'larda ara",
+    "searchHint": "Git branch'ini değiştirmeden bir klasör aç",
+    "repositories": "Repolar",
+    "matching": "Eşleşen checkout'lar",
+    "checkouts": "Checkout'lar",
+    "unavailable": "Kullanılamıyor",
+    "noRepositories": "Göz atılacak repo yok.",
+    "filesChanged": "Dosyalar az önce değişti",
+    "mainCheckout": "Ana checkout",
+    "help": "İncelemek için bir klasör aç. Git branch'i değişmez.",
+    "noMatches": "Eşleşen checkout yok."
+  },
+  "clone": {
+    "title": "Repoyu klonla",
+    "remote": "Repo URL'si",
+    "remotePlaceholder": "https://host/owner/repository.git",
+    "parent": "Üst klasör",
+    "browse": "Gözat…",
+    "name": "Repo klasörü adı",
+    "destination": "Hedef",
+    "destinationHint": "Bir üst klasör seç ve klasör adı gir.",
+    "cancel": "İptal",
+    "submit": "Klonla",
+    "cloning": "Repo klonlanıyor…",
+    "finishing": "Checkout hazırlanıyor…",
+    "cloned": "Repo klonlandı",
+    "unlisted": "Klon diskte. Bu checkout'u uygulamada açmak için “Klasör ekle”yi kullan.",
+    "downloadedAt": "İndirilen checkout şuraya kaydedildi: {path}\\checkout. Orada açmak için “Klasör ekle”yi kullan.",
+    "incompleteAt": "Şurada yarım bir klon kalmış olabilir: {path}. Silmeden önce Dosya Gezgini'nde kontrol et.",
+    "interrupted": "Klonlama yarıda kesildi. Yeniden denemeden önce hedef klasörü kontrol et.",
+    "pickerFailed": "Klasör seçici açılamadı. Üst klasör yolunu buraya gir.",
+    "open": "Repoyu aç",
+    "retry": "Düzenle ve yeniden dene",
+    "dismiss": "Klon mesajını kapat",
+    "errors": {
+      "remote": "Bir Git reposu için HTTPS, SSH ya da yerel dosya URL'si gir. Oturum açmak için Git credential helper'ını kullan.",
+      "parent": "Bilgisayarında var olan bir klasör seç.",
+      "name": "En fazla 255 karakterlik bir Windows klasör adı gir.",
+      "destinationExists": "Bu hedefte zaten bir dosya ya da klasör var. Başka bir ad ya da üst klasör seç.",
+      "destinationUnavailable": "Bu konuma yazılamadı. Yazma iznin olan bir klasör seç.",
+      "pathTooLong": "Git, Windows yol uzunluğu sınırına takıldı. Daha kısa bir üst klasör ya da klasör adı dene.",
+      "authentication": "Git oturum açamadı. Erişimini ve Git credential helper'ını ya da SSH agent'ını kontrol et, sonra yeniden dene.",
+      "hostKey": "SSH sunucuyu doğrulayamadı. Host anahtarını Git sağlayıcınla doğrula, sonra yeniden dene.",
+      "connection": "Git repoya ulaşamadı. URL'yi, erişimini ve bağlantını kontrol et.",
+      "timedOut": "Git 15 dakika sonra durdu. Yeniden denemeden önce bağlantını kontrol et.",
+      "gitFailed": "Git klonu tamamlayamadı. Yeniden denemeden önce URL'yi, boş disk alanını ve Git kurulumunu kontrol et.",
+      "moveFailed": "Git repoyu indirdi, ama Windows onu hedefe taşıyamadı."
+    }
+  },
+  "window": {
+    "controls": "Pencere denetimleri",
+    "minimize": "Simge durumuna küçült",
+    "maximize": "Ekranı kapla",
+    "restore": "Önceki boyut",
+    "close": "Kapat",
+    "stateFailed": "Pencere durumu değiştirilemedi."
+  },
+  "compare": {
+    "back": "Değişiklikler",
+    "title": "Branch karşılaştırması",
+    "finding": "Branch'ler aranıyor…",
+    "base": "Karşılaştırma tabanı",
+    "chooseBase": "Bir taban branch seç",
+    "branchesFailed": "Branch'ler yüklenemedi.",
+    "comparing": "Branch'ler karşılaştırılıyor…",
+    "changedFiles": "Değişen dosyalar",
+    "noDifferences": "Commit edilmiş fark yok.",
+    "readingDiff": "Diff okunuyor…",
+    "diffFailed": "Bu diff yüklenemedi.",
+    "compareFailed": "Bu branch'ler karşılaştırılamadı.",
+    "choose": "Karşılaştırılacak branch'i seç"
+  },
+  "review": {
+    "tab": "İnceleme",
+    "tabs": {
+      "label": "İnceleme görünümleri",
+      "findTitle": "Değişen bir dosya bul · {current} · sonraki okunmamış için N",
+      "unread": {
+        "one": "{n} okunmamış",
+        "other": "{n} okunmamış"
+      },
+      "reviewed": "İncelendi",
+      "changed": {
+        "one": "{n} değişti",
+        "other": "{n} değişti"
+      },
+      "files": {
+        "one": "{n} dosya",
+        "other": "{n} dosya"
+      },
+      "help": "Değişen dosyalar listesini Enter ya da Aşağı okla aç. Sonraki okunmamış dosya için N'ye bas."
+    },
+    "refreshChanges": "Değişiklikleri yenile",
+    "unavailable": {
+      "title": "Checkout kullanılamıyor",
+      "text": "Klasörü yeniden bağla ya da başka bir checkout seç."
+    },
+    "responseIncomplete": "İnceleme yanıtı eksik.",
+    "metadataIncomplete": "İnceleme meta verileri eksik.",
+    "section": {
+      "uncommitted": "Commit edilmemiş",
+      "files": {
+        "one": "{n} dosya",
+        "other": "{n} dosya"
+      },
+      "filesGenerated": {
+        "one": "{n} dosya · {generated} üretilmiş",
+        "other": "{n} dosya · {generated} üretilmiş"
+      },
+      "earlier": "Önceki commit'ler",
+      "earlierSub": "merge edilmiş ya da listelenen commit'lerden eski",
+      "noSubject": "(konu yok)",
+      "committedJustNow": "az önce commit edildi",
+      "committedMinutes": {
+        "one": "{n} dk önce commit edildi",
+        "other": "{n} dk önce commit edildi"
+      },
+      "committedHours": {
+        "one": "{n} sa önce commit edildi",
+        "other": "{n} sa önce commit edildi"
+      },
+      "committedYesterday": "dün commit edildi",
+      "committedDays": {
+        "one": "{n} gün önce commit edildi",
+        "other": "{n} gün önce commit edildi"
+      },
+      "reviewed": {
+        "one": "{n} dosya incelendi",
+        "other": "{n} dosya incelendi"
+      }
+    },
+    "chip": {
+      "overview": "Genel bakış",
+      "reviewed": "{name} · incelendi",
+      "current": "Genel bakış · {name}"
+    },
+    "done": {
+      "one": "Dosya incelendi",
+      "both": "İki dosya da incelendi",
+      "all": {
+        "one": "{n} dosyanın tamamı incelendi",
+        "other": "{n} dosyanın tamamı incelendi"
+      },
+      "uncommitted": {
+        "one": "{n} dosya hâlâ commit edilmemiş.",
+        "other": "{n} dosya hâlâ commit edilmemiş."
+      },
+      "comparedWith": "Commit edilmemiş dosya yok. Karşılaştırılan: {base}.",
+      "clean": "Commit edilmemiş dosya yok.",
+      "feedback": "Geri bildirim kopyalanmaya hazır"
+    },
+    "markUnreadable": "Dosyanın bu sürümü okunamadı, bu yüzden işaretlenmedi.",
+    "markFailed": "İnceleme işareti kaydedilemedi.",
+    "ai": {
+      "reviewer": "AI",
+      "stopped": "Durduruldu. Hiçbir şey değişmedi.",
+      "unfinished": "{tool} incelemeyi bitiremedi.",
+      "omitted": {
+        "one": "{n} patch boyutu nedeniyle çıkarıldı. {reviewer} bu dosyaları checkout'ta okuyabilir.",
+        "other": "{n} patch boyutu nedeniyle çıkarıldı. {reviewer} bu dosyaları checkout'ta okuyabilir."
+      },
+      "failed": "{tool} yanıt veremedi. {error}"
+    },
+    "menu": {
+      "generatedFiles": "Üretilmiş dosyalar",
+      "label": "Bu incelemedeki dosyalar",
+      "openUnread": "Okunmamışları aç",
+      "nextUnread": "Sonraki okunmamış",
+      "revisit": {
+        "one": "Değişen {n} dosyaya yeniden bak",
+        "other": "Değişen {n} dosyaya yeniden bak"
+      },
+      "expand": "Okunmamış diff'leri aç",
+      "scan": "Dosya adlarını tara"
+    },
+    "empty": {
+      "notesTitle": "Bu incelemede değişiklik kalmadı",
+      "notesText": "Geri bildirimini kopyalamadan önce dosya ve satır referanslarını kontrol et.",
+      "baseTitle": "Tabana göre değişiklik yok: {base}",
+      "baseText": "Bu klasör taban branch'iyle aynı. Bir ajandan gelen yeni iş burada görünür.",
+      "title": "Burada yeni bir şey yok",
+      "text": "Bu klasördeki yeni commit'ler ve commit edilmemiş dosyalar burada görünür."
+    },
+    "noteTip": "Not eklemek için bir satıra dokun",
+    "generated": {
+      "title": "Lock dosyaları ve üretilmiş dosyalar katlı kalır, incelenecek dosya sayılmaz",
+      "count": {
+        "one": "{n} üretilmiş dosya",
+        "other": "{n} üretilmiş dosya"
+      }
+    },
+    "walk": {
+      "title": "Okuma sırası: {reviewer}",
+      "text": {
+        "one": "{n} dosya okuma sırasında, her biri bağlı olduğu dosyadan sonra. Tüm dosyalar hâlâ sayfada.",
+        "other": "{n} dosya okuma sırasında, her biri bağlı olduğu dosyadan sonra. Tüm dosyalar hâlâ sayfada."
+      },
+      "back": "Commit sırasına dön",
+      "rest": {
+        "one": "{reviewer} bu dosyayı sıraya koymadı. Dosya hâlâ değişikliğin parçası.",
+        "other": "{reviewer} bu {n} dosyayı sıraya koymadı. Dosyalar hâlâ değişikliğin parçası."
+      }
+    },
+    "truncated": "Yalnızca en yeni commit'ler listelenir. Daha eskilerdeki dosyalar “Önceki commit'ler” altında.",
+    "nextReview": "Sonraki inceleme",
+    "refresh": {
+      "files": {
+        "one": "{n} dosya güncellendi",
+        "other": "{n} dosya güncellendi"
+      },
+      "changes": "Değişiklikler güncellendi"
+    },
+    "changedSinceReview": "İncelemeden sonra değişti",
+    "outline": {
+      "title": "Değişen dosyalar",
+      "comparedWith": "Karşılaştırılan: {base}",
+      "local": "Yerel düzenlemeler ve son commit'ler",
+      "progress": "İnceleme ilerlemesi",
+      "reviewed": "{reviewed} / {total} incelendi",
+      "reviewedGenerated": "{reviewed} / {total} incelendi · {generated} üretilmiş",
+      "generatedOnly": "Yalnızca üretilmiş dosyalar",
+      "filter": "Dosyaları filtrele",
+      "find": "Değişen bir dosya bul",
+      "unreadOnly": "Yalnızca okunmamış",
+      "generated": "Üretilmiş",
+      "reviewedMark": "İncelendi",
+      "status": {
+        "added": "Yeni",
+        "modified": "Değişti",
+        "deleted": "Silindi",
+        "renamed": "Yeniden adlandırıldı",
+        "copied": "Kopyalandı",
+        "conflict": "Çakışma"
+      },
+      "noMatch": "Eşleşen dosya yok",
+      "stepHint": "Dosyalar arasında geç"
+    },
+    "file": {
+      "kind": {
+        "added": "yeni dosya",
+        "modified": "değişti",
+        "deleted": "silindi",
+        "renamed": "yeniden adlandırıldı",
+        "copied": "kopyalandı",
+        "conflict": "çakışma"
+      },
+      "fold": "Bu dosyayı katla",
+      "unfold": "Bu dosyayı aç",
+      "changedShort": "Değişti",
+      "copyPrompt": "Prompt olarak kopyala",
+      "copyPromptFor": "{name} dosyasını prompt olarak kopyala",
+      "onlyNewTitle": "Zaten okuduğun satırları gizle",
+      "showWhole": "Değişikliğin tamamını göster",
+      "showOnlyNew": "Yalnızca yenileri göster",
+      "showAll": "Tümünü göster",
+      "onlyNew": "Yalnızca yeni",
+      "beforeBaseline": "Uygulama inceleme işaretlerini tutmaya başlamadan önce commit edildi, bu yüzden incelenmiş sayılır",
+      "unmarkLabel": "{name} incelendi. İncelenmedi olarak işaretle",
+      "markLabel": "İncelendi olarak işaretle: {name}",
+      "reviewed": "İncelendi",
+      "mark": "İncelendi işaretle",
+      "onlyNewNote": "Yalnızca bu dosyayı incelemenden sonra değişenler.",
+      "conflict": "Bu dosyada merge çakışması var.",
+      "conflictHelp": "Editöründe ya da ajan aracında çöz.",
+      "diffFailed": "Diff açılamadı.",
+      "retry": "Yeniden dene",
+      "reading": "Diff okunuyor…",
+      "imageAlt": "{path} dosyasının geçerli sürümü",
+      "lfs": "Git LFS dosyası.",
+      "binary": "İkili dosya değişti.",
+      "large": "Bu diff önizleme sınırını aşıyor. Dosyanın tamamı için klasörü bir editörde aç.",
+      "lineEndings": "Yalnızca satır sonları değişti.",
+      "noText": "Gösterilecek metin değişikliği yok.",
+      "cantCompare": "Bu dosya satır satır karşılaştırılamıyor.",
+      "reviewedUnreadable": "İncelediğin sürüm okunamadı.",
+      "contextCopied": "İnceleme bağlamı kopyalandı.",
+      "clipboardFailed": "Panoya erişilemedi."
+    }
+  },
+  "history": {
+    "tab": "Geçmiş",
+    "unavailable": "Commit geçmişi kullanılamıyor",
+    "status": {
+      "added": "Eklendi",
+      "modified": "Değişti",
+      "deleted": "Silindi",
+      "renamed": "Yeniden adlandırıldı",
+      "copied": "Kopyalandı",
+      "typeChanged": "Tür değişti",
+      "unmerged": "Merge edilmedi"
+    },
+    "unknownDate": "Bilinmeyen tarih",
+    "olderFailed": "Eski commit'ler yüklenemedi.",
+    "commits": "Commit'ler",
+    "loading": "Commit'ler yükleniyor…",
+    "noSubject": "(Konu yok)",
+    "empty": "Henüz commit yok.",
+    "loadingOlder": "Eski commit'ler yükleniyor…",
+    "loadOlder": "Eski commit'leri yükle",
+    "details": "Commit ayrıntıları",
+    "loadingFiles": "Değişen dosyalar yükleniyor…",
+    "changedFiles": {
+      "one": "{n} değişen dosya",
+      "other": "{n} değişen dosya"
+    },
+    "base": "Taban {commit}",
+    "baseEmpty": "Taban · boş ağaç",
+    "changedFilesLabel": "Değişen dosyalar",
+    "patch": "Commit patch'i",
+    "loadingPatch": "Patch yükleniyor…",
+    "tooLarge": "Bu patch önizleme için çok büyük.",
+    "binary": "İkili dosya değişti.",
+    "lineEndings": "Yalnızca satır sonları değişti.",
+    "noText": "Metin değişikliği yok.",
+    "patchFailed": "Patch yüklenemedi.",
+    "filesFailed": "Değişen dosyalar yüklenemedi.",
+    "failed": "Commit geçmişi yüklenemedi.",
+    "viewed": "Görüldü",
+    "viewedFailed": "Görüldü durumu kaydedilemedi."
+  },
+  "files": {
+    "tab": "Repoya göz at",
+    "tabTitle": "Repodaki tüm dosyalara göz at",
+    "unavailable": "Dosya tarayıcısı kullanılamıyor",
+    "ref": {
+      "tag": "Tag · {name}",
+      "remote": "Remote · {name}"
+    },
+    "size": {
+      "b": "{n} B",
+      "kib": "{n} KiB",
+      "mib": "{n} MiB",
+      "gib": "{n} GiB",
+      "tib": "{n} TiB",
+      "pib": "{n} PiB"
+    },
+    "endings": {
+      "none": "Satır sonu yok",
+      "lf": "LF",
+      "crlf": "CRLF",
+      "mixed": "Karışık satır sonları"
+    },
+    "revision": "Dosya revizyonu",
+    "otherRef": "Başka ref ya da commit…",
+    "refInput": "Ref ya da commit hash'i",
+    "go": "Aç",
+    "refNote": "Bu listede olmayan bir ref'i açmak için “Başka ref ya da commit”i kullan.",
+    "loadingFolder": "Klasör yükleniyor…",
+    "emptyFolder": "Boş klasör.",
+    "folderFailed": "Bu klasör yüklenemedi.",
+    "retryFolder": "Klasörü yeniden dene",
+    "tree": "Dosya ağacı",
+    "refsFailed": "Ref'ler listelenemedi.",
+    "loading": "Dosyalar yükleniyor…",
+    "noCommits": "Bu revizyonda commit yok.",
+    "noFiles": "Bu commit'te dosya yok.",
+    "treeFailed": "Dosya ağacı yüklenemedi.",
+    "preview": "Dosya önizlemesi",
+    "path": "Dosya yolu",
+    "root": "Kök",
+    "symlink": "Sembolik bağlantı",
+    "submodule": "Submodule: {oid}",
+    "loadingFile": "Dosya yükleniyor…",
+    "tooLarge": "Bu dosya önizleme için çok büyük ({size}).",
+    "lfs": "Git LFS işaretçisi · {size} nesne",
+    "imageUnavailable": "Görsel önizlemesi kullanılamıyor ({size}).",
+    "binary": "İkili dosya · {size}",
+    "empty": "Boş dosya.",
+    "failed": "Dosya yüklenemedi.",
+    "select": "Önizlemek için bir dosya seç."
+  },
+  "notes": {
+    "send": {
+      "copy": {
+        "one": "{n} notu kopyala",
+        "other": "{n} notu kopyala"
+      },
+      "copyAndOpen": {
+        "one": "{n} notu kopyala, {tool} aç",
+        "other": "{n} notu kopyala, {tool} aç"
+      },
+      "copyFor": {
+        "one": "{tool} için {n} notu kopyala",
+        "other": "{tool} için {n} notu kopyala"
+      }
+    },
+    "hint": {
+      "tool": "{tool} sohbetine yapıştır.",
+      "agent": "Ajanının sohbetine yapıştır."
+    },
+    "sent": {
+      "tool": {
+        "one": "{n} not kopyalandı. {tool} sohbetine yapıştır.",
+        "other": "{n} not kopyalandı. {tool} sohbetine yapıştır."
+      },
+      "agent": {
+        "one": "{n} not kopyalandı. Ajanının sohbetine yapıştır.",
+        "other": "{n} not kopyalandı. Ajanının sohbetine yapıştır."
+      },
+      "error": {
+        "one": "{n} not kopyalandı. {error}",
+        "other": "{n} not kopyalandı. {error}"
+      }
+    },
+    "keptForRetry": "{message} Notlar yeniden deneme için saklandı.",
+    "keptInReview": "{message} Notlar İnceleme'de duruyor.",
+    "finishDraft": "Başka bir satır seçmeden önce mevcut notunu ekle ya da iptal et.",
+    "saveFailed": "Not kaydedilemedi. {error}",
+    "removeFailed": "Not kaldırılamadı.",
+    "changed": "Notlar değişti. Prompt'u yeniden kontrol et.",
+    "copyFailed": "Notlar kopyalanamadı. Notlar saklandı.",
+    "keepFailed": "Notlarına eklenemedi. {error}",
+    "title": "{tool} için notlar",
+    "titleAgent": "Ajanın için notlar",
+    "count": {
+      "one": "{n} not",
+      "other": "{n} not"
+    },
+    "flagged": {
+      "one": "{reviewer} {n} yer işaretledi",
+      "other": "{reviewer} {n} yer işaretledi"
+    },
+    "lineRemoved": "{line} (kaldırıldı)",
+    "card": {
+      "fromAi": "AI incelemesinden not, satır {line}",
+      "yours": "Notun, satır {line}"
+    },
+    "fromAi": "AI incelemesinden",
+    "remove": "Notu kaldır",
+    "removeOn": "Bu satırdaki notu kaldır: {line}",
+    "finding": {
+      "label": "{reviewer} işaretledi: {line}",
+      "keepLabel": "{reviewer} bulgusunu notlarına ekle, satır {line}",
+      "keep": "Notlara ekle",
+      "dismissLabel": "{reviewer} bulgusunu yok say, satır {line}",
+      "dismiss": "Yok say"
+    },
+    "stale": "Değişiklikler yenilendi. Notunu eklemeden önce bu satırı kontrol et.",
+    "placeholder": "Burada ne değişmeli?",
+    "compose": "{tool} için not, satır {line}",
+    "composeAgent": "Ajanın için not, satır {line}",
+    "empty": "Önce notu yaz.",
+    "add": "Not ekle",
+    "cancel": "İptal",
+    "draftExcluded": "Taslağın kopyalanmayacak.",
+    "preview": "Prompt'u önizle",
+    "promptTitle": "{tool} için kopyalanacak prompt",
+    "promptTitleAgent": "Ajanın için kopyalanacak prompt",
+    "promptText": "Bunu doğru sohbete yapıştır. Uygulama senin yerine göndermez.",
+    "close": "Kapat"
+  },
+  "diff": {
+    "state": {
+      "loading": "Diff yükleniyor…",
+      "empty": "Metin değişikliği yok.",
+      "binary": "Bu dosya ikili veri içeriyor.",
+      "large": "Bu diff gösterilemeyecek kadar büyük.",
+      "error": "Diff yüklenemedi."
+    },
+    "mark": {
+      "add": "Not ekle",
+      "note": "Notun",
+      "kept": "AI incelemesinden",
+      "flag": "AI bulgusu"
+    },
+    "copied": "Satırlar kopyalandı",
+    "copyFailed": "Satırlar kopyalanamadı",
+    "cursor": "Satır {line}. {code} Enter not ekler.",
+    "cursorRemoved": "Satır {line}, kaldırıldı. {code} Enter not ekler.",
+    "region": "{path} için diff",
+    "patch": "Git patch'i",
+    "linesWithNotes": "Diff satırları. Ok tuşları satırlar arasında gezinir, Enter not ekler. Aramak için Control F'ye bas.",
+    "lines": "Diff satırları. Aramak için Control ya da Command F'ye bas.",
+    "copyLines": "Satırları kopyala",
+    "find": "Diff'te bul",
+    "findIn": "{name} içinde bul",
+    "unified": "Birleşik diff",
+    "split": "Bölünmüş diff"
+  },
+  "next": {
+    "enablePullRequests": "Buradan pull request açmak için GitHub CLI'ı kur ve bir kez “gh auth login” çalıştır.",
+    "finishOperation": "Önce bu işlemi ajanında ya da bir terminalde bitir: {operation}",
+    "resolveConflicts": "Önce çakışmaları çöz",
+    "noBranchCommit": "Bu klasör bir branch'te değil, bu yüzden burada commit edilemez",
+    "noBranch": "Bu klasör bir branch'te değil.",
+    "publishCanceled": "Yayınlama iptal edildi.",
+    "writerChanged": "Checkout ya da yazar değişti. Commit etmeden önce dosyalarını kontrol et.",
+    "writingMessage": "Mesaj yazılıyor…",
+    "committing": "Commit ediliyor…",
+    "pushing": "Push ediliyor…",
+    "writingPullRequest": "Başlık ve açıklama yazılıyor…",
+    "openingPullRequest": "Pull request açılıyor…",
+    "saving": "Kaydediliyor…",
+    "stoppedCommit": "Durduruldu. Hiçbir şey commit edilmedi.",
+    "failedCommit": "{error} Hiçbir şey commit edilmedi.",
+    "pushed": {
+      "one": "{n} commit push edildi.",
+      "other": "{n} commit push edildi."
+    },
+    "stoppedPublish": "Durduruldu. Hiçbir şey yayınlanmadı.",
+    "branchChangedCheck": "Metin yazılırken branch değişti. Pull request'i açmadan önce kontrol et.",
+    "failedPublish": "{error} Hiçbir şey yayınlanmadı.",
+    "stoppedUnchanged": "Durduruldu. Başlığın ve açıklaman değişmedi.",
+    "draftFailed": "{tool} taslak yazamadı. Yeniden deneyebilirsin.",
+    "branchChangedUnchanged": "Metin yazılırken branch değişti. Başlığın ve açıklaman değişmedi.",
+    "targetChanged": "Yayınlamadan önce branch ya da taban değişti. Hiçbir şey yayınlanmadı.",
+    "stop": "Durdur",
+    "filesChanged": "Dosyalar az önce değişti",
+    "skipWaitHint": "Sonraki kayda ya da checkout değişimine kadar commit seçeneklerini göster",
+    "skipWait": "Beklemeyi atla",
+    "chooseVersions": "Commit etmeden önce stage'lenmiş ve çalışma sürümleri arasında seçim yap.",
+    "commitToolWrites": "Mesajı {tool} yazar. Sonra düzenleyebilir ya da geri alabilirsin.",
+    "checkVersions": "Sürümleri kontrol et…",
+    "commitAll": {
+      "one": "{n} dosyayı commit et",
+      "other": "{n} dosyanın tümünü commit et"
+    },
+    "commitOptions": "Commit seçenekleri",
+    "commitOptionsHint": "Dosya seç, mesaj yaz ya da commit edip push et",
+    "notReviewed": {
+      "one": "{n} dosya incelenmedi",
+      "other": "{n} dosya incelenmedi"
+    },
+    "pushesToolWrites": {
+      "one": "{n} commit push edilir. Başlığı ve açıklamayı {tool} yazar.",
+      "other": "{n} commit push edilir. Başlığı ve açıklamayı {tool} yazar."
+    },
+    "pushesYouWrite": {
+      "one": "{n} commit push edilir. Başlığı ve açıklamayı sen yazarsın.",
+      "other": "{n} commit push edilir. Başlığı ve açıklamayı sen yazarsın."
+    },
+    "toolWritesPullRequest": "Başlığı ve açıklamayı {tool} yazar.",
+    "youWritePullRequest": "Başlığı ve açıklamayı sen yazarsın.",
+    "openPullRequest": "Pull request aç",
+    "otherWays": "Bunu yapmanın diğer yolları",
+    "pushHint": "Bu branch'i remote'una push eder",
+    "pushCommits": {
+      "one": "{n} commit push et",
+      "other": "{n} commit push et"
+    },
+    "aboutPullRequests": "Pull request'ler hakkında",
+    "prStatus": "PR #{number} · {checks}",
+    "prStatusDraft": "PR #{number} (taslak) · {checks}",
+    "openOnGitHub": "GitHub'da aç",
+    "pullRequest": "Pull request",
+    "prOpened": "PR #{number} açıldı: “{title}”.",
+    "prUpdated": "PR #{number} güncellendi: “{title}”.",
+    "draftedBy": "Taslağı yazan: {tool}.",
+    "editPullRequest": "Başlığı ve açıklamayı düzenle",
+    "dismissPullRequest": "Pull request mesajını kapat",
+    "chooseFiles": "Commit edilecek dosyaları seç…",
+    "writeMessageMyself": "Mesajı kendim yazayım…",
+    "checkVersionsAndPush": "Sürümleri kontrol et ve push et…",
+    "commitAndPush": "Commit et ve push et",
+    "versionsDiffer": "Stage'lenmiş ve çalışma sürümleri farklı. Taslaktan önce hangi sürümün dahil olacağını kontrol et.",
+    "commitToolHint": "Ana düğmeyi kullandığında tüm dosyaların mesajını {tool} yazar.",
+    "pushOnly": "Yalnızca push et",
+    "writePullRequestMyself": "Başlığı ve açıklamayı kendim yazayım…",
+    "mainButtonPushes": "Ana düğme branch'i push eder ve gh ile {base} branch'ine pull request açar.",
+    "mainButtonOpens": "Ana düğme gh ile {base} branch'ine pull request açar.",
+    "writesIt": "{tool} yazar",
+    "notice": "Uygulama, commit için seçili patch'i, pull request için branch'in commit konularını bu araca verir: {tool}. Veriler şuraya gider: {recipient}. Ödeme: {billing}.",
+    "noticeModel": "Uygulama, commit için seçili patch'i, pull request için branch'in commit konularını bu araca verir: {tool}. Veriler şuraya gider: {recipient} ({model}). Ödeme: {billing}.",
+    "noticeSettings": "Başka bir yazar seç ya da bunu kapat: Ayarlar › AI.",
+    "cancel": "İptal",
+    "continue": "Devam",
+    "publishHeading": "{branch} yayınlansın ve upstream'i ayarlansın mı?",
+    "publishBody": "Uygulama bu branch'i push eder ve upstream'ini bu reponun yerel Git config'ine kaydeder. Sonraki push ve pull işlemleri bu upstream'i kullanır.",
+    "publish": "Yayınla ve upstream ayarla",
+    "formHeading": "{base} branch'ine pull request aç",
+    "editHeading": "Pull request'i düzenle",
+    "formHint": "Uygulama şu branch'i push eder ve pull request'i gh ile açar: {branch}.",
+    "titleLabel": "Başlık",
+    "descriptionLabel": "Açıklama",
+    "generatePullRequest": "Başlık ve açıklama oluştur",
+    "save": "Kaydet"
+  },
+  "commit": {
+    "indexNeedsReview": "{oid} commit'i yerelde oluşturuldu. Yeniden commit etmeden önce stage'lenmiş değişiklikleri kontrol et.",
+    "publicationUncertain": "{oid} commit'i oluşmuş olabilir. Yeniden denemeden önce Geçmiş'i ve stage'lenmiş değişiklikleri kontrol et.",
+    "reviewIncomplete": "Commit incelemesi eksik.",
+    "stopUnreached": "Durdurmak için yazara ulaşılamadı. Yanıtı yok sayılacak.",
+    "generateFailed": "Mesaj oluşturulamadı. Aşağıya bir mesaj yaz.",
+    "selectionChanged": "Seçili dosyalar değişti. Commit etmeden önce düzenlediğin mesajı kontrol et.",
+    "lastCommit": "Son commit",
+    "committed": {
+      "one": "{n} dosya commit edildi: “{subject}”.",
+      "other": "{n} dosya commit edildi: “{subject}”."
+    },
+    "draftedBy": "Taslağı yazan: {tool}.",
+    "pushed": "Push edildi.",
+    "notPushed": "Push edilmedi: {error}",
+    "editMessage": "Mesajı düzenle",
+    "undo": "Geri al",
+    "dismiss": "Commit mesajını kapat",
+    "editHeading": "Commit mesajını düzenle",
+    "heading": "Değişiklikleri commit et",
+    "close": "Commit'i kapat",
+    "rewriteWarning": "Kaydetmek mevcut commit'in yerine geçer. Commit'i bu uygulamanın dışında paylaştıysan özgün mesajını koru.",
+    "messageLabel": "Commit mesajı",
+    "chooseVersions": "Kısmen stage'lenmiş her dosya için stage'lenmiş sürümü ya da diskteki son hâli seç.",
+    "chooseFiles": {
+      "one": "Dosya seç · {n} seçili",
+      "other": "Dosya seç · {n} seçili"
+    },
+    "filter": "Commit edilecek dosyaları filtrele",
+    "clearSelection": "Seçimi temizle",
+    "selectAll": "Tümünü seç",
+    "hiddenSelected": {
+      "one": "Bu filtrenin dışında {n} seçili",
+      "other": "Bu filtrenin dışında {n} seçili"
+    },
+    "versionOf": "Sürüm: {path}",
+    "staged": "Stage'lenmiş",
+    "workingFile": "Çalışma dosyası",
+    "noMatches": "Eşleşen dosya yok",
+    "writingMessage": "Mesaj yazılıyor…",
+    "stop": "Durdur",
+    "generate": "Mesajı {tool} ile oluştur",
+    "draftedByLabel": "Taslağı yazan: {tool}",
+    "summary": "Özet",
+    "description": "Açıklama",
+    "prepared": "Hazırlanan değişiklikler",
+    "changesToCommit": "Commit edilecek değişiklikler",
+    "lastToStaged": "Son commit → stage'lenmiş",
+    "newFileContents": "Yeni dosya içeriği",
+    "stagedToWorking": "Stage'lenmiş → çalışma dosyası",
+    "lastToWorking": "Son commit → çalışma dosyası",
+    "patchFor": "{path} için patch",
+    "prepareAgain": "Yeniden hazırla",
+    "reading": "Seçili değişiklikler okunuyor…",
+    "cancel": "İptal",
+    "saving": "Kaydediliyor…",
+    "saveMessage": "Mesajı kaydet",
+    "commitAndPush": "Commit et ve push et",
+    "selectFiles": "Commit edilecek dosyaları seç",
+    "commitFiles": {
+      "one": "{n} dosyayı commit et",
+      "other": "{n} dosyayı commit et"
+    }
+  },
+  "ai": {
+    "desktopOnly": "AI incelemesi masaüstü uygulamasında çalışır.",
+    "tooManyFiles": "Tek inceleme için çok fazla dosya adı var. Önce birkaç dosyayı incele.",
+    "flagged": {
+      "one": "{who} {n} yer işaretledi",
+      "other": "{who} {n} yer işaretledi"
+    },
+    "flaggedNothingElse": "{who} başka bir şey işaretlemedi",
+    "flaggedNothing": "{who} hiçbir şey işaretlemedi",
+    "fallbackName": "AI",
+    "reading": {
+      "one": "{who} {n} dosyayı okuyor…",
+      "other": "{who} {n} dosyayı okuyor…"
+    },
+    "stop": "Durdur",
+    "nextFlagged": "{who} tarafından işaretlenen sonraki satıra git",
+    "nothingLeft": "Karar verilecek bir şey kalmadı",
+    "moreWays": "{who} başka nasıl yardım edebilir",
+    "ask": "Sor: {who}",
+    "canHelp": "{who} yardım edebilir",
+    "reviewAgain": "Yeniden incele",
+    "reviewChanges": "Değişiklikleri incele",
+    "lookForIssues": {
+      "one": "Okunmamış {n} dosyada sorun ara",
+      "other": "Okunmamış {n} dosyada sorun ara"
+    },
+    "walkAgain": "Bana yeniden anlat",
+    "walk": "Bana adım adım anlat",
+    "walkHint": "{who} dosyaları okuma sırasına koyar ve her birinin ne yaptığını söyler",
+    "canRead": "{tool} inceleme ve okuma sırası sırasında bu checkout'u okuyabilir.",
+    "readsThis": "{tool} bunu okur",
+    "notice": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu checkout'taki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient}. Ödeme: {billing}.",
+    "noticeModel": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu checkout'taki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient} ({model}). Ödeme: {billing}.",
+    "noticeSettings": "Başka bir inceleyici seç ya da bunu kapat: Ayarlar › AI.",
+    "cancel": "İptal",
+    "continue": "Devam",
+    "keyForAnthropic": "İstek başına faturalanan Claude Code için.",
+    "keyForOpenAi": "İstek başına faturalanan Codex ya da OpenAI API için.",
+    "keyForDeepSeek": "DeepSeek API için.",
+    "routeLabel": "{tool}, {billing}",
+    "routeLabelModel": "{tool} ({model}), {billing}",
+    "sendsTo": "Gönderilen yer: {recipient}. Ödeme: {billing}.",
+    "sendsToModel": "Gönderilen yer: {recipient} ({model}). Ödeme: {billing}.",
+    "openCodeModel": "OpenCode modeli",
+    "chooseModel": "Model seç",
+    "tryAgain": "Yeniden dene",
+    "readingModels": "OpenCode modelleri okunuyor…",
+    "heading": "AI desteği",
+    "toggle": "AI commit mesajlarını ve pull request'leri yazar, istendiğinde inceleme yapar",
+    "writer": "Yazar",
+    "openCodeRoute": "OpenCode, seçtiğin bir modelle",
+    "openAiRoute": "OpenAI API, kendi OpenAI API anahtarınla",
+    "openAiModel": "OpenAI modeli",
+    "use": "Kullan",
+    "reviewer": "İnceleyici",
+    "scope": "Yazar, seçili patch'i ya da commit konularını alır. İnceleme, checkout'taki diğer dosyaları salt okunur olarak okuyabilir. İkisi de yalnızca istendiğinde çalışır. Seçilen yol başarısız olursa uygulama durur.",
+    "apiKeys": "API anahtarları",
+    "keysKept": "Uygulamanın dosyalarında değil, Windows Credential Manager'da saklanır. Abonelikler aracın kendi oturumunu kullanır.",
+    "keySaved": "Kaydedildi.",
+    "keyNotSet": "Ayarlanmadı.",
+    "apiKey": "{name} API anahtarı",
+    "replaceKey": "Anahtarı değiştir",
+    "pasteKey": "Anahtarı yapıştır",
+    "save": "Kaydet",
+    "removeKey": "{name} API anahtarını kaldır",
+    "remove": "Kaldır"
+  },
+  "cleanup": {
+    "title": "Yer aç",
+    "back": "Geri",
+    "historyButton": "Temizlik geçmişi",
+    "finishing": "Bitiriliyor…",
+    "skipBranches": "Kalan branch'leri atla",
+    "stopping": "Durduruluyor…",
+    "stopScan": "Taramayı durdur",
+    "scanAgain": "Yeniden tara",
+    "addFolder": "Klasör ekle",
+    "checkoutChanged": "Açık checkout değişti. Bir şey seçmeden önce yeniden tara.",
+    "skippedChecks": {
+      "one": "{n} kontrol atlandı",
+      "other": "{n} kontrol atlandı"
+    },
+    "atLeast": "≥ {size}",
+    "detached": "{name} · Detached",
+    "commit": "Commit {oid}",
+    "files": {
+      "one": "{n} dosya",
+      "other": "{n} dosya"
+    },
+    "errors": {
+      "scan": "Yerel projeler taranamadı. Yeniden dene.",
+      "refresh": "Proje klasörleri yenilenemedi. Yeniden dene.",
+      "stop": "Tarama durdurulamadı. Yine de geri dönebilirsin.",
+      "skipBranches": "Kalan branch'ler atlanamadı. Taramayı yine de durdurabilirsin.",
+      "selectionChanged": "Seçim değişti. Yeniden tara."
+    },
+    "outcomes": {
+      "complete": "Tarama tamamlandı",
+      "cancelled": "Tarama durduruldu. Temizliği etkinleştirmek için yeniden tara.",
+      "timeLimit": "Süre sınırına ulaşıldı. Bu sonuçlar eksik.",
+      "entryLimit": "Dosya sınırına ulaşıldı. Bu sonuçlar eksik.",
+      "protectionUnverified": "Bazı korumalar kontrol edilemedi. Temizlik kullanılamıyor.",
+      "gaps": "Tarama eksiklerle bitti"
+    },
+    "status": {
+      "finishingChecks": "Süren Git kontrolleri bitiriliyor…",
+      "finding": "Repolar aranıyor…",
+      "checkedFolders": {
+        "one": "{n} klasör kontrol edildi…",
+        "other": "{n} klasör kontrol edildi…"
+      },
+      "checkingRepositories": {
+        "one": "Repolar kontrol ediliyor · {done} / {n} repo…",
+        "other": "Repolar kontrol ediliyor · {done} / {n} repo…"
+      },
+      "checkingBranches": {
+        "one": "Branch'ler kontrol ediliyor · {done} / {n} repo…",
+        "other": "Branch'ler kontrol ediliyor · {done} / {n} repo…"
+      },
+      "outcome": {
+        "one": "{status} · {n} repo",
+        "other": "{status} · {n} repo"
+      }
+    },
+    "scope": {
+      "title": "Tarama konumları",
+      "folders": "Repo klasörleri",
+      "noFolders": "İçindeki tüm Git projelerini dahil etmek için bir klasör ekle.",
+      "locations": "Eklenen klasörler Ayarlar'da kalır. Temizlik; sabit yerel sürücüleri, kayıtlı worktree'leri ve Claude, Codex, T3 Code, Cursor, Grok ve OpenCode'un standart konumlarını kontrol eder. İlgisiz klasörler atlanır.",
+      "matchSessions": "Bu ziyaret boyunca Codex thread ID'lerini ara",
+      "matchSessionsNote": "Kayıtlı Codex worktree'leri için yerel bir sahiplik kaydını okur. Sohbet metni gizli kalır. Thread ID'leri burada asla kaydedilmez."
+    },
+    "storage": {
+      "used": "{drive} üzerinde kullanılan alan",
+      "free": "{size} boş, toplam {total}",
+      "measuredSoFar": "Şimdiye kadar {size} ölçüldü.",
+      "reading": "Yerel Git ve dosya bilgileri okunuyor.",
+      "noChanges": "Tarama sırasında hiçbir şey değişmez.",
+      "measuredIn": {
+        "one": "{n} klasörde {size} ölçüldü, korunan dosyalar dahil.",
+        "other": "{n} klasörde {size} ölçüldü, korunan dosyalar dahil."
+      },
+      "measuredInSoFar": {
+        "one": "Şimdiye kadar {n} klasörde {size} ölçüldü, korunan dosyalar dahil.",
+        "other": "Şimdiye kadar {n} klasörde {size} ölçüldü, korunan dosyalar dahil."
+      },
+      "selected": "{size} seçildi. Kazanç değişebilir.",
+      "eligibleMatches": "Bu sonuçlarda {size} uygun. Kazanç değişebilir.",
+      "eligible": "{size} incelemeye uygun. Kazanç değişebilir."
+    },
+    "search": {
+      "placeholder": "Proje, branch, yol ya da araç bul",
+      "label": "Temizlik sonuçlarında ara"
+    },
+    "drives": {
+      "label": "Hedef sürücüye göre filtrele",
+      "title": "Sürücü değiştirmek seçimi temizler",
+      "all": "Tüm sürücüler",
+      "drive": "{name} sürücüsü"
+    },
+    "selection": {
+      "count": {
+        "one": "{n} seçili",
+        "other": "{n} seçili"
+      },
+      "showAll": "Tüm sonuçları göster",
+      "showSelected": "Seçilenleri göster",
+      "showAllHidden": {
+        "one": "Tüm sonuçları göster ({n} gizli)",
+        "other": "Tüm sonuçları göster ({n} gizli)"
+      },
+      "showSelectedHidden": {
+        "one": "Seçilenleri göster ({n} gizli)",
+        "other": "Seçilenleri göster ({n} gizli)"
+      },
+      "clear": "Temizle",
+      "review": {
+        "one": "{n} seçiliyi incele",
+        "other": "{n} seçiliyi incele"
+      }
+    },
+    "quick": {
+      "label": "Uygun öğeleri incele",
+      "labelMatches": "Eşleşen öğeleri incele",
+      "byType": "Türe göre incele",
+      "byTypeMatches": "Eşleşenleri türe göre incele",
+      "builds": "Build dosyaları",
+      "branches": "Branch'ler",
+      "worktrees": "Worktree'ler",
+      "folders": {
+        "one": "Tüm klasörleri incele ({n})",
+        "other": "Tüm klasörleri incele ({n})"
+      },
+      "foldersMatching": {
+        "one": "Eşleşen {n} klasörü incele",
+        "other": "Eşleşen {n} klasörü incele"
+      },
+      "confirmNote": "Onaylayana kadar hiçbir şey değişmez."
+    },
+    "review": {
+      "build": {
+        "one": "{n} build klasörünü incele",
+        "other": "{n} build klasörünü incele"
+      },
+      "buildMatching": {
+        "one": "Eşleşen {n} build klasörünü incele",
+        "other": "Eşleşen {n} build klasörünü incele"
+      },
+      "worktree": {
+        "one": "{n} worktree'yi incele",
+        "other": "{n} worktree'yi incele"
+      },
+      "worktreeMatching": {
+        "one": "Eşleşen {n} worktree'yi incele",
+        "other": "Eşleşen {n} worktree'yi incele"
+      },
+      "branch": {
+        "one": "{n} yerel branch'i incele",
+        "other": "{n} yerel branch'i incele"
+      },
+      "branchMatching": {
+        "one": "Eşleşen {n} yerel branch'i incele",
+        "other": "Eşleşen {n} yerel branch'i incele"
+      }
+    },
+    "empty": {
+      "noMatches": "Eşleşen temizlik işlemi yok",
+      "noEligible": "Kontrol edilen klasörlerde uygun öğe yok",
+      "nothing": "Temizlenmeye hazır bir şey yok",
+      "noMatchesNote": "Başka bir arama dene ya da aşağıdaki korunan sonuçlara bak.",
+      "noEligibleNote": "Yukarıdaki atlanan kontrolleri incele ve yeniden tara.",
+      "nothingNote": "Yalnızca doğrulanmış öğeler seçilebilir. Projeler ve emin olunamayan dosyalar yerinde kalır."
+    },
+    "selectAll": {
+      "single": "Tümünü seç",
+      "many": {
+        "one": "{n} öğenin tümünü seç",
+        "other": "{n} öğenin tümünü seç"
+      },
+      "matches": {
+        "one": "Eşleşen {n} öğenin tümünü seç",
+        "other": "Eşleşen {n} öğenin tümünü seç"
+      },
+      "label": "{action} · {group}"
+    },
+    "kept": {
+      "title": "Temizlik dışında tutulanlar",
+      "leftover": "Eşleşmeyen klasörler",
+      "copies": "Olası fazladan kopyalar",
+      "worktrees": "Korunan worktree'ler",
+      "builds": "Tutulan build klasörleri",
+      "branches": "Tutulan yerel branch'ler",
+      "repositories": "Ana repolar"
+    },
+    "actions": {
+      "build": {
+        "title": "Build dosyalarını sıkıştır",
+        "note": "Dosyalar yerinde kalır",
+        "consequence": "Windows yalnızca aşağıda sayılan uygun dosyaları sıkıştırır. Dosyalar kullanılabilir kalır. Kazanç garanti değildir ve build'ler daha uzun sürebilir."
+      },
+      "worktree": {
+        "title": "Worktree'leri kaldır",
+        "note": "Branch'ler kalır",
+        "consequence": "Bu çalışma klasörleri ve Git kayıtları kalıcı olarak kaldırılacak. Branch'ler kalır. Bu klasörleri kullanan oturumları kapat. Bir kesinti, yarısı kaldırılmış bir checkout bırakabilir."
+      },
+      "branch": {
+        "title": "Yerel branch'leri sil",
+        "note": "Az disk alanı kazanılır",
+        "consequence": "Remote branch'ler değişmez. Kayıtlı commit ana branch'te kaldığı sürece temizlik geçmişi bir adı yeniden oluşturabilir."
+      }
+    },
+    "nouns": {
+      "build": "Build klasörü",
+      "worktree": "Worktree",
+      "branch": "Yerel branch",
+      "leftover": "Eşleşmeyen klasör",
+      "repository": "Repo"
+    },
+    "list": {
+      "copied": "Yol kopyalandı.",
+      "copyManually": "Elle kopyalamak için yolu seç.",
+      "advice": {
+        "t3Code": "T3 Code'un worktree temizliğini kullanmadan önce orada paylaşılan thread'leri kontrol et.",
+        "claude": "Arşivlemeden önce etkin Claude oturumunu kontrol et. Claude Code ve Desktop aynı klasörü kullanabilir.",
+        "codex": "Snapshot ve sohbet korumaları geçerli olsun diye bu worktree'yi Codex ile yönet.",
+        "anyTool": "Bu klasörü orada yönetmeden önce etkin bir oturum olup olmadığını kontrol et: {tool}."
+      },
+      "quiet": {
+        "lessThanHour": "Bir saatten kısa süredir dosya değişikliği görülmedi",
+        "days": {
+          "one": "{n} gündür dosya değişikliği görülmedi",
+          "other": "{n} gündür dosya değişikliği görülmedi"
+        },
+        "hours": {
+          "one": "{n} saattir dosya değişikliği görülmedi",
+          "other": "{n} saattir dosya değişikliği görülmedi"
+        }
+      },
+      "select": "Seç: {repo} {item} · {path}",
+      "toolThread": "{tool} thread'i",
+      "likelyTool": "Muhtemelen {tool}",
+      "lastActivity": "Son kaydedilen etkinlik",
+      "project": "Proje {path}",
+      "sameOrigin": "Aynı origin {path}",
+      "comparedWith": "Karşılaştırılan: {base}",
+      "filesSoFar": {
+        "one": "Şimdiye kadar {n} dosya ölçüldü",
+        "other": "Şimdiye kadar {n} dosya ölçüldü"
+      },
+      "threadId": "Thread ID {id}",
+      "unknownBranch": "Kaynak bilinmiyor. Git bu branch'i hangi uygulamanın oluşturduğunu kaydetmez.",
+      "unknownFolder": "Kaynak bilinmiyor. Git bu klasörü hangi uygulamanın oluşturduğunu kaydetmez.",
+      "copyPath": "Yolu kopyala",
+      "reviewCheckout": "Checkout'u incele",
+      "showMore": {
+        "one": "{n} tane daha göster",
+        "other": "{n} tane daha göster"
+      }
+    },
+    "dialog": {
+      "titles": {
+        "history": "Temizlik geçmişi",
+        "restore": "Bu yerel branch yeniden oluşturulsun mu?",
+        "review": "Temizliği incele",
+        "running": "Değişiklikler kontrol edilip uygulanıyor",
+        "complete": "Temizlik tamamlandı",
+        "stopped": "Temizlik durduruldu"
+      },
+      "confirm": {
+        "all": "Dosyaları sıkıştır, branch'leri sil ve worktree'leri kaldır",
+        "branchesAndWorktrees": "Branch'leri sil ve worktree'leri kaldır",
+        "buildsAndBranches": "Dosyaları sıkıştır ve branch'leri sil",
+        "buildsAndWorktrees": "Dosyaları sıkıştır ve worktree'leri kaldır",
+        "branches": {
+          "one": "{n} yerel branch'i sil",
+          "other": "{n} yerel branch'i sil"
+        },
+        "worktrees": {
+          "one": "{n} worktree'yi kaldır",
+          "other": "{n} worktree'yi kaldır"
+        },
+        "builds": "Dosyaları sıkıştır"
+      },
+      "states": {
+        "completed": "Tamamlandı",
+        "restored": "Branch geri yüklendi",
+        "partial": "Kısmen tamamlandı · projeyi kontrol et",
+        "stopped": "Durduruldu · projeyi kontrol et",
+        "unconfirmed": "Sonuç bilinmiyor · projeyi kontrol et"
+      },
+      "errors": {
+        "outcome": "Sonuç doğrulanamadı. Projeyi kontrol et ve yeniden tara.",
+        "checkoutChanged": "Etkin checkout değişti. Yeniden tara.",
+        "stop": "İşlem grubu durdurulamadı. Süren işlemin bitmesini bekle."
+      },
+      "overview": "{title} ({n})",
+      "risk": {
+        "worktrees": "Worktree klasörleri Geri Dönüşüm Kutusu'na gitmez. Branch'leri kalır.",
+        "branches": "Bir branch'i silmek, nereyi gösterdiğinin kaydını (reflog'unu) siler."
+      },
+      "checkedAgain": "Her öğe yeniden kontrol edilir. Biri başarısız olursa tamamlanan değişiklikler kalır, sonraki öğeler atlanır.",
+      "historyNote": "Yerel olarak kaydedilir. Geri yükleme, branch adını kayıtlı commit'inde yeniden oluşturur.",
+      "progress": {
+        "one": "{done} / {n} tamamlandı",
+        "other": "{done} / {n} tamamlandı"
+      },
+      "progressSkipped": {
+        "one": "{done} / {n} tamamlandı · {skipped} atlandı",
+        "other": "{done} / {n} tamamlandı · {skipped} atlandı"
+      },
+      "details": "Temizlik ayrıntıları",
+      "unconfirmedWorktree": "Yeniden denemeden önce çalışma klasörünü ve Git kaydını kontrol et. Kalan dosyaları sakla. Branch yerinde bırakıldı.",
+      "restoreBranch": "Branch'i geri yükle",
+      "loadingHistory": "Geçmiş yükleniyor…",
+      "noHistory": "Henüz temizlik işlemi yok.",
+      "olderActions": "Eski işlemleri göster",
+      "restoreNote": "Ad hâlâ kullanılabilir olmalı ve commit ana branch'te kalmalı. Eski reflog geri gelmez.",
+      "groupCount": "{title} · {n}",
+      "mergedInto": "{base} branch'ine merge edildi",
+      "outcomeUnknown": "Sonuç bilinmiyor",
+      "skipped": "Atlandı",
+      "checkoutChanged": "Açık checkout değişti. İptal et ve yeniden tara.",
+      "stopAfterCurrent": "Geçerli öğeden sonra durdur",
+      "editSelection": "Seçimi düzenle",
+      "cancel": "İptal",
+      "doneRescan": "Bitti, yeniden tara",
+      "close": "Kapat",
+      "restoring": "Geri yükleniyor…",
+      "recreateBranch": "Branch'i yeniden oluştur"
+    }
+  }
+}

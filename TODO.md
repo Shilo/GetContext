@@ -50,6 +50,8 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] After the first release, update the page's own HTML, which still describes the time before it. [Downloads](docs/WEBSITE.md#downloads) lists the places.
 - [ ] Open the live demo in Firefox and Safari. It has been run in Edge only.
 - [ ] Have a native speaker read each of the page's nine translations. They were written and cross-checked by AI. [Languages](docs/WEBSITE.md#languages) says how to change them.
+- [ ] Have a native speaker read each of the app's nine translations (`src/locales`). They were written by AI in one pass; [TRANSLATING](src/locales/TRANSLATING.md) has the terms.
+- [ ] Errors and other text from the Rust core reach the screen in English in every language. Localizing them needs codes and variables from the core instead of finished sentences.
 - [ ] The website's link previews and search results are English only. Separate pages per language would fix that at the cost of ten copies of the page.
 - [ ] A file heading shortens the file name while its three hover tools, invisible until hovered, still hold 88 px. The page's "Changed" capture shows it (`src/lib/mon…`).
 - [ ] The live demo cannot follow a theme change without restarting, because the app reads its theme once at startup.

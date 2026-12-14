@@ -1,5 +1,6 @@
 import type { PageFile, PageSection, PatchScope, ReviewIdentity, ReviewPage, ViewedState } from './review-client';
 import { textOf } from './review-client';
+import { formatNumber, t } from 'whisper-i18n/svelte';
 
 export interface ReviewMenu {
   show: (anchor: HTMLButtonElement) => void;
@@ -46,17 +47,16 @@ export const fileKey = (section: string, path: string): string => `${section}\0$
 /** A reviewed file is done. Generated files are never counted as files to read. */
 export const toRead = (file: PageFile): boolean => !file.generated && file.state !== 'seen';
 
-export function plural(count: number, word: string, many = `${word}s`): string {
-  return `${count} ${count === 1 ? word : many}`;
-}
-
-export function since(seconds: number, now = Date.now()): string {
+/** A commit's line under its subject: "committed 2 h ago". */
+export function committedAgo(seconds: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.round((now / 1000 - seconds) / 60));
-  if (minutes < 3) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
-  if (minutes < 48 * 60) return 'yesterday';
-  return `${Math.round(minutes / (24 * 60))} days ago`;
+  const hours = Math.round(minutes / 60);
+  const days = Math.round(minutes / (24 * 60));
+  if (minutes < 3) return t('review.section.committedJustNow');
+  if (minutes < 60) return t('review.section.committedMinutes', { count: minutes, n: formatNumber(minutes) });
+  if (minutes < 24 * 60) return t('review.section.committedHours', { count: hours, n: formatNumber(hours) });
+  if (minutes < 48 * 60) return t('review.section.committedYesterday');
+  return t('review.section.committedDays', { count: days, n: formatNumber(days) });
 }
 
 function entry(section: string, file: PageFile): Entry {
@@ -73,14 +73,17 @@ export function sections(page: ReviewPage, now = Date.now()): Section[] {
     const files = all.filter((item) => !item.file.generated);
     const generated = all.filter((item) => item.file.generated);
     if (section.kind === 'uncommitted') {
-      const counts = [plural(all.length, 'file'), generated.length ? `${generated.length} generated` : ''].filter(Boolean);
-      return { key, title: 'Uncommitted', sub: counts.join(' · '), files, generated };
+      const count = { count: all.length, n: formatNumber(all.length) };
+      const sub = generated.length
+        ? t('review.section.filesGenerated', { ...count, generated: formatNumber(generated.length) })
+        : t('review.section.files', count);
+      return { key, title: t('review.section.uncommitted'), sub, files, generated };
     }
     if (section.kind === 'earlier') {
-      return { key, title: 'Earlier commits', sub: 'merged in, or older than the commits listed', files, generated };
+      return { key, title: t('review.section.earlier'), sub: t('review.section.earlierSub'), files, generated };
     }
     return {
-      key, title: section.commit.subject || '(no subject)', sub: `committed ${since(section.commit.authored_at, now)}`,
+      key, title: section.commit.subject || t('review.section.noSubject'), sub: committedAgo(section.commit.authored_at, now),
       sha: section.commit.oid.slice(0, 7), files, generated,
     };
   });
@@ -113,9 +116,9 @@ export function chipText(order: Entry[], at: string | undefined): string {
   const todo = order.filter((item) => toRead(item.file));
   const current = order.find((item) => item.key === at) ?? todo[0] ?? order[0];
   if (!current) return '';
-  if (!todo.length) return 'Overview';
-  if (!toRead(current.file)) return `${current.name} · reviewed`;
-  return `Overview · ${current.name}`;
+  if (!todo.length) return t('review.chip.overview');
+  if (!toRead(current.file)) return t('review.chip.reviewed', { name: current.name });
+  return t('review.chip.current', { name: current.name });
 }
 
 /** The count the Review tab, the file menu and Recent work all show. */
@@ -163,13 +166,9 @@ export function changedFiles(shown: ReviewPage, next: ReviewPage): number {
 export function doneMessage(page: ReviewPage, order: Entry[]): { title: string; text: string } | undefined {
   if (!order.length || order.some((item) => toRead(item.file))) return undefined;
   const all = order.length;
-  const title = `${all === 1 ? 'The file is' : all === 2 ? 'Both files are' : `All ${all} files are`} reviewed`;
+  const title = all === 1 ? t('review.done.one') : all === 2 ? t('review.done.both')
+    : t('review.done.all', { count: all, n: formatNumber(all) });
   const loose = page.sections.find((section) => section.kind === 'uncommitted')?.files.length ?? 0;
-  if (loose) {
-    return {
-      title,
-      text: `${plural(loose, 'file')} ${loose === 1 ? 'is' : 'are'} still uncommitted.`,
-    };
-  }
-  return { title, text: page.base ? `No uncommitted files. Compared with ${page.base}.` : 'No uncommitted files.' };
+  if (loose) return { title, text: t('review.done.uncommitted', { count: loose, n: formatNumber(loose) }) };
+  return { title, text: page.base ? t('review.done.comparedWith', { base: page.base }) : t('review.done.clean') };
 }

@@ -1,0 +1,1179 @@
+{
+  "app": {
+    "notesReadFailed": "无法读取笔记。{error}",
+    "mainFolder": "主文件夹",
+    "folderNamed": "文件夹 {folder}",
+    "settingSaveFailed": "无法保存设置。{error}",
+    "workspaceLoadFailed": "无法加载已保存的工作区。{error}",
+    "liveUpdatesUnavailable": "实时更新不可用。{error}",
+    "repositoryListFailed": "无法更新仓库列表。{error}",
+    "scanIncomplete": "扫描未完成。",
+    "addFolderFailed": "无法添加文件夹。{error}",
+    "removeFolderFailed": "无法从客户端移除文件夹。{error}",
+    "reviewMarksFailed": "无法更新审查标记。刷新改动后重试。",
+    "checkoutRemoved": "此检出已被移除。请选择其他检出。",
+    "titleBarFailed": "无法更改标题栏。",
+    "visibilityFailed": "无法更新仓库的显示状态。{error}",
+    "pathCopied": "已复制检出路径。",
+    "elsewhere": "{destination} — {message}",
+    "pushed": "提交已推送。",
+    "fetched": "已获取上游。",
+    "updated": "检出已更新。",
+    "cleanupTitle": "释放所有项目的空间",
+    "cleanup": "清理",
+    "settings": "设置",
+    "switchCheckoutTitle": "切换检出 · {path}",
+    "inQualifier": "（位于 {qualifier}）",
+    "noBranch": "无分支",
+    "push": "推送 {n}",
+    "pull": "拉取 {n}",
+    "openIn": "打开方式",
+    "workspace": "工作区",
+    "workspaceContent": "工作区内容",
+    "showWorkLabel": "显示最近工作，{n} 个待审查",
+    "showWorkNotesLabel": {
+      "other": "显示最近工作，{n} 个待审查，{count} 条笔记待分享"
+    },
+    "showWorkTitle": "显示最近工作 (Ctrl+\\)",
+    "work": "工作",
+    "notes": {
+      "other": "{count} 条笔记"
+    },
+    "back": "返回",
+    "openingCleanup": "正在打开释放空间…",
+    "cleanupFailed": "无法打开释放空间。请重新打开应用后重试。",
+    "changesFailed": "无法读取改动",
+    "tryAgain": "重试",
+    "readingChanges": "正在读取改动…",
+    "findingRepositories": "正在查找仓库…",
+    "scanIssues": "查看扫描问题",
+    "dismiss": "关闭消息",
+    "empty": {
+      "desktopTitle": "打开桌面应用",
+      "desktopText": "本地仓库可在你电脑上的 GetContext 中使用。",
+      "openingTitle": "正在打开工作区",
+      "openingText": "正在加载已保存的仓库…",
+      "failedTitle": "无法打开工作区",
+      "findingTitle": "正在查找仓库",
+      "findingText": "找到的仓库会陆续显示。",
+      "noneTitle": "未找到 Git 检出",
+      "startTitle": "查找你的仓库",
+      "noneText": "选择其他文件夹，或在设置中检查扫描文件夹。",
+      "openingPicker": "正在打开选择器…",
+      "addFolder": "添加文件夹",
+      "addFolderHelp": "在父文件夹中查找本地项目和关联的工作树。",
+      "clone": "克隆仓库",
+      "cloneHelp": "从 Git URL 下载项目。"
+    }
+  },
+  "settings": {
+    "storage": "存储",
+    "storageHint": "构建文件、工作树和本地分支",
+    "freeUpSpace": "释放空间",
+    "hiddenRepositories": "隐藏的仓库",
+    "showRepository": "显示仓库",
+    "appearance": "外观",
+    "language": "语言",
+    "languageAutomatic": "自动",
+    "theme": "主题",
+    "themeSystem": "跟随系统",
+    "themeLight": "浅色",
+    "themeDark": "深色",
+    "colorblind": "色盲友好的 diff 配色",
+    "windowsTitleBar": "使用 Windows 标题栏",
+    "repositoryFolders": "仓库文件夹",
+    "addFolder": "添加文件夹",
+    "clonedRepository": "已克隆的仓库",
+    "scanning": "正在扫描…",
+    "retryScan": "重新扫描",
+    "removeFolderLabel": "从客户端移除文件夹 {path}",
+    "removeFolder": "移除",
+    "noFolders": "添加一个父文件夹，以发现其中的 Git 仓库。"
+  },
+  "commands": {
+    "label": "命令",
+    "title": "命令 (Ctrl+K)",
+    "search": "搜索命令",
+    "none": "没有可用的命令。",
+    "switchCheckout": "切换检出",
+    "previousCheckout": "上一个检出",
+    "nextReview": "下一个待审查文件夹",
+    "addFolder": "添加文件夹",
+    "cloneRepository": "克隆仓库",
+    "hideRepository": "隐藏当前仓库",
+    "refreshChanges": "刷新改动",
+    "compare": "与分支比较",
+    "fetch": "获取",
+    "openIn": "打开方式",
+    "hideSidebar": "隐藏侧边栏",
+    "showSidebar": "显示侧边栏",
+    "settings": "设置",
+    "freeUpSpace": "释放空间"
+  },
+  "handoff": {
+    "copyPath": "复制检出路径",
+    "copyPathFor": "为 {tool} 复制检出路径",
+    "explorer": "文件资源管理器",
+    "terminal": "终端",
+    "pathLabel": "检出路径"
+  },
+  "work": {
+    "title": "最近工作",
+    "hideSidebar": "隐藏侧边栏",
+    "hideSidebarShortcut": "隐藏侧边栏 (Ctrl+\\)",
+    "searchAll": "搜索所有仓库…",
+    "ago": {
+      "now": "刚刚",
+      "minutes": {
+        "other": "{count} 分钟"
+      },
+      "hours": {
+        "other": "{count} 小时"
+      },
+      "yesterday": "昨天",
+      "days": {
+        "other": "{count} 天"
+      },
+      "weeks": {
+        "other": "{count} 周"
+      },
+      "months": {
+        "other": "{count} 个月"
+      }
+    },
+    "fileAndMore": {
+      "other": "{file} 等另外 {count} 个"
+    },
+    "noBranchHead": "无分支 · {head}",
+    "toReviewCount": {
+      "other": "{count} 个待审查"
+    },
+    "uncommittedCount": {
+      "other": "{count} 个未提交"
+    },
+    "nothingToReview": "没有待审查的内容",
+    "repositoryIn": "{name}（位于 {folder}）",
+    "notes": {
+      "other": "{count} 条笔记"
+    },
+    "draftNote": "笔记草稿",
+    "filesChangedRecently": "文件刚有改动",
+    "noBranch": "无分支",
+    "justChanged": "刚刚改动",
+    "changedSinceReview": {
+      "other": "审查后有 {count} 个改动"
+    },
+    "filterFolders": "筛选文件夹",
+    "toReview": "待审查",
+    "toReviewHint": {
+      "other": "最近 {count} 天内有未读改动的文件夹"
+    },
+    "uncommitted": "未提交",
+    "uncommittedHint": "所有有未提交改动的文件夹，审查后也算",
+    "filterLabel": "筛选最近的文件夹",
+    "filterPlaceholder": "按项目、文件夹或工具筛选",
+    "matchingFolders": {
+      "other": "{n} 个匹配的文件夹"
+    },
+    "allDates": "文件夹 · 全部日期",
+    "lastDays": {
+      "other": "文件夹 · 最近 {count} 天"
+    },
+    "localFiles": "本地文件",
+    "unreadFiles": "未读文件",
+    "paused": "离开清理后，最近工作会恢复更新。",
+    "checkingFolders": "正在检查文件夹…",
+    "partial": {
+      "other": "部分结果 · {n} 个文件夹不可用"
+    },
+    "retry": "重试",
+    "noMatches": "此列表中没有匹配的文件夹。",
+    "checkingYourFolders": "正在检查你的文件夹…",
+    "noUncommitted": "没有发现未提交的改动。",
+    "nothingRecent": {
+      "other": "最近 {count} 天没有待审查的内容。"
+    },
+    "seeUncommitted": "查看未提交的文件",
+    "notesToShare": "待分享的笔记",
+    "inFolder": "位于 {folder}",
+    "openMainLabel": "{name} · 打开主文件夹 · {branch}",
+    "openMainLabelIn": "{name}（位于 {folder}）· 打开主文件夹 · {branch}",
+    "openMainTitle": "打开主文件夹 · {path}",
+    "showFewer": "收起",
+    "more": {
+      "other": "还有 {n} 个"
+    }
+  },
+  "checkouts": {
+    "detached": "分离 · {head}",
+    "noCommits": "没有提交"
+  },
+  "picker": {
+    "title": "切换检出",
+    "back": "返回检出列表",
+    "browse": "浏览仓库",
+    "commands": "命令",
+    "search": "搜索所有检出",
+    "searchHint": "打开文件夹，不改变其 Git 分支",
+    "repositories": "仓库",
+    "matching": "匹配的检出",
+    "checkouts": "检出",
+    "unavailable": "不可用",
+    "noRepositories": "没有可浏览的仓库。",
+    "filesChanged": "文件刚有改动",
+    "mainCheckout": "主检出",
+    "help": "打开文件夹进行审查。其 Git 分支保持不变。",
+    "noMatches": "没有匹配的检出。"
+  },
+  "clone": {
+    "title": "克隆仓库",
+    "remote": "仓库 URL",
+    "remotePlaceholder": "https://host/owner/repository.git",
+    "parent": "父文件夹",
+    "browse": "浏览…",
+    "name": "仓库文件夹名",
+    "destination": "目标位置",
+    "destinationHint": "选择父文件夹并输入文件夹名。",
+    "cancel": "取消",
+    "submit": "克隆",
+    "cloning": "正在克隆仓库…",
+    "finishing": "正在准备检出…",
+    "cloned": "仓库已克隆",
+    "unlisted": "克隆已保存到磁盘。使用“添加文件夹”在应用中打开此检出。",
+    "downloadedAt": "下载的检出已保存到 {path}\\checkout。使用“添加文件夹”在那里打开它。",
+    "incompleteAt": "{path} 处可能残留不完整的克隆。删除前请先在文件资源管理器中检查。",
+    "interrupted": "克隆被中断。重试前请检查目标文件夹。",
+    "pickerFailed": "无法打开文件夹选择器。请在此输入父文件夹路径。",
+    "open": "打开仓库",
+    "retry": "编辑后重试",
+    "dismiss": "关闭克隆消息",
+    "errors": {
+      "remote": "请输入 Git 仓库的 HTTPS、SSH 或本地文件 URL。登录请使用你的 Git 凭据助手。",
+      "parent": "请选择电脑上已有的文件夹。",
+      "name": "请输入不超过 255 个字符的 Windows 文件夹名。",
+      "destinationExists": "目标位置已存在同名文件或文件夹。请换一个名称或父文件夹。",
+      "destinationUnavailable": "无法写入此位置。请选择你有写入权限的文件夹。",
+      "pathTooLong": "Git 遇到了 Windows 路径长度限制。请尝试更短的父文件夹或文件夹名。",
+      "authentication": "Git 无法登录。请检查你的访问权限，以及 Git 凭据助手或 SSH 代理，然后重试。",
+      "hostKey": "SSH 无法验证服务器。请向你的 Git 服务商核实主机密钥，然后重试。",
+      "connection": "Git 无法连接到仓库。请检查 URL、访问权限和网络连接。",
+      "timedOut": "Git 在 15 分钟后停止。重试前请检查网络连接。",
+      "gitFailed": "Git 无法完成克隆。重试前请检查 URL、可用磁盘空间和 Git 配置。",
+      "moveFailed": "Git 已下载仓库，但 Windows 无法将其移动到目标位置。"
+    }
+  },
+  "window": {
+    "controls": "窗口控制",
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "向下还原",
+    "close": "关闭",
+    "stateFailed": "无法更改窗口状态。"
+  },
+  "compare": {
+    "back": "改动",
+    "title": "分支比较",
+    "finding": "正在查找分支…",
+    "base": "比较基准",
+    "chooseBase": "选择基准分支",
+    "branchesFailed": "无法加载分支。",
+    "comparing": "正在比较分支…",
+    "changedFiles": "改动的文件",
+    "noDifferences": "没有已提交的差异。",
+    "readingDiff": "正在读取 diff…",
+    "diffFailed": "无法加载此 diff。",
+    "compareFailed": "无法比较这些分支。",
+    "choose": "选择要比较的分支"
+  },
+  "review": {
+    "tab": "审查",
+    "tabs": {
+      "label": "审查视图",
+      "findTitle": "查找改动的文件 · {current} · 按 N 跳到下一个未读",
+      "unread": {
+        "other": "{n} 个未读"
+      },
+      "reviewed": "已审查",
+      "changed": {
+        "other": "{n} 个有改动"
+      },
+      "files": {
+        "other": "{n} 个文件"
+      },
+      "help": "按 Enter 或下方向键打开改动文件列表。按 N 跳到下一个未读文件。"
+    },
+    "refreshChanges": "刷新改动",
+    "unavailable": {
+      "title": "检出不可用",
+      "text": "重新连接文件夹，或选择其他检出。"
+    },
+    "responseIncomplete": "审查响应不完整。",
+    "metadataIncomplete": "审查元数据不完整。",
+    "section": {
+      "uncommitted": "未提交",
+      "files": {
+        "other": "{n} 个文件"
+      },
+      "filesGenerated": {
+        "other": "{n} 个文件 · {generated} 个生成的"
+      },
+      "earlier": "更早的提交",
+      "earlierSub": "合并进来的，或早于所列提交的",
+      "noSubject": "（无标题）",
+      "committedJustNow": "刚刚提交",
+      "committedMinutes": {
+        "other": "{n} 分钟前提交"
+      },
+      "committedHours": {
+        "other": "{n} 小时前提交"
+      },
+      "committedYesterday": "昨天提交",
+      "committedDays": {
+        "other": "{n} 天前提交"
+      },
+      "reviewed": {
+        "other": "已审查 {n} 个文件"
+      }
+    },
+    "chip": {
+      "overview": "概览",
+      "reviewed": "{name} · 已审查",
+      "current": "概览 · {name}"
+    },
+    "done": {
+      "one": "此文件已审查",
+      "both": "两个文件均已审查",
+      "all": {
+        "other": "全部 {n} 个文件均已审查"
+      },
+      "uncommitted": {
+        "other": "仍有 {n} 个文件未提交。"
+      },
+      "comparedWith": "没有未提交的文件。比较基准：{base}。",
+      "clean": "没有未提交的文件。",
+      "feedback": "反馈已可复制"
+    },
+    "markUnreadable": "无法读取此版本的文件，因此未标记。",
+    "markFailed": "无法保存审查标记。",
+    "ai": {
+      "reviewer": "AI",
+      "stopped": "已停止。没有任何改动。",
+      "unfinished": "{tool} 无法完成审查。",
+      "omitted": {
+        "other": "{n} 个补丁因过大而省略。{reviewer} 可以在检出中读取这些文件。"
+      },
+      "failed": "{tool} 无法回答。{error}"
+    },
+    "menu": {
+      "generatedFiles": "生成的文件",
+      "label": "此审查中的文件",
+      "openUnread": "打开未读",
+      "nextUnread": "下一个未读",
+      "revisit": {
+        "other": "重看 {n} 个有改动的文件"
+      },
+      "expand": "展开未读 diff",
+      "scan": "浏览文件名"
+    },
+    "empty": {
+      "notesTitle": "此审查中已没有改动",
+      "notesText": "复制反馈前，请检查文件和行引用。",
+      "baseTitle": "与 {base} 相比没有改动",
+      "baseText": "此文件夹与其基准分支一致。智能体的新工作会显示在这里。",
+      "title": "这里没有新内容",
+      "text": "此文件夹中的新提交和未提交文件会显示在这里。"
+    },
+    "noteTip": "点击一行即可添加笔记",
+    "generated": {
+      "title": "锁文件和生成的文件保持折叠，不计入待审查文件",
+      "count": {
+        "other": "{n} 个生成的文件"
+      }
+    },
+    "walk": {
+      "title": "{reviewer} 建议的阅读顺序",
+      "text": {
+        "other": "按阅读顺序排列的 {n} 个文件，每个都排在它所依赖的文件之后。所有文件仍在页面上。"
+      },
+      "back": "返回提交顺序",
+      "rest": {
+        "other": "{reviewer} 没有排列这 {n} 个文件。它们仍是改动的一部分。"
+      }
+    },
+    "truncated": "只列出了最新的提交。更早提交中的文件位于“更早的提交”下。",
+    "nextReview": "下一个审查",
+    "refresh": {
+      "files": {
+        "other": "已更新 {n} 个文件"
+      },
+      "changes": "改动已更新"
+    },
+    "changedSinceReview": "审查后有改动",
+    "outline": {
+      "title": "改动的文件",
+      "comparedWith": "比较基准：{base}",
+      "local": "本地编辑和最近提交",
+      "progress": "审查进度",
+      "reviewed": "已审查 {reviewed}/{total}",
+      "reviewedGenerated": "已审查 {reviewed}/{total} · {generated} 个生成的",
+      "generatedOnly": "仅生成的文件",
+      "filter": "筛选文件",
+      "find": "查找改动的文件",
+      "unreadOnly": "仅未读",
+      "generated": "生成的",
+      "reviewedMark": "已审查",
+      "status": {
+        "added": "新增",
+        "modified": "已修改",
+        "deleted": "已删除",
+        "renamed": "已重命名",
+        "copied": "已复制",
+        "conflict": "冲突"
+      },
+      "noMatch": "没有匹配的文件",
+      "stepHint": "在文件之间切换"
+    },
+    "file": {
+      "kind": {
+        "added": "新文件",
+        "modified": "已修改",
+        "deleted": "已删除",
+        "renamed": "已重命名",
+        "copied": "已复制",
+        "conflict": "冲突"
+      },
+      "fold": "折叠此文件",
+      "unfold": "展开此文件",
+      "changedShort": "有改动",
+      "copyPrompt": "复制为提示词",
+      "copyPromptFor": "将 {name} 复制为提示词",
+      "onlyNewTitle": "隐藏你已读过的行",
+      "showWhole": "显示完整改动",
+      "showOnlyNew": "只显示新内容",
+      "showAll": "全部显示",
+      "onlyNew": "仅新内容",
+      "beforeBaseline": "提交于应用开始记录审查标记之前，因此视为已审查",
+      "unmarkLabel": "{name} 已审查。标记为未审查",
+      "markLabel": "将 {name} 标记为已审查",
+      "reviewed": "已审查",
+      "mark": "标记为已审查",
+      "onlyNewNote": "只显示你审查此文件后的改动。",
+      "conflict": "此文件有合并冲突。",
+      "conflictHelp": "请在编辑器或智能体工具中解决。",
+      "diffFailed": "无法打开 diff。",
+      "retry": "重试",
+      "reading": "正在读取 diff…",
+      "imageAlt": "{path} 的当前版本",
+      "lfs": "Git LFS 文件。",
+      "binary": "二进制文件有改动。",
+      "large": "此 diff 超出预览上限。请在编辑器中打开文件夹查看完整文件。",
+      "lineEndings": "只有换行符改动。",
+      "noText": "没有可显示的文本改动。",
+      "cantCompare": "此文件无法逐行比较。",
+      "reviewedUnreadable": "无法读取你审查过的版本。",
+      "contextCopied": "审查上下文已复制。",
+      "clipboardFailed": "无法访问剪贴板。"
+    }
+  },
+  "history": {
+    "tab": "历史",
+    "unavailable": "提交历史不可用",
+    "status": {
+      "added": "已添加",
+      "modified": "已修改",
+      "deleted": "已删除",
+      "renamed": "已重命名",
+      "copied": "已复制",
+      "typeChanged": "类型已更改",
+      "unmerged": "未合并"
+    },
+    "unknownDate": "日期未知",
+    "olderFailed": "无法加载更早的提交。",
+    "commits": "提交",
+    "loading": "正在加载提交…",
+    "noSubject": "（无标题）",
+    "empty": "还没有提交。",
+    "loadingOlder": "正在加载更早的提交…",
+    "loadOlder": "加载更早的提交",
+    "details": "提交详情",
+    "loadingFiles": "正在加载改动的文件…",
+    "changedFiles": {
+      "other": "{n} 个改动的文件"
+    },
+    "base": "基准 {commit}",
+    "baseEmpty": "基准 · 空树",
+    "changedFilesLabel": "改动的文件",
+    "patch": "提交补丁",
+    "loadingPatch": "正在加载补丁…",
+    "tooLarge": "此补丁过大，无法预览。",
+    "binary": "二进制文件有改动。",
+    "lineEndings": "只有换行符改动。",
+    "noText": "没有文本改动。",
+    "patchFailed": "无法加载补丁。",
+    "filesFailed": "无法加载改动的文件。",
+    "failed": "无法加载提交历史。",
+    "viewed": "已查看",
+    "viewedFailed": "无法保存查看状态。"
+  },
+  "files": {
+    "tab": "浏览仓库",
+    "tabTitle": "浏览仓库中的所有文件",
+    "unavailable": "文件浏览器不可用",
+    "ref": {
+      "tag": "标签 · {name}",
+      "remote": "远程 · {name}"
+    },
+    "size": {
+      "b": "{n} B",
+      "kib": "{n} KiB",
+      "mib": "{n} MiB",
+      "gib": "{n} GiB",
+      "tib": "{n} TiB",
+      "pib": "{n} PiB"
+    },
+    "endings": {
+      "none": "无换行符",
+      "lf": "LF",
+      "crlf": "CRLF",
+      "mixed": "混合换行符"
+    },
+    "revision": "文件版本",
+    "otherRef": "其他引用或提交…",
+    "refInput": "引用或提交哈希",
+    "go": "转到",
+    "refNote": "使用“其他引用或提交”打开不在此列表中的引用。",
+    "loadingFolder": "正在加载文件夹…",
+    "emptyFolder": "空文件夹。",
+    "folderFailed": "无法加载此文件夹。",
+    "retryFolder": "重新加载文件夹",
+    "tree": "文件树",
+    "refsFailed": "无法列出引用。",
+    "loading": "正在加载文件…",
+    "noCommits": "此版本没有提交。",
+    "noFiles": "此提交没有文件。",
+    "treeFailed": "无法加载文件树。",
+    "preview": "文件预览",
+    "path": "文件路径",
+    "root": "根目录",
+    "symlink": "符号链接",
+    "submodule": "子模块，位于 {oid}",
+    "loadingFile": "正在加载文件…",
+    "tooLarge": "此文件过大，无法预览（{size}）。",
+    "lfs": "Git LFS 指针 · {size} 对象",
+    "imageUnavailable": "图片预览不可用（{size}）。",
+    "binary": "二进制文件 · {size}",
+    "empty": "空文件。",
+    "failed": "无法加载文件。",
+    "select": "选择一个文件进行预览。"
+  },
+  "notes": {
+    "send": {
+      "copy": {
+        "other": "复制 {n} 条笔记"
+      },
+      "copyAndOpen": {
+        "other": "复制 {n} 条笔记并打开 {tool}"
+      },
+      "copyFor": {
+        "other": "为 {tool} 复制 {n} 条笔记"
+      }
+    },
+    "hint": {
+      "tool": "粘贴到 {tool} 的对话中。",
+      "agent": "粘贴到智能体的对话中。"
+    },
+    "sent": {
+      "tool": {
+        "other": "已复制 {n} 条笔记。粘贴到 {tool} 的对话中。"
+      },
+      "agent": {
+        "other": "已复制 {n} 条笔记。粘贴到智能体的对话中。"
+      },
+      "error": {
+        "other": "已复制 {n} 条笔记。{error}"
+      }
+    },
+    "keptForRetry": "{message} 笔记已保留，可重试。",
+    "keptInReview": "{message} 笔记仍保留在审查中。",
+    "finishDraft": "请先添加或取消当前笔记，再选择其他行。",
+    "saveFailed": "无法保存笔记。{error}",
+    "removeFailed": "无法移除笔记。",
+    "changed": "笔记已变化。请重新检查提示词。",
+    "copyFailed": "无法复制笔记。笔记已保留。",
+    "keepFailed": "无法添加到你的笔记。{error}",
+    "title": "给 {tool} 的笔记",
+    "titleAgent": "给智能体的笔记",
+    "count": {
+      "other": "{n} 条笔记"
+    },
+    "flagged": {
+      "other": "{reviewer} 标出 {n} 处"
+    },
+    "lineRemoved": "{line}（已删除）",
+    "card": {
+      "fromAi": "AI 审查在 {line} 上的笔记",
+      "yours": "你在 {line} 上的笔记"
+    },
+    "fromAi": "来自 AI 审查",
+    "remove": "移除笔记",
+    "removeOn": "移除 {line} 上的笔记",
+    "finding": {
+      "label": "{reviewer} 标出了 {line}",
+      "keepLabel": "将 {reviewer} 在 {line} 上的发现添加到你的笔记",
+      "keep": "添加到笔记",
+      "dismissLabel": "忽略 {reviewer} 在 {line} 上的发现",
+      "dismiss": "忽略"
+    },
+    "stale": "改动已刷新。添加笔记前请检查这一行。",
+    "placeholder": "这里应该改什么？",
+    "compose": "给 {tool} 的笔记，位于 {line}",
+    "composeAgent": "给智能体的笔记，位于 {line}",
+    "empty": "请先输入笔记。",
+    "add": "添加笔记",
+    "cancel": "取消",
+    "draftExcluded": "你的草稿不会被复制。",
+    "preview": "预览提示词",
+    "promptTitle": "要复制给 {tool} 的提示词",
+    "promptTitleAgent": "要复制给智能体的提示词",
+    "promptText": "请粘贴到对应的对话中。应用不会替你发送。",
+    "close": "关闭"
+  },
+  "diff": {
+    "state": {
+      "loading": "正在加载 diff…",
+      "empty": "没有文本改动。",
+      "binary": "此文件包含二进制数据。",
+      "large": "此 diff 过大，无法显示。",
+      "error": "无法加载 diff。"
+    },
+    "mark": {
+      "add": "添加笔记",
+      "note": "你的笔记",
+      "kept": "来自 AI 审查",
+      "flag": "AI 发现"
+    },
+    "copied": "已复制这些行",
+    "copyFailed": "无法复制这些行",
+    "cursor": "第 {line} 行。{code} 按 Enter 添加笔记。",
+    "cursorRemoved": "第 {line} 行，已删除。{code} 按 Enter 添加笔记。",
+    "region": "{path} 的 diff",
+    "patch": "Git 补丁",
+    "linesWithNotes": "Diff 行。用方向键在行间移动，按 Enter 添加笔记。按 Ctrl+F 查找。",
+    "lines": "Diff 行。按 Ctrl+F 或 Command+F 查找。",
+    "copyLines": "复制这些行",
+    "find": "在 diff 中查找",
+    "findIn": "在 {name} 中查找",
+    "unified": "合并视图 diff",
+    "split": "并排 diff"
+  },
+  "next": {
+    "enablePullRequests": "要从这里创建拉取请求，请安装 GitHub CLI 并运行一次“gh auth login”。",
+    "finishOperation": "请先在智能体或终端中完成 {operation} 操作",
+    "resolveConflicts": "请先解决冲突",
+    "noBranchCommit": "此文件夹不在任何分支上，无法在此提交",
+    "noBranch": "此文件夹不在任何分支上。",
+    "publishCanceled": "发布已取消。",
+    "writerChanged": "检出或撰写者已变化。提交前请检查你的文件。",
+    "writingMessage": "正在撰写提交信息…",
+    "committing": "正在提交…",
+    "pushing": "正在推送…",
+    "writingPullRequest": "正在撰写标题和描述…",
+    "openingPullRequest": "正在创建拉取请求…",
+    "saving": "正在保存…",
+    "stoppedCommit": "已停止。没有提交任何内容。",
+    "failedCommit": "{error} 没有提交任何内容。",
+    "pushed": {
+      "other": "已推送 {n} 个提交。"
+    },
+    "stoppedPublish": "已停止。没有发布任何内容。",
+    "branchChangedCheck": "撰写文本期间分支有变化。创建拉取请求前请检查。",
+    "failedPublish": "{error} 没有发布任何内容。",
+    "stoppedUnchanged": "已停止。你的标题和描述未变。",
+    "draftFailed": "{tool} 无法撰写草稿。你可以重试。",
+    "branchChangedUnchanged": "撰写文本期间分支有变化。你的标题和描述未变。",
+    "targetChanged": "发布前分支或基准有变化。没有发布任何内容。",
+    "stop": "停止",
+    "filesChanged": "文件刚有改动",
+    "skipWaitHint": "在下次保存或切换检出前显示提交选项",
+    "skipWait": "跳过等待",
+    "chooseVersions": "提交前请在暂存版本和工作版本之间选择。",
+    "commitToolWrites": "{tool} 撰写提交信息。之后你可以编辑或撤销。",
+    "checkVersions": "检查版本…",
+    "commitAll": {
+      "other": "提交全部 {n} 个文件"
+    },
+    "commitOptions": "提交选项",
+    "commitOptionsHint": "选择文件、撰写信息，或提交并推送",
+    "notReviewed": {
+      "other": "{n} 个文件未审查"
+    },
+    "pushesToolWrites": {
+      "other": "推送 {n} 个提交。{tool} 撰写标题和描述。"
+    },
+    "pushesYouWrite": {
+      "other": "推送 {n} 个提交。由你撰写标题和描述。"
+    },
+    "toolWritesPullRequest": "{tool} 撰写标题和描述。",
+    "youWritePullRequest": "由你撰写标题和描述。",
+    "openPullRequest": "创建拉取请求",
+    "otherWays": "其他做法",
+    "pushHint": "将此分支推送到其远程",
+    "pushCommits": {
+      "other": "推送 {n} 个提交"
+    },
+    "aboutPullRequests": "关于拉取请求",
+    "prStatus": "PR #{number} · {checks}",
+    "prStatusDraft": "PR #{number}（草稿）· {checks}",
+    "openOnGitHub": "在 GitHub 上打开",
+    "pullRequest": "拉取请求",
+    "prOpened": "已创建 PR #{number}“{title}”。",
+    "prUpdated": "已更新 PR #{number}“{title}”。",
+    "draftedBy": "由 {tool} 起草。",
+    "editPullRequest": "编辑标题和描述",
+    "dismissPullRequest": "关闭拉取请求消息",
+    "chooseFiles": "选择要提交的文件…",
+    "writeMessageMyself": "自己撰写提交信息…",
+    "checkVersionsAndPush": "检查版本并推送…",
+    "commitAndPush": "提交并推送",
+    "versionsDiffer": "暂存版本和工作版本不同。起草前请确认要包含哪个版本。",
+    "commitToolHint": "使用主按钮时，{tool} 会为所有文件撰写提交信息。",
+    "pushOnly": "仅推送",
+    "writePullRequestMyself": "自己撰写标题和描述…",
+    "mainButtonPushes": "主按钮会推送分支，并用 gh 在 {base} 上创建拉取请求。",
+    "mainButtonOpens": "主按钮会用 gh 在 {base} 上创建拉取请求。",
+    "writesIt": "由 {tool} 撰写",
+    "notice": "提交时，应用会把所选补丁交给 {tool}；创建拉取请求时，则交给它分支的提交标题。内容会发送给 {recipient}。费用：{billing}。",
+    "noticeModel": "提交时，应用会把所选补丁交给 {tool}；创建拉取请求时，则交给它分支的提交标题。内容会发送给 {recipient}（{model}）。费用：{billing}。",
+    "noticeSettings": "可在“设置 › AI”中选择其他撰写者或关闭此功能。",
+    "cancel": "取消",
+    "continue": "继续",
+    "publishHeading": "发布 {branch} 并设置其上游？",
+    "publishBody": "应用会推送此分支，并将其上游保存在此仓库的本地 Git 配置中。之后的推送和拉取都会使用该上游。",
+    "publish": "发布并设置上游",
+    "formHeading": "在 {base} 上创建拉取请求",
+    "editHeading": "编辑拉取请求",
+    "formHint": "应用会推送 {branch}，并用 gh 创建拉取请求。",
+    "titleLabel": "标题",
+    "descriptionLabel": "描述",
+    "generatePullRequest": "生成标题和描述",
+    "save": "保存"
+  },
+  "commit": {
+    "indexNeedsReview": "已在本地创建提交 {oid}。再次提交前请检查暂存的改动。",
+    "publicationUncertain": "提交 {oid} 可能已存在。重试前请检查历史和暂存的改动。",
+    "reviewIncomplete": "提交审查不完整。",
+    "stopUnreached": "无法联系撰写者以停止它。它的回答将被忽略。",
+    "generateFailed": "无法生成提交信息。请在下方自己撰写。",
+    "selectionChanged": "所选文件已变化。提交前请检查你编辑的提交信息。",
+    "lastCommit": "上次提交",
+    "committed": {
+      "other": "已提交 {n} 个文件：“{subject}”。"
+    },
+    "draftedBy": "由 {tool} 起草。",
+    "pushed": "已推送。",
+    "notPushed": "未推送：{error}",
+    "editMessage": "编辑提交信息",
+    "undo": "撤销",
+    "dismiss": "关闭提交消息",
+    "editHeading": "编辑提交信息",
+    "heading": "提交改动",
+    "close": "关闭提交",
+    "rewriteWarning": "保存会替换当前提交。如果你已在应用外分享过它，请保留原来的提交信息。",
+    "messageLabel": "提交信息",
+    "chooseVersions": "为每个部分暂存的文件选择暂存版本或磁盘上的最新文件。",
+    "chooseFiles": {
+      "other": "选择文件 · 已选 {n} 个"
+    },
+    "filter": "筛选要提交的文件",
+    "clearSelection": "清除选择",
+    "selectAll": "全选",
+    "hiddenSelected": {
+      "other": "此筛选外已选 {n} 个"
+    },
+    "versionOf": "{path} 的版本",
+    "staged": "暂存",
+    "workingFile": "工作文件",
+    "noMatches": "没有匹配的文件",
+    "writingMessage": "正在撰写提交信息…",
+    "stop": "停止",
+    "generate": "用 {tool} 生成提交信息",
+    "draftedByLabel": "由 {tool} 起草",
+    "summary": "摘要",
+    "description": "描述",
+    "prepared": "已准备的改动",
+    "changesToCommit": "要提交的改动",
+    "lastToStaged": "上次提交 → 暂存",
+    "newFileContents": "新文件内容",
+    "stagedToWorking": "暂存 → 工作文件",
+    "lastToWorking": "上次提交 → 工作文件",
+    "patchFor": "{path} 的补丁",
+    "prepareAgain": "重新准备",
+    "reading": "正在读取所选改动…",
+    "cancel": "取消",
+    "saving": "正在保存…",
+    "saveMessage": "保存提交信息",
+    "commitAndPush": "提交并推送",
+    "selectFiles": "选择要提交的文件",
+    "commitFiles": {
+      "other": "提交 {n} 个文件"
+    }
+  },
+  "ai": {
+    "desktopOnly": "AI 审查在桌面应用中运行。",
+    "tooManyFiles": "文件名太多，无法一次审查。请先审查一部分文件。",
+    "flagged": {
+      "other": "{who} 标出 {n} 处"
+    },
+    "flaggedNothingElse": "{who} 没有标出其他内容",
+    "flaggedNothing": "{who} 没有标出任何内容",
+    "fallbackName": "AI",
+    "reading": {
+      "other": "{who} 正在读取 {n} 个文件…"
+    },
+    "stop": "停止",
+    "nextFlagged": "转到 {who} 标出的下一行",
+    "nothingLeft": "没有待处理的内容",
+    "moreWays": "{who} 还能帮你做的事",
+    "ask": "询问 {who}",
+    "canHelp": "{who} 可以帮忙",
+    "reviewAgain": "重新审查",
+    "reviewChanges": "审查改动",
+    "lookForIssues": {
+      "other": "在 {n} 个未读文件中查找问题"
+    },
+    "walkAgain": "再带我看一遍",
+    "walk": "带我看一遍",
+    "walkHint": "{who} 会为文件排出阅读顺序，并说明每个文件的作用",
+    "canRead": "在审查和排列阅读顺序时，{tool} 可以读取此检出。",
+    "readsThis": "{tool} 会读取这些内容",
+    "notice": "应用会把未读文件列表和放得下的补丁交给 {tool}。它能以只读方式读取此检出中的其他文件，并把读取的内容发送给 {recipient}。费用：{billing}。",
+    "noticeModel": "应用会把未读文件列表和放得下的补丁交给 {tool}。它能以只读方式读取此检出中的其他文件，并把读取的内容发送给 {recipient}（{model}）。费用：{billing}。",
+    "noticeSettings": "可在“设置 › AI”中选择其他审查者或关闭此功能。",
+    "cancel": "取消",
+    "continue": "继续",
+    "keyForAnthropic": "用于按请求计费的 Claude Code。",
+    "keyForOpenAi": "用于按请求计费的 Codex 或 OpenAI API。",
+    "keyForDeepSeek": "用于 DeepSeek API。",
+    "routeLabel": "{tool}，{billing}",
+    "routeLabelModel": "{tool}（{model}），{billing}",
+    "sendsTo": "发送给 {recipient}。费用：{billing}。",
+    "sendsToModel": "发送给 {recipient}（{model}）。费用：{billing}。",
+    "openCodeModel": "OpenCode 模型",
+    "chooseModel": "选择模型",
+    "tryAgain": "重试",
+    "readingModels": "正在读取 OpenCode 的模型…",
+    "heading": "AI 辅助",
+    "toggle": "AI 撰写提交信息和拉取请求，并按需审查",
+    "writer": "撰写者",
+    "openCodeRoute": "OpenCode，使用你选择的模型",
+    "openAiRoute": "OpenAI API，使用你的 OpenAI API 密钥",
+    "openAiModel": "OpenAI 模型",
+    "use": "使用",
+    "reviewer": "审查者",
+    "scope": "撰写者会收到所选补丁或提交标题。审查可能以只读方式读取检出中的其他文件。两者都只在你请求时运行。如果所选途径失败，应用会停止。",
+    "apiKeys": "API 密钥",
+    "keysKept": "保存在 Windows Credential Manager 中，绝不存入应用文件。订阅使用工具本身的登录。",
+    "keySaved": "已保存。",
+    "keyNotSet": "未设置。",
+    "apiKey": "{name} API 密钥",
+    "replaceKey": "替换密钥",
+    "pasteKey": "粘贴密钥",
+    "save": "保存",
+    "removeKey": "移除 {name} API 密钥",
+    "remove": "移除"
+  },
+  "cleanup": {
+    "title": "释放空间",
+    "back": "返回",
+    "historyButton": "清理历史",
+    "finishing": "正在收尾…",
+    "skipBranches": "跳过剩余分支",
+    "stopping": "正在停止…",
+    "stopScan": "停止扫描",
+    "scanAgain": "重新扫描",
+    "addFolder": "添加文件夹",
+    "checkoutChanged": "打开的检出已变化。选择任何项之前请重新扫描。",
+    "skippedChecks": {
+      "other": "跳过了 {n} 项检查"
+    },
+    "atLeast": "≥ {size}",
+    "detached": "{name} · 分离",
+    "commit": "提交 {oid}",
+    "files": {
+      "other": "{n} 个文件"
+    },
+    "errors": {
+      "scan": "无法扫描本地项目。请重试。",
+      "refresh": "无法刷新项目文件夹。请重试。",
+      "stop": "无法停止扫描。你仍可返回。",
+      "skipBranches": "无法跳过剩余分支。你仍可停止扫描。",
+      "selectionChanged": "选择已变化。请重新扫描。"
+    },
+    "outcomes": {
+      "complete": "扫描完成",
+      "cancelled": "扫描已停止。重新扫描后才能清理。",
+      "timeLimit": "已达时间上限。结果不完整。",
+      "entryLimit": "已达文件数上限。结果不完整。",
+      "protectionUnverified": "部分保护无法检查。清理不可用。",
+      "gaps": "扫描完成，但有遗漏"
+    },
+    "status": {
+      "finishingChecks": "正在完成当前的 Git 检查…",
+      "finding": "正在查找仓库…",
+      "checkedFolders": {
+        "other": "已检查 {n} 个文件夹…"
+      },
+      "checkingRepositories": {
+        "other": "正在检查仓库 · {done}/{n} 个仓库…"
+      },
+      "checkingBranches": {
+        "other": "正在检查分支 · {done}/{n} 个仓库…"
+      },
+      "outcome": {
+        "other": "{status} · {n} 个仓库"
+      }
+    },
+    "scope": {
+      "title": "扫描位置",
+      "folders": "仓库文件夹",
+      "noFolders": "添加文件夹，即可包含其中所有 Git 项目。",
+      "locations": "添加的文件夹会保留在设置中。清理会检查本地固定磁盘、已注册的工作树，以及 Claude、Codex、T3 Code、Cursor、Grok 和 OpenCode 的标准位置。无关的文件夹会被跳过。",
+      "matchSessions": "本次访问期间查找 Codex 线程 ID",
+      "matchSessionsNote": "读取已注册 Codex 工作树的本地归属记录。聊天内容保持私密。线程 ID 不会保存在这里。"
+    },
+    "storage": {
+      "used": "{drive} 的已用空间",
+      "free": "可用 {size}，共 {total}",
+      "measuredSoFar": "目前已统计 {size}。",
+      "reading": "正在读取本地 Git 和文件信息。",
+      "noChanges": "扫描期间不会做任何改动。",
+      "measuredIn": {
+        "other": "在 {n} 个文件夹中统计到 {size}，包括受保护的文件。"
+      },
+      "measuredInSoFar": {
+        "other": "目前在 {n} 个文件夹中统计到 {size}，包括受保护的文件。"
+      },
+      "selected": "已选 {size}。实际节省空间可能不同。",
+      "eligibleMatches": "这些结果中有 {size} 可清理。实际节省空间可能不同。",
+      "eligible": "有 {size} 可供审查清理。实际节省空间可能不同。"
+    },
+    "search": {
+      "placeholder": "查找项目、分支、路径或工具",
+      "label": "搜索清理结果"
+    },
+    "drives": {
+      "label": "按目标磁盘筛选",
+      "title": "切换磁盘会清除选择",
+      "all": "所有磁盘",
+      "drive": "{name} 盘"
+    },
+    "selection": {
+      "count": {
+        "other": "已选 {n} 项"
+      },
+      "showAll": "显示所有结果",
+      "showSelected": "显示已选",
+      "showAllHidden": {
+        "other": "显示所有结果（{n} 项隐藏）"
+      },
+      "showSelectedHidden": {
+        "other": "显示已选（{n} 项隐藏）"
+      },
+      "clear": "清除",
+      "review": {
+        "other": "审查已选的 {n} 项"
+      }
+    },
+    "quick": {
+      "label": "审查可清理项",
+      "labelMatches": "审查匹配项",
+      "byType": "按类型审查",
+      "byTypeMatches": "按类型审查匹配项",
+      "builds": "构建文件",
+      "branches": "分支",
+      "worktrees": "工作树",
+      "folders": {
+        "other": "审查所有文件夹（{n}）"
+      },
+      "foldersMatching": {
+        "other": "审查 {n} 个匹配的文件夹"
+      },
+      "confirmNote": "你确认之前不会做任何改动。"
+    },
+    "review": {
+      "build": {
+        "other": "审查 {n} 个构建文件夹"
+      },
+      "buildMatching": {
+        "other": "审查 {n} 个匹配的构建文件夹"
+      },
+      "worktree": {
+        "other": "审查 {n} 个工作树"
+      },
+      "worktreeMatching": {
+        "other": "审查 {n} 个匹配的工作树"
+      },
+      "branch": {
+        "other": "审查 {n} 个本地分支"
+      },
+      "branchMatching": {
+        "other": "审查 {n} 个匹配的本地分支"
+      }
+    },
+    "empty": {
+      "noMatches": "没有匹配的清理操作",
+      "noEligible": "检查的文件夹中没有可清理项",
+      "nothing": "没有可以清理的内容",
+      "noMatchesNote": "换个搜索词，或查看下方受保护的结果。",
+      "noEligibleNote": "查看上方跳过的检查，然后重新扫描。",
+      "nothingNote": "只能选择已验证的项。项目和不确定的文件保持原样。"
+    },
+    "selectAll": {
+      "single": "全选",
+      "many": {
+        "other": "全选 {n} 项"
+      },
+      "matches": {
+        "other": "全选 {n} 个匹配项"
+      },
+      "label": "{action} · {group}"
+    },
+    "kept": {
+      "title": "不参与清理",
+      "leftover": "未匹配的文件夹",
+      "copies": "可能多余的副本",
+      "worktrees": "受保护的工作树",
+      "builds": "保留的构建文件夹",
+      "branches": "保留的本地分支",
+      "repositories": "主仓库"
+    },
+    "actions": {
+      "build": {
+        "title": "压缩构建文件",
+        "note": "文件保留在原处",
+        "consequence": "Windows 只会压缩下方统计的可清理文件。文件仍可正常使用。不保证能节省空间，构建可能变慢。"
+      },
+      "worktree": {
+        "title": "移除工作树",
+        "note": "保留分支",
+        "consequence": "这些工作文件夹及其 Git 注册将被永久移除。分支会保留。请关闭使用这些文件夹的会话。中断可能留下部分移除的检出。"
+      },
+      "branch": {
+        "title": "删除本地分支",
+        "note": "节省的磁盘空间很少",
+        "consequence": "远程分支保持不变。只要保存的提交仍在主分支上，清理历史就能重建该分支名。"
+      }
+    },
+    "nouns": {
+      "build": "构建文件夹",
+      "worktree": "工作树",
+      "branch": "本地分支",
+      "leftover": "未匹配的文件夹",
+      "repository": "仓库"
+    },
+    "list": {
+      "copied": "路径已复制。",
+      "copyManually": "选中路径以手动复制。",
+      "advice": {
+        "t3Code": "使用 T3 Code 的工作树清理前，请检查其中是否有共享的线程。",
+        "claude": "归档前请检查活跃的 Claude 会话。Claude Code 和 Desktop 可能使用同一文件夹。",
+        "codex": "请用 Codex 管理此工作树，以便其快照和聊天保护生效。",
+        "anyTool": "在 {tool} 中管理此文件夹前，请先检查其中是否有活跃会话。"
+      },
+      "quiet": {
+        "lessThanHour": "不到一小时内未检测到文件改动",
+        "days": {
+          "other": "{n} 天内未检测到文件改动"
+        },
+        "hours": {
+          "other": "{n} 小时内未检测到文件改动"
+        }
+      },
+      "select": "选择 {repo} 的{item}，位于 {path}",
+      "toolThread": "{tool} 线程",
+      "likelyTool": "可能是 {tool}",
+      "lastActivity": "最近记录的活动",
+      "project": "项目 {path}",
+      "sameOrigin": "同源 {path}",
+      "comparedWith": "比较基准：{base}",
+      "filesSoFar": {
+        "other": "目前已统计 {n} 个文件"
+      },
+      "threadId": "线程 ID {id}",
+      "unknownBranch": "来源未知。Git 不记录是哪个应用创建了此分支。",
+      "unknownFolder": "来源未知。Git 不记录是哪个应用创建了此文件夹。",
+      "copyPath": "复制路径",
+      "reviewCheckout": "审查检出",
+      "showMore": {
+        "other": "再显示 {n} 项"
+      }
+    },
+    "dialog": {
+      "titles": {
+        "history": "清理历史",
+        "restore": "重建此本地分支？",
+        "review": "审查清理",
+        "running": "正在检查并应用改动",
+        "complete": "清理完成",
+        "stopped": "清理已停止"
+      },
+      "confirm": {
+        "all": "压缩文件、删除分支并移除工作树",
+        "branchesAndWorktrees": "删除分支并移除工作树",
+        "buildsAndBranches": "压缩文件并删除分支",
+        "buildsAndWorktrees": "压缩文件并移除工作树",
+        "branches": {
+          "other": "删除 {n} 个本地分支"
+        },
+        "worktrees": {
+          "other": "移除 {n} 个工作树"
+        },
+        "builds": "压缩文件"
+      },
+      "states": {
+        "completed": "已完成",
+        "restored": "分支已恢复",
+        "partial": "部分完成 · 请检查项目",
+        "stopped": "已停止 · 请检查项目",
+        "unconfirmed": "结果未知 · 请检查项目"
+      },
+      "errors": {
+        "outcome": "无法确认结果。请检查项目并重新扫描。",
+        "checkoutChanged": "当前检出已变化。请重新扫描。",
+        "stop": "无法停止批处理。请等待当前操作完成。"
+      },
+      "overview": "{title}（{n}）",
+      "risk": {
+        "worktrees": "工作树文件夹不经过回收站。其分支会保留。",
+        "branches": "删除分支会抹去它曾指向何处的记录（其 reflog）。"
+      },
+      "checkedAgain": "每一项都会再次检查。如果某项失败，已完成的改动保留，后续项将跳过。",
+      "historyNote": "保存在本地。恢复会在保存的提交上重建分支名。",
+      "progress": {
+        "other": "已完成 {done}/{n}"
+      },
+      "progressSkipped": {
+        "other": "已完成 {done}/{n} · 跳过 {skipped}"
+      },
+      "details": "清理详情",
+      "unconfirmedWorktree": "重试前请检查工作文件夹及其 Git 注册。保留所有剩余文件。分支未被改动。",
+      "restoreBranch": "恢复分支",
+      "loadingHistory": "正在加载历史…",
+      "noHistory": "还没有清理操作。",
+      "olderActions": "显示更早的操作",
+      "restoreNote": "名称必须仍然可用，且提交必须仍在主分支上。旧的 reflog 不会恢复。",
+      "groupCount": "{title} · {n}",
+      "mergedInto": "已合并到 {base}",
+      "outcomeUnknown": "结果未知",
+      "skipped": "已跳过",
+      "checkoutChanged": "打开的检出已变化。请取消并重新扫描。",
+      "stopAfterCurrent": "当前项完成后停止",
+      "editSelection": "编辑选择",
+      "cancel": "取消",
+      "doneRescan": "完成并重新扫描",
+      "close": "关闭",
+      "restoring": "正在恢复…",
+      "recreateBranch": "重建分支"
+    }
+  }
+}

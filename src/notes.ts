@@ -3,7 +3,7 @@
 import type { AgentTool } from './client';
 import { toolNames } from './checkouts';
 import type { HandoffTool } from './review-client';
-import { plural } from './review-page';
+import { formatNumber, t } from 'whisper-i18n/svelte';
 
 export type NoteSide = 'additions' | 'deletions';
 
@@ -42,33 +42,34 @@ export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
  * checkout, the wrong folder for a Claude worktree.
  */
 export interface Route {
-  /** The tool's name, or "your agent" when the folder's tool is unknown. */
-  tool: string;
+  /** The tool's name, or null when the folder's tool is unknown ("your agent"). */
+  tool: string | null;
   open: HandoffTool | null;
 }
 
 const opensAtFolder: Partial<Record<AgentTool, HandoffTool>> = { cursor: 'cursor', t3: 't3_code', codex: 'codex' };
 
 export function routeFor(tool: AgentTool | null | undefined): Route {
-  return { tool: tool ? toolNames[tool] : 'your agent', open: tool ? opensAtFolder[tool] ?? null : null };
+  return { tool: tool ? toolNames[tool] : null, open: tool ? opensAtFolder[tool] ?? null : null };
 }
 
-const notesWord = (count: number) => plural(count, 'note');
-const possessive = (tool: string) => `${tool}’s`;
-
 export function sendLabel(route: Route, count: number): string {
-  if (route.open) return `Copy ${notesWord(count)}, open ${route.tool}`;
-  return route.tool === 'your agent' ? `Copy ${notesWord(count)}` : `Copy ${notesWord(count)} for ${route.tool}`;
+  const n = formatNumber(count);
+  if (route.tool === null) return t('notes.send.copy', { count, n });
+  if (route.open) return t('notes.send.copyAndOpen', { count, n, tool: route.tool });
+  return t('notes.send.copyFor', { count, n, tool: route.tool });
 }
 
 export function sendHint(route: Route): string {
-  return `Paste into ${possessive(route.tool)} chat.`;
+  return route.tool === null ? t('notes.hint.agent') : t('notes.hint.tool', { tool: route.tool });
 }
 
+/** What the app says once the notes are on the clipboard; `openError` is the tool's error, as the core sent it. */
 export function sentMessage(route: Route, count: number, openError?: string): string {
-  const copied = `${notesWord(count)} copied.`;
-  if (openError) return `${copied} ${openError}`;
-  return `${copied} ${sendHint(route)}`;
+  const n = formatNumber(count);
+  if (openError) return t('notes.sent.error', { count, n, error: openError });
+  if (route.tool === null) return t('notes.sent.agent', { count, n });
+  return t('notes.sent.tool', { count, n, tool: route.tool });
 }
 
 /** The text of one line of a unified patch, on its side, or undefined when the patch does not show it. */

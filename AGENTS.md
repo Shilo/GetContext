@@ -24,3 +24,7 @@ Design: simplicity first, with GitHub Desktop-style progressive disclosure and d
 - Website and live demo: [docs/WEBSITE.md](docs/WEBSITE.md); rerun the captures after a visible UI change.
 - Remote repositories are deferred indefinitely; don't build them ([research 11 §9](docs/research/11-remote-environments.md)).
 - When scope changes, keep FEATURES, PROPOSAL, CONCERNS, TODO and this file in sync.
+
+## Localization
+
+The app's interface speaks ten languages through whisper-i18n: every text a user sees comes from `src/locales/en.json`, with no hard-coded text in components (text from the Rust core, Git and the AI routes stays English). Edit `en.json` only; the other locale files are written by the tools, and every command needs `--dir src/locales` because the `whisper-i18n` block in package.json is the website's. Translations may lag during everyday work: `npm run check` runs `check:locales`, which reports them without failing. Before a release, run `npx whisper-i18n todo --dir src/locales`, translate what it lists following `node_modules/whisper-i18n/skills/whisper-translate/SKILL.md` and [src/locales/TRANSLATING.md](src/locales/TRANSLATING.md), apply it with `npx whisper-i18n apply --dir src/locales <file>`, and make `npm run check:locales:release` pass.

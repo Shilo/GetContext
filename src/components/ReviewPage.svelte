@@ -23,9 +23,11 @@
   import type { Note, NoteTarget, PromptContext } from '../notes';
   import type { NotesClient } from '../notes-client';
   import {
-    chipText, doneMessage, nextUnread, plural, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
+    chipText, doneMessage, nextUnread, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
   import type { Entry, Section, ReadingPlace, ReviewMenu } from '../review-page';
+  import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+  import { intl } from 'whisper-i18n';
   import '../review-page.css';
   import '../notes.css';
   import '../ai-review.css';
@@ -74,7 +76,9 @@
   } = $props();
 
   /** The reviewer's short name for labels: "Claude" for Claude Code. */
-  const reviewer = $derived(aiState?.reviewer ?? (aiTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? 'AI');
+  const reviewer = $derived(aiState?.reviewer ?? (aiTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? t('review.ai.reviewer'));
+  /** A count for a plural message, with the number formatted for the language. */
+  const counted = (count: number) => ({ count, n: formatNumber(count) });
   /** The review request in progress, so Stop reaches it even before it starts. */
   let aiRequest: number | undefined;
   let aiStopped = false;
@@ -238,7 +242,7 @@
       const identity = await blocks[item.key]?.identity() ?? item.file.identity;
       if (gone || started !== revision) return;
       if (!identity) {
-        notify('Couldn’t read this version of the file, so it was not marked.');
+        notify(t('review.markUnreadable'));
         return;
       }
       const element = blocks[item.key]?.element();
@@ -259,7 +263,7 @@
         scroller.scrollTop += top(folded);
       }
     } catch {
-      notify('Couldn’t save the review mark.');
+      notify(t('review.markFailed'));
     } finally {
       marking = undefined;
     }
@@ -306,7 +310,7 @@
   function startNote(path: string, line: ViewerLine, keyboard = false) {
     const target = { path, side: line.side, line: line.line };
     if (editing?.text.trim()) {
-      notify('Add or cancel your current note before choosing another line.');
+      notify(t('notes.finishDraft'));
       return;
     }
     composeByKeys = keyboard;
@@ -340,7 +344,7 @@
       if (composeByKeys) blockOf(target.path)?.focusLines();
       return true;
     } catch (error) {
-      notify(`Couldn’t save the note. ${error instanceof Error ? error.message : String(error)}`);
+      notify(t('notes.saveFailed', { error: error instanceof Error ? error.message : String(error) }));
       return false;
     }
   }
@@ -353,7 +357,7 @@
       apply(origin, current => current.filter((entry) => entry.id !== note.id));
       if (lit && sameTarget(lit, note)) lit = undefined;
     } catch {
-      notify('Couldn’t remove the note.');
+      notify(t('notes.removeFailed'));
     }
   }
 
@@ -389,13 +393,13 @@
     try {
       const text = preview?.text ?? await prompt(sent);
       if (gone || sent.some(old => !shownNotes.some(note => note.id === old.id))) {
-        notify('The notes changed. Check the prompt again.');
+        notify(t('notes.changed'));
         return;
       }
       try {
         await navigator.clipboard.writeText(text);
       } catch {
-        notify('Couldn’t copy notes. Notes kept.');
+        notify(t('notes.copyFailed'));
         return;
       }
       let openError: string | undefined;
@@ -407,7 +411,7 @@
         }
       }
       if (openError) {
-        notify(`${sentMessage(destination, sent.length, openError)} Notes kept for retry.`);
+        notify(t('notes.keptForRetry', { message: sentMessage(destination, sent.length, openError) }));
         return;
       }
       const ids = sent.map((note) => note.id);
@@ -416,7 +420,7 @@
         await store.clear(origin, ids);
         apply(origin, current => current.filter((note) => !ids.includes(note.id)));
       } catch {
-        notify(`${result} Notes remain in Review.`);
+        notify(t('notes.keptInReview', { message: result }));
         return;
       }
       lit = undefined;
@@ -471,7 +475,7 @@
       const { input, paths, left } = await reviewInput(files, undefined, stopped);
       if (stopped()) {
         done();
-        if (!gone && aiStopped) notify('Stopped. Nothing was changed.');
+        if (!gone && aiStopped) notify(t('review.ai.stopped'));
         return;
       }
       const help = await ai.run(origin, ask, input, paths, route.key, id);
@@ -480,7 +484,7 @@
       if (!outcome) {
         done();
         if (gone) return;
-        notify(aiStopped ? 'Stopped. Nothing was changed.' : help.fallback ?? `${route.tool} couldn’t finish the review.`);
+        notify(aiStopped ? t('review.ai.stopped') : help.fallback ?? t('review.ai.unfinished', { tool: route.tool }));
         return;
       }
       if (outcome.kind === 'findings') {
@@ -493,11 +497,11 @@
         await tick();
         if (scroller) scroller.scrollTop = 0;
       }
-      if (left.length) notify(`${plural(left.length, 'patch', 'patches')} omitted for size. ${reviewer} could read those files in the checkout.`);
+      if (left.length) notify(t('review.ai.omitted', { ...counted(left.length), reviewer }));
     } catch (error) {
       done();
       if (gone || revision !== started || aiRequest !== id) return;
-      notify(`${route.tool} couldn’t answer. ${error instanceof Error ? error.message : String(error)}`);
+      notify(t('review.ai.failed', { tool: route.tool, error: error instanceof Error ? error.message : String(error) }));
     }
   }
 
@@ -569,7 +573,7 @@
       apply(origin, current => [...current, note]);
       if (lit && sameTarget(lit, target)) lit = undefined;
     } catch (error) {
-      notify(`Couldn’t add it to your notes. ${error instanceof Error ? error.message : String(error)}`);
+      notify(t('notes.keepFailed', { error: error instanceof Error ? error.message : String(error) }));
     }
   }
 
@@ -591,7 +595,7 @@
 <div class={['review-page', { reading: unreadNow.length > 0 || hasNotes }]}>
   <div class="page-bar">
     {@render tabs(page.sections.length ? {
-      show: showMenu, expanded: menuOpen, current: chipLabel || 'Generated files',
+      show: showMenu, expanded: menuOpen, current: chipLabel || t('review.menu.generatedFiles'),
       total: order.length, revised: revised.length,
     } : undefined)}
     <span class="grow"></span>
@@ -615,14 +619,14 @@
       {#if !page.sections.length}
         <div class="blank">
           {#if hasNotes}
-            <h2>No changes left in this review</h2>
-            <p>Check the file and line references before copying your feedback.</p>
+            <h2>{t('review.empty.notesTitle')}</h2>
+            <p>{t('review.empty.notesText')}</p>
           {:else if page.base}
-            <h2>No changes against {page.base}</h2>
-            <p>This folder matches its base branch. New work from an agent will show up here.</p>
+            <h2>{t('review.empty.baseTitle', { base: page.base })}</h2>
+            <p>{t('review.empty.baseText')}</p>
           {:else}
-            <h2>Nothing new here</h2>
-            <p>New commits and uncommitted files in this folder will show up here.</p>
+            <h2>{t('review.empty.title')}</h2>
+            <p>{t('review.empty.text')}</p>
           {/if}
         </div>
       {/if}
@@ -639,11 +643,11 @@
           <button onclick={() => foldSection(section)} aria-expanded={open}>
             {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
             <span class="title">{section.title}</span>
-            <span class="sub">{complete ? `${plural(section.files.length, 'file')} reviewed` : section.sub}</span>
+            <span class="sub">{complete ? t('review.section.reviewed', counted(section.files.length)) : section.sub}</span>
             {#if section.sha}<span class="sha">{section.sha}</span>{/if}
           </button>
           {#if section === list[0] && open && !hasNotes && !scan && !walk && !complete}
-            <span class="note-tip">Tap a line to add a note</span>
+            <span class="note-tip">{t('review.noteTip')}</span>
           {/if}
         </h2>
         {#if open}
@@ -655,10 +659,10 @@
             {@const genOpen = isOpen(genKey, false, 'generated')}
             <div class="generated-files">
               <button class="mech" onclick={() => fold(genKey, genOpen, 'generated')} aria-expanded={genOpen}
-                title="Lockfiles and generated files stay folded and are not counted as files to review">
+                title={t('review.generated.title')}>
                 {#if genOpen}<ChevronDown />{:else}<ChevronRight />{/if}
-                <span>{plural(section.generated.length, 'generated file')}</span>
-                <span class="names">{section.generated.map((item) => item.name).join(', ')}</span>
+                <span>{t('review.generated.count', counted(section.generated.length))}</span>
+                <span class="names">{intl('ListFormat', { type: 'unit' }, getLocale()).format(section.generated.map((item) => item.name))}</span>
               </button>
               {#if genOpen}
                 {#each section.generated as item (item.key)}
@@ -674,20 +678,18 @@
       {#if walk}
         <div class="walk-head">
           <div>
-            <h2><Sparkles aria-hidden="true" /> {reviewer}’s reading order</h2>
-            <p>{plural(shown.guided.length, 'file')} in the order to read them, each after what it depends on. Every file is still on the page.</p>
+            <h2><Sparkles aria-hidden="true" /> {t('review.walk.title', { reviewer })}</h2>
+            <p>{t('review.walk.text', counted(shown.guided.length))}</p>
           </div>
           <span class="grow"></span>
-          <button class="button bordered" onclick={() => onAi(checkoutId, (state) => ({ ...state, walk: undefined }))}>Back to commit order</button>
+          <button class="button bordered" onclick={() => onAi(checkoutId, (state) => ({ ...state, walk: undefined }))}>{t('review.walk.back')}</button>
         </div>
         {#each shown.guided as { entry, why, index } (entry.key)}
           <p class="why"><b>{index}</b><span>{why}</span></p>
           {@render fileBlock(entry)}
         {/each}
         {#if shown.rest.length}
-          <p class="why rest"><b aria-hidden="true">+</b><span>{shown.rest.length === 1
-            ? `${reviewer} didn’t place this file. It is still part of the change.`
-            : `${reviewer} didn’t place these ${shown.rest.length} files. They are still part of the change.`}</span></p>
+          <p class="why rest"><b aria-hidden="true">+</b><span>{t('review.walk.rest', { ...counted(shown.rest.length), reviewer })}</span></p>
           {#each shown.rest as entry (entry.key)}
             {@render fileBlock(entry)}
           {/each}
@@ -701,18 +703,18 @@
         {/each}
       {/if}
       {#if page.truncated}
-        <p class="page-note">Only the newest commits are listed. Files from older ones are under “Earlier commits”.</p>
+        <p class="page-note">{t('review.truncated')}</p>
       {/if}
       {#if done}
         <div class="blank small" role="status">
-          <h2>{shownNotes.length ? 'Feedback ready to copy' : done.title}</h2>
+          <h2>{shownNotes.length ? t('review.done.feedback') : done.title}</h2>
           <p>{done.text}</p>
         </div>
       {/if}
       {#if nextReview && !hasNotes && (done || !order.length)}
         <div class="next-review">
           <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts="Control+Shift+J">
-            Next review <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
+            {t('review.nextReview')} <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
           </button>
         </div>
       {/if}
@@ -736,14 +738,14 @@
     <div class="refresh-overlay">
       <button class="refresh-button" onclick={onRefresh} aria-keyshortcuts="R">
         <RefreshCw />
-        {updated ? `${plural(updated, 'file')} updated` : 'Changes updated'}
+        {updated ? t('review.refresh.files', counted(updated)) : t('review.refresh.changes')}
         <kbd>R</kbd>
       </button>
     </div>
   {/if}
 </div>
 
-<dialog bind:this={menu} class="work-pop wide file-menu" id="file-menu" aria-label="Files in this review" style={menuPlace}
+<dialog bind:this={menu} class="work-pop wide file-menu" id="file-menu" aria-label={t('review.menu.label')} style={menuPlace}
   onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
@@ -751,15 +753,15 @@
       {#snippet actions()}
         {#if destination}
           <button class="next-unread" onclick={() => { menu.close(); goUnread(); }} aria-keyshortcuts="N" title={destination.path}>
-            {startHere ? 'Open unread' : 'Next unread'} <kbd aria-hidden="true">N</kbd>
+            {startHere ? t('review.menu.openUnread') : t('review.menu.nextUnread')} <kbd aria-hidden="true">N</kbd>
           </button>
         {/if}
         {#if !walk && revised.length}
-          <button class="revisit" onclick={() => { menu.close(); revisit(); }}>Revisit {plural(revised.length, 'changed file')}</button>
+          <button class="revisit" onclick={() => { menu.close(); revisit(); }}>{t('review.menu.revisit', counted(revised.length))}</button>
         {/if}
         {#if !walk && !hasNotes && unreadNow.length && (order.length > 3 || scan)}
           <button aria-pressed={scan} onclick={() => { menu.close(); toggleScan(); }}>
-            {scan ? 'Expand unread diffs' : 'Scan file names'}
+            {scan ? t('review.menu.expand') : t('review.menu.scan')}
           </button>
         {/if}
       {/snippet}

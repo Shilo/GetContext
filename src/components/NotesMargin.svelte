@@ -6,7 +6,7 @@
   import { baseName, fromClaude, placeCards, sendHint, sendLabel, targetKey } from '../notes';
   import type { Note, NoteTarget, Route } from '../notes';
   import type { Finding } from '../ai-review';
-  import { plural } from '../review-page';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
 
   let { notes, findings = [], compose, draft, stale, onDraft, route, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
     onKeep, onDismiss, reviewer = "Claude" }: {
@@ -52,6 +52,14 @@
   const label = $derived(sendLabel(route, notes.length));
   const composeKey = $derived(compose ? targetKey(compose) : undefined);
   const lineLabel = (target: NoteTarget) => `${baseName(target.path)}:${target.line}`;
+  /** The line as a card's heading shows it, marked when it is a removed line. */
+  const shownLine = (target: NoteTarget) => target.side === 'deletions'
+    ? t('notes.lineRemoved', { line: lineLabel(target) }) : lineLabel(target);
+  const title = $derived(route.tool === null ? t('notes.titleAgent') : t('notes.title', { tool: route.tool }));
+  const counts = $derived([
+    notes.length ? t('notes.count', { count: notes.length, n: formatNumber(notes.length) }) : '',
+    findings.length ? t('notes.flagged', { count: findings.length, n: formatNumber(findings.length), reviewer }) : '',
+  ].filter(Boolean).join(' · '));
 
   // A new line to write about starts an empty note, with the cursor in it.
   $effect(() => {
@@ -136,22 +144,22 @@
   }
 </script>
 
-<aside class="margin" aria-label={`Notes for ${route.tool}`}>
+<aside class="margin" aria-label={title}>
   <div class="margin-head">
-    <h2>Notes for {route.tool}</h2>
+    <h2>{title}</h2>
     {#if notes.length || findings.length}
-      <span class="count">{[notes.length ? plural(notes.length, 'note') : '', findings.length ? `${findings.length} flagged by ${reviewer}` : ''].filter(Boolean).join(' · ')}</span>
+      <span class="count">{counts}</span>
     {/if}
   </div>
   <div class="notes" bind:this={box} style={`min-height: ${bottom}px`}>
     {#each notes as note (note.id)}
       {@const at = places.get(String(note.id))}
       <div class={['note', { moved: at?.moved }]} data-card={note.id} style={style(String(note.id))} role="group"
-        aria-label={`${fromClaude(note) ? 'Note from an AI review' : 'Your note'} on ${lineLabel(note)}`}
+        aria-label={fromClaude(note) ? t('notes.card.fromAi', { line: lineLabel(note) }) : t('notes.card.yours', { line: lineLabel(note) })}
         onpointerenter={() => onLit(note)} onpointerleave={() => onLit(undefined)}>
         <div class="note-heading">
-          <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />From AI review{/if} <span title={note.path}>{lineLabel(note)}{note.side === 'deletions' ? ' (removed)' : ''}</span></h3>
-          <button class="button remove-note" title="Remove note" aria-label={`Remove the note on ${lineLabel(note)}`} onclick={() => onRemove(note)}><Trash2 aria-hidden="true" /></button>
+          <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />{t('notes.fromAi')}{/if} <span title={note.path}>{shownLine(note)}</span></h3>
+          <button class="button remove-note" title={t('notes.remove')} aria-label={t('notes.removeOn', { line: lineLabel(note) })} onclick={() => onRemove(note)}><Trash2 aria-hidden="true" /></button>
         </div>
         <p>{note.text}</p>
       </div>
@@ -159,28 +167,28 @@
     {#each findings as { finding, target }, index (`${finding.path}\0${finding.line}\0${finding.text}`)}
       {@const at = places.get(`f${index}`)}
       <div class={['note', 'ai', { moved: at?.moved }]} data-card={`f${index}`} style={style(`f${index}`)} role="group"
-        aria-label={`${reviewer} flagged ${lineLabel(target)}`}
+        aria-label={t('notes.finding.label', { reviewer, line: lineLabel(target) })}
         onpointerenter={() => onLit(target)} onpointerleave={() => onLit(undefined)}>
         <h3><Sparkles aria-hidden="true" />{reviewer} <span title={finding.path}>{lineLabel(target)}</span></h3>
         <p>{finding.text}</p>
         <div class="row">
-          <button class="button small" aria-label={`Add ${reviewer}’s finding on ${lineLabel(target)} to your notes`} onclick={() => onKeep?.(finding)}>Add to notes</button>
-          <button class="button small plain" aria-label={`Dismiss ${reviewer}’s finding on ${lineLabel(target)}`} onclick={() => onDismiss?.(finding)}>Dismiss</button>
+          <button class="button small" aria-label={t('notes.finding.keepLabel', { reviewer, line: lineLabel(target) })} onclick={() => onKeep?.(finding)}>{t('notes.finding.keep')}</button>
+          <button class="button small plain" aria-label={t('notes.finding.dismissLabel', { reviewer, line: lineLabel(target) })} onclick={() => onDismiss?.(finding)}>{t('notes.finding.dismiss')}</button>
         </div>
       </div>
     {/each}
     {#if compose}
       {@const at = places.get('compose')}
       <div class={['note', 'compose', { moved: at?.moved }]} data-card="compose" style={style('compose')}>
-        <h3><span title={compose.path}>{lineLabel(compose)}{compose.side === 'deletions' ? ' (removed)' : ''}</span></h3>
-        {#if stale}<p class="warning-text">Changes refreshed. Check this line before adding your note.</p>{/if}
-        <textarea bind:this={field} value={draft} readonly={saving} rows="3" placeholder="What should change here?"
-          aria-label={`Note for ${route.tool} on ${lineLabel(compose)}`} aria-invalid={empty || undefined} onkeydown={keys}
+        <h3><span title={compose.path}>{shownLine(compose)}</span></h3>
+        {#if stale}<p class="warning-text">{t('notes.stale')}</p>{/if}
+        <textarea bind:this={field} value={draft} readonly={saving} rows="3" placeholder={t('notes.placeholder')}
+          aria-label={route.tool === null ? t('notes.composeAgent', { line: lineLabel(compose) }) : t('notes.compose', { tool: route.tool, line: lineLabel(compose) })} aria-invalid={empty || undefined} onkeydown={keys}
           oninput={(event) => { empty = false; onDraft(event.currentTarget.value); }}></textarea>
-        {#if empty}<p class="warning-text" role="status">Type the note first.</p>{/if}
+        {#if empty}<p class="warning-text" role="status">{t('notes.empty')}</p>{/if}
         <div class="row">
-          <button class="button small strong" disabled={saving} onclick={add}>Add note <kbd aria-hidden="true">Enter</kbd></button>
-          <button class="button small plain" disabled={saving} onclick={onCancel}>Cancel</button>
+          <button class="button small strong" disabled={saving} onclick={add}>{t('notes.add')} <kbd aria-hidden="true">Enter</kbd></button>
+          <button class="button small plain" disabled={saving} onclick={onCancel}>{t('notes.cancel')}</button>
         </div>
       </div>
     {/if}
@@ -190,8 +198,8 @@
       <button class="button wide send-notes" disabled={sending || saving} aria-describedby={unsaved ? 'draft-excluded' : undefined} onclick={() => onSend()}>
         {label}
       </button>
-      {#if unsaved}<p id="draft-excluded" role="status">Your draft won’t be copied.</p>{/if}
-      <p>{sendHint(route)} <button class="link" disabled={saving || sending} onclick={showPrompt}>Preview prompt</button></p>
+      {#if unsaved}<p id="draft-excluded" role="status">{t('notes.draftExcluded')}</p>{/if}
+      <p>{sendHint(route)} <button class="link" disabled={saving || sending} onclick={showPrompt}>{t('notes.preview')}</button></p>
     </div>
   {/if}
 </aside>
@@ -199,11 +207,11 @@
 <dialog bind:this={dialog} class="popover step-dialog prompt-dialog" aria-labelledby="prompt-heading"
   onclick={(event) => { if (event.target === dialog) dialog.close(); }}>
   <div class="step-form">
-    <h2 id="prompt-heading">Prompt to copy for {route.tool}</h2>
-    <p>Paste this into the right conversation. The app won’t send it for you.</p>
+    <h2 id="prompt-heading">{route.tool === null ? t('notes.promptTitleAgent') : t('notes.promptTitle', { tool: route.tool })}</h2>
+    <p>{t('notes.promptText')}</p>
     <pre class="prompt" tabindex="-1">{preview?.text}</pre>
     <footer>
-      <button class="button" onclick={() => dialog.close()}>Close</button>
+      <button class="button" onclick={() => dialog.close()}>{t('notes.close')}</button>
       <button class="button primary" disabled={sending} onclick={sendFromPrompt}>{sendLabel(route, preview?.notes.length ?? 0)}</button>
     </footer>
   </div>

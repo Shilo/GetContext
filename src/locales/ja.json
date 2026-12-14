@@ -1,0 +1,1179 @@
+{
+  "app": {
+    "notesReadFailed": "メモを読み込めませんでした。{error}",
+    "mainFolder": "メインフォルダー",
+    "folderNamed": "フォルダー{folder}",
+    "settingSaveFailed": "設定を保存できませんでした。{error}",
+    "workspaceLoadFailed": "保存したワークスペースを読み込めませんでした。{error}",
+    "liveUpdatesUnavailable": "ライブ更新を利用できません。{error}",
+    "repositoryListFailed": "リポジトリ一覧を更新できませんでした。{error}",
+    "scanIncomplete": "スキャンが完了しませんでした。",
+    "addFolderFailed": "フォルダーを追加できませんでした。{error}",
+    "removeFolderFailed": "クライアントからフォルダーを削除できませんでした。{error}",
+    "reviewMarksFailed": "レビューマークを更新できませんでした。変更を再読み込みしてやり直してください。",
+    "checkoutRemoved": "このチェックアウトは削除されました。別のチェックアウトを選んでください。",
+    "titleBarFailed": "タイトルバーを変更できませんでした。",
+    "visibilityFailed": "リポジトリの表示設定を更新できませんでした。{error}",
+    "pathCopied": "チェックアウトのパスをコピーしました。",
+    "elsewhere": "{destination} — {message}",
+    "pushed": "コミットをプッシュしました。",
+    "fetched": "アップストリームをフェッチしました。",
+    "updated": "チェックアウトを更新しました。",
+    "cleanupTitle": "プロジェクト全体の空き容量を確保",
+    "cleanup": "クリーンアップ",
+    "settings": "設定",
+    "switchCheckoutTitle": "チェックアウトを切り替え · {path}",
+    "inQualifier": "（{qualifier}内）",
+    "noBranch": "ブランチなし",
+    "push": "プッシュ{n}",
+    "pull": "プル{n}",
+    "openIn": "アプリで開く",
+    "workspace": "ワークスペース",
+    "workspaceContent": "ワークスペースの内容",
+    "showWorkLabel": "最近の作業を表示、レビュー待ち{n}件",
+    "showWorkNotesLabel": {
+      "other": "最近の作業を表示、レビュー待ち{n}件、共有するメモ{count}件"
+    },
+    "showWorkTitle": "最近の作業を表示 (Ctrl+\\)",
+    "work": "作業",
+    "notes": {
+      "other": "メモ{count}件"
+    },
+    "back": "戻る",
+    "openingCleanup": "空き容量の確保を開いています…",
+    "cleanupFailed": "空き容量の確保を開けませんでした。アプリを開き直してやり直してください。",
+    "changesFailed": "変更を読み込めませんでした",
+    "tryAgain": "再試行",
+    "readingChanges": "変更を読み込んでいます…",
+    "findingRepositories": "リポジトリを探しています…",
+    "scanIssues": "スキャンの問題を確認",
+    "dismiss": "メッセージを閉じる",
+    "empty": {
+      "desktopTitle": "デスクトップアプリを開く",
+      "desktopText": "ローカルリポジトリは、お使いのコンピューターのGetContextから利用できます。",
+      "openingTitle": "ワークスペースを開いています",
+      "openingText": "保存したリポジトリを読み込んでいます…",
+      "failedTitle": "ワークスペースを開けませんでした",
+      "findingTitle": "リポジトリを探しています",
+      "findingText": "見つかったリポジトリから順に表示されます。",
+      "noneTitle": "Gitのチェックアウトが見つかりません",
+      "startTitle": "リポジトリを探す",
+      "noneText": "別のフォルダーを選ぶか、設定でスキャン対象のフォルダーを確認してください。",
+      "openingPicker": "選択画面を開いています…",
+      "addFolder": "フォルダーを追加",
+      "addFolderHelp": "親フォルダー内のローカルプロジェクトとリンクされたワークツリーを探します。",
+      "clone": "リポジトリをクローン",
+      "cloneHelp": "GitのURLからプロジェクトをダウンロードします。"
+    }
+  },
+  "settings": {
+    "storage": "ストレージ",
+    "storageHint": "ビルドファイル、ワークツリー、ローカルブランチ",
+    "freeUpSpace": "空き容量の確保",
+    "hiddenRepositories": "非表示のリポジトリ",
+    "showRepository": "リポジトリを表示",
+    "appearance": "外観",
+    "language": "言語",
+    "languageAutomatic": "自動",
+    "theme": "テーマ",
+    "themeSystem": "システム",
+    "themeLight": "ライト",
+    "themeDark": "ダーク",
+    "colorblind": "色覚に配慮した差分の色",
+    "windowsTitleBar": "Windowsのタイトルバーを使う",
+    "repositoryFolders": "リポジトリのフォルダー",
+    "addFolder": "フォルダーを追加",
+    "clonedRepository": "クローンしたリポジトリ",
+    "scanning": "スキャンしています…",
+    "retryScan": "スキャンを再試行",
+    "removeFolderLabel": "フォルダー{path}をクライアントから削除",
+    "removeFolder": "削除",
+    "noFolders": "親フォルダーを追加すると、その中のGitリポジトリを検出します。"
+  },
+  "commands": {
+    "label": "コマンド",
+    "title": "コマンド (Ctrl+K)",
+    "search": "コマンドを検索",
+    "none": "使えるコマンドはありません。",
+    "switchCheckout": "チェックアウトを切り替え",
+    "previousCheckout": "前のチェックアウト",
+    "nextReview": "次にレビューするフォルダー",
+    "addFolder": "フォルダーを追加",
+    "cloneRepository": "リポジトリをクローン",
+    "hideRepository": "現在のリポジトリを非表示",
+    "refreshChanges": "変更を再読み込み",
+    "compare": "ブランチと比較",
+    "fetch": "フェッチ",
+    "openIn": "アプリで開く",
+    "hideSidebar": "サイドバーを隠す",
+    "showSidebar": "サイドバーを表示",
+    "settings": "設定",
+    "freeUpSpace": "空き容量の確保"
+  },
+  "handoff": {
+    "copyPath": "チェックアウトのパスをコピー",
+    "copyPathFor": "{tool}用にチェックアウトのパスをコピー",
+    "explorer": "エクスプローラー",
+    "terminal": "ターミナル",
+    "pathLabel": "チェックアウトのパス"
+  },
+  "work": {
+    "title": "最近の作業",
+    "hideSidebar": "サイドバーを隠す",
+    "hideSidebarShortcut": "サイドバーを隠す (Ctrl+\\)",
+    "searchAll": "すべてのリポジトリを検索…",
+    "ago": {
+      "now": "たった今",
+      "minutes": {
+        "other": "{count}分前"
+      },
+      "hours": {
+        "other": "{count}時間前"
+      },
+      "yesterday": "昨日",
+      "days": {
+        "other": "{count}日前"
+      },
+      "weeks": {
+        "other": "{count}週間前"
+      },
+      "months": {
+        "other": "{count}か月前"
+      }
+    },
+    "fileAndMore": {
+      "other": "{file}ほか{count}件"
+    },
+    "noBranchHead": "ブランチなし · {head}",
+    "toReviewCount": {
+      "other": "レビュー待ち{count}件"
+    },
+    "uncommittedCount": {
+      "other": "未コミット{count}件"
+    },
+    "nothingToReview": "レビューするものはありません",
+    "repositoryIn": "{name}（{folder}内）",
+    "notes": {
+      "other": "メモ{count}件"
+    },
+    "draftNote": "下書きのメモ",
+    "filesChangedRecently": "最近ファイルが変更されました",
+    "noBranch": "ブランチなし",
+    "justChanged": "変更直後",
+    "changedSinceReview": {
+      "other": "レビュー後に変更{count}件"
+    },
+    "filterFolders": "フォルダーを絞り込み",
+    "toReview": "レビュー待ち",
+    "toReviewHint": {
+      "other": "直近{count}日間に未読の変更があるフォルダー"
+    },
+    "uncommitted": "未コミット",
+    "uncommittedHint": "未コミットの変更があるすべてのフォルダー（レビュー後も含む）",
+    "filterLabel": "最近のフォルダーを絞り込み",
+    "filterPlaceholder": "プロジェクト、フォルダー、ツールで絞り込み",
+    "matchingFolders": {
+      "other": "一致するフォルダー{n}件"
+    },
+    "allDates": "フォルダー · 全期間",
+    "lastDays": {
+      "other": "フォルダー · 直近{count}日間"
+    },
+    "localFiles": "ローカルファイル",
+    "unreadFiles": "未読ファイル",
+    "paused": "クリーンアップを終えると最近の作業が再開します。",
+    "checkingFolders": "フォルダーを確認しています…",
+    "partial": {
+      "other": "一部の結果 · {n}個のフォルダーを利用できません"
+    },
+    "retry": "再試行",
+    "noMatches": "この一覧に一致するフォルダーはありません。",
+    "checkingYourFolders": "フォルダーを確認しています…",
+    "noUncommitted": "未コミットの変更は見つかりませんでした。",
+    "nothingRecent": {
+      "other": "直近{count}日間にレビューするものはありません。"
+    },
+    "seeUncommitted": "未コミットのファイルを見る",
+    "notesToShare": "共有するメモ",
+    "inFolder": "{folder}内",
+    "openMainLabel": "{name} · メインフォルダーを開く · {branch}",
+    "openMainLabelIn": "{name}（{folder}内） · メインフォルダーを開く · {branch}",
+    "openMainTitle": "メインフォルダーを開く · {path}",
+    "showFewer": "表示を減らす",
+    "more": {
+      "other": "ほか{n}件"
+    }
+  },
+  "checkouts": {
+    "detached": "デタッチ · {head}",
+    "noCommits": "コミットなし"
+  },
+  "picker": {
+    "title": "チェックアウトを切り替え",
+    "back": "チェックアウトに戻る",
+    "browse": "リポジトリを参照",
+    "commands": "コマンド",
+    "search": "すべてのチェックアウトを検索",
+    "searchHint": "Gitのブランチを変えずにフォルダーを開きます",
+    "repositories": "リポジトリ",
+    "matching": "一致するチェックアウト",
+    "checkouts": "チェックアウト",
+    "unavailable": "利用不可",
+    "noRepositories": "参照できるリポジトリはありません。",
+    "filesChanged": "ファイルが変更されたばかりです",
+    "mainCheckout": "メインのチェックアウト",
+    "help": "フォルダーを開いてレビューします。Gitのブランチは変わりません。",
+    "noMatches": "一致するチェックアウトはありません。"
+  },
+  "clone": {
+    "title": "リポジトリをクローン",
+    "remote": "リポジトリのURL",
+    "remotePlaceholder": "https://host/owner/repository.git",
+    "parent": "親フォルダー",
+    "browse": "参照…",
+    "name": "リポジトリのフォルダー名",
+    "destination": "保存先",
+    "destinationHint": "親フォルダーを選び、フォルダー名を入力してください。",
+    "cancel": "キャンセル",
+    "submit": "クローン",
+    "cloning": "リポジトリをクローンしています…",
+    "finishing": "チェックアウトを準備しています…",
+    "cloned": "リポジトリをクローンしました",
+    "unlisted": "クローンはディスク上にあります。「フォルダーを追加」でこのチェックアウトをアプリで開いてください。",
+    "downloadedAt": "ダウンロードしたチェックアウトの保存先：{path}\\checkout。「フォルダーを追加」でそこから開いてください。",
+    "incompleteAt": "不完全なクローンが残っている可能性があります：{path}。削除する前にエクスプローラーで確認してください。",
+    "interrupted": "クローンが中断されました。再試行する前に保存先フォルダーを確認してください。",
+    "pickerFailed": "フォルダーの選択画面を開けませんでした。親フォルダーのパスをここに入力してください。",
+    "open": "リポジトリを開く",
+    "retry": "編集して再試行",
+    "dismiss": "クローンのメッセージを閉じる",
+    "errors": {
+      "remote": "GitリポジトリのHTTPS、SSH、またはローカルファイルのURLを入力してください。サインインにはGitの認証情報ヘルパーを使います。",
+      "parent": "お使いのコンピューター上の既存のフォルダーを選んでください。",
+      "name": "255文字以内でWindowsのフォルダー名を入力してください。",
+      "destinationExists": "この保存先にはすでにファイルかフォルダーがあります。別の名前か親フォルダーを選んでください。",
+      "destinationUnavailable": "この場所に書き込めませんでした。書き込み可能なフォルダーを選んでください。",
+      "pathTooLong": "GitがWindowsのパス長の上限に達しました。短い親フォルダーかフォルダー名を試してください。",
+      "authentication": "Gitがサインインできませんでした。アクセス権と、Gitの認証情報ヘルパーまたはSSHエージェントを確認してから再試行してください。",
+      "hostKey": "SSHがサーバーを検証できませんでした。Gitプロバイダーでホストキーを確認してから再試行してください。",
+      "connection": "Gitがリポジトリに接続できませんでした。URL、アクセス権、接続を確認してください。",
+      "timedOut": "Gitは15分で停止しました。再試行する前に接続を確認してください。",
+      "gitFailed": "Gitがクローンを完了できませんでした。再試行する前にURL、ディスクの空き容量、Gitの設定を確認してください。",
+      "moveFailed": "Gitはリポジトリをダウンロードしましたが、Windowsが保存先に移動できませんでした。"
+    }
+  },
+  "window": {
+    "controls": "ウィンドウの操作",
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "元のサイズに戻す",
+    "close": "閉じる",
+    "stateFailed": "ウィンドウの状態を変更できませんでした。"
+  },
+  "compare": {
+    "back": "変更",
+    "title": "ブランチの比較",
+    "finding": "ブランチを探しています…",
+    "base": "比較の基準",
+    "chooseBase": "基準のブランチを選択",
+    "branchesFailed": "ブランチを読み込めませんでした。",
+    "comparing": "ブランチを比較しています…",
+    "changedFiles": "変更されたファイル",
+    "noDifferences": "コミット済みの違いはありません。",
+    "readingDiff": "差分を読み込んでいます…",
+    "diffFailed": "この差分を読み込めませんでした。",
+    "compareFailed": "これらのブランチを比較できませんでした。",
+    "choose": "比較するブランチを選択"
+  },
+  "review": {
+    "tab": "レビュー",
+    "tabs": {
+      "label": "レビューの表示",
+      "findTitle": "変更されたファイルを探す · {current} · Nで次の未読へ",
+      "unread": {
+        "other": "未読{n}"
+      },
+      "reviewed": "レビュー済み",
+      "changed": {
+        "other": "変更{n}"
+      },
+      "files": {
+        "other": "{n}ファイル"
+      },
+      "help": "Enterまたは下矢印キーで変更ファイルの一覧を開きます。Nで次の未読ファイルへ移動します。"
+    },
+    "refreshChanges": "変更を再読み込み",
+    "unavailable": {
+      "title": "チェックアウトを利用できません",
+      "text": "フォルダーを再接続するか、別のチェックアウトを選んでください。"
+    },
+    "responseIncomplete": "レビューの応答が不完全です。",
+    "metadataIncomplete": "レビューのメタデータが不完全です。",
+    "section": {
+      "uncommitted": "未コミット",
+      "files": {
+        "other": "{n}ファイル"
+      },
+      "filesGenerated": {
+        "other": "{n}ファイル · 生成{generated}"
+      },
+      "earlier": "以前のコミット",
+      "earlierSub": "マージされたもの、または一覧のコミットより古いもの",
+      "noSubject": "（件名なし）",
+      "committedJustNow": "たった今コミット",
+      "committedMinutes": {
+        "other": "{n}分前にコミット"
+      },
+      "committedHours": {
+        "other": "{n}時間前にコミット"
+      },
+      "committedYesterday": "昨日コミット",
+      "committedDays": {
+        "other": "{n}日前にコミット"
+      },
+      "reviewed": {
+        "other": "{n}ファイルをレビュー済み"
+      }
+    },
+    "chip": {
+      "overview": "概要",
+      "reviewed": "{name} · レビュー済み",
+      "current": "概要 · {name}"
+    },
+    "done": {
+      "one": "ファイルをレビューしました",
+      "both": "両方のファイルをレビューしました",
+      "all": {
+        "other": "{n}ファイルすべてをレビューしました"
+      },
+      "uncommitted": {
+        "other": "{n}ファイルがまだ未コミットです。"
+      },
+      "comparedWith": "未コミットのファイルはありません。比較対象：{base}",
+      "clean": "未コミットのファイルはありません。",
+      "feedback": "フィードバックをコピーできます"
+    },
+    "markUnreadable": "このバージョンのファイルを読み込めなかったため、マークしませんでした。",
+    "markFailed": "レビューマークを保存できませんでした。",
+    "ai": {
+      "reviewer": "AI",
+      "stopped": "停止しました。何も変更されていません。",
+      "unfinished": "{tool}がレビューを完了できませんでした。",
+      "omitted": {
+        "other": "サイズの都合で{n}件のパッチを省略しました。{reviewer}はチェックアウト内のそれらのファイルを読めます。"
+      },
+      "failed": "{tool}が応答できませんでした。{error}"
+    },
+    "menu": {
+      "generatedFiles": "生成ファイル",
+      "label": "このレビューのファイル",
+      "openUnread": "未読を開く",
+      "nextUnread": "次の未読",
+      "revisit": {
+        "other": "変更された{n}ファイルを見直す"
+      },
+      "expand": "未読の差分を展開",
+      "scan": "ファイル名を一覧"
+    },
+    "empty": {
+      "notesTitle": "このレビューに残っている変更はありません",
+      "notesText": "フィードバックをコピーする前に、ファイルと行の参照を確認してください。",
+      "baseTitle": "{base}との差分はありません",
+      "baseText": "このフォルダーは基準のブランチと一致しています。エージェントの新しい作業はここに表示されます。",
+      "title": "新しいものはありません",
+      "text": "このフォルダーの新しいコミットと未コミットのファイルがここに表示されます。"
+    },
+    "noteTip": "行をタップしてメモを追加",
+    "generated": {
+      "title": "ロックファイルと生成ファイルは折りたたまれ、レビュー対象のファイルに数えられません",
+      "count": {
+        "other": "生成ファイル{n}件"
+      }
+    },
+    "walk": {
+      "title": "{reviewer}による読む順番",
+      "text": {
+        "other": "{n}ファイルを読む順番に並べています。依存先のファイルが先に来ます。すべてのファイルはページに残っています。"
+      },
+      "back": "コミット順に戻す",
+      "rest": {
+        "other": "{reviewer}が配置しなかったファイルです（{n}件）。これらも変更の一部です。"
+      }
+    },
+    "truncated": "最新のコミットだけを表示しています。古いコミットのファイルは「以前のコミット」にあります。",
+    "nextReview": "次のレビュー",
+    "refresh": {
+      "files": {
+        "other": "{n}ファイルを更新しました"
+      },
+      "changes": "変更を更新しました"
+    },
+    "changedSinceReview": "レビュー後に変更",
+    "outline": {
+      "title": "変更されたファイル",
+      "comparedWith": "比較対象：{base}",
+      "local": "ローカルの編集と最近のコミット",
+      "progress": "レビューの進捗",
+      "reviewed": "{total}件中{reviewed}件をレビュー済み",
+      "reviewedGenerated": "{total}件中{reviewed}件をレビュー済み · 生成{generated}",
+      "generatedOnly": "生成ファイルのみ",
+      "filter": "ファイルを絞り込み",
+      "find": "変更されたファイルを探す",
+      "unreadOnly": "未読のみ",
+      "generated": "生成",
+      "reviewedMark": "レビュー済み",
+      "status": {
+        "added": "新規",
+        "modified": "変更",
+        "deleted": "削除",
+        "renamed": "名前変更",
+        "copied": "コピー",
+        "conflict": "競合"
+      },
+      "noMatch": "一致するファイルはありません",
+      "stepHint": "ファイル間を移動"
+    },
+    "file": {
+      "kind": {
+        "added": "新規ファイル",
+        "modified": "変更",
+        "deleted": "削除",
+        "renamed": "名前変更",
+        "copied": "コピー",
+        "conflict": "競合"
+      },
+      "fold": "このファイルを折りたたむ",
+      "unfold": "このファイルを展開",
+      "changedShort": "変更あり",
+      "copyPrompt": "プロンプトとしてコピー",
+      "copyPromptFor": "{name}をプロンプトとしてコピー",
+      "onlyNewTitle": "既読の行を隠す",
+      "showWhole": "変更全体を表示",
+      "showOnlyNew": "新しい部分だけを表示",
+      "showAll": "すべて表示",
+      "onlyNew": "新規のみ",
+      "beforeBaseline": "アプリがレビューマークを記録し始める前のコミットのため、レビュー済みとして扱います",
+      "unmarkLabel": "{name}はレビュー済みです。未レビューに戻す",
+      "markLabel": "{name}をレビュー済みにする",
+      "reviewed": "レビュー済み",
+      "mark": "レビュー済みにする",
+      "onlyNewNote": "このファイルをレビューした後の変更だけを表示しています。",
+      "conflict": "このファイルにはマージの競合があります。",
+      "conflictHelp": "エディターかエージェントのツールで解決してください。",
+      "diffFailed": "差分を開けませんでした。",
+      "retry": "再試行",
+      "reading": "差分を読み込んでいます…",
+      "imageAlt": "{path}の現在のバージョン",
+      "lfs": "Git LFSファイルです。",
+      "binary": "バイナリファイルが変更されました。",
+      "large": "この差分はプレビューの上限を超えています。ファイル全体はエディターでフォルダーを開いて確認してください。",
+      "lineEndings": "改行コードだけが変更されました。",
+      "noText": "表示するテキストの変更はありません。",
+      "cantCompare": "このファイルは行単位で比較できません。",
+      "reviewedUnreadable": "レビューしたバージョンを読み込めませんでした。",
+      "contextCopied": "レビューのコンテキストをコピーしました。",
+      "clipboardFailed": "クリップボードにアクセスできませんでした。"
+    }
+  },
+  "history": {
+    "tab": "履歴",
+    "unavailable": "コミット履歴を利用できません",
+    "status": {
+      "added": "追加",
+      "modified": "変更",
+      "deleted": "削除",
+      "renamed": "名前変更",
+      "copied": "コピー",
+      "typeChanged": "種類変更",
+      "unmerged": "未マージ"
+    },
+    "unknownDate": "日付不明",
+    "olderFailed": "以前のコミットを読み込めませんでした。",
+    "commits": "コミット",
+    "loading": "コミットを読み込んでいます…",
+    "noSubject": "（件名なし）",
+    "empty": "まだコミットはありません。",
+    "loadingOlder": "以前のコミットを読み込んでいます…",
+    "loadOlder": "以前のコミットを読み込む",
+    "details": "コミットの詳細",
+    "loadingFiles": "変更されたファイルを読み込んでいます…",
+    "changedFiles": {
+      "other": "変更されたファイル{n}件"
+    },
+    "base": "基準{commit}",
+    "baseEmpty": "基準 · 空のツリー",
+    "changedFilesLabel": "変更されたファイル",
+    "patch": "コミットのパッチ",
+    "loadingPatch": "パッチを読み込んでいます…",
+    "tooLarge": "このパッチは大きすぎてプレビューできません。",
+    "binary": "バイナリファイルが変更されました。",
+    "lineEndings": "改行コードだけが変更されました。",
+    "noText": "テキストの変更はありません。",
+    "patchFailed": "パッチを読み込めませんでした。",
+    "filesFailed": "変更されたファイルを読み込めませんでした。",
+    "failed": "コミット履歴を読み込めませんでした。",
+    "viewed": "確認済み",
+    "viewedFailed": "確認済みの状態を保存できませんでした。"
+  },
+  "files": {
+    "tab": "リポジトリを参照",
+    "tabTitle": "リポジトリ内のすべてのファイルを参照",
+    "unavailable": "ファイルブラウザーを利用できません",
+    "ref": {
+      "tag": "タグ · {name}",
+      "remote": "リモート · {name}"
+    },
+    "size": {
+      "b": "{n} B",
+      "kib": "{n} KiB",
+      "mib": "{n} MiB",
+      "gib": "{n} GiB",
+      "tib": "{n} TiB",
+      "pib": "{n} PiB"
+    },
+    "endings": {
+      "none": "改行なし",
+      "lf": "LF",
+      "crlf": "CRLF",
+      "mixed": "改行コードが混在"
+    },
+    "revision": "ファイルのリビジョン",
+    "otherRef": "他のrefまたはコミット…",
+    "refInput": "refまたはコミットハッシュ",
+    "go": "移動",
+    "refNote": "一覧にないrefを開くには「他のrefまたはコミット」を使います。",
+    "loadingFolder": "フォルダーを読み込んでいます…",
+    "emptyFolder": "空のフォルダーです。",
+    "folderFailed": "このフォルダーを読み込めませんでした。",
+    "retryFolder": "フォルダーを再試行",
+    "tree": "ファイルツリー",
+    "refsFailed": "refを一覧できませんでした。",
+    "loading": "ファイルを読み込んでいます…",
+    "noCommits": "このリビジョンにコミットはありません。",
+    "noFiles": "このコミットにはファイルがありません。",
+    "treeFailed": "ファイルツリーを読み込めませんでした。",
+    "preview": "ファイルのプレビュー",
+    "path": "ファイルのパス",
+    "root": "ルート",
+    "symlink": "シンボリックリンク",
+    "submodule": "サブモジュール（{oid}）",
+    "loadingFile": "ファイルを読み込んでいます…",
+    "tooLarge": "このファイルは大きすぎてプレビューできません（{size}）。",
+    "lfs": "Git LFSポインター · {size}のオブジェクト",
+    "imageUnavailable": "画像をプレビューできません（{size}）。",
+    "binary": "バイナリファイル · {size}",
+    "empty": "空のファイルです。",
+    "failed": "ファイルを読み込めませんでした。",
+    "select": "ファイルを選ぶとプレビューが表示されます。"
+  },
+  "notes": {
+    "send": {
+      "copy": {
+        "other": "メモ{n}件をコピー"
+      },
+      "copyAndOpen": {
+        "other": "メモ{n}件をコピーして{tool}を開く"
+      },
+      "copyFor": {
+        "other": "{tool}用にメモ{n}件をコピー"
+      }
+    },
+    "hint": {
+      "tool": "{tool}のチャットに貼り付けてください。",
+      "agent": "エージェントのチャットに貼り付けてください。"
+    },
+    "sent": {
+      "tool": {
+        "other": "メモ{n}件をコピーしました。{tool}のチャットに貼り付けてください。"
+      },
+      "agent": {
+        "other": "メモ{n}件をコピーしました。エージェントのチャットに貼り付けてください。"
+      },
+      "error": {
+        "other": "メモ{n}件をコピーしました。{error}"
+      }
+    },
+    "keptForRetry": "{message}再試行できるようメモは残してあります。",
+    "keptInReview": "{message}メモはレビューに残っています。",
+    "finishDraft": "別の行を選ぶ前に、今のメモを追加するかキャンセルしてください。",
+    "saveFailed": "メモを保存できませんでした。{error}",
+    "removeFailed": "メモを削除できませんでした。",
+    "changed": "メモが変更されました。プロンプトをもう一度確認してください。",
+    "copyFailed": "メモをコピーできませんでした。メモは残っています。",
+    "keepFailed": "メモに追加できませんでした。{error}",
+    "title": "{tool}へのメモ",
+    "titleAgent": "エージェントへのメモ",
+    "count": {
+      "other": "メモ{n}件"
+    },
+    "flagged": {
+      "other": "{reviewer}の指摘{n}件"
+    },
+    "lineRemoved": "{line}（削除済み）",
+    "card": {
+      "fromAi": "{line}へのAIレビューのメモ",
+      "yours": "{line}へのあなたのメモ"
+    },
+    "fromAi": "AIレビューから",
+    "remove": "メモを削除",
+    "removeOn": "{line}のメモを削除",
+    "finding": {
+      "label": "{reviewer}が{line}を指摘",
+      "keepLabel": "{line}への{reviewer}の指摘をメモに追加",
+      "keep": "メモに追加",
+      "dismissLabel": "{line}への{reviewer}の指摘を却下",
+      "dismiss": "却下"
+    },
+    "stale": "変更が再読み込みされました。メモを追加する前にこの行を確認してください。",
+    "placeholder": "ここで何を変えるべきですか？",
+    "compose": "{line}への{tool}宛てのメモ",
+    "composeAgent": "{line}へのエージェント宛てのメモ",
+    "empty": "先にメモを入力してください。",
+    "add": "メモを追加",
+    "cancel": "キャンセル",
+    "draftExcluded": "下書きはコピーされません。",
+    "preview": "プロンプトをプレビュー",
+    "promptTitle": "{tool}用にコピーするプロンプト",
+    "promptTitleAgent": "エージェント用にコピーするプロンプト",
+    "promptText": "適切な会話に貼り付けてください。アプリが代わりに送信することはありません。",
+    "close": "閉じる"
+  },
+  "diff": {
+    "state": {
+      "loading": "差分を読み込んでいます…",
+      "empty": "テキストの変更はありません。",
+      "binary": "このファイルにはバイナリデータが含まれています。",
+      "large": "この差分は大きすぎて表示できません。",
+      "error": "差分を読み込めませんでした。"
+    },
+    "mark": {
+      "add": "メモを追加",
+      "note": "あなたのメモ",
+      "kept": "AIレビューから",
+      "flag": "AIの指摘"
+    },
+    "copied": "行をコピーしました",
+    "copyFailed": "行をコピーできませんでした",
+    "cursor": "{line}行目。{code} Enterでメモを追加します。",
+    "cursorRemoved": "{line}行目（削除）。{code} Enterでメモを追加します。",
+    "region": "{path}の差分",
+    "patch": "Gitパッチ",
+    "linesWithNotes": "差分の行。矢印キーで行を移動し、Enterでメモを追加します。Ctrl+Fで検索します。",
+    "lines": "差分の行。CtrlまたはCommand+Fで検索します。",
+    "copyLines": "行をコピー",
+    "find": "差分内を検索",
+    "findIn": "{name}内を検索",
+    "unified": "統合表示の差分",
+    "split": "左右分割の差分"
+  },
+  "next": {
+    "enablePullRequests": "ここからプルリクエストを作成するには、GitHub CLIをインストールして「gh auth login」を一度実行してください。",
+    "finishOperation": "先にエージェントかターミナルで{operation}を完了してください",
+    "resolveConflicts": "先に競合を解決してください",
+    "noBranchCommit": "このフォルダーはブランチ上にないため、ここではコミットできません",
+    "noBranch": "このフォルダーはブランチ上にありません。",
+    "publishCanceled": "公開をキャンセルしました。",
+    "writerChanged": "チェックアウトまたは作成者が変わりました。コミットする前にファイルを確認してください。",
+    "writingMessage": "メッセージを作成しています…",
+    "committing": "コミットしています…",
+    "pushing": "プッシュしています…",
+    "writingPullRequest": "タイトルと説明を作成しています…",
+    "openingPullRequest": "プルリクエストを作成しています…",
+    "saving": "保存しています…",
+    "stoppedCommit": "停止しました。何もコミットされていません。",
+    "failedCommit": "{error}何もコミットされていません。",
+    "pushed": {
+      "other": "{n}件のコミットをプッシュしました。"
+    },
+    "stoppedPublish": "停止しました。何も公開されていません。",
+    "branchChangedCheck": "テキストの作成中にブランチが変わりました。プルリクエストを作成する前に確認してください。",
+    "failedPublish": "{error}何も公開されていません。",
+    "stoppedUnchanged": "停止しました。タイトルと説明は変更されていません。",
+    "draftFailed": "{tool}が下書きを作成できませんでした。もう一度試せます。",
+    "branchChangedUnchanged": "テキストの作成中にブランチが変わりました。タイトルと説明は変更されていません。",
+    "targetChanged": "公開前にブランチまたは基準が変わりました。何も公開されていません。",
+    "stop": "停止",
+    "filesChanged": "ファイルが変更されたばかりです",
+    "skipWaitHint": "次の保存かチェックアウトの切り替えまでコミットのオプションを表示します",
+    "skipWait": "待たずに続ける",
+    "chooseVersions": "コミットする前に、ステージ済みと作業中のバージョンのどちらにするか選んでください。",
+    "commitToolWrites": "{tool}がメッセージを書きます。後から編集や取り消しができます。",
+    "checkVersions": "バージョンを確認…",
+    "commitAll": {
+      "other": "{n}ファイルすべてをコミット"
+    },
+    "commitOptions": "コミットのオプション",
+    "commitOptionsHint": "ファイルを選ぶ、メッセージを書く、またはコミットしてプッシュ",
+    "notReviewed": {
+      "other": "未レビューのファイル{n}件"
+    },
+    "pushesToolWrites": {
+      "other": "{n}件のコミットをプッシュします。タイトルと説明は{tool}が書きます。"
+    },
+    "pushesYouWrite": {
+      "other": "{n}件のコミットをプッシュします。タイトルと説明はあなたが書きます。"
+    },
+    "toolWritesPullRequest": "タイトルと説明は{tool}が書きます。",
+    "youWritePullRequest": "タイトルと説明はあなたが書きます。",
+    "openPullRequest": "プルリクエストを作成",
+    "otherWays": "その他の方法",
+    "pushHint": "このブランチをリモートにプッシュします",
+    "pushCommits": {
+      "other": "{n}件のコミットをプッシュ"
+    },
+    "aboutPullRequests": "プルリクエストについて",
+    "prStatus": "PR #{number} · {checks}",
+    "prStatusDraft": "PR #{number}（下書き） · {checks}",
+    "openOnGitHub": "GitHubで開く",
+    "pullRequest": "プルリクエスト",
+    "prOpened": "PR #{number}「{title}」を作成しました。",
+    "prUpdated": "PR #{number}「{title}」を更新しました。",
+    "draftedBy": "{tool}が下書きしました。",
+    "editPullRequest": "タイトルと説明を編集",
+    "dismissPullRequest": "プルリクエストのメッセージを閉じる",
+    "chooseFiles": "コミットするファイルを選ぶ…",
+    "writeMessageMyself": "メッセージを自分で書く…",
+    "checkVersionsAndPush": "バージョンを確認してプッシュ…",
+    "commitAndPush": "コミットしてプッシュ",
+    "versionsDiffer": "ステージ済みと作業中のバージョンが異なります。下書きの前に、含めるバージョンを確認してください。",
+    "commitToolHint": "メインボタンを使うと、{tool}がすべてのファイルのメッセージを書きます。",
+    "pushOnly": "プッシュのみ",
+    "writePullRequestMyself": "タイトルと説明を自分で書く…",
+    "mainButtonPushes": "メインボタンはブランチをプッシュし、ghで{base}へのプルリクエストを作成します。",
+    "mainButtonOpens": "メインボタンはghで{base}へのプルリクエストを作成します。",
+    "writesIt": "{tool}が書きます",
+    "notice": "アプリは{tool}に、コミットなら選択したパッチを、プルリクエストならブランチのコミットの件名を渡します。送信先：{recipient}。料金：{billing}。",
+    "noticeModel": "アプリは{tool}に、コミットなら選択したパッチを、プルリクエストならブランチのコミットの件名を渡します。送信先：{recipient}（{model}）。料金：{billing}。",
+    "noticeSettings": "別の作成者を選ぶか、この機能をオフにするには、設定 › AI を開いてください。",
+    "cancel": "キャンセル",
+    "continue": "続行",
+    "publishHeading": "{branch}を公開してアップストリームを設定しますか？",
+    "publishBody": "アプリはこのブランチをプッシュし、アップストリームをこのリポジトリのローカルのGit設定に保存します。以降のプッシュとプルはそのアップストリームを使います。",
+    "publish": "公開してアップストリームを設定",
+    "formHeading": "{base}へのプルリクエストを作成",
+    "editHeading": "プルリクエストを編集",
+    "formHint": "アプリは{branch}をプッシュし、ghでプルリクエストを作成します。",
+    "titleLabel": "タイトル",
+    "descriptionLabel": "説明",
+    "generatePullRequest": "タイトルと説明を生成",
+    "save": "保存"
+  },
+  "commit": {
+    "indexNeedsReview": "コミット{oid}をローカルに作成しました。もう一度コミットする前にステージ済みの変更を確認してください。",
+    "publicationUncertain": "コミット{oid}が作成されている可能性があります。再試行する前に履歴とステージ済みの変更を確認してください。",
+    "reviewIncomplete": "コミットのレビューが不完全です。",
+    "stopUnreached": "作成者に停止を伝えられませんでした。その応答は無視されます。",
+    "generateFailed": "メッセージを生成できませんでした。下に入力してください。",
+    "selectionChanged": "選択したファイルが変わりました。コミットする前に編集したメッセージを確認してください。",
+    "lastCommit": "直前のコミット",
+    "committed": {
+      "other": "{n}ファイルをコミットしました：「{subject}」"
+    },
+    "draftedBy": "{tool}が下書きしました。",
+    "pushed": "プッシュしました。",
+    "notPushed": "プッシュされていません：{error}",
+    "editMessage": "メッセージを編集",
+    "undo": "取り消す",
+    "dismiss": "コミットのメッセージを閉じる",
+    "editHeading": "コミットメッセージを編集",
+    "heading": "変更をコミット",
+    "close": "コミットを閉じる",
+    "rewriteWarning": "保存すると現在のコミットが置き換わります。このアプリの外で共有済みなら、元のメッセージのままにしてください。",
+    "messageLabel": "コミットメッセージ",
+    "chooseVersions": "一部だけステージされた各ファイルについて、ステージ済みのバージョンかディスク上の最新ファイルかを選んでください。",
+    "chooseFiles": {
+      "other": "ファイルを選択 · {n}件選択中"
+    },
+    "filter": "コミットするファイルを絞り込み",
+    "clearSelection": "選択を解除",
+    "selectAll": "すべて選択",
+    "hiddenSelected": {
+      "other": "この絞り込みの外で{n}件選択中"
+    },
+    "versionOf": "{path}のバージョン",
+    "staged": "ステージ済み",
+    "workingFile": "作業中のファイル",
+    "noMatches": "一致するファイルはありません",
+    "writingMessage": "メッセージを作成しています…",
+    "stop": "停止",
+    "generate": "{tool}でメッセージを生成",
+    "draftedByLabel": "{tool}が下書き",
+    "summary": "概要",
+    "description": "説明",
+    "prepared": "準備した変更",
+    "changesToCommit": "コミットする変更",
+    "lastToStaged": "直前のコミット → ステージ済み",
+    "newFileContents": "新しいファイルの内容",
+    "stagedToWorking": "ステージ済み → 作業中のファイル",
+    "lastToWorking": "直前のコミット → 作業中のファイル",
+    "patchFor": "{path}のパッチ",
+    "prepareAgain": "もう一度準備",
+    "reading": "選択した変更を読み込んでいます…",
+    "cancel": "キャンセル",
+    "saving": "保存しています…",
+    "saveMessage": "メッセージを保存",
+    "commitAndPush": "コミットしてプッシュ",
+    "selectFiles": "コミットするファイルを選択",
+    "commitFiles": {
+      "other": "{n}ファイルをコミット"
+    }
+  },
+  "ai": {
+    "desktopOnly": "AIレビューはデスクトップアプリで実行されます。",
+    "tooManyFiles": "1回のレビューにはファイル名が多すぎます。先にいくつかのファイルをレビューしてください。",
+    "flagged": {
+      "other": "{who}の指摘{n}件"
+    },
+    "flaggedNothingElse": "{who}の指摘はほかにありません",
+    "flaggedNothing": "{who}の指摘はありません",
+    "fallbackName": "AI",
+    "reading": {
+      "other": "{who}が{n}ファイルを読んでいます…"
+    },
+    "stop": "停止",
+    "nextFlagged": "{who}が指摘した次の行へ移動",
+    "nothingLeft": "判断が必要なものは残っていません",
+    "moreWays": "{who}にできるその他のこと",
+    "ask": "{who}に依頼",
+    "canHelp": "{who}が手伝えます",
+    "reviewAgain": "もう一度レビュー",
+    "reviewChanges": "変更をレビュー",
+    "lookForIssues": {
+      "other": "未読の{n}ファイルの問題を探す"
+    },
+    "walkAgain": "もう一度説明して",
+    "walk": "順を追って説明して",
+    "walkHint": "{who}がファイルを読む順番に並べ、それぞれの役割を説明します",
+    "canRead": "{tool}はレビューと読む順番の作成中にこのチェックアウトを読めます。",
+    "readsThis": "{tool}が読みます",
+    "notice": "アプリは{tool}に未読ファイルの一覧と、収まる範囲のパッチを渡します。{tool}はこのチェックアウトの他のファイルを読み取り専用で読み、読んだ内容を送信します。送信先：{recipient}。料金：{billing}。",
+    "noticeModel": "アプリは{tool}に未読ファイルの一覧と、収まる範囲のパッチを渡します。{tool}はこのチェックアウトの他のファイルを読み取り専用で読み、読んだ内容を送信します。送信先：{recipient}（{model}）。料金：{billing}。",
+    "noticeSettings": "別のレビュアーを選ぶか、この機能をオフにするには、設定 › AI を開いてください。",
+    "cancel": "キャンセル",
+    "continue": "続行",
+    "keyForAnthropic": "リクエストごとに課金されるClaude Code用。",
+    "keyForOpenAi": "リクエストごとに課金されるCodexまたはOpenAI API用。",
+    "keyForDeepSeek": "DeepSeek API用。",
+    "routeLabel": "{tool}、{billing}",
+    "routeLabelModel": "{tool}（{model}）、{billing}",
+    "sendsTo": "送信先：{recipient}。料金：{billing}。",
+    "sendsToModel": "送信先：{recipient}（{model}）。料金：{billing}。",
+    "openCodeModel": "OpenCodeのモデル",
+    "chooseModel": "モデルを選択",
+    "tryAgain": "再試行",
+    "readingModels": "OpenCodeのモデルを読み込んでいます…",
+    "heading": "AIアシスタンス",
+    "toggle": "AIがコミットメッセージとプルリクエストを書き、依頼に応じてレビューします",
+    "writer": "作成者",
+    "openCodeRoute": "OpenCode（選んだモデルで）",
+    "openAiRoute": "OpenAI API（あなたのOpenAI APIキーで）",
+    "openAiModel": "OpenAIのモデル",
+    "use": "使用",
+    "reviewer": "レビュアー",
+    "scope": "作成者には選択したパッチかコミットの件名が渡されます。レビューではチェックアウト内の他のファイルを読み取り専用で読むことがあります。どちらも依頼したときだけ実行されます。選んだルートが失敗した場合、アプリは停止します。",
+    "apiKeys": "APIキー",
+    "keysKept": "Windows資格情報マネージャーに保存され、アプリのファイルには保存されません。サブスクリプションではツール自体のサインインを使います。",
+    "keySaved": "保存済み。",
+    "keyNotSet": "未設定。",
+    "apiKey": "{name} APIキー",
+    "replaceKey": "キーを置き換える",
+    "pasteKey": "キーを貼り付け",
+    "save": "保存",
+    "removeKey": "{name} APIキーを削除",
+    "remove": "削除"
+  },
+  "cleanup": {
+    "title": "空き容量の確保",
+    "back": "戻る",
+    "historyButton": "クリーンアップ履歴",
+    "finishing": "完了処理中…",
+    "skipBranches": "残りのブランチをスキップ",
+    "stopping": "停止しています…",
+    "stopScan": "スキャンを停止",
+    "scanAgain": "再スキャン",
+    "addFolder": "フォルダーを追加",
+    "checkoutChanged": "開いているチェックアウトが変わりました。何か選ぶ前に再スキャンしてください。",
+    "skippedChecks": {
+      "other": "{n}件のチェックをスキップしました"
+    },
+    "atLeast": "≥ {size}",
+    "detached": "{name} · デタッチ",
+    "commit": "コミット{oid}",
+    "files": {
+      "other": "{n}ファイル"
+    },
+    "errors": {
+      "scan": "ローカルプロジェクトをスキャンできませんでした。もう一度お試しください。",
+      "refresh": "プロジェクトのフォルダーを更新できませんでした。もう一度お試しください。",
+      "stop": "スキャンを停止できませんでした。戻ることはできます。",
+      "skipBranches": "残りのブランチをスキップできませんでした。スキャンの停止はできます。",
+      "selectionChanged": "選択内容が変わりました。再スキャンしてください。"
+    },
+    "outcomes": {
+      "complete": "スキャン完了",
+      "cancelled": "スキャンを停止しました。クリーンアップするには再スキャンしてください。",
+      "timeLimit": "時間の上限に達しました。結果は不完全です。",
+      "entryLimit": "ファイル数の上限に達しました。結果は不完全です。",
+      "protectionUnverified": "一部の保護を確認できませんでした。クリーンアップは利用できません。",
+      "gaps": "一部を確認できないままスキャンが終了しました"
+    },
+    "status": {
+      "finishingChecks": "実行中のGitチェックを完了しています…",
+      "finding": "リポジトリを探しています…",
+      "checkedFolders": {
+        "other": "{n}個のフォルダーを確認しました…"
+      },
+      "checkingRepositories": {
+        "other": "リポジトリを確認中 · {n}件中{done}件…"
+      },
+      "checkingBranches": {
+        "other": "ブランチを確認中 · {n}リポジトリ中{done}件…"
+      },
+      "outcome": {
+        "other": "{status} · {n}リポジトリ"
+      }
+    },
+    "scope": {
+      "title": "スキャン対象",
+      "folders": "リポジトリのフォルダー",
+      "noFolders": "フォルダーを追加すると、その中のGitプロジェクトがすべて対象になります。",
+      "locations": "追加したフォルダーは設定に残ります。クリーンアップでは、固定ローカルドライブ、登録済みのワークツリー、Claude、Codex、T3 Code、Cursor、Grok、OpenCodeの標準の場所を確認します。関係のないフォルダーはスキップします。",
+      "matchSessions": "今回の確認でCodexのスレッドIDを探す",
+      "matchSessionsNote": "登録済みのCodexワークツリーについて、ローカルの所有記録を読みます。チャットの内容は外部に出ません。スレッドIDはここに保存されません。"
+    },
+    "storage": {
+      "used": "{drive}の使用領域",
+      "free": "空き{size} / {total}",
+      "measuredSoFar": "これまでに{size}を計測しました。",
+      "reading": "ローカルのGitとファイルの情報を読み込んでいます。",
+      "noChanges": "スキャン中は何も変更されません。",
+      "measuredIn": {
+        "other": "{n}個のフォルダーで{size}を計測しました（保護されたファイルを含む）。"
+      },
+      "measuredInSoFar": {
+        "other": "これまでに{n}個のフォルダーで{size}を計測しました（保護されたファイルを含む）。"
+      },
+      "selected": "{size}を選択中。削減量は状況によります。",
+      "eligibleMatches": "この結果で対象になるのは{size}です。削減量は状況によります。",
+      "eligible": "レビュー対象は{size}です。削減量は状況によります。"
+    },
+    "search": {
+      "placeholder": "プロジェクト、ブランチ、パス、ツールを検索",
+      "label": "クリーンアップの結果を検索"
+    },
+    "drives": {
+      "label": "対象ドライブで絞り込み",
+      "title": "ドライブを変えると選択が解除されます",
+      "all": "すべてのドライブ",
+      "drive": "{name}ドライブ"
+    },
+    "selection": {
+      "count": {
+        "other": "{n}件選択中"
+      },
+      "showAll": "すべての結果を表示",
+      "showSelected": "選択項目を表示",
+      "showAllHidden": {
+        "other": "すべての結果を表示（{n}件非表示）"
+      },
+      "showSelectedHidden": {
+        "other": "選択項目を表示（{n}件非表示）"
+      },
+      "clear": "解除",
+      "review": {
+        "other": "選択した{n}件を確認"
+      }
+    },
+    "quick": {
+      "label": "対象の項目を確認",
+      "labelMatches": "一致する項目を確認",
+      "byType": "種類別に確認",
+      "byTypeMatches": "一致する項目を種類別に確認",
+      "builds": "ビルドファイル",
+      "branches": "ブランチ",
+      "worktrees": "ワークツリー",
+      "folders": {
+        "other": "すべてのフォルダーを確認（{n}）"
+      },
+      "foldersMatching": {
+        "other": "一致する{n}個のフォルダーを確認"
+      },
+      "confirmNote": "確定するまで何も変更されません。"
+    },
+    "review": {
+      "build": {
+        "other": "{n}個のビルドフォルダーを確認"
+      },
+      "buildMatching": {
+        "other": "一致する{n}個のビルドフォルダーを確認"
+      },
+      "worktree": {
+        "other": "{n}個のワークツリーを確認"
+      },
+      "worktreeMatching": {
+        "other": "一致する{n}個のワークツリーを確認"
+      },
+      "branch": {
+        "other": "{n}個のローカルブランチを確認"
+      },
+      "branchMatching": {
+        "other": "一致する{n}個のローカルブランチを確認"
+      }
+    },
+    "empty": {
+      "noMatches": "一致するクリーンアップ操作はありません",
+      "noEligible": "確認したフォルダーに対象の項目はありません",
+      "nothing": "クリーンアップできるものはありません",
+      "noMatchesNote": "別の検索を試すか、下の保護された結果を確認してください。",
+      "noEligibleNote": "上のスキップされたチェックを確認して、再スキャンしてください。",
+      "nothingNote": "選択できるのは確認済みの項目だけです。プロジェクトと不確かなファイルはそのまま残ります。"
+    },
+    "selectAll": {
+      "single": "すべて選択",
+      "many": {
+        "other": "{n}件すべてを選択"
+      },
+      "matches": {
+        "other": "一致する{n}件すべてを選択"
+      },
+      "label": "{action} · {group}"
+    },
+    "kept": {
+      "title": "クリーンアップの対象外",
+      "leftover": "照合できないフォルダー",
+      "copies": "余分なコピーの可能性",
+      "worktrees": "保護されたワークツリー",
+      "builds": "残すビルドフォルダー",
+      "branches": "残すローカルブランチ",
+      "repositories": "メインのリポジトリ"
+    },
+    "actions": {
+      "build": {
+        "title": "ビルドファイルを圧縮",
+        "note": "ファイルはその場所に残ります",
+        "consequence": "Windowsは下に数えられた対象のファイルだけを圧縮します。ファイルはそのまま使えます。容量が減るとは限らず、ビルドに時間がかかることがあります。"
+      },
+      "worktree": {
+        "title": "ワークツリーを削除",
+        "note": "ブランチは残ります",
+        "consequence": "これらの作業フォルダーとそのGitへの登録は完全に削除されます。ブランチは残ります。これらのフォルダーを使っているセッションは閉じてください。中断すると、チェックアウトが一部だけ削除された状態になることがあります。"
+      },
+      "branch": {
+        "title": "ローカルブランチを削除",
+        "note": "空く容量はわずかです",
+        "consequence": "リモートブランチは変更されません。保存したコミットがプライマリブランチに残っている間は、クリーンアップ履歴から名前を再作成できます。"
+      }
+    },
+    "nouns": {
+      "build": "ビルドフォルダー",
+      "worktree": "ワークツリー",
+      "branch": "ローカルブランチ",
+      "leftover": "照合できないフォルダー",
+      "repository": "リポジトリ"
+    },
+    "list": {
+      "copied": "パスをコピーしました。",
+      "copyManually": "パスを選択して手動でコピーしてください。",
+      "advice": {
+        "t3Code": "T3 Codeのワークツリーのクリーンアップを使う前に、共有スレッドがないか確認してください。",
+        "claude": "アーカイブする前に、実行中のClaudeセッションを確認してください。Claude CodeとDesktopは同じフォルダーを使うことがあります。",
+        "codex": "このワークツリーはCodexで管理してください。Codexのスナップショットとチャットの保護が適用されます。",
+        "anyTool": "{tool}でこのフォルダーを管理する前に、そこで実行中のセッションがないか確認してください。"
+      },
+      "quiet": {
+        "lessThanHour": "ファイルの変更なし：1時間未満",
+        "days": {
+          "other": "ファイルの変更なし：{n}日間"
+        },
+        "hours": {
+          "other": "ファイルの変更なし：{n}時間"
+        }
+      },
+      "select": "{repo}の{item}を選択（{path}）",
+      "toolThread": "{tool}のスレッド",
+      "likelyTool": "おそらく{tool}",
+      "lastActivity": "最後に記録された操作",
+      "project": "プロジェクト{path}",
+      "sameOrigin": "同じorigin {path}",
+      "comparedWith": "比較対象：{base}",
+      "filesSoFar": {
+        "other": "これまでに{n}ファイルを計測"
+      },
+      "threadId": "スレッドID {id}",
+      "unknownBranch": "作成元は不明です。Gitはこのブランチを作成したアプリを記録しません。",
+      "unknownFolder": "作成元は不明です。Gitはこのフォルダーを作成したアプリを記録しません。",
+      "copyPath": "パスをコピー",
+      "reviewCheckout": "チェックアウトをレビュー",
+      "showMore": {
+        "other": "さらに{n}件表示"
+      }
+    },
+    "dialog": {
+      "titles": {
+        "history": "クリーンアップ履歴",
+        "restore": "このローカルブランチを再作成しますか？",
+        "review": "クリーンアップの確認",
+        "running": "確認して変更を適用しています",
+        "complete": "クリーンアップ完了",
+        "stopped": "クリーンアップを停止しました"
+      },
+      "confirm": {
+        "all": "ファイルを圧縮、ブランチとワークツリーを削除",
+        "branchesAndWorktrees": "ブランチとワークツリーを削除",
+        "buildsAndBranches": "ファイルを圧縮してブランチを削除",
+        "buildsAndWorktrees": "ファイルを圧縮してワークツリーを削除",
+        "branches": {
+          "other": "{n}個のローカルブランチを削除"
+        },
+        "worktrees": {
+          "other": "{n}個のワークツリーを削除"
+        },
+        "builds": "ファイルを圧縮"
+      },
+      "states": {
+        "completed": "完了",
+        "restored": "ブランチを復元しました",
+        "partial": "一部完了 · プロジェクトを確認してください",
+        "stopped": "停止 · プロジェクトを確認してください",
+        "unconfirmed": "結果不明 · プロジェクトを確認してください"
+      },
+      "errors": {
+        "outcome": "結果を確認できませんでした。プロジェクトを確認して再スキャンしてください。",
+        "checkoutChanged": "アクティブなチェックアウトが変わりました。再スキャンしてください。",
+        "stop": "一括処理を停止できませんでした。現在の操作が終わるまでお待ちください。"
+      },
+      "overview": "{title}（{n}）",
+      "risk": {
+        "worktrees": "ワークツリーのフォルダーはごみ箱を経由せずに削除されます。ブランチは残ります。",
+        "branches": "ブランチを削除すると、その指していた先の記録（reflog）が消えます。"
+      },
+      "checkedAgain": "各項目はもう一度確認されます。失敗した場合、完了した変更は残り、以降の項目はスキップされます。",
+      "historyNote": "ローカルに保存されます。復元すると、保存したコミットにブランチ名を再作成します。",
+      "progress": {
+        "other": "{n}件中{done}件完了"
+      },
+      "progressSkipped": {
+        "other": "{n}件中{done}件完了 · {skipped}件スキップ"
+      },
+      "details": "クリーンアップの詳細",
+      "unconfirmedWorktree": "再試行する前に、作業フォルダーとそのGitへの登録を確認してください。残っているファイルは保持してください。ブランチはそのまま残してあります。",
+      "restoreBranch": "ブランチを復元",
+      "loadingHistory": "履歴を読み込んでいます…",
+      "noHistory": "クリーンアップの操作はまだありません。",
+      "olderActions": "以前の操作を表示",
+      "restoreNote": "名前がまだ使われておらず、コミットがプライマリブランチに残っている必要があります。以前のreflogは戻りません。",
+      "groupCount": "{title} · {n}",
+      "mergedInto": "{base}にマージ済み",
+      "outcomeUnknown": "結果不明",
+      "skipped": "スキップ",
+      "checkoutChanged": "開いているチェックアウトが変わりました。キャンセルして再スキャンしてください。",
+      "stopAfterCurrent": "現在の項目の後で停止",
+      "editSelection": "選択を編集",
+      "cancel": "キャンセル",
+      "doneRescan": "完了して再スキャン",
+      "close": "閉じる",
+      "restoring": "復元しています…",
+      "recreateBranch": "ブランチを再作成"
+    }
+  }
+}

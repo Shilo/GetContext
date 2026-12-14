@@ -1,0 +1,1266 @@
+{
+  "app": {
+    "notesReadFailed": "Couldn’t read the notes. {error}",
+    "mainFolder": "Main folder",
+    "folderNamed": "folder {folder}",
+    "settingSaveFailed": "Couldn’t save the setting. {error}",
+    "workspaceLoadFailed": "Couldn’t load the saved workspace. {error}",
+    "liveUpdatesUnavailable": "Live updates aren’t available. {error}",
+    "repositoryListFailed": "Couldn’t update the repository list. {error}",
+    "scanIncomplete": "The scan did not finish.",
+    "addFolderFailed": "Couldn’t add the folder. {error}",
+    "removeFolderFailed": "Couldn’t remove the folder from the client. {error}",
+    "reviewMarksFailed": "Couldn’t update review marks. Refresh changes to try again.",
+    "checkoutRemoved": "This checkout has been removed. Choose another checkout.",
+    "titleBarFailed": "Couldn’t change the title bar.",
+    "visibilityFailed": "Couldn’t update repository visibility. {error}",
+    "pathCopied": "Checkout path copied.",
+    "elsewhere": "{destination} — {message}",
+    "pushed": "Commits pushed.",
+    "fetched": "Upstream fetched.",
+    "updated": "Checkout updated.",
+    "cleanupTitle": "Free up space across projects",
+    "cleanup": "Cleanup",
+    "settings": "Settings",
+    "switchCheckoutTitle": "Switch checkout · {path}",
+    "inQualifier": "(in {qualifier})",
+    "noBranch": "No branch",
+    "push": "Push {n}",
+    "pull": "Pull {n}",
+    "openIn": "Open in",
+    "workspace": "Workspace",
+    "workspaceContent": "Workspace content",
+    "showWorkLabel": "Show recent work, {n} to review",
+    "showWorkNotesLabel": {
+      "one": "Show recent work, {n} to review, {count} note to share",
+      "other": "Show recent work, {n} to review, {count} notes to share"
+    },
+    "showWorkTitle": "Show recent work (Ctrl+\\)",
+    "work": "Work",
+    "notes": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "back": "Back",
+    "openingCleanup": "Opening Free up space…",
+    "cleanupFailed": "Couldn’t open Free up space. Reopen the app to try again.",
+    "changesFailed": "Couldn’t read the changes",
+    "tryAgain": "Try again",
+    "readingChanges": "Reading changes…",
+    "findingRepositories": "Finding repositories…",
+    "scanIssues": "Review scan issues",
+    "dismiss": "Dismiss message",
+    "empty": {
+      "desktopTitle": "Open the desktop app",
+      "desktopText": "Local repositories are available from GetContext on your computer.",
+      "openingTitle": "Opening your workspace",
+      "openingText": "Loading saved repositories…",
+      "failedTitle": "Couldn’t open your workspace",
+      "findingTitle": "Finding repositories",
+      "findingText": "Repositories will appear as they’re found.",
+      "noneTitle": "No Git checkouts found",
+      "startTitle": "Find your repositories",
+      "noneText": "Choose another folder or review your scan folders in Settings.",
+      "openingPicker": "Opening picker…",
+      "addFolder": "Add folder",
+      "addFolderHelp": "Find local projects and linked worktrees in a parent folder.",
+      "clone": "Clone repository",
+      "cloneHelp": "Download a project from a Git URL."
+    }
+  },
+  "settings": {
+    "storage": "Storage",
+    "storageHint": "Build files, worktrees and local branches",
+    "freeUpSpace": "Free up space",
+    "hiddenRepositories": "Hidden repositories",
+    "showRepository": "Show repository",
+    "appearance": "Appearance",
+    "language": "Language",
+    "languageAutomatic": "Automatic",
+    "theme": "Theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "colorblind": "Colorblind diff colors",
+    "windowsTitleBar": "Use Windows title bar",
+    "repositoryFolders": "Repository folders",
+    "addFolder": "Add folder",
+    "clonedRepository": "Cloned repository",
+    "scanning": "Scanning…",
+    "retryScan": "Retry scan",
+    "removeFolderLabel": "Remove folder {path} from client",
+    "removeFolder": "Remove",
+    "noFolders": "Add a parent folder to discover its Git repositories."
+  },
+  "commands": {
+    "label": "Commands",
+    "title": "Commands (Ctrl+K)",
+    "search": "Search commands",
+    "none": "No commands available.",
+    "switchCheckout": "Switch checkout",
+    "previousCheckout": "Previous checkout",
+    "nextReview": "Next folder to review",
+    "addFolder": "Add folder",
+    "cloneRepository": "Clone repository",
+    "hideRepository": "Hide current repository",
+    "refreshChanges": "Refresh changes",
+    "compare": "Compare with branch",
+    "fetch": "Fetch",
+    "openIn": "Open in",
+    "hideSidebar": "Hide sidebar",
+    "showSidebar": "Show sidebar",
+    "settings": "Settings",
+    "freeUpSpace": "Free up space"
+  },
+  "handoff": {
+    "copyPath": "Copy checkout path",
+    "copyPathFor": "Copy checkout path for {tool}",
+    "explorer": "File Explorer",
+    "terminal": "Terminal",
+    "pathLabel": "Checkout path"
+  },
+  "work": {
+    "title": "Recent work",
+    "hideSidebar": "Hide sidebar",
+    "hideSidebarShortcut": "Hide sidebar (Ctrl+\\)",
+    "searchAll": "Search all repositories…",
+    "ago": {
+      "now": "now",
+      "minutes": {
+        "one": "{count} min",
+        "other": "{count} min"
+      },
+      "hours": {
+        "one": "{count} h",
+        "other": "{count} h"
+      },
+      "yesterday": "yesterday",
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "weeks": {
+        "one": "{count} week",
+        "other": "{count} weeks"
+      },
+      "months": {
+        "one": "{count} month",
+        "other": "{count} months"
+      }
+    },
+    "fileAndMore": {
+      "one": "{file} and {count} more",
+      "other": "{file} and {count} more"
+    },
+    "noBranchHead": "No branch · {head}",
+    "toReviewCount": {
+      "one": "{count} to review",
+      "other": "{count} to review"
+    },
+    "uncommittedCount": {
+      "one": "{count} uncommitted",
+      "other": "{count} uncommitted"
+    },
+    "nothingToReview": "Nothing to review",
+    "repositoryIn": "{name} (in {folder})",
+    "notes": {
+      "one": "{count} note",
+      "other": "{count} notes"
+    },
+    "draftNote": "Draft note",
+    "filesChangedRecently": "files changed recently",
+    "noBranch": "no branch",
+    "justChanged": "just changed",
+    "changedSinceReview": {
+      "one": "{count} changed since review",
+      "other": "{count} changed since review"
+    },
+    "filterFolders": "Filter folders",
+    "toReview": "To review",
+    "toReviewHint": {
+      "one": "Folders with unread changes in the last {count} day",
+      "other": "Folders with unread changes in the last {count} days"
+    },
+    "uncommitted": "Uncommitted",
+    "uncommittedHint": "All folders with uncommitted changes, even after review",
+    "filterLabel": "Filter recent folders",
+    "filterPlaceholder": "Filter by project, folder or tool",
+    "matchingFolders": {
+      "one": "{n} matching folder",
+      "other": "{n} matching folders"
+    },
+    "allDates": "Folders · all dates",
+    "lastDays": {
+      "one": "Folders · last {count} day",
+      "other": "Folders · last {count} days"
+    },
+    "localFiles": "Local files",
+    "unreadFiles": "Unread files",
+    "paused": "Recent work resumes when you leave cleanup.",
+    "checkingFolders": "Checking folders…",
+    "partial": {
+      "one": "Partial results · {n} folder unavailable",
+      "other": "Partial results · {n} folders unavailable"
+    },
+    "retry": "Retry",
+    "noMatches": "No matching folders in this list.",
+    "checkingYourFolders": "Checking your folders…",
+    "noUncommitted": "No uncommitted changes found.",
+    "nothingRecent": {
+      "one": "Nothing to review from the last {count} day.",
+      "other": "Nothing to review from the last {count} days."
+    },
+    "seeUncommitted": "See uncommitted files",
+    "notesToShare": "Notes to share",
+    "inFolder": "in {folder}",
+    "openMainLabel": "{name} · Open main folder · {branch}",
+    "openMainLabelIn": "{name} in {folder} · Open main folder · {branch}",
+    "openMainTitle": "Open the main folder · {path}",
+    "showFewer": "Show fewer",
+    "more": {
+      "one": "+{n} more",
+      "other": "+{n} more"
+    }
+  },
+  "checkouts": {
+    "detached": "Detached · {head}",
+    "noCommits": "No commits"
+  },
+  "picker": {
+    "title": "Switch checkout",
+    "back": "Back to checkouts",
+    "browse": "Browse repositories",
+    "commands": "Commands",
+    "search": "Search all checkouts",
+    "searchHint": "Open a folder without changing its Git branch",
+    "repositories": "Repositories",
+    "matching": "Matching checkouts",
+    "checkouts": "Checkouts",
+    "unavailable": "Unavailable",
+    "noRepositories": "No repositories to browse.",
+    "filesChanged": "Files changed just now",
+    "mainCheckout": "Main checkout",
+    "help": "Open a folder to review it. Its Git branch stays unchanged.",
+    "noMatches": "No matching checkouts."
+  },
+  "clone": {
+    "title": "Clone repository",
+    "remote": "Repository URL",
+    "remotePlaceholder": "https://host/owner/repository.git",
+    "parent": "Parent folder",
+    "browse": "Browse…",
+    "name": "Repository folder name",
+    "destination": "Destination",
+    "destinationHint": "Choose a parent folder and enter a folder name.",
+    "cancel": "Cancel",
+    "submit": "Clone",
+    "cloning": "Cloning repository…",
+    "finishing": "Preparing checkout…",
+    "cloned": "Repository cloned",
+    "unlisted": "The clone is on disk. Use Add folder to open this checkout in the app.",
+    "downloadedAt": "Downloaded checkout saved at {path}\\checkout. Use Add folder to open it there.",
+    "incompleteAt": "An incomplete clone may remain at {path}. Check it in File Explorer before removing it.",
+    "interrupted": "The clone was interrupted. Check the destination folder before retrying.",
+    "pickerFailed": "Couldn’t open the folder picker. Enter the parent folder path here.",
+    "open": "Open repository",
+    "retry": "Edit and retry",
+    "dismiss": "Dismiss clone message",
+    "errors": {
+      "remote": "Enter an HTTPS, SSH, or local file URL for a Git repository. Use your Git credential helper for sign-in.",
+      "parent": "Choose an existing folder on your computer.",
+      "name": "Enter a Windows folder name using up to 255 characters.",
+      "destinationExists": "A file or folder already exists at this destination. Choose a different name or parent folder.",
+      "destinationUnavailable": "Couldn’t write to this location. Choose a folder you can write to.",
+      "pathTooLong": "Git hit a Windows path length limit. Try a shorter parent folder or folder name.",
+      "authentication": "Git couldn’t sign in. Check your access and your Git credential helper or SSH agent, then retry.",
+      "hostKey": "SSH couldn’t verify the server. Verify the host key with your Git provider, then retry.",
+      "connection": "Git couldn’t reach the repository. Check the URL, your access, and your connection.",
+      "timedOut": "Git stopped after 15 minutes. Check your connection before retrying.",
+      "gitFailed": "Git couldn’t finish the clone. Check the URL, available disk space, and your Git setup before retrying.",
+      "moveFailed": "Git downloaded the repository, but Windows couldn’t move it into the destination."
+    }
+  },
+  "window": {
+    "controls": "Window controls",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore down",
+    "close": "Close",
+    "stateFailed": "Couldn’t change the window state."
+  },
+  "compare": {
+    "back": "Changes",
+    "title": "Branch comparison",
+    "finding": "Finding branches…",
+    "base": "Comparison base",
+    "chooseBase": "Choose a base branch",
+    "branchesFailed": "Could not load branches.",
+    "comparing": "Comparing branches…",
+    "changedFiles": "Changed files",
+    "noDifferences": "No committed differences.",
+    "readingDiff": "Reading diff…",
+    "diffFailed": "Could not load this diff.",
+    "compareFailed": "Could not compare these branches.",
+    "choose": "Choose a branch to compare"
+  },
+  "review": {
+    "tab": "Review",
+    "tabs": {
+      "label": "Review views",
+      "findTitle": "Find a changed file · {current} · N for next unread",
+      "unread": {
+        "one": "{n} unread",
+        "other": "{n} unread"
+      },
+      "reviewed": "Reviewed",
+      "changed": {
+        "one": "{n} changed",
+        "other": "{n} changed"
+      },
+      "files": {
+        "one": "{n} file",
+        "other": "{n} files"
+      },
+      "help": "Open the changed files list with Enter or Down arrow. Press N for the next unread file."
+    },
+    "refreshChanges": "Refresh changes",
+    "unavailable": {
+      "title": "Checkout unavailable",
+      "text": "Reconnect the folder or choose another checkout."
+    },
+    "responseIncomplete": "The review response is incomplete.",
+    "metadataIncomplete": "The review metadata is incomplete.",
+    "section": {
+      "uncommitted": "Uncommitted",
+      "files": {
+        "one": "{n} file",
+        "other": "{n} files"
+      },
+      "filesGenerated": {
+        "one": "{n} file · {generated} generated",
+        "other": "{n} files · {generated} generated"
+      },
+      "earlier": "Earlier commits",
+      "earlierSub": "merged in, or older than the commits listed",
+      "noSubject": "(no subject)",
+      "committedJustNow": "committed just now",
+      "committedMinutes": {
+        "one": "committed {n} min ago",
+        "other": "committed {n} min ago"
+      },
+      "committedHours": {
+        "one": "committed {n} h ago",
+        "other": "committed {n} h ago"
+      },
+      "committedYesterday": "committed yesterday",
+      "committedDays": {
+        "one": "committed {n} day ago",
+        "other": "committed {n} days ago"
+      },
+      "reviewed": {
+        "one": "{n} file reviewed",
+        "other": "{n} files reviewed"
+      }
+    },
+    "chip": {
+      "overview": "Overview",
+      "reviewed": "{name} · reviewed",
+      "current": "Overview · {name}"
+    },
+    "done": {
+      "one": "The file is reviewed",
+      "both": "Both files are reviewed",
+      "all": {
+        "one": "All {n} files are reviewed",
+        "other": "All {n} files are reviewed"
+      },
+      "uncommitted": {
+        "one": "{n} file is still uncommitted.",
+        "other": "{n} files are still uncommitted."
+      },
+      "comparedWith": "No uncommitted files. Compared with {base}.",
+      "clean": "No uncommitted files.",
+      "feedback": "Feedback ready to copy"
+    },
+    "markUnreadable": "Couldn’t read this version of the file, so it was not marked.",
+    "markFailed": "Couldn’t save the review mark.",
+    "ai": {
+      "reviewer": "AI",
+      "stopped": "Stopped. Nothing was changed.",
+      "unfinished": "{tool} couldn’t finish the review.",
+      "omitted": {
+        "one": "{n} patch omitted for size. {reviewer} could read those files in the checkout.",
+        "other": "{n} patches omitted for size. {reviewer} could read those files in the checkout."
+      },
+      "failed": "{tool} couldn’t answer. {error}"
+    },
+    "menu": {
+      "generatedFiles": "Generated files",
+      "label": "Files in this review",
+      "openUnread": "Open unread",
+      "nextUnread": "Next unread",
+      "revisit": {
+        "one": "Revisit {n} changed file",
+        "other": "Revisit {n} changed files"
+      },
+      "expand": "Expand unread diffs",
+      "scan": "Scan file names"
+    },
+    "empty": {
+      "notesTitle": "No changes left in this review",
+      "notesText": "Check the file and line references before copying your feedback.",
+      "baseTitle": "No changes against {base}",
+      "baseText": "This folder matches its base branch. New work from an agent will show up here.",
+      "title": "Nothing new here",
+      "text": "New commits and uncommitted files in this folder will show up here."
+    },
+    "noteTip": "Tap a line to add a note",
+    "generated": {
+      "title": "Lockfiles and generated files stay folded and are not counted as files to review",
+      "count": {
+        "one": "{n} generated file",
+        "other": "{n} generated files"
+      }
+    },
+    "walk": {
+      "title": "{reviewer}’s reading order",
+      "text": {
+        "one": "{n} file in the order to read them, each after what it depends on. Every file is still on the page.",
+        "other": "{n} files in the order to read them, each after what it depends on. Every file is still on the page."
+      },
+      "back": "Back to commit order",
+      "rest": {
+        "one": "{reviewer} didn’t place this file. It is still part of the change.",
+        "other": "{reviewer} didn’t place these {n} files. They are still part of the change."
+      }
+    },
+    "truncated": "Only the newest commits are listed. Files from older ones are under “Earlier commits”.",
+    "nextReview": "Next review",
+    "refresh": {
+      "files": {
+        "one": "{n} file updated",
+        "other": "{n} files updated"
+      },
+      "changes": "Changes updated"
+    },
+    "changedSinceReview": "Changed since review",
+    "outline": {
+      "title": "Changed files",
+      "comparedWith": "Compared with {base}",
+      "local": "Local edits and recent commits",
+      "progress": "Review progress",
+      "reviewed": "{reviewed} of {total} reviewed",
+      "reviewedGenerated": "{reviewed} of {total} reviewed · {generated} generated",
+      "generatedOnly": "Generated files only",
+      "filter": "Filter files",
+      "find": "Find a changed file",
+      "unreadOnly": "Unread only",
+      "generated": "Generated",
+      "reviewedMark": "Reviewed",
+      "status": {
+        "added": "New",
+        "modified": "Modified",
+        "deleted": "Deleted",
+        "renamed": "Renamed",
+        "copied": "Copied",
+        "conflict": "Conflict"
+      },
+      "noMatch": "No matching files",
+      "stepHint": "Step between files"
+    },
+    "file": {
+      "kind": {
+        "added": "new file",
+        "modified": "modified",
+        "deleted": "deleted",
+        "renamed": "renamed",
+        "copied": "copied",
+        "conflict": "conflict"
+      },
+      "fold": "Fold this file",
+      "unfold": "Unfold this file",
+      "changedShort": "Changed",
+      "copyPrompt": "Copy as prompt",
+      "copyPromptFor": "Copy {name} as prompt",
+      "onlyNewTitle": "Hide the lines you already read",
+      "showWhole": "Show the whole change",
+      "showOnlyNew": "Show only what is new",
+      "showAll": "Show all",
+      "onlyNew": "Only new",
+      "beforeBaseline": "Committed before the app started keeping review marks, so it counts as reviewed",
+      "unmarkLabel": "{name} is reviewed. Mark as not reviewed",
+      "markLabel": "Mark {name} reviewed",
+      "reviewed": "Reviewed",
+      "mark": "Mark reviewed",
+      "onlyNewNote": "Only what changed since you reviewed this file.",
+      "conflict": "This file has a merge conflict.",
+      "conflictHelp": "Resolve it in your editor or agent tool.",
+      "diffFailed": "Couldn’t open the diff.",
+      "retry": "Retry",
+      "reading": "Reading diff…",
+      "imageAlt": "Current version of {path}",
+      "lfs": "Git LFS file.",
+      "binary": "Binary file changed.",
+      "large": "This diff is past the preview limit. Open the folder in an editor for the whole file.",
+      "lineEndings": "Only line endings changed.",
+      "noText": "No text changes to show.",
+      "cantCompare": "This file can’t be compared line by line.",
+      "reviewedUnreadable": "Couldn’t read the version you reviewed.",
+      "contextCopied": "Review context copied.",
+      "clipboardFailed": "Couldn’t access the clipboard."
+    }
+  },
+  "history": {
+    "tab": "History",
+    "unavailable": "Commit history unavailable",
+    "status": {
+      "added": "Added",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "copied": "Copied",
+      "typeChanged": "Type changed",
+      "unmerged": "Unmerged"
+    },
+    "unknownDate": "Unknown date",
+    "olderFailed": "Could not load older commits.",
+    "commits": "Commits",
+    "loading": "Loading commits…",
+    "noSubject": "(No subject)",
+    "empty": "No commits yet.",
+    "loadingOlder": "Loading older commits…",
+    "loadOlder": "Load older commits",
+    "details": "Commit details",
+    "loadingFiles": "Loading changed files…",
+    "changedFiles": {
+      "one": "{n} changed file",
+      "other": "{n} changed files"
+    },
+    "base": "Base {commit}",
+    "baseEmpty": "Base · empty tree",
+    "changedFilesLabel": "Changed files",
+    "patch": "Commit patch",
+    "loadingPatch": "Loading patch…",
+    "tooLarge": "This patch is too large to preview.",
+    "binary": "Binary file changed.",
+    "lineEndings": "Only line endings changed.",
+    "noText": "No textual changes.",
+    "patchFailed": "Could not load the patch.",
+    "filesFailed": "Could not load changed files.",
+    "failed": "Could not load commit history.",
+    "viewed": "Viewed",
+    "viewedFailed": "Couldn’t save the viewed state."
+  },
+  "files": {
+    "tab": "Browse repo",
+    "tabTitle": "Browse all files in the repository",
+    "unavailable": "File browser unavailable",
+    "ref": {
+      "tag": "Tag · {name}",
+      "remote": "Remote · {name}"
+    },
+    "size": {
+      "b": "{n} B",
+      "kib": "{n} KiB",
+      "mib": "{n} MiB",
+      "gib": "{n} GiB",
+      "tib": "{n} TiB",
+      "pib": "{n} PiB"
+    },
+    "endings": {
+      "none": "No line breaks",
+      "lf": "LF",
+      "crlf": "CRLF",
+      "mixed": "Mixed line endings"
+    },
+    "revision": "File revision",
+    "otherRef": "Other ref or commit…",
+    "refInput": "Ref or commit hash",
+    "go": "Go",
+    "refNote": "Use Other ref or commit to open a ref outside this list.",
+    "loadingFolder": "Loading folder…",
+    "emptyFolder": "Empty folder.",
+    "folderFailed": "Could not load this folder.",
+    "retryFolder": "Retry folder",
+    "tree": "File tree",
+    "refsFailed": "Could not list refs.",
+    "loading": "Loading files…",
+    "noCommits": "No commits at this revision.",
+    "noFiles": "This commit has no files.",
+    "treeFailed": "Could not load the file tree.",
+    "preview": "File preview",
+    "path": "File path",
+    "root": "Root",
+    "symlink": "Symbolic link",
+    "submodule": "Submodule at {oid}",
+    "loadingFile": "Loading file…",
+    "tooLarge": "This file is too large to preview ({size}).",
+    "lfs": "Git LFS pointer · {size} object",
+    "imageUnavailable": "Image preview unavailable ({size}).",
+    "binary": "Binary file · {size}",
+    "empty": "Empty file.",
+    "failed": "Could not load the file.",
+    "select": "Select a file to preview it."
+  },
+  "notes": {
+    "send": {
+      "copy": {
+        "one": "Copy {n} note",
+        "other": "Copy {n} notes"
+      },
+      "copyAndOpen": {
+        "one": "Copy {n} note, open {tool}",
+        "other": "Copy {n} notes, open {tool}"
+      },
+      "copyFor": {
+        "one": "Copy {n} note for {tool}",
+        "other": "Copy {n} notes for {tool}"
+      }
+    },
+    "hint": {
+      "tool": "Paste into {tool}’s chat.",
+      "agent": "Paste into your agent’s chat."
+    },
+    "sent": {
+      "tool": {
+        "one": "{n} note copied. Paste into {tool}’s chat.",
+        "other": "{n} notes copied. Paste into {tool}’s chat."
+      },
+      "agent": {
+        "one": "{n} note copied. Paste into your agent’s chat.",
+        "other": "{n} notes copied. Paste into your agent’s chat."
+      },
+      "error": {
+        "one": "{n} note copied. {error}",
+        "other": "{n} notes copied. {error}"
+      }
+    },
+    "keptForRetry": "{message} Notes kept for retry.",
+    "keptInReview": "{message} Notes remain in Review.",
+    "finishDraft": "Add or cancel your current note before choosing another line.",
+    "saveFailed": "Couldn’t save the note. {error}",
+    "removeFailed": "Couldn’t remove the note.",
+    "changed": "The notes changed. Check the prompt again.",
+    "copyFailed": "Couldn’t copy notes. Notes kept.",
+    "keepFailed": "Couldn’t add it to your notes. {error}",
+    "title": "Notes for {tool}",
+    "titleAgent": "Notes for your agent",
+    "count": {
+      "one": "{n} note",
+      "other": "{n} notes"
+    },
+    "flagged": {
+      "one": "{n} flagged by {reviewer}",
+      "other": "{n} flagged by {reviewer}"
+    },
+    "lineRemoved": "{line} (removed)",
+    "card": {
+      "fromAi": "Note from an AI review on {line}",
+      "yours": "Your note on {line}"
+    },
+    "fromAi": "From AI review",
+    "remove": "Remove note",
+    "removeOn": "Remove the note on {line}",
+    "finding": {
+      "label": "{reviewer} flagged {line}",
+      "keepLabel": "Add {reviewer}’s finding on {line} to your notes",
+      "keep": "Add to notes",
+      "dismissLabel": "Dismiss {reviewer}’s finding on {line}",
+      "dismiss": "Dismiss"
+    },
+    "stale": "Changes refreshed. Check this line before adding your note.",
+    "placeholder": "What should change here?",
+    "compose": "Note for {tool} on {line}",
+    "composeAgent": "Note for your agent on {line}",
+    "empty": "Type the note first.",
+    "add": "Add note",
+    "cancel": "Cancel",
+    "draftExcluded": "Your draft won’t be copied.",
+    "preview": "Preview prompt",
+    "promptTitle": "Prompt to copy for {tool}",
+    "promptTitleAgent": "Prompt to copy for your agent",
+    "promptText": "Paste this into the right conversation. The app won’t send it for you.",
+    "close": "Close"
+  },
+  "diff": {
+    "state": {
+      "loading": "Loading diff…",
+      "empty": "No text changes.",
+      "binary": "This file contains binary data.",
+      "large": "This diff is too large to display.",
+      "error": "Could not load the diff."
+    },
+    "mark": {
+      "add": "Add note",
+      "note": "Your note",
+      "kept": "From AI review",
+      "flag": "AI finding"
+    },
+    "copied": "Copied lines",
+    "copyFailed": "Could not copy lines",
+    "cursor": "Line {line}. {code} Enter adds a note.",
+    "cursorRemoved": "Line {line}, removed. {code} Enter adds a note.",
+    "region": "Diff for {path}",
+    "patch": "Git patch",
+    "linesWithNotes": "Diff lines. Arrow keys move between lines and Enter adds a note. Press Control F to find.",
+    "lines": "Diff lines. Press Control or Command F to find.",
+    "copyLines": "Copy lines",
+    "find": "Find in diff",
+    "findIn": "Find in {name}",
+    "unified": "Unified diff",
+    "split": "Split diff"
+  },
+  "next": {
+    "enablePullRequests": "To open pull requests from here, install GitHub CLI and run “gh auth login” once.",
+    "finishOperation": "Finish the {operation} in your agent or a terminal first",
+    "resolveConflicts": "Resolve the conflicts first",
+    "noBranchCommit": "This folder is on no branch, so it can’t commit here",
+    "noBranch": "This folder is on no branch.",
+    "publishCanceled": "Publishing was canceled.",
+    "writerChanged": "The checkout or writer changed. Check your files before committing.",
+    "writingMessage": "Writing message…",
+    "committing": "Committing…",
+    "pushing": "Pushing…",
+    "writingPullRequest": "Writing title and description…",
+    "openingPullRequest": "Opening pull request…",
+    "saving": "Saving…",
+    "stoppedCommit": "Stopped. Nothing was committed.",
+    "failedCommit": "{error} Nothing was committed.",
+    "pushed": {
+      "one": "Pushed {n} commit.",
+      "other": "Pushed {n} commits."
+    },
+    "stoppedPublish": "Stopped. Nothing was published.",
+    "branchChangedCheck": "The branch changed while the text was written. Check it before opening the pull request.",
+    "failedPublish": "{error} Nothing was published.",
+    "stoppedUnchanged": "Stopped. Your title and description are unchanged.",
+    "draftFailed": "{tool} couldn’t write a draft. You can try again.",
+    "branchChangedUnchanged": "The branch changed while the text was written. Your title and description are unchanged.",
+    "targetChanged": "The branch or base changed before publishing. Nothing was published.",
+    "stop": "Stop",
+    "filesChanged": "Files changed just now",
+    "skipWaitHint": "Show commit options until the next save or checkout switch",
+    "skipWait": "Skip wait",
+    "chooseVersions": "Choose between staged and working versions before committing.",
+    "commitToolWrites": "{tool} writes the message. You can edit or undo it afterwards.",
+    "checkVersions": "Check versions…",
+    "commitAll": {
+      "one": "Commit {n} file",
+      "other": "Commit all {n} files"
+    },
+    "commitOptions": "Commit options",
+    "commitOptionsHint": "Choose files, write a message, or commit and push",
+    "notReviewed": {
+      "one": "{n} file not reviewed",
+      "other": "{n} files not reviewed"
+    },
+    "pushesToolWrites": {
+      "one": "Pushes {n} commit. {tool} writes the title and description.",
+      "other": "Pushes {n} commits. {tool} writes the title and description."
+    },
+    "pushesYouWrite": {
+      "one": "Pushes {n} commit. You write the title and description.",
+      "other": "Pushes {n} commits. You write the title and description."
+    },
+    "toolWritesPullRequest": "{tool} writes the title and description.",
+    "youWritePullRequest": "You write the title and description.",
+    "openPullRequest": "Open pull request",
+    "otherWays": "Other ways to do this",
+    "pushHint": "Pushes this branch to its remote",
+    "pushCommits": {
+      "one": "Push {n} commit",
+      "other": "Push {n} commits"
+    },
+    "aboutPullRequests": "About pull requests",
+    "prStatus": "PR #{number} · {checks}",
+    "prStatusDraft": "PR #{number} (draft) · {checks}",
+    "openOnGitHub": "Open on GitHub",
+    "pullRequest": "Pull request",
+    "prOpened": "Opened PR #{number} “{title}”.",
+    "prUpdated": "Updated PR #{number} “{title}”.",
+    "draftedBy": "Drafted by {tool}.",
+    "editPullRequest": "Edit title and description",
+    "dismissPullRequest": "Dismiss the pull request message",
+    "chooseFiles": "Choose which files to commit…",
+    "writeMessageMyself": "Write the message myself…",
+    "checkVersionsAndPush": "Check versions and push…",
+    "commitAndPush": "Commit and push",
+    "versionsDiffer": "Staged and working versions differ. Check which version to include before drafting.",
+    "commitToolHint": "{tool} writes the message for all files when you use the main button.",
+    "pushOnly": "Push only",
+    "writePullRequestMyself": "Write the title and description myself…",
+    "mainButtonPushes": "The main button pushes the branch and opens a pull request on {base} with gh.",
+    "mainButtonOpens": "The main button opens a pull request on {base} with gh.",
+    "writesIt": "{tool} writes it",
+    "notice": "The app gives {tool} the selected patch for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient}. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} the selected patch for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient} ({model}). It’s paid by {billing}.",
+    "noticeSettings": "Choose another writer, or turn this off, in Settings › AI.",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "publishHeading": "Publish {branch} and set its upstream?",
+    "publishBody": "The app pushes this branch and saves its upstream in this repository’s local Git config. Future pushes and pulls will use that upstream.",
+    "publish": "Publish and set upstream",
+    "formHeading": "Open a pull request on {base}",
+    "editHeading": "Edit the pull request",
+    "formHint": "The app pushes {branch} and opens the pull request with gh.",
+    "titleLabel": "Title",
+    "descriptionLabel": "Description",
+    "generatePullRequest": "Generate title and description",
+    "save": "Save"
+  },
+  "commit": {
+    "indexNeedsReview": "Commit {oid} created locally. Check staged changes before committing again.",
+    "publicationUncertain": "Commit {oid} may exist. Check History and staged changes before retrying.",
+    "reviewIncomplete": "The commit review is incomplete.",
+    "stopUnreached": "Couldn’t reach the writer to stop it. Its answer will be ignored.",
+    "generateFailed": "Couldn’t generate a message. Write one below.",
+    "selectionChanged": "The selected files changed. Check your edited message before committing.",
+    "lastCommit": "Last commit",
+    "committed": {
+      "one": "Committed {n} file: “{subject}”.",
+      "other": "Committed {n} files: “{subject}”."
+    },
+    "draftedBy": "Drafted by {tool}.",
+    "pushed": "Pushed.",
+    "notPushed": "Not pushed: {error}",
+    "editMessage": "Edit message",
+    "undo": "Undo",
+    "dismiss": "Dismiss the commit message",
+    "editHeading": "Edit commit message",
+    "heading": "Commit changes",
+    "close": "Close commit",
+    "rewriteWarning": "Saving replaces the current commit. If you shared it outside this app, keep its original message.",
+    "messageLabel": "Commit message",
+    "chooseVersions": "Choose the staged version or the latest file on disk for each partially staged file.",
+    "chooseFiles": {
+      "one": "Choose files · {n} selected",
+      "other": "Choose files · {n} selected"
+    },
+    "filter": "Filter files to commit",
+    "clearSelection": "Clear selection",
+    "selectAll": "Select all",
+    "hiddenSelected": {
+      "one": "{n} selected outside this filter",
+      "other": "{n} selected outside this filter"
+    },
+    "versionOf": "Version of {path}",
+    "staged": "Staged",
+    "workingFile": "Working file",
+    "noMatches": "No matching files",
+    "writingMessage": "Writing message…",
+    "stop": "Stop",
+    "generate": "Generate message with {tool}",
+    "draftedByLabel": "Drafted by {tool}",
+    "summary": "Summary",
+    "description": "Description",
+    "prepared": "Prepared changes",
+    "changesToCommit": "Changes to commit",
+    "lastToStaged": "Last commit → staged",
+    "newFileContents": "New file contents",
+    "stagedToWorking": "Staged → working file",
+    "lastToWorking": "Last commit → working file",
+    "patchFor": "Patch for {path}",
+    "prepareAgain": "Prepare again",
+    "reading": "Reading selected changes…",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "saveMessage": "Save message",
+    "commitAndPush": "Commit and push",
+    "selectFiles": "Select files to commit",
+    "commitFiles": {
+      "one": "Commit {n} file",
+      "other": "Commit {n} files"
+    }
+  },
+  "ai": {
+    "desktopOnly": "AI review runs in the desktop app.",
+    "tooManyFiles": "Too many file names for one review. Review a few files first.",
+    "flagged": {
+      "one": "{who} flagged {n}",
+      "other": "{who} flagged {n}"
+    },
+    "flaggedNothingElse": "{who} flagged nothing else",
+    "flaggedNothing": "{who} flagged nothing",
+    "fallbackName": "AI",
+    "reading": {
+      "one": "{who} is reading {n} file…",
+      "other": "{who} is reading {n} files…"
+    },
+    "stop": "Stop",
+    "nextFlagged": "Go to the next line {who} flagged",
+    "nothingLeft": "Nothing left to decide on",
+    "moreWays": "More ways {who} can help",
+    "ask": "Ask {who}",
+    "canHelp": "{who} can help",
+    "reviewAgain": "Review again",
+    "reviewChanges": "Review changes",
+    "lookForIssues": {
+      "one": "Look for issues in {n} unread file",
+      "other": "Look for issues in {n} unread files"
+    },
+    "walkAgain": "Walk me through it again",
+    "walk": "Walk me through it",
+    "walkHint": "{who} puts the files in a reading order and says what each one does",
+    "canRead": "{tool} can read this checkout during review and reading order.",
+    "readsThis": "{tool} reads this",
+    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient}. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient} ({model}). It’s paid by {billing}.",
+    "noticeSettings": "Choose another reviewer, or turn this off, in Settings › AI.",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "keyForAnthropic": "For Claude Code billed per request.",
+    "keyForOpenAi": "For Codex or the OpenAI API billed per request.",
+    "keyForDeepSeek": "For the DeepSeek API.",
+    "routeLabel": "{tool}, {billing}",
+    "routeLabelModel": "{tool} ({model}), {billing}",
+    "sendsTo": "Sends to {recipient}. Paid by {billing}.",
+    "sendsToModel": "Sends to {recipient} ({model}). Paid by {billing}.",
+    "openCodeModel": "OpenCode model",
+    "chooseModel": "Choose a model",
+    "tryAgain": "Try again",
+    "readingModels": "Reading OpenCode’s models…",
+    "heading": "AI assistance",
+    "toggle": "AI writes commit messages and pull requests, and reviews when asked",
+    "writer": "Writer",
+    "openCodeRoute": "OpenCode, with a model you choose",
+    "openAiRoute": "OpenAI API, your OpenAI API key",
+    "openAiModel": "OpenAI model",
+    "use": "Use",
+    "reviewer": "Reviewer",
+    "scope": "The writer receives the selected patch or commit subjects. Review may read other files in the checkout, read-only. Each runs only on request. If the chosen route fails, the app stops.",
+    "apiKeys": "API keys",
+    "keysKept": "Kept in Windows Credential Manager, never in the app’s files. Subscriptions use the sign-in of the tool itself.",
+    "keySaved": "Saved.",
+    "keyNotSet": "Not set.",
+    "apiKey": "{name} API key",
+    "replaceKey": "Replace key",
+    "pasteKey": "Paste key",
+    "save": "Save",
+    "removeKey": "Remove {name} API key",
+    "remove": "Remove"
+  },
+  "cleanup": {
+    "title": "Free up space",
+    "back": "Back",
+    "historyButton": "Cleanup history",
+    "finishing": "Finishing…",
+    "skipBranches": "Skip remaining branches",
+    "stopping": "Stopping…",
+    "stopScan": "Stop scan",
+    "scanAgain": "Scan again",
+    "addFolder": "Add folder",
+    "checkoutChanged": "The open checkout changed. Scan again before selecting anything.",
+    "skippedChecks": {
+      "one": "{n} check skipped",
+      "other": "{n} checks skipped"
+    },
+    "atLeast": "≥ {size}",
+    "detached": "{name} · Detached",
+    "commit": "Commit {oid}",
+    "files": {
+      "one": "{n} file",
+      "other": "{n} files"
+    },
+    "errors": {
+      "scan": "Couldn’t scan local projects. Try again.",
+      "refresh": "Couldn’t refresh the project folders. Try again.",
+      "stop": "Couldn’t stop the scan. You can still go back.",
+      "skipBranches": "Couldn’t skip the remaining branches. You can still stop the scan.",
+      "selectionChanged": "The selection changed. Scan again."
+    },
+    "outcomes": {
+      "complete": "Scan complete",
+      "cancelled": "Scan stopped. Scan again to enable cleanup.",
+      "timeLimit": "Time limit reached. These results are incomplete.",
+      "entryLimit": "File limit reached. These results are incomplete.",
+      "protectionUnverified": "Some protections could not be checked. Cleanup is unavailable.",
+      "gaps": "Scan finished with gaps"
+    },
+    "status": {
+      "finishingChecks": "Finishing current Git checks…",
+      "finding": "Finding repositories…",
+      "checkedFolders": {
+        "one": "Checked {n} folder…",
+        "other": "Checked {n} folders…"
+      },
+      "checkingRepositories": {
+        "one": "Checking repositories · {done} of {n} repository…",
+        "other": "Checking repositories · {done} of {n} repositories…"
+      },
+      "checkingBranches": {
+        "one": "Checking branches · {done} of {n} repository…",
+        "other": "Checking branches · {done} of {n} repositories…"
+      },
+      "outcome": {
+        "one": "{status} · {n} repository",
+        "other": "{status} · {n} repositories"
+      }
+    },
+    "scope": {
+      "title": "Scan locations",
+      "folders": "Repository folders",
+      "noFolders": "Add a folder to include all the Git projects inside it.",
+      "locations": "Added folders stay in Settings. Cleanup checks fixed local drives, registered worktrees and standard locations for Claude, Codex, T3 Code, Cursor, Grok and OpenCode. Unrelated folders are skipped.",
+      "matchSessions": "Look for Codex thread IDs during this visit",
+      "matchSessionsNote": "Reads a local ownership record for registered Codex worktrees. Chat text stays private. Thread IDs are never saved here."
+    },
+    "storage": {
+      "used": "Used space on {drive}",
+      "free": "{size} free of {total}",
+      "measuredSoFar": "{size} measured so far.",
+      "reading": "Reading local Git and file information.",
+      "noChanges": "Nothing changes during a scan.",
+      "measuredIn": {
+        "one": "{size} measured in {n} folder, including protected files.",
+        "other": "{size} measured in {n} folders, including protected files."
+      },
+      "measuredInSoFar": {
+        "one": "{size} measured in {n} folder so far, including protected files.",
+        "other": "{size} measured in {n} folders so far, including protected files."
+      },
+      "selected": "{size} selected. Savings vary.",
+      "eligibleMatches": "{size} eligible in these results. Savings vary.",
+      "eligible": "{size} eligible for review. Savings vary."
+    },
+    "search": {
+      "placeholder": "Find a project, branch, path or tool",
+      "label": "Search cleanup results"
+    },
+    "drives": {
+      "label": "Filter by target drive",
+      "title": "Changing drives clears the selection",
+      "all": "All drives",
+      "drive": "{name} drive"
+    },
+    "selection": {
+      "count": {
+        "one": "{n} selected",
+        "other": "{n} selected"
+      },
+      "showAll": "Show all results",
+      "showSelected": "Show selected",
+      "showAllHidden": {
+        "one": "Show all results ({n} hidden)",
+        "other": "Show all results ({n} hidden)"
+      },
+      "showSelectedHidden": {
+        "one": "Show selected ({n} hidden)",
+        "other": "Show selected ({n} hidden)"
+      },
+      "clear": "Clear",
+      "review": {
+        "one": "Review {n} selected",
+        "other": "Review {n} selected"
+      }
+    },
+    "quick": {
+      "label": "Review eligible items",
+      "labelMatches": "Review matching items",
+      "byType": "Review by type",
+      "byTypeMatches": "Review matches by type",
+      "builds": "Build files",
+      "branches": "Branches",
+      "worktrees": "Worktrees",
+      "folders": {
+        "one": "Review all folders ({n})",
+        "other": "Review all folders ({n})"
+      },
+      "foldersMatching": {
+        "one": "Review {n} matching folder",
+        "other": "Review {n} matching folders"
+      },
+      "confirmNote": "Nothing changes until you confirm."
+    },
+    "review": {
+      "build": {
+        "one": "Review {n} build folder",
+        "other": "Review {n} build folders"
+      },
+      "buildMatching": {
+        "one": "Review {n} matching build folder",
+        "other": "Review {n} matching build folders"
+      },
+      "worktree": {
+        "one": "Review {n} worktree",
+        "other": "Review {n} worktrees"
+      },
+      "worktreeMatching": {
+        "one": "Review {n} matching worktree",
+        "other": "Review {n} matching worktrees"
+      },
+      "branch": {
+        "one": "Review {n} local branch",
+        "other": "Review {n} local branches"
+      },
+      "branchMatching": {
+        "one": "Review {n} matching local branch",
+        "other": "Review {n} matching local branches"
+      }
+    },
+    "empty": {
+      "noMatches": "No matching cleanup actions",
+      "noEligible": "No eligible items in the folders checked",
+      "nothing": "Nothing ready to clean up",
+      "noMatchesNote": "Try another search or check the protected results below.",
+      "noEligibleNote": "Review the skipped checks above and scan again.",
+      "nothingNote": "Only verified items can be selected. Projects and uncertain files stay in place."
+    },
+    "selectAll": {
+      "single": "Select all",
+      "many": {
+        "one": "Select all {n}",
+        "other": "Select all {n}"
+      },
+      "matches": {
+        "one": "Select all {n} matches",
+        "other": "Select all {n} matches"
+      },
+      "label": "{action} · {group}"
+    },
+    "kept": {
+      "title": "Kept out of cleanup",
+      "leftover": "Unmatched folders",
+      "copies": "Possible extra copies",
+      "worktrees": "Protected worktrees",
+      "builds": "Build folders kept",
+      "branches": "Local branches kept",
+      "repositories": "Main repositories"
+    },
+    "actions": {
+      "build": {
+        "title": "Compress build files",
+        "note": "Keep the files in place",
+        "consequence": "Windows will compress only the eligible files counted below. Files stay usable. Savings aren’t guaranteed and builds may take longer."
+      },
+      "worktree": {
+        "title": "Remove worktrees",
+        "note": "Keep the branches",
+        "consequence": "These working folders and their Git registrations will be permanently removed. The branches stay. Close any sessions using these folders. An interruption can leave a partially removed checkout."
+      },
+      "branch": {
+        "title": "Delete local branches",
+        "note": "Little disk space saved",
+        "consequence": "Remote branches stay unchanged. Cleanup history can recreate a name while its saved commit remains on the primary branch."
+      }
+    },
+    "nouns": {
+      "build": "Build folder",
+      "worktree": "Worktree",
+      "branch": "Local branch",
+      "leftover": "Unmatched folder",
+      "repository": "Repository"
+    },
+    "list": {
+      "copied": "Path copied.",
+      "copyManually": "Select the path to copy it manually.",
+      "advice": {
+        "t3Code": "Check for shared threads in T3 Code before using its worktree cleanup.",
+        "claude": "Check the active Claude session before archiving. Claude Code and Desktop can use the same folder.",
+        "codex": "Use Codex to manage this worktree so its snapshot and chat protections can apply.",
+        "anyTool": "Check for an active session in {tool} before managing this folder there."
+      },
+      "quiet": {
+        "lessThanHour": "No file changes detected for less than an hour",
+        "days": {
+          "one": "No file changes detected for {n} day",
+          "other": "No file changes detected for {n} days"
+        },
+        "hours": {
+          "one": "No file changes detected for {n} hour",
+          "other": "No file changes detected for {n} hours"
+        }
+      },
+      "select": "Select {repo} {item} in {path}",
+      "toolThread": "{tool} thread",
+      "likelyTool": "Likely {tool}",
+      "lastActivity": "Last recorded activity",
+      "project": "Project {path}",
+      "sameOrigin": "Same origin {path}",
+      "comparedWith": "Compared with {base}",
+      "filesSoFar": {
+        "one": "{n} file measured so far",
+        "other": "{n} files measured so far"
+      },
+      "threadId": "Thread ID {id}",
+      "unknownBranch": "Source unknown. Git doesn’t record which app created this branch.",
+      "unknownFolder": "Source unknown. Git doesn’t record which app created this folder.",
+      "copyPath": "Copy path",
+      "reviewCheckout": "Review checkout",
+      "showMore": {
+        "one": "Show {n} more",
+        "other": "Show {n} more"
+      }
+    },
+    "dialog": {
+      "titles": {
+        "history": "Cleanup history",
+        "restore": "Recreate this local branch?",
+        "review": "Review cleanup",
+        "running": "Checking and applying changes",
+        "complete": "Cleanup complete",
+        "stopped": "Cleanup stopped"
+      },
+      "confirm": {
+        "all": "Compress files, delete branches and remove worktrees",
+        "branchesAndWorktrees": "Delete branches and remove worktrees",
+        "buildsAndBranches": "Compress files and delete branches",
+        "buildsAndWorktrees": "Compress files and remove worktrees",
+        "branches": {
+          "one": "Delete {n} local branch",
+          "other": "Delete {n} local branches"
+        },
+        "worktrees": {
+          "one": "Remove {n} worktree",
+          "other": "Remove {n} worktrees"
+        },
+        "builds": "Compress files"
+      },
+      "states": {
+        "completed": "Completed",
+        "restored": "Branch restored",
+        "partial": "Partly completed · check the project",
+        "stopped": "Stopped · check the project",
+        "unconfirmed": "Outcome unknown · check the project"
+      },
+      "errors": {
+        "outcome": "Couldn’t confirm the outcome. Check the project and scan again.",
+        "checkoutChanged": "The active checkout changed. Scan again.",
+        "stop": "Couldn’t stop the batch. Wait for the current action to finish."
+      },
+      "overview": "{title} ({n})",
+      "risk": {
+        "worktrees": "Worktree folders bypass the Recycle Bin. Their branches stay.",
+        "branches": "Deleting a branch erases the record of where it pointed (its reflog)."
+      },
+      "checkedAgain": "Each item is checked again. If one fails, completed changes stay and later items are skipped.",
+      "historyNote": "Saved locally. Restore recreates the branch name at its saved commit.",
+      "progress": {
+        "one": "{done} of {n} completed",
+        "other": "{done} of {n} completed"
+      },
+      "progressSkipped": {
+        "one": "{done} of {n} completed · {skipped} skipped",
+        "other": "{done} of {n} completed · {skipped} skipped"
+      },
+      "details": "Cleanup details",
+      "unconfirmedWorktree": "Check the working folder and its Git registration before retrying. Keep any remaining files. The branch was left in place.",
+      "restoreBranch": "Restore branch",
+      "loadingHistory": "Loading history…",
+      "noHistory": "No cleanup actions yet.",
+      "olderActions": "Show older actions",
+      "restoreNote": "The name must still be available and the commit must remain on the primary branch. The old reflog won’t return.",
+      "groupCount": "{title} · {n}",
+      "mergedInto": "Merged into {base}",
+      "outcomeUnknown": "Outcome unknown",
+      "skipped": "Skipped",
+      "checkoutChanged": "The open checkout changed. Cancel and scan again.",
+      "stopAfterCurrent": "Stop after current item",
+      "editSelection": "Edit selection",
+      "cancel": "Cancel",
+      "doneRescan": "Done and rescan",
+      "close": "Close",
+      "restoring": "Restoring…",
+      "recreateBranch": "Recreate branch"
+    }
+  }
+}

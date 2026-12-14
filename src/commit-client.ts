@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { t } from 'whisper-i18n/svelte';
 import type { CheckoutStatus, FileChange } from './client';
 import { bytesOf, decodePayload } from './review-client';
 
@@ -15,8 +16,8 @@ export type CommitOutcome = { state: 'complete'; receipt: CommitReceipt } |
 export function commitRecovery(outcome: Exclude<CommitOutcome, { state: 'complete' }>): string {
   const oid = outcome.oid.slice(0, 8);
   return outcome.state === 'indexNeedsReview'
-    ? `Commit ${oid} created locally. Check staged changes before committing again.`
-    : `Commit ${oid} may exist. Check History and staged changes before retrying.`;
+    ? t('commit.indexNeedsReview', { oid })
+    : t('commit.publicationUncertain', { oid });
 }
 
 export interface CommitPreview {
@@ -111,7 +112,7 @@ function decodePreview(response: ArrayBuffer): CommitPreview {
     ...file,
     patches: file.patches.map(({ source, size }) => {
       if (!Number.isSafeInteger(size) || size <= 0 || size > bytes.length - offset) {
-        throw new Error('The commit review is incomplete.');
+        throw new Error(t('commit.reviewIncomplete'));
       }
       const text = decoder.decode(bytes.subarray(offset, offset + size));
       offset += size;
@@ -119,7 +120,7 @@ function decodePreview(response: ArrayBuffer): CommitPreview {
     }),
   }));
   if (!files.length || files.some((file) => !file.patches.length) || offset !== bytes.length) {
-    throw new Error('The commit review is incomplete.');
+    throw new Error(t('commit.reviewIncomplete'));
   }
   return { id: metadata.id, files };
 }

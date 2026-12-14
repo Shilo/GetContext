@@ -1,0 +1,1179 @@
+{
+  "app": {
+    "notesReadFailed": "메모를 읽지 못했어요. {error}",
+    "mainFolder": "기본 폴더",
+    "folderNamed": "폴더 {folder}",
+    "settingSaveFailed": "설정을 저장하지 못했어요. {error}",
+    "workspaceLoadFailed": "저장된 작업 공간을 불러오지 못했어요. {error}",
+    "liveUpdatesUnavailable": "실시간 업데이트를 사용할 수 없어요. {error}",
+    "repositoryListFailed": "저장소 목록을 업데이트하지 못했어요. {error}",
+    "scanIncomplete": "스캔이 끝나지 않았어요.",
+    "addFolderFailed": "폴더를 추가하지 못했어요. {error}",
+    "removeFolderFailed": "클라이언트에서 폴더를 제거하지 못했어요. {error}",
+    "reviewMarksFailed": "리뷰 표시를 업데이트하지 못했어요. 변경 사항을 새로 고쳐 다시 시도하세요.",
+    "checkoutRemoved": "이 체크아웃은 제거되었어요. 다른 체크아웃을 선택하세요.",
+    "titleBarFailed": "제목 표시줄을 바꾸지 못했어요.",
+    "visibilityFailed": "저장소 표시 여부를 업데이트하지 못했어요. {error}",
+    "pathCopied": "체크아웃 경로를 복사했어요.",
+    "elsewhere": "{destination} — {message}",
+    "pushed": "커밋을 푸시했어요.",
+    "fetched": "업스트림을 페치했어요.",
+    "updated": "체크아웃을 업데이트했어요.",
+    "cleanupTitle": "모든 프로젝트에서 공간 확보",
+    "cleanup": "정리",
+    "settings": "설정",
+    "switchCheckoutTitle": "체크아웃 전환 · {path}",
+    "inQualifier": "(위치: {qualifier})",
+    "noBranch": "브랜치 없음",
+    "push": "푸시 {n}",
+    "pull": "풀 {n}",
+    "openIn": "다음에서 열기",
+    "workspace": "작업 공간",
+    "workspaceContent": "작업 공간 내용",
+    "showWorkLabel": "최근 작업 보기, 리뷰 대기 {n}개",
+    "showWorkNotesLabel": {
+      "other": "최근 작업 보기, 리뷰 대기 {n}개, 공유할 메모 {count}개"
+    },
+    "showWorkTitle": "최근 작업 보기 (Ctrl+\\)",
+    "work": "작업",
+    "notes": {
+      "other": "메모 {count}개"
+    },
+    "back": "뒤로",
+    "openingCleanup": "공간 확보 여는 중…",
+    "cleanupFailed": "공간 확보를 열지 못했어요. 앱을 다시 열어 시도하세요.",
+    "changesFailed": "변경 사항을 읽지 못했어요",
+    "tryAgain": "다시 시도",
+    "readingChanges": "변경 사항 읽는 중…",
+    "findingRepositories": "저장소 찾는 중…",
+    "scanIssues": "스캔 문제 보기",
+    "dismiss": "메시지 닫기",
+    "empty": {
+      "desktopTitle": "데스크톱 앱 열기",
+      "desktopText": "로컬 저장소는 컴퓨터에 설치된 GetContext에서 사용할 수 있어요.",
+      "openingTitle": "작업 공간 여는 중",
+      "openingText": "저장된 저장소 불러오는 중…",
+      "failedTitle": "작업 공간을 열지 못했어요",
+      "findingTitle": "저장소 찾는 중",
+      "findingText": "찾는 대로 저장소가 나타나요.",
+      "noneTitle": "Git 체크아웃 없음",
+      "startTitle": "저장소 찾기",
+      "noneText": "다른 폴더를 선택하거나 설정에서 스캔 폴더를 확인하세요.",
+      "openingPicker": "선택 창 여는 중…",
+      "addFolder": "폴더 추가",
+      "addFolderHelp": "상위 폴더에서 로컬 프로젝트와 연결된 워크트리를 찾아요.",
+      "clone": "저장소 클론",
+      "cloneHelp": "Git URL에서 프로젝트를 다운로드해요."
+    }
+  },
+  "settings": {
+    "storage": "저장 공간",
+    "storageHint": "빌드 파일, 워크트리, 로컬 브랜치",
+    "freeUpSpace": "공간 확보",
+    "hiddenRepositories": "숨긴 저장소",
+    "showRepository": "저장소 표시",
+    "appearance": "모양",
+    "language": "언어",
+    "languageAutomatic": "자동",
+    "theme": "테마",
+    "themeSystem": "시스템",
+    "themeLight": "라이트",
+    "themeDark": "다크",
+    "colorblind": "색각 이상용 diff 색상",
+    "windowsTitleBar": "Windows 제목 표시줄 사용",
+    "repositoryFolders": "저장소 폴더",
+    "addFolder": "폴더 추가",
+    "clonedRepository": "클론한 저장소",
+    "scanning": "스캔 중…",
+    "retryScan": "다시 스캔",
+    "removeFolderLabel": "클라이언트에서 폴더 제거: {path}",
+    "removeFolder": "제거",
+    "noFolders": "상위 폴더를 추가하면 그 안의 Git 저장소를 찾아요."
+  },
+  "commands": {
+    "label": "명령",
+    "title": "명령 (Ctrl+K)",
+    "search": "명령 검색",
+    "none": "사용할 수 있는 명령이 없어요.",
+    "switchCheckout": "체크아웃 전환",
+    "previousCheckout": "이전 체크아웃",
+    "nextReview": "다음 리뷰할 폴더",
+    "addFolder": "폴더 추가",
+    "cloneRepository": "저장소 클론",
+    "hideRepository": "현재 저장소 숨기기",
+    "refreshChanges": "변경 사항 새로 고침",
+    "compare": "브랜치와 비교",
+    "fetch": "페치",
+    "openIn": "다음에서 열기",
+    "hideSidebar": "사이드바 숨기기",
+    "showSidebar": "사이드바 표시",
+    "settings": "설정",
+    "freeUpSpace": "공간 확보"
+  },
+  "handoff": {
+    "copyPath": "체크아웃 경로 복사",
+    "copyPathFor": "체크아웃 경로 복사: {tool}",
+    "explorer": "파일 탐색기",
+    "terminal": "터미널",
+    "pathLabel": "체크아웃 경로"
+  },
+  "work": {
+    "title": "최근 작업",
+    "hideSidebar": "사이드바 숨기기",
+    "hideSidebarShortcut": "사이드바 숨기기 (Ctrl+\\)",
+    "searchAll": "모든 저장소 검색…",
+    "ago": {
+      "now": "방금",
+      "minutes": {
+        "other": "{count}분"
+      },
+      "hours": {
+        "other": "{count}시간"
+      },
+      "yesterday": "어제",
+      "days": {
+        "other": "{count}일"
+      },
+      "weeks": {
+        "other": "{count}주"
+      },
+      "months": {
+        "other": "{count}개월"
+      }
+    },
+    "fileAndMore": {
+      "other": "{file} 외 {count}개"
+    },
+    "noBranchHead": "브랜치 없음 · {head}",
+    "toReviewCount": {
+      "other": "리뷰 대기 {count}개"
+    },
+    "uncommittedCount": {
+      "other": "커밋 전 {count}개"
+    },
+    "nothingToReview": "리뷰할 항목 없음",
+    "repositoryIn": "{name} (위치: {folder})",
+    "notes": {
+      "other": "메모 {count}개"
+    },
+    "draftNote": "작성 중인 메모",
+    "filesChangedRecently": "최근에 변경된 파일",
+    "noBranch": "브랜치 없음",
+    "justChanged": "방금 변경됨",
+    "changedSinceReview": {
+      "other": "리뷰 후 변경 {count}개"
+    },
+    "filterFolders": "폴더 필터",
+    "toReview": "리뷰 대기",
+    "toReviewHint": {
+      "other": "최근 {count}일 동안 읽지 않은 변경 사항이 있는 폴더"
+    },
+    "uncommitted": "커밋 전",
+    "uncommittedHint": "커밋하지 않은 변경 사항이 있는 모든 폴더(리뷰 후 포함)",
+    "filterLabel": "최근 폴더 필터",
+    "filterPlaceholder": "프로젝트, 폴더, 도구로 필터",
+    "matchingFolders": {
+      "other": "일치하는 폴더 {n}개"
+    },
+    "allDates": "폴더 · 전체 기간",
+    "lastDays": {
+      "other": "폴더 · 최근 {count}일"
+    },
+    "localFiles": "로컬 파일",
+    "unreadFiles": "읽지 않은 파일",
+    "paused": "정리 화면을 나가면 최근 작업 확인이 다시 시작돼요.",
+    "checkingFolders": "폴더 확인 중…",
+    "partial": {
+      "other": "일부 결과 · 폴더 {n}개 사용 불가"
+    },
+    "retry": "다시 시도",
+    "noMatches": "이 목록에 일치하는 폴더가 없어요.",
+    "checkingYourFolders": "폴더 확인 중…",
+    "noUncommitted": "커밋하지 않은 변경 사항이 없어요.",
+    "nothingRecent": {
+      "other": "최근 {count}일 동안 리뷰할 항목이 없어요."
+    },
+    "seeUncommitted": "커밋 전 파일 보기",
+    "notesToShare": "공유할 메모",
+    "inFolder": "위치: {folder}",
+    "openMainLabel": "{name} · 기본 폴더 열기 · {branch}",
+    "openMainLabelIn": "{name} (위치: {folder}) · 기본 폴더 열기 · {branch}",
+    "openMainTitle": "기본 폴더 열기 · {path}",
+    "showFewer": "접기",
+    "more": {
+      "other": "+{n}개 더"
+    }
+  },
+  "checkouts": {
+    "detached": "분리됨 · {head}",
+    "noCommits": "커밋 없음"
+  },
+  "picker": {
+    "title": "체크아웃 전환",
+    "back": "체크아웃으로 돌아가기",
+    "browse": "저장소 둘러보기",
+    "commands": "명령",
+    "search": "모든 체크아웃 검색",
+    "searchHint": "Git 브랜치를 바꾸지 않고 폴더 열기",
+    "repositories": "저장소",
+    "matching": "일치하는 체크아웃",
+    "checkouts": "체크아웃",
+    "unavailable": "사용 불가",
+    "noRepositories": "둘러볼 저장소가 없어요.",
+    "filesChanged": "방금 파일이 변경됨",
+    "mainCheckout": "기본 체크아웃",
+    "help": "폴더를 열어 리뷰하세요. Git 브랜치는 그대로 유지돼요.",
+    "noMatches": "일치하는 체크아웃이 없어요."
+  },
+  "clone": {
+    "title": "저장소 클론",
+    "remote": "저장소 URL",
+    "remotePlaceholder": "https://host/owner/repository.git",
+    "parent": "상위 폴더",
+    "browse": "찾아보기…",
+    "name": "저장소 폴더 이름",
+    "destination": "대상 위치",
+    "destinationHint": "상위 폴더를 선택하고 폴더 이름을 입력하세요.",
+    "cancel": "취소",
+    "submit": "클론",
+    "cloning": "저장소 클론 중…",
+    "finishing": "체크아웃 준비 중…",
+    "cloned": "저장소 클론 완료",
+    "unlisted": "클론은 디스크에 있어요. 폴더 추가로 이 체크아웃을 앱에서 여세요.",
+    "downloadedAt": "다운로드한 체크아웃 저장 위치: {path}\\checkout. 폴더 추가로 그 위치를 여세요.",
+    "incompleteAt": "완료되지 않은 클론이 남아 있을 수 있어요: {path}. 제거하기 전에 파일 탐색기에서 확인하세요.",
+    "interrupted": "클론이 중단되었어요. 다시 시도하기 전에 대상 폴더를 확인하세요.",
+    "pickerFailed": "폴더 선택 창을 열지 못했어요. 여기에 상위 폴더 경로를 입력하세요.",
+    "open": "저장소 열기",
+    "retry": "수정 후 다시 시도",
+    "dismiss": "클론 메시지 닫기",
+    "errors": {
+      "remote": "Git 저장소의 HTTPS, SSH 또는 로컬 파일 URL을 입력하세요. 로그인에는 Git 자격 증명 도우미를 사용하세요.",
+      "parent": "컴퓨터에 있는 기존 폴더를 선택하세요.",
+      "name": "최대 255자의 Windows 폴더 이름을 입력하세요.",
+      "destinationExists": "이 위치에 파일이나 폴더가 이미 있어요. 다른 이름이나 상위 폴더를 선택하세요.",
+      "destinationUnavailable": "이 위치에 쓸 수 없어요. 쓰기 권한이 있는 폴더를 선택하세요.",
+      "pathTooLong": "Git이 Windows 경로 길이 제한에 걸렸어요. 더 짧은 상위 폴더나 폴더 이름을 사용해 보세요.",
+      "authentication": "Git이 로그인하지 못했어요. 접근 권한과 Git 자격 증명 도우미 또는 SSH 에이전트를 확인한 뒤 다시 시도하세요.",
+      "hostKey": "SSH가 서버를 확인하지 못했어요. Git 제공 업체에서 호스트 키를 확인한 뒤 다시 시도하세요.",
+      "connection": "Git이 저장소에 연결하지 못했어요. URL, 접근 권한, 네트워크 연결을 확인하세요.",
+      "timedOut": "15분이 지나 Git이 중지되었어요. 다시 시도하기 전에 연결을 확인하세요.",
+      "gitFailed": "Git이 클론을 완료하지 못했어요. 다시 시도하기 전에 URL, 디스크 여유 공간, Git 설정을 확인하세요.",
+      "moveFailed": "Git이 저장소를 다운로드했지만 Windows가 대상 위치로 옮기지 못했어요."
+    }
+  },
+  "window": {
+    "controls": "창 컨트롤",
+    "minimize": "최소화",
+    "maximize": "최대화",
+    "restore": "이전 크기로 복원",
+    "close": "닫기",
+    "stateFailed": "창 상태를 바꾸지 못했어요."
+  },
+  "compare": {
+    "back": "변경 사항",
+    "title": "브랜치 비교",
+    "finding": "브랜치 찾는 중…",
+    "base": "비교 기준",
+    "chooseBase": "기준 브랜치 선택",
+    "branchesFailed": "브랜치를 불러오지 못했어요.",
+    "comparing": "브랜치 비교 중…",
+    "changedFiles": "변경된 파일",
+    "noDifferences": "커밋된 차이가 없어요.",
+    "readingDiff": "diff 읽는 중…",
+    "diffFailed": "이 diff를 불러오지 못했어요.",
+    "compareFailed": "이 브랜치들을 비교하지 못했어요.",
+    "choose": "비교할 브랜치 선택"
+  },
+  "review": {
+    "tab": "리뷰",
+    "tabs": {
+      "label": "리뷰 보기",
+      "findTitle": "변경된 파일 찾기 · {current} · N: 다음 읽지 않은 파일",
+      "unread": {
+        "other": "읽지 않음 {n}개"
+      },
+      "reviewed": "리뷰 완료",
+      "changed": {
+        "other": "변경 {n}개"
+      },
+      "files": {
+        "other": "파일 {n}개"
+      },
+      "help": "Enter 또는 아래쪽 화살표로 변경된 파일 목록을 여세요. N을 누르면 다음 읽지 않은 파일로 이동해요."
+    },
+    "refreshChanges": "변경 사항 새로 고침",
+    "unavailable": {
+      "title": "체크아웃 사용 불가",
+      "text": "폴더를 다시 연결하거나 다른 체크아웃을 선택하세요."
+    },
+    "responseIncomplete": "리뷰 응답이 불완전해요.",
+    "metadataIncomplete": "리뷰 메타데이터가 불완전해요.",
+    "section": {
+      "uncommitted": "커밋 전",
+      "files": {
+        "other": "파일 {n}개"
+      },
+      "filesGenerated": {
+        "other": "파일 {n}개 · 생성됨 {generated}개"
+      },
+      "earlier": "이전 커밋",
+      "earlierSub": "병합되었거나 표시된 커밋보다 오래됨",
+      "noSubject": "(제목 없음)",
+      "committedJustNow": "방금 커밋됨",
+      "committedMinutes": {
+        "other": "{n}분 전 커밋됨"
+      },
+      "committedHours": {
+        "other": "{n}시간 전 커밋됨"
+      },
+      "committedYesterday": "어제 커밋됨",
+      "committedDays": {
+        "other": "{n}일 전 커밋됨"
+      },
+      "reviewed": {
+        "other": "파일 {n}개 리뷰 완료"
+      }
+    },
+    "chip": {
+      "overview": "개요",
+      "reviewed": "{name} · 리뷰 완료",
+      "current": "개요 · {name}"
+    },
+    "done": {
+      "one": "파일 리뷰 완료",
+      "both": "두 파일 모두 리뷰 완료",
+      "all": {
+        "other": "파일 {n}개 모두 리뷰 완료"
+      },
+      "uncommitted": {
+        "other": "파일 {n}개가 아직 커밋되지 않았어요."
+      },
+      "comparedWith": "커밋 전 파일이 없어요. 비교 기준: {base}.",
+      "clean": "커밋 전 파일이 없어요.",
+      "feedback": "피드백 복사 준비 완료"
+    },
+    "markUnreadable": "이 버전의 파일을 읽지 못해 표시하지 않았어요.",
+    "markFailed": "리뷰 표시를 저장하지 못했어요.",
+    "ai": {
+      "reviewer": "AI",
+      "stopped": "중지했어요. 아무것도 바뀌지 않았어요.",
+      "unfinished": "{tool}: 리뷰를 완료하지 못했어요.",
+      "omitted": {
+        "other": "크기 때문에 패치 {n}개를 생략했어요. 해당 파일은 {reviewer} 도구가 체크아웃에서 읽을 수 있어요."
+      },
+      "failed": "{tool}: 응답하지 못했어요. {error}"
+    },
+    "menu": {
+      "generatedFiles": "생성된 파일",
+      "label": "이 리뷰의 파일",
+      "openUnread": "읽지 않은 파일 열기",
+      "nextUnread": "다음 읽지 않은 파일",
+      "revisit": {
+        "other": "변경된 파일 {n}개 다시 보기"
+      },
+      "expand": "읽지 않은 diff 펼치기",
+      "scan": "파일 이름 훑어보기"
+    },
+    "empty": {
+      "notesTitle": "이 리뷰에 남은 변경 사항 없음",
+      "notesText": "피드백을 복사하기 전에 파일과 줄 참조를 확인하세요.",
+      "baseTitle": "{base} 대비 변경 사항 없음",
+      "baseText": "이 폴더는 기준 브랜치와 같아요. 에이전트의 새 작업이 여기에 나타나요.",
+      "title": "새로운 내용 없음",
+      "text": "이 폴더의 새 커밋과 커밋 전 파일이 여기에 나타나요."
+    },
+    "noteTip": "줄을 탭해 메모 추가",
+    "generated": {
+      "title": "lockfile과 생성된 파일은 접힌 채로 유지되며 리뷰할 파일로 세지 않아요",
+      "count": {
+        "other": "생성된 파일 {n}개"
+      }
+    },
+    "walk": {
+      "title": "{reviewer} 추천 읽기 순서",
+      "text": {
+        "other": "파일 {n}개를 읽을 순서대로, 각 파일이 의존하는 파일 다음에 배치했어요. 모든 파일은 여전히 페이지에 있어요."
+      },
+      "back": "커밋 순서로 돌아가기",
+      "rest": {
+        "other": "{reviewer} 읽기 순서에 들어가지 않은 파일 {n}개예요. 모두 이 변경에 포함돼요."
+      }
+    },
+    "truncated": "최신 커밋만 표시돼요. 이전 커밋의 파일은 “이전 커밋” 아래에 있어요.",
+    "nextReview": "다음 리뷰",
+    "refresh": {
+      "files": {
+        "other": "파일 {n}개 업데이트됨"
+      },
+      "changes": "변경 사항 업데이트됨"
+    },
+    "changedSinceReview": "리뷰 후 변경됨",
+    "outline": {
+      "title": "변경된 파일",
+      "comparedWith": "비교 기준: {base}",
+      "local": "로컬 편집과 최근 커밋",
+      "progress": "리뷰 진행률",
+      "reviewed": "{total}개 중 {reviewed}개 리뷰 완료",
+      "reviewedGenerated": "{total}개 중 {reviewed}개 리뷰 완료 · 생성됨 {generated}개",
+      "generatedOnly": "생성된 파일만",
+      "filter": "파일 필터",
+      "find": "변경된 파일 찾기",
+      "unreadOnly": "읽지 않은 파일만",
+      "generated": "생성됨",
+      "reviewedMark": "리뷰 완료",
+      "status": {
+        "added": "추가됨",
+        "modified": "수정됨",
+        "deleted": "삭제됨",
+        "renamed": "이름 변경됨",
+        "copied": "복사됨",
+        "conflict": "충돌"
+      },
+      "noMatch": "일치하는 파일 없음",
+      "stepHint": "파일 간 이동"
+    },
+    "file": {
+      "kind": {
+        "added": "새 파일",
+        "modified": "수정됨",
+        "deleted": "삭제됨",
+        "renamed": "이름 변경됨",
+        "copied": "복사됨",
+        "conflict": "충돌"
+      },
+      "fold": "이 파일 접기",
+      "unfold": "이 파일 펼치기",
+      "changedShort": "변경됨",
+      "copyPrompt": "프롬프트로 복사",
+      "copyPromptFor": "프롬프트로 복사: {name}",
+      "onlyNewTitle": "이미 읽은 줄 숨기기",
+      "showWhole": "전체 변경 보기",
+      "showOnlyNew": "새로운 부분만 보기",
+      "showAll": "모두 보기",
+      "onlyNew": "새 부분만",
+      "beforeBaseline": "앱이 리뷰 표시를 기록하기 전에 커밋되어 리뷰 완료로 간주해요",
+      "unmarkLabel": "{name} 리뷰 완료. 리뷰 안 됨으로 표시",
+      "markLabel": "{name} 리뷰 완료로 표시",
+      "reviewed": "리뷰 완료",
+      "mark": "리뷰 완료 표시",
+      "onlyNewNote": "이 파일을 리뷰한 뒤 바뀐 부분만 보여요.",
+      "conflict": "이 파일에 병합 충돌이 있어요.",
+      "conflictHelp": "편집기나 에이전트 도구에서 해결하세요.",
+      "diffFailed": "diff를 열지 못했어요.",
+      "retry": "다시 시도",
+      "reading": "diff 읽는 중…",
+      "imageAlt": "현재 버전: {path}",
+      "lfs": "Git LFS 파일.",
+      "binary": "바이너리 파일이 변경되었어요.",
+      "large": "이 diff는 미리 보기 한도를 넘었어요. 전체 파일은 편집기에서 폴더를 열어 확인하세요.",
+      "lineEndings": "줄 끝 문자만 바뀌었어요.",
+      "noText": "표시할 텍스트 변경이 없어요.",
+      "cantCompare": "이 파일은 줄 단위로 비교할 수 없어요.",
+      "reviewedUnreadable": "리뷰한 버전을 읽지 못했어요.",
+      "contextCopied": "리뷰 컨텍스트를 복사했어요.",
+      "clipboardFailed": "클립보드에 접근하지 못했어요."
+    }
+  },
+  "history": {
+    "tab": "기록",
+    "unavailable": "커밋 기록 사용 불가",
+    "status": {
+      "added": "추가됨",
+      "modified": "수정됨",
+      "deleted": "삭제됨",
+      "renamed": "이름 변경됨",
+      "copied": "복사됨",
+      "typeChanged": "유형 변경됨",
+      "unmerged": "병합 안 됨"
+    },
+    "unknownDate": "알 수 없는 날짜",
+    "olderFailed": "이전 커밋을 불러오지 못했어요.",
+    "commits": "커밋",
+    "loading": "커밋 불러오는 중…",
+    "noSubject": "(제목 없음)",
+    "empty": "아직 커밋이 없어요.",
+    "loadingOlder": "이전 커밋 불러오는 중…",
+    "loadOlder": "이전 커밋 불러오기",
+    "details": "커밋 상세 정보",
+    "loadingFiles": "변경된 파일 불러오는 중…",
+    "changedFiles": {
+      "other": "변경된 파일 {n}개"
+    },
+    "base": "기준 {commit}",
+    "baseEmpty": "기준 · 빈 트리",
+    "changedFilesLabel": "변경된 파일",
+    "patch": "커밋 패치",
+    "loadingPatch": "패치 불러오는 중…",
+    "tooLarge": "패치가 너무 커서 미리 볼 수 없어요.",
+    "binary": "바이너리 파일이 변경되었어요.",
+    "lineEndings": "줄 끝 문자만 바뀌었어요.",
+    "noText": "텍스트 변경 없음.",
+    "patchFailed": "패치를 불러오지 못했어요.",
+    "filesFailed": "변경된 파일을 불러오지 못했어요.",
+    "failed": "커밋 기록을 불러오지 못했어요.",
+    "viewed": "확인함",
+    "viewedFailed": "확인 상태를 저장하지 못했어요."
+  },
+  "files": {
+    "tab": "저장소 둘러보기",
+    "tabTitle": "저장소의 모든 파일 둘러보기",
+    "unavailable": "파일 브라우저 사용 불가",
+    "ref": {
+      "tag": "태그 · {name}",
+      "remote": "원격 · {name}"
+    },
+    "size": {
+      "b": "{n} B",
+      "kib": "{n} KiB",
+      "mib": "{n} MiB",
+      "gib": "{n} GiB",
+      "tib": "{n} TiB",
+      "pib": "{n} PiB"
+    },
+    "endings": {
+      "none": "줄바꿈 없음",
+      "lf": "LF",
+      "crlf": "CRLF",
+      "mixed": "혼합된 줄 끝"
+    },
+    "revision": "파일 리비전",
+    "otherRef": "다른 ref 또는 커밋…",
+    "refInput": "ref 또는 커밋 해시",
+    "go": "이동",
+    "refNote": "목록에 없는 ref는 ‘다른 ref 또는 커밋’에서 여세요.",
+    "loadingFolder": "폴더 불러오는 중…",
+    "emptyFolder": "빈 폴더.",
+    "folderFailed": "이 폴더를 불러오지 못했어요.",
+    "retryFolder": "폴더 다시 시도",
+    "tree": "파일 트리",
+    "refsFailed": "ref 목록을 불러오지 못했어요.",
+    "loading": "파일 불러오는 중…",
+    "noCommits": "이 리비전에 커밋이 없어요.",
+    "noFiles": "이 커밋에는 파일이 없어요.",
+    "treeFailed": "파일 트리를 불러오지 못했어요.",
+    "preview": "파일 미리 보기",
+    "path": "파일 경로",
+    "root": "루트",
+    "symlink": "심볼릭 링크",
+    "submodule": "서브모듈 · {oid}",
+    "loadingFile": "파일 불러오는 중…",
+    "tooLarge": "파일이 너무 커서 미리 볼 수 없어요({size}).",
+    "lfs": "Git LFS 포인터 · {size} 객체",
+    "imageUnavailable": "이미지 미리 보기 사용 불가({size}).",
+    "binary": "바이너리 파일 · {size}",
+    "empty": "빈 파일.",
+    "failed": "파일을 불러오지 못했어요.",
+    "select": "미리 볼 파일을 선택하세요."
+  },
+  "notes": {
+    "send": {
+      "copy": {
+        "other": "메모 {n}개 복사"
+      },
+      "copyAndOpen": {
+        "other": "메모 {n}개 복사, {tool} 열기"
+      },
+      "copyFor": {
+        "other": "메모 {n}개 복사 · {tool}"
+      }
+    },
+    "hint": {
+      "tool": "{tool} 채팅에 붙여 넣으세요.",
+      "agent": "에이전트 채팅에 붙여 넣으세요."
+    },
+    "sent": {
+      "tool": {
+        "other": "메모 {n}개를 복사했어요. {tool} 채팅에 붙여 넣으세요."
+      },
+      "agent": {
+        "other": "메모 {n}개를 복사했어요. 에이전트 채팅에 붙여 넣으세요."
+      },
+      "error": {
+        "other": "메모 {n}개를 복사했어요. {error}"
+      }
+    },
+    "keptForRetry": "{message} 다시 시도할 수 있도록 메모를 보관했어요.",
+    "keptInReview": "{message} 메모는 리뷰에 남아 있어요.",
+    "finishDraft": "다른 줄을 선택하기 전에 현재 메모를 추가하거나 취소하세요.",
+    "saveFailed": "메모를 저장하지 못했어요. {error}",
+    "removeFailed": "메모를 삭제하지 못했어요.",
+    "changed": "메모가 바뀌었어요. 프롬프트를 다시 확인하세요.",
+    "copyFailed": "메모를 복사하지 못했어요. 메모는 보관했어요.",
+    "keepFailed": "메모에 추가하지 못했어요. {error}",
+    "title": "{tool} 전달용 메모",
+    "titleAgent": "에이전트 전달용 메모",
+    "count": {
+      "other": "메모 {n}개"
+    },
+    "flagged": {
+      "other": "{reviewer} 지적 {n}개"
+    },
+    "lineRemoved": "{line} (삭제됨)",
+    "card": {
+      "fromAi": "AI 리뷰 메모 · {line}",
+      "yours": "내 메모 · {line}"
+    },
+    "fromAi": "AI 리뷰에서",
+    "remove": "메모 삭제",
+    "removeOn": "메모 삭제 · {line}",
+    "finding": {
+      "label": "{reviewer} 지적 · {line}",
+      "keepLabel": "메모에 추가: {reviewer} 지적 사항 ({line})",
+      "keep": "메모에 추가",
+      "dismissLabel": "무시: {reviewer} 지적 사항 ({line})",
+      "dismiss": "무시"
+    },
+    "stale": "변경 사항을 새로 고쳤어요. 메모를 추가하기 전에 이 줄을 확인하세요.",
+    "placeholder": "여기서 무엇을 바꿔야 하나요?",
+    "compose": "{tool} 전달용 메모 · {line}",
+    "composeAgent": "에이전트 전달용 메모 · {line}",
+    "empty": "먼저 메모를 입력하세요.",
+    "add": "메모 추가",
+    "cancel": "취소",
+    "draftExcluded": "작성 중인 메모는 복사되지 않아요.",
+    "preview": "프롬프트 미리 보기",
+    "promptTitle": "{tool} 전달용 프롬프트",
+    "promptTitleAgent": "에이전트 전달용 프롬프트",
+    "promptText": "알맞은 대화에 붙여 넣으세요. 앱이 대신 보내지 않아요.",
+    "close": "닫기"
+  },
+  "diff": {
+    "state": {
+      "loading": "diff 불러오는 중…",
+      "empty": "텍스트 변경 없음.",
+      "binary": "이 파일은 바이너리 데이터예요.",
+      "large": "diff가 너무 커서 표시할 수 없어요.",
+      "error": "diff를 불러오지 못했어요."
+    },
+    "mark": {
+      "add": "메모 추가",
+      "note": "내 메모",
+      "kept": "AI 리뷰에서",
+      "flag": "AI 지적"
+    },
+    "copied": "줄을 복사했어요",
+    "copyFailed": "줄을 복사하지 못했어요",
+    "cursor": "{line}번 줄. {code} Enter를 누르면 메모를 추가해요.",
+    "cursorRemoved": "{line}번 줄, 삭제됨. {code} Enter를 누르면 메모를 추가해요.",
+    "region": "diff · {path}",
+    "patch": "Git 패치",
+    "linesWithNotes": "diff 줄. 화살표 키로 줄 사이를 이동하고 Enter로 메모를 추가해요. 찾으려면 Control F를 누르세요.",
+    "lines": "diff 줄. 찾으려면 Control 또는 Command F를 누르세요.",
+    "copyLines": "줄 복사",
+    "find": "diff에서 찾기",
+    "findIn": "{name} 내에서 찾기",
+    "unified": "통합 diff",
+    "split": "분할 diff"
+  },
+  "next": {
+    "enablePullRequests": "여기서 풀 리퀘스트를 열려면 GitHub CLI를 설치하고 “gh auth login”을 한 번 실행하세요.",
+    "finishOperation": "먼저 에이전트나 터미널에서 {operation} 작업을 끝내세요",
+    "resolveConflicts": "먼저 충돌을 해결하세요",
+    "noBranchCommit": "이 폴더는 브랜치에 있지 않아 여기서 커밋할 수 없어요",
+    "noBranch": "이 폴더는 브랜치에 있지 않아요.",
+    "publishCanceled": "게시를 취소했어요.",
+    "writerChanged": "체크아웃이나 작성 도구가 바뀌었어요. 커밋하기 전에 파일을 확인하세요.",
+    "writingMessage": "메시지 작성 중…",
+    "committing": "커밋 중…",
+    "pushing": "푸시 중…",
+    "writingPullRequest": "제목과 설명 작성 중…",
+    "openingPullRequest": "풀 리퀘스트 여는 중…",
+    "saving": "저장 중…",
+    "stoppedCommit": "중지했어요. 아무것도 커밋하지 않았어요.",
+    "failedCommit": "{error} 아무것도 커밋하지 않았어요.",
+    "pushed": {
+      "other": "커밋 {n}개를 푸시했어요."
+    },
+    "stoppedPublish": "중지했어요. 아무것도 게시하지 않았어요.",
+    "branchChangedCheck": "텍스트를 작성하는 동안 브랜치가 바뀌었어요. 풀 리퀘스트를 열기 전에 확인하세요.",
+    "failedPublish": "{error} 아무것도 게시하지 않았어요.",
+    "stoppedUnchanged": "중지했어요. 제목과 설명은 그대로예요.",
+    "draftFailed": "{tool}: 초안을 작성하지 못했어요. 다시 시도할 수 있어요.",
+    "branchChangedUnchanged": "텍스트를 작성하는 동안 브랜치가 바뀌었어요. 제목과 설명은 그대로예요.",
+    "targetChanged": "게시 전에 브랜치나 기준이 바뀌었어요. 아무것도 게시하지 않았어요.",
+    "stop": "중지",
+    "filesChanged": "방금 파일이 변경됨",
+    "skipWaitHint": "다음 저장이나 체크아웃 전환까지 커밋 옵션 표시",
+    "skipWait": "대기 건너뛰기",
+    "chooseVersions": "커밋하기 전에 스테이징된 버전과 작업 버전 중 하나를 선택하세요.",
+    "commitToolWrites": "메시지 작성: {tool}. 나중에 수정하거나 되돌릴 수 있어요.",
+    "checkVersions": "버전 확인…",
+    "commitAll": {
+      "other": "파일 {n}개 모두 커밋"
+    },
+    "commitOptions": "커밋 옵션",
+    "commitOptionsHint": "파일 선택, 메시지 작성, 또는 커밋 후 푸시",
+    "notReviewed": {
+      "other": "파일 {n}개 리뷰 안 됨"
+    },
+    "pushesToolWrites": {
+      "other": "커밋 {n}개를 푸시해요. 제목과 설명 작성: {tool}."
+    },
+    "pushesYouWrite": {
+      "other": "커밋 {n}개를 푸시해요. 제목과 설명은 직접 작성해요."
+    },
+    "toolWritesPullRequest": "제목과 설명 작성: {tool}.",
+    "youWritePullRequest": "제목과 설명은 직접 작성해요.",
+    "openPullRequest": "풀 리퀘스트 열기",
+    "otherWays": "다른 방법",
+    "pushHint": "이 브랜치를 원격에 푸시해요",
+    "pushCommits": {
+      "other": "커밋 {n}개 푸시"
+    },
+    "aboutPullRequests": "풀 리퀘스트 정보",
+    "prStatus": "PR #{number} · {checks}",
+    "prStatusDraft": "PR #{number} (초안) · {checks}",
+    "openOnGitHub": "GitHub에서 열기",
+    "pullRequest": "풀 리퀘스트",
+    "prOpened": "PR #{number} 열림: “{title}”.",
+    "prUpdated": "PR #{number} 업데이트됨: “{title}”.",
+    "draftedBy": "초안 작성: {tool}.",
+    "editPullRequest": "제목과 설명 수정",
+    "dismissPullRequest": "풀 리퀘스트 메시지 닫기",
+    "chooseFiles": "커밋할 파일 선택…",
+    "writeMessageMyself": "메시지 직접 작성…",
+    "checkVersionsAndPush": "버전 확인 후 푸시…",
+    "commitAndPush": "커밋 후 푸시",
+    "versionsDiffer": "스테이징된 버전과 작업 버전이 달라요. 초안을 작성하기 전에 포함할 버전을 확인하세요.",
+    "commitToolHint": "기본 버튼을 누르면 {tool} 도구가 모든 파일의 메시지를 작성해요.",
+    "pushOnly": "푸시만",
+    "writePullRequestMyself": "제목과 설명 직접 작성…",
+    "mainButtonPushes": "기본 버튼은 브랜치를 푸시하고 gh로 풀 리퀘스트를 열어요. 대상: {base}.",
+    "mainButtonOpens": "기본 버튼은 gh로 풀 리퀘스트를 열어요. 대상: {base}.",
+    "writesIt": "작성: {tool}",
+    "notice": "앱은 커밋에는 선택한 패치를, 풀 리퀘스트에는 브랜치의 커밋 제목을 {tool} 도구에 전달해요. 전송 대상: {recipient}. 비용 부담: {billing}.",
+    "noticeModel": "앱은 커밋에는 선택한 패치를, 풀 리퀘스트에는 브랜치의 커밋 제목을 {tool} 도구에 전달해요. 전송 대상: {recipient} ({model}). 비용 부담: {billing}.",
+    "noticeSettings": "설정 › AI에서 다른 작성 도구를 선택하거나 이 기능을 끌 수 있어요.",
+    "cancel": "취소",
+    "continue": "계속",
+    "publishHeading": "{branch} 브랜치를 게시하고 업스트림을 설정할까요?",
+    "publishBody": "앱이 이 브랜치를 푸시하고 업스트림을 이 저장소의 로컬 Git 설정에 저장해요. 이후 푸시와 풀은 이 업스트림을 사용해요.",
+    "publish": "게시 및 업스트림 설정",
+    "formHeading": "풀 리퀘스트 열기 · 대상: {base}",
+    "editHeading": "풀 리퀘스트 수정",
+    "formHint": "앱이 {branch} 브랜치를 푸시하고 gh로 풀 리퀘스트를 열어요.",
+    "titleLabel": "제목",
+    "descriptionLabel": "설명",
+    "generatePullRequest": "제목과 설명 생성",
+    "save": "저장"
+  },
+  "commit": {
+    "indexNeedsReview": "로컬에 커밋을 만들었어요: {oid}. 다시 커밋하기 전에 스테이징된 변경 사항을 확인하세요.",
+    "publicationUncertain": "커밋이 만들어졌을 수 있어요: {oid}. 다시 시도하기 전에 기록과 스테이징된 변경 사항을 확인하세요.",
+    "reviewIncomplete": "커밋 리뷰가 불완전해요.",
+    "stopUnreached": "작성 도구를 중지하지 못했어요. 응답은 무시돼요.",
+    "generateFailed": "메시지를 생성하지 못했어요. 아래에 직접 작성하세요.",
+    "selectionChanged": "선택한 파일이 바뀌었어요. 커밋하기 전에 수정한 메시지를 확인하세요.",
+    "lastCommit": "마지막 커밋",
+    "committed": {
+      "other": "파일 {n}개 커밋함: “{subject}”."
+    },
+    "draftedBy": "초안 작성: {tool}.",
+    "pushed": "푸시했어요.",
+    "notPushed": "푸시 안 됨: {error}",
+    "editMessage": "메시지 수정",
+    "undo": "되돌리기",
+    "dismiss": "커밋 메시지 닫기",
+    "editHeading": "커밋 메시지 수정",
+    "heading": "변경 사항 커밋",
+    "close": "커밋 닫기",
+    "rewriteWarning": "저장하면 현재 커밋을 대체해요. 이 앱 밖에서 공유했다면 원래 메시지를 유지하세요.",
+    "messageLabel": "커밋 메시지",
+    "chooseVersions": "부분적으로 스테이징된 각 파일에 대해 스테이징된 버전 또는 디스크의 최신 파일을 선택하세요.",
+    "chooseFiles": {
+      "other": "파일 선택 · {n}개 선택됨"
+    },
+    "filter": "커밋할 파일 필터",
+    "clearSelection": "선택 해제",
+    "selectAll": "모두 선택",
+    "hiddenSelected": {
+      "other": "필터 밖에서 {n}개 선택됨"
+    },
+    "versionOf": "버전 · {path}",
+    "staged": "스테이징됨",
+    "workingFile": "작업 파일",
+    "noMatches": "일치하는 파일 없음",
+    "writingMessage": "메시지 작성 중…",
+    "stop": "중지",
+    "generate": "메시지 생성 ({tool})",
+    "draftedByLabel": "초안 작성: {tool}",
+    "summary": "요약",
+    "description": "설명",
+    "prepared": "준비된 변경 사항",
+    "changesToCommit": "커밋할 변경 사항",
+    "lastToStaged": "마지막 커밋 → 스테이징",
+    "newFileContents": "새 파일 내용",
+    "stagedToWorking": "스테이징 → 작업 파일",
+    "lastToWorking": "마지막 커밋 → 작업 파일",
+    "patchFor": "패치 · {path}",
+    "prepareAgain": "다시 준비",
+    "reading": "선택한 변경 사항 읽는 중…",
+    "cancel": "취소",
+    "saving": "저장 중…",
+    "saveMessage": "메시지 저장",
+    "commitAndPush": "커밋 후 푸시",
+    "selectFiles": "커밋할 파일 선택",
+    "commitFiles": {
+      "other": "파일 {n}개 커밋"
+    }
+  },
+  "ai": {
+    "desktopOnly": "AI 리뷰는 데스크톱 앱에서 실행돼요.",
+    "tooManyFiles": "한 번 리뷰하기에는 파일 이름이 너무 많아요. 먼저 일부 파일을 리뷰하세요.",
+    "flagged": {
+      "other": "{who} 지적 {n}개"
+    },
+    "flaggedNothingElse": "{who} 추가 지적 없음",
+    "flaggedNothing": "{who} 지적 없음",
+    "fallbackName": "AI",
+    "reading": {
+      "other": "{who} · 파일 {n}개 읽는 중…"
+    },
+    "stop": "중지",
+    "nextFlagged": "다음 {who} 지적 줄로 이동",
+    "nothingLeft": "결정할 항목이 남지 않았어요",
+    "moreWays": "{who} 도움 더 보기",
+    "ask": "{who} 도움 요청",
+    "canHelp": "{who} 도움 받기",
+    "reviewAgain": "다시 리뷰",
+    "reviewChanges": "변경 사항 리뷰",
+    "lookForIssues": {
+      "other": "읽지 않은 파일 {n}개에서 문제 찾기"
+    },
+    "walkAgain": "다시 설명 듣기",
+    "walk": "순서대로 설명 듣기",
+    "walkHint": "읽는 순서대로 파일을 배치하고 각 파일의 역할을 설명해요 ({who})",
+    "canRead": "{tool} 도구는 리뷰와 읽기 순서 작성 중에 이 체크아웃을 읽을 수 있어요.",
+    "readsThis": "{tool} 도구가 읽는 내용",
+    "notice": "앱은 읽지 않은 파일 목록과 들어갈 수 있는 패치를 {tool} 도구에 전달해요. 도구는 이 체크아웃의 다른 파일을 읽기 전용으로 읽을 수 있고, 읽은 내용을 전송해요. 전송 대상: {recipient}. 비용 부담: {billing}.",
+    "noticeModel": "앱은 읽지 않은 파일 목록과 들어갈 수 있는 패치를 {tool} 도구에 전달해요. 도구는 이 체크아웃의 다른 파일을 읽기 전용으로 읽을 수 있고, 읽은 내용을 전송해요. 전송 대상: {recipient} ({model}). 비용 부담: {billing}.",
+    "noticeSettings": "설정 › AI에서 다른 리뷰 도구를 선택하거나 이 기능을 끌 수 있어요.",
+    "cancel": "취소",
+    "continue": "계속",
+    "keyForAnthropic": "요청당 과금되는 Claude Code용.",
+    "keyForOpenAi": "요청당 과금되는 Codex 또는 OpenAI API용.",
+    "keyForDeepSeek": "DeepSeek API용.",
+    "routeLabel": "{tool}, {billing}",
+    "routeLabelModel": "{tool} ({model}), {billing}",
+    "sendsTo": "전송 대상: {recipient}. 비용 부담: {billing}.",
+    "sendsToModel": "전송 대상: {recipient} ({model}). 비용 부담: {billing}.",
+    "openCodeModel": "OpenCode 모델",
+    "chooseModel": "모델 선택",
+    "tryAgain": "다시 시도",
+    "readingModels": "OpenCode 모델 읽는 중…",
+    "heading": "AI 지원",
+    "toggle": "AI가 커밋 메시지와 풀 리퀘스트를 작성하고, 요청하면 리뷰해요",
+    "writer": "작성 도구",
+    "openCodeRoute": "OpenCode, 직접 선택한 모델",
+    "openAiRoute": "OpenAI API, 내 OpenAI API 키",
+    "openAiModel": "OpenAI 모델",
+    "use": "사용",
+    "reviewer": "리뷰 도구",
+    "scope": "작성 도구는 선택한 패치나 커밋 제목을 받아요. 리뷰는 체크아웃의 다른 파일을 읽기 전용으로 읽을 수 있어요. 둘 다 요청할 때만 실행돼요. 선택한 연결 방식이 실패하면 앱이 중지해요.",
+    "apiKeys": "API 키",
+    "keysKept": "앱 파일이 아닌 Windows 자격 증명 관리자에 보관돼요. 구독은 각 도구의 로그인을 사용해요.",
+    "keySaved": "저장됨.",
+    "keyNotSet": "설정 안 됨.",
+    "apiKey": "{name} API 키",
+    "replaceKey": "키 교체",
+    "pasteKey": "키 붙여 넣기",
+    "save": "저장",
+    "removeKey": "{name} API 키 삭제",
+    "remove": "삭제"
+  },
+  "cleanup": {
+    "title": "공간 확보",
+    "back": "뒤로",
+    "historyButton": "정리 기록",
+    "finishing": "마무리 중…",
+    "skipBranches": "남은 브랜치 건너뛰기",
+    "stopping": "중지 중…",
+    "stopScan": "스캔 중지",
+    "scanAgain": "다시 스캔",
+    "addFolder": "폴더 추가",
+    "checkoutChanged": "열린 체크아웃이 바뀌었어요. 항목을 선택하기 전에 다시 스캔하세요.",
+    "skippedChecks": {
+      "other": "검사 {n}개 건너뜀"
+    },
+    "atLeast": "≥ {size}",
+    "detached": "{name} · 분리됨",
+    "commit": "커밋 {oid}",
+    "files": {
+      "other": "파일 {n}개"
+    },
+    "errors": {
+      "scan": "로컬 프로젝트를 스캔하지 못했어요. 다시 시도하세요.",
+      "refresh": "프로젝트 폴더를 새로 고치지 못했어요. 다시 시도하세요.",
+      "stop": "스캔을 중지하지 못했어요. 뒤로 갈 수는 있어요.",
+      "skipBranches": "남은 브랜치를 건너뛰지 못했어요. 스캔은 중지할 수 있어요.",
+      "selectionChanged": "선택이 바뀌었어요. 다시 스캔하세요."
+    },
+    "outcomes": {
+      "complete": "스캔 완료",
+      "cancelled": "스캔을 중지했어요. 정리하려면 다시 스캔하세요.",
+      "timeLimit": "시간 제한에 도달했어요. 결과가 불완전해요.",
+      "entryLimit": "파일 수 제한에 도달했어요. 결과가 불완전해요.",
+      "protectionUnverified": "일부 보호 장치를 확인하지 못했어요. 정리를 사용할 수 없어요.",
+      "gaps": "스캔 완료(일부 누락)"
+    },
+    "status": {
+      "finishingChecks": "진행 중인 Git 검사 마무리 중…",
+      "finding": "저장소 찾는 중…",
+      "checkedFolders": {
+        "other": "폴더 {n}개 확인함…"
+      },
+      "checkingRepositories": {
+        "other": "저장소 확인 중 · {n}개 중 {done}개…"
+      },
+      "checkingBranches": {
+        "other": "브랜치 확인 중 · 저장소 {n}개 중 {done}개…"
+      },
+      "outcome": {
+        "other": "{status} · 저장소 {n}개"
+      }
+    },
+    "scope": {
+      "title": "스캔 위치",
+      "folders": "저장소 폴더",
+      "noFolders": "폴더를 추가하면 그 안의 모든 Git 프로젝트가 포함돼요.",
+      "locations": "추가한 폴더는 설정에 남아요. 정리는 고정 로컬 드라이브, 등록된 워크트리, Claude, Codex, T3 Code, Cursor, Grok, OpenCode의 기본 위치를 확인해요. 관련 없는 폴더는 건너뛰어요.",
+      "matchSessions": "이번 방문 동안 Codex 스레드 ID 찾기",
+      "matchSessionsNote": "등록된 Codex 워크트리의 로컬 소유 기록을 읽어요. 채팅 내용은 비공개로 유지돼요. 스레드 ID는 여기에 저장되지 않아요."
+    },
+    "storage": {
+      "used": "{drive} 드라이브 사용 공간",
+      "free": "{total} 중 {size} 남음",
+      "measuredSoFar": "지금까지 {size} 측정됨.",
+      "reading": "로컬 Git 및 파일 정보를 읽는 중이에요.",
+      "noChanges": "스캔 중에는 아무것도 바뀌지 않아요.",
+      "measuredIn": {
+        "other": "폴더 {n}개에서 {size} 측정됨(보호된 파일 포함)."
+      },
+      "measuredInSoFar": {
+        "other": "지금까지 폴더 {n}개에서 {size} 측정됨(보호된 파일 포함)."
+      },
+      "selected": "{size} 선택됨. 절약량은 달라질 수 있어요.",
+      "eligibleMatches": "이 결과에서 {size} 정리 가능. 절약량은 달라질 수 있어요.",
+      "eligible": "{size} 검토 가능. 절약량은 달라질 수 있어요."
+    },
+    "search": {
+      "placeholder": "프로젝트, 브랜치, 경로, 도구 찾기",
+      "label": "정리 결과 검색"
+    },
+    "drives": {
+      "label": "대상 드라이브로 필터",
+      "title": "드라이브를 바꾸면 선택이 해제돼요",
+      "all": "모든 드라이브",
+      "drive": "{name} 드라이브"
+    },
+    "selection": {
+      "count": {
+        "other": "{n}개 선택됨"
+      },
+      "showAll": "모든 결과 표시",
+      "showSelected": "선택 항목 표시",
+      "showAllHidden": {
+        "other": "모든 결과 표시({n}개 숨김)"
+      },
+      "showSelectedHidden": {
+        "other": "선택 항목 표시({n}개 숨김)"
+      },
+      "clear": "지우기",
+      "review": {
+        "other": "선택한 {n}개 검토"
+      }
+    },
+    "quick": {
+      "label": "정리 가능 항목 검토",
+      "labelMatches": "일치하는 항목 검토",
+      "byType": "유형별 검토",
+      "byTypeMatches": "일치 항목 유형별 검토",
+      "builds": "빌드 파일",
+      "branches": "브랜치",
+      "worktrees": "워크트리",
+      "folders": {
+        "other": "모든 폴더 검토({n})"
+      },
+      "foldersMatching": {
+        "other": "일치하는 폴더 {n}개 검토"
+      },
+      "confirmNote": "확인하기 전까지는 아무것도 바뀌지 않아요."
+    },
+    "review": {
+      "build": {
+        "other": "빌드 폴더 {n}개 검토"
+      },
+      "buildMatching": {
+        "other": "일치하는 빌드 폴더 {n}개 검토"
+      },
+      "worktree": {
+        "other": "워크트리 {n}개 검토"
+      },
+      "worktreeMatching": {
+        "other": "일치하는 워크트리 {n}개 검토"
+      },
+      "branch": {
+        "other": "로컬 브랜치 {n}개 검토"
+      },
+      "branchMatching": {
+        "other": "일치하는 로컬 브랜치 {n}개 검토"
+      }
+    },
+    "empty": {
+      "noMatches": "일치하는 정리 작업 없음",
+      "noEligible": "확인한 폴더에 정리 가능한 항목 없음",
+      "nothing": "정리할 항목 없음",
+      "noMatchesNote": "다른 검색어를 사용하거나 아래의 보호된 결과를 확인하세요.",
+      "noEligibleNote": "위에서 건너뛴 검사를 확인하고 다시 스캔하세요.",
+      "nothingNote": "확인된 항목만 선택할 수 있어요. 프로젝트와 불확실한 파일은 그대로 남아요."
+    },
+    "selectAll": {
+      "single": "모두 선택",
+      "many": {
+        "other": "{n}개 모두 선택"
+      },
+      "matches": {
+        "other": "일치 항목 {n}개 모두 선택"
+      },
+      "label": "{action} · {group}"
+    },
+    "kept": {
+      "title": "정리에서 제외됨",
+      "leftover": "일치하지 않는 폴더",
+      "copies": "추가 사본일 수 있음",
+      "worktrees": "보호된 워크트리",
+      "builds": "유지된 빌드 폴더",
+      "branches": "유지된 로컬 브랜치",
+      "repositories": "기본 저장소"
+    },
+    "actions": {
+      "build": {
+        "title": "빌드 파일 압축",
+        "note": "파일은 그대로 유지",
+        "consequence": "Windows가 아래에 집계된 정리 가능 파일만 압축해요. 파일은 계속 사용할 수 있어요. 절약이 보장되지 않으며 빌드가 더 오래 걸릴 수 있어요."
+      },
+      "worktree": {
+        "title": "워크트리 제거",
+        "note": "브랜치는 유지",
+        "consequence": "이 작업 폴더와 Git 등록 정보가 영구적으로 제거돼요. 브랜치는 남아요. 이 폴더를 사용하는 세션을 모두 닫으세요. 중간에 중단되면 일부만 제거된 체크아웃이 남을 수 있어요."
+      },
+      "branch": {
+        "title": "로컬 브랜치 삭제",
+        "note": "디스크 절약 효과 적음",
+        "consequence": "원격 브랜치는 그대로예요. 저장된 커밋이 기본 브랜치에 남아 있는 동안에는 정리 기록에서 브랜치 이름을 다시 만들 수 있어요."
+      }
+    },
+    "nouns": {
+      "build": "빌드 폴더",
+      "worktree": "워크트리",
+      "branch": "로컬 브랜치",
+      "leftover": "일치하지 않는 폴더",
+      "repository": "저장소"
+    },
+    "list": {
+      "copied": "경로를 복사했어요.",
+      "copyManually": "경로를 선택해 직접 복사하세요.",
+      "advice": {
+        "t3Code": "T3 Code의 워크트리 정리를 사용하기 전에 공유된 스레드가 있는지 확인하세요.",
+        "claude": "보관하기 전에 활성 Claude 세션을 확인하세요. Claude Code와 Desktop이 같은 폴더를 사용할 수 있어요.",
+        "codex": "스냅샷과 채팅 보호가 적용되도록 이 워크트리는 Codex에서 관리하세요.",
+        "anyTool": "이 폴더를 {tool} 앱에서 관리하기 전에 활성 세션이 있는지 확인하세요."
+      },
+      "quiet": {
+        "lessThanHour": "1시간 미만 동안 파일 변경 없음",
+        "days": {
+          "other": "{n}일 동안 파일 변경 없음"
+        },
+        "hours": {
+          "other": "{n}시간 동안 파일 변경 없음"
+        }
+      },
+      "select": "선택: {repo} {item} · {path}",
+      "toolThread": "{tool} 스레드",
+      "likelyTool": "{tool} 추정",
+      "lastActivity": "마지막 기록 활동",
+      "project": "프로젝트 {path}",
+      "sameOrigin": "같은 원본 {path}",
+      "comparedWith": "비교 기준: {base}",
+      "filesSoFar": {
+        "other": "지금까지 파일 {n}개 측정됨"
+      },
+      "threadId": "스레드 ID {id}",
+      "unknownBranch": "출처를 알 수 없어요. Git은 이 브랜치를 만든 앱을 기록하지 않아요.",
+      "unknownFolder": "출처를 알 수 없어요. Git은 이 폴더를 만든 앱을 기록하지 않아요.",
+      "copyPath": "경로 복사",
+      "reviewCheckout": "체크아웃 리뷰",
+      "showMore": {
+        "other": "{n}개 더 보기"
+      }
+    },
+    "dialog": {
+      "titles": {
+        "history": "정리 기록",
+        "restore": "이 로컬 브랜치를 다시 만들까요?",
+        "review": "정리 검토",
+        "running": "확인 후 변경 사항 적용 중",
+        "complete": "정리 완료",
+        "stopped": "정리 중지됨"
+      },
+      "confirm": {
+        "all": "파일 압축, 브랜치 삭제, 워크트리 제거",
+        "branchesAndWorktrees": "브랜치 삭제 및 워크트리 제거",
+        "buildsAndBranches": "파일 압축 및 브랜치 삭제",
+        "buildsAndWorktrees": "파일 압축 및 워크트리 제거",
+        "branches": {
+          "other": "로컬 브랜치 {n}개 삭제"
+        },
+        "worktrees": {
+          "other": "워크트리 {n}개 제거"
+        },
+        "builds": "파일 압축"
+      },
+      "states": {
+        "completed": "완료됨",
+        "restored": "브랜치 복원됨",
+        "partial": "일부 완료 · 프로젝트를 확인하세요",
+        "stopped": "중지됨 · 프로젝트를 확인하세요",
+        "unconfirmed": "결과 알 수 없음 · 프로젝트를 확인하세요"
+      },
+      "errors": {
+        "outcome": "결과를 확인하지 못했어요. 프로젝트를 확인하고 다시 스캔하세요.",
+        "checkoutChanged": "활성 체크아웃이 바뀌었어요. 다시 스캔하세요.",
+        "stop": "일괄 작업을 중지하지 못했어요. 현재 작업이 끝날 때까지 기다리세요."
+      },
+      "overview": "{title} ({n})",
+      "risk": {
+        "worktrees": "워크트리 폴더는 휴지통을 거치지 않아요. 브랜치는 남아요.",
+        "branches": "브랜치를 삭제하면 브랜치가 가리키던 위치의 기록(reflog)이 지워져요."
+      },
+      "checkedAgain": "각 항목을 다시 확인해요. 하나가 실패하면 완료된 변경은 유지되고 이후 항목은 건너뛰어요.",
+      "historyNote": "로컬에 저장돼요. 복원하면 저장된 커밋에 브랜치 이름을 다시 만들어요.",
+      "progress": {
+        "other": "{n}개 중 {done}개 완료"
+      },
+      "progressSkipped": {
+        "other": "{n}개 중 {done}개 완료 · {skipped}개 건너뜀"
+      },
+      "details": "정리 세부 정보",
+      "unconfirmedWorktree": "다시 시도하기 전에 작업 폴더와 Git 등록 정보를 확인하세요. 남은 파일은 유지하세요. 브랜치는 그대로 두었어요.",
+      "restoreBranch": "브랜치 복원",
+      "loadingHistory": "기록 불러오는 중…",
+      "noHistory": "아직 정리 작업이 없어요.",
+      "olderActions": "이전 작업 보기",
+      "restoreNote": "이름을 아직 사용할 수 있어야 하고 커밋이 기본 브랜치에 남아 있어야 해요. 이전 reflog는 돌아오지 않아요.",
+      "groupCount": "{title} · {n}",
+      "mergedInto": "병합 대상: {base}",
+      "outcomeUnknown": "결과 알 수 없음",
+      "skipped": "건너뜀",
+      "checkoutChanged": "열린 체크아웃이 바뀌었어요. 취소하고 다시 스캔하세요.",
+      "stopAfterCurrent": "현재 항목 후 중지",
+      "editSelection": "선택 수정",
+      "cancel": "취소",
+      "doneRescan": "완료 후 다시 스캔",
+      "close": "닫기",
+      "restoring": "복원 중…",
+      "recreateBranch": "브랜치 다시 만들기"
+    }
+  }
+}

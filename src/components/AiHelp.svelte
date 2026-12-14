@@ -3,7 +3,7 @@
   import { ChevronDown, Sparkles } from '@lucide/svelte';
   import { flaggedLabel } from '../ai-review';
   import type { Ask } from '../ai-review';
-  import { plural } from '../review-page';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
   import { openMenu, menuKeys, under } from './menu';
   import { noticed as accepted } from '../next-step-client';
   import type { RouteInfo } from '../next-step-client';
@@ -29,7 +29,7 @@
   } = $props();
 
   /** "Claude" for Claude Code, the tool's name otherwise. */
-  const who = $derived((reviewTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? 'AI');
+  const who = $derived((reviewTool ?? walkTool)?.tool.replace(/ Code$/, '') ?? t('ai.fallbackName'));
 
   let menu: HTMLDialogElement;
   let notice: HTMLDialogElement;
@@ -61,49 +61,54 @@
 
 <span class="ai-help">
   {#if busy}
-    <span class="status" role="status"><i class="pulse"></i>{who} is reading {plural(toRead, 'file')}…</span>
-    <button class="button bordered" onclick={onStop}>Stop</button>
+    <span class="status" role="status"><i class="pulse"></i>{t('ai.reading', { count: toRead, n: formatNumber(toRead), who })}</span>
+    <button class="button bordered" onclick={onStop}>{t('ai.stop')}</button>
   {:else}
     <span class="ai-split">
       {#if reviewTool && reviewed}
         <button class="button" disabled={!flagged} onclick={onNext}
-          title={flagged ? `Go to the next line ${who} flagged` : 'Nothing left to decide on'}><Sparkles /> {flaggedLabel(flagged, total, who)}</button>
+          title={flagged ? t('ai.nextFlagged', { who }) : t('ai.nothingLeft')}><Sparkles /> {flaggedLabel(flagged, total, who)}</button>
       {/if}
-      <button class="button" bind:this={caret} aria-label={reviewed ? `More ways ${who} can help` : `Ask ${who}`}
+      <button class="button" bind:this={caret} aria-label={reviewed ? t('ai.moreWays', { who }) : t('ai.ask', { who })}
         aria-haspopup="dialog" aria-expanded={menuOpen} onclick={showMenu}>
-        {#if !reviewed}<Sparkles /> Ask {who}{/if}<ChevronDown />
+        {#if !reviewed}<Sparkles /> {t('ai.ask', { who })}{/if}<ChevronDown />
       </button>
     </span>
   {/if}
 </span>
 
-<dialog bind:this={menu} class="work-pop step-menu ai-menu" aria-label={`${who} can help`} style={menuPlace}
+<dialog bind:this={menu} class="work-pop step-menu ai-menu" aria-label={t('ai.canHelp', { who })} style={menuPlace}
   onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}
   onclick={(event) => { if (event.target === menu) menu.close(); }}>
   {#if menuOpen}
     <div class="pop-content">
       {#if reviewTool}
         <button class="menu-item" onclick={() => ask('review')}>
-          <Sparkles /><span class="two"><b>{reviewed ? 'Review again' : 'Review changes'}</b><span>Look for issues in {plural(toRead, 'unread file')}</span></span>
+          <Sparkles /><span class="two"><b>{reviewed ? t('ai.reviewAgain') : t('ai.reviewChanges')}</b><span>{t('ai.lookForIssues', { count: toRead, n: formatNumber(toRead) })}</span></span>
         </button>
       {/if}
       {#if walkTool}
         <button class="menu-item" onclick={() => ask('walk')}>
-          <Sparkles /><span class="two"><b>{walking ? 'Walk me through it again' : 'Walk me through it'}</b><span>{who} puts the files in a reading order and says what each one does</span></span>
+          <Sparkles /><span class="two"><b>{walking ? t('ai.walkAgain') : t('ai.walk')}</b><span>{t('ai.walkHint', { who })}</span></span>
         </button>
       {/if}
-      <p class="hint">{(reviewTool ?? walkTool)?.tool} can read this checkout during review and reading order.</p>
+      <p class="hint">{t('ai.canRead', { tool: (reviewTool ?? walkTool)?.tool ?? '' })}</p>
     </div>
   {/if}
 </dialog>
 
 <dialog bind:this={notice} class="popover step-dialog" aria-labelledby="ai-review-notice-heading">
   <div class="step-form">
-    <h2 id="ai-review-notice-heading">{pending?.route.tool} reads this</h2>
-    <p>The app gives {pending?.route.tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {pending?.route.recipient}{pending?.route.model ? ` (${pending.route.model})` : ''}. It’s paid by {pending?.route.billing}.</p>
-    <p class="muted">Choose another reviewer, or turn this off, in Settings › AI.</p>
+    {#if pending}
+      {@const route = pending.route}
+      <h2 id="ai-review-notice-heading">{t('ai.readsThis', { tool: route.tool })}</h2>
+      <p>{route.model
+        ? t('ai.noticeModel', { tool: route.tool, recipient: route.recipient, model: route.model, billing: route.billing })
+        : t('ai.notice', { tool: route.tool, recipient: route.recipient, billing: route.billing })}</p>
+    {/if}
+    <p class="muted">{t('ai.noticeSettings')}</p>
     <footer>
-      <button class="button" onclick={() => { notice.close(); pending = undefined; }}>Cancel</button>
+      <button class="button" onclick={() => { notice.close(); pending = undefined; }}>{t('ai.cancel')}</button>
       <button class="button primary" onclick={() => {
         notice.close();
         const action = pending;
@@ -111,7 +116,7 @@
         if (action) {
           void onNotice(action.route.key).then(() => onAsk(action.what));
         }
-      }}>Continue</button>
+      }}>{t('ai.continue')}</button>
     </footer>
   </div>
 </dialog>

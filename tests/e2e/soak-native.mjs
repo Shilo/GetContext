@@ -8,6 +8,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build } from 'vite';
 import { loadManifest, temp } from '../fixtures/common.mjs';
 
@@ -63,7 +64,7 @@ async function loopbackPort() {
 
 async function bundleProbe() {
   const bundle = await build({
-    configFile: false, logLevel: 'silent',
+    configFile: false, plugins: [svelte({ configFile: false })], logLevel: 'silent',
     build: {
       target: 'chrome130', write: false,
       lib: { entry: fileURLToPath(new URL('./native-ipc.mjs', import.meta.url)), name: 'igcNativeProbe', formats: ['iife'] },

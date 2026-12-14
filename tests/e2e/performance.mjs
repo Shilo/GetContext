@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { initialFrontend } from './frontend-assets.mjs';
 import { chromium } from '@playwright/test';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build } from 'vite';
 import { loadManifest, put, temp } from '../fixtures/common.mjs';
 
@@ -240,7 +241,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
   assert(baselineBytes > 0 && baseline.vscodeSnapshot.privateWorkingSetBytes > 0,
     'Baseline must include blank-shell and VS Code private working-set samples');
   const probe = await build({
-    configFile: false, logLevel: 'silent',
+    configFile: false, plugins: [svelte({ configFile: false })], logLevel: 'silent',
     build: { write: false, lib: { entry: localFile('tests/e2e/native-ipc.mjs'), name: 'igcNativeProbe', formats: ['iife'] } },
   });
   const [output] = Array.isArray(probe) ? probe : [probe];

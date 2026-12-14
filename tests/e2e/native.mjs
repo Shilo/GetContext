@@ -8,6 +8,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build } from 'vite';
 import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
 import { checkReview, reviewFixture } from './native-review.mjs';
@@ -218,7 +219,7 @@ const pathSet = (values) => values.map(nativePath).sort();
 
 async function probeBundle() {
   const bundle = await build({
-    configFile: false,
+    configFile: false, plugins: [svelte({ configFile: false })],
     logLevel: 'silent',
     build: {
       target: 'chrome130', write: false, minify: false,

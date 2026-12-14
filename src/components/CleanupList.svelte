@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ChevronDown, Clipboard, CornerUpRight } from '@lucide/svelte';
-  import { canSelect, formatBytes, label, name, type Item } from '../cleanup-client';
+  import { formatDate, formatNumber, t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
+  import { canSelect, formatBytes, label, name, parts, slot, type Item } from '../cleanup-client';
 
   let { rows, selected, toggle, onReview, disabled, selectedOnly = false }: {
     rows: Item[];
@@ -19,25 +21,27 @@
     copiedPath = path;
     try {
       await navigator.clipboard.writeText(path);
-      copyStatus = 'Path copied.';
+      copyStatus = t('cleanup.list.copied');
     } catch {
-      copyStatus = 'Select the path to copy it manually.';
+      copyStatus = t('cleanup.list.copyManually');
     }
   }
 
+  const advice = new Map<string, WhisperKey>([
+    ['T3 Code', 'cleanup.list.advice.t3Code'], ['Claude', 'cleanup.list.advice.claude'], ['Codex', 'cleanup.list.advice.codex'],
+  ]);
+
   function sessionAdvice(tool: string) {
-    if (tool === 'T3 Code') return 'Check for shared threads in T3 Code before using its worktree cleanup.';
-    if (tool === 'Claude') return 'Check the active Claude session before archiving. Claude Code and Desktop can use the same folder.';
-    if (tool === 'Codex') return 'Use Codex to manage this worktree so its snapshot and chat protections can apply.';
-    return `Check for an active session in ${tool} before managing this folder there.`;
+    const key = advice.get(tool);
+    return key ? t(key) : t('cleanup.list.advice.anyTool', { tool });
   }
 
-  function age(seconds: number) {
-    if (seconds < 3600) return 'less than an hour';
+  function quiet(seconds: number) {
+    if (seconds < 3600) return t('cleanup.list.quiet.lessThanHour');
     const days = Math.floor(seconds / 86400);
-    if (days) return days === 1 ? '1 day' : `${days} days`;
+    if (days) return t('cleanup.list.quiet.days', { count: days, n: formatNumber(days) });
     const hours = Math.floor(seconds / 3600);
-    return hours === 1 ? '1 hour' : `${hours} hours`;
+    return t('cleanup.list.quiet.hours', { count: hours, n: formatNumber(hours) });
   }
 </script>
 
@@ -48,7 +52,7 @@
     {@const detail = item.caution ?? (item.kind === 'build' && canSelect(item) ? null : item.reason)}
     <li class={{ checked }}>
       {#if canSelect(item)}
-        <input type="checkbox" aria-label={`Select ${repo} ${label(item)} in ${item.path}`} {disabled}
+        <input type="checkbox" aria-label={t('cleanup.list.select', { repo, item: label(item), path: item.path })} {disabled}
           {checked} onchange={(event) => toggle([item], event.currentTarget.checked)} />
       {/if}
       <details ontoggle={() => { copyStatus = ''; }}>
@@ -63,43 +67,54 @@
             </span>
             {#if item.origin || detail}
               <span class="subtitle">
-                {#if item.origin}<span>{item.origin.session ? `${item.origin.tool} thread` : `Likely ${item.origin.tool}`}</span>{/if}
+                {#if item.origin}<span>{item.origin.session ? t('cleanup.list.toolThread', { tool: item.origin.tool }) : t('cleanup.list.likelyTool', { tool: item.origin.tool })}</span>{/if}
                 {#if item.origin && detail}<span class="dot">·</span>{/if}
                 {detail ?? ''}
               </span>
             {/if}
           </span>
           {#if item.bytes !== null}
-            <span class="size">{item.partial ? '≥ ' : ''}{formatBytes(item.bytes)}</span>
+            <span class="size">{item.partial ? t('cleanup.atLeast', { size: formatBytes(item.bytes) }) : formatBytes(item.bytes)}</span>
           {:else if item.kind === 'branch' && item.updated_secs}
-            <span class="size" title="Last recorded activity">{new Date(item.updated_secs * 1000).toLocaleDateString()}</span>
+            <span class="size" title={t('cleanup.list.lastActivity')}>{formatDate(item.updated_secs * 1000)}</span>
           {/if}
           <ChevronDown aria-hidden="true" />
         </summary>
         <div class="evidence">
           <bdi class="location">{item.path}</bdi>
           {#if detail !== item.reason}<p>{item.reason}</p>{/if}
-          {#if item.repository && item.path !== item.repository}<p>Project <bdi>{item.repository}</bdi></p>{/if}
-          {#each item.related as path (path)}<p>Same origin <bdi>{path}</bdi></p>{/each}
+          {#if item.repository && item.path !== item.repository}
+            {@const [before, after] = parts(t('cleanup.list.project', { path: slot }))}
+            <p>{before}<bdi>{item.repository}</bdi>{after}</p>
+          {/if}
+          {#each item.related as path (path)}
+            {@const [before, after] = parts(t('cleanup.list.sameOrigin', { path: slot }))}
+            <p>{before}<bdi>{path}</bdi>{after}</p>
+          {/each}
           {#if item.oid}
-            <p>Commit <code>{item.oid}</code>{#if item.base} · Compared with <bdi>{item.base}</bdi>{/if}</p>
+            {@const [before, after] = parts(t('cleanup.commit', { oid: slot }))}
+            {@const [baseBefore, baseAfter] = parts(t('cleanup.list.comparedWith', { base: slot }))}
+            <p>{before}<code>{item.oid}</code>{after}{#if item.base} · {baseBefore}<bdi>{item.base}</bdi>{baseAfter}{/if}</p>
           {/if}
           {#if item.bytes !== null}
-            <p>{item.files.toLocaleString()} {item.files === 1 ? 'file' : 'files'}{item.partial ? ' measured so far' : ''}
-              {#if item.quiet_secs !== null} · No file changes detected for {age(item.quiet_secs)}{/if}
+            <p>{t(item.partial ? 'cleanup.list.filesSoFar' : 'cleanup.files', { count: item.files, n: formatNumber(item.files) })}
+              {#if item.quiet_secs !== null} · {quiet(item.quiet_secs)}{/if}
             </p>
           {/if}
           {#if item.origin}
             <p>{item.origin.evidence} · {item.origin.tool}</p>
             {#if item.kind === 'worktree' || item.kind === 'leftover'}<p>{sessionAdvice(item.origin.tool)}</p>{/if}
-            {#if item.origin.session}<p>Thread ID <code>{item.origin.session}</code></p>{/if}
+            {#if item.origin.session}
+              {@const [before, after] = parts(t('cleanup.list.threadId', { id: slot }))}
+              <p>{before}<code>{item.origin.session}</code>{after}</p>
+            {/if}
           {:else if item.kind !== 'repository'}
-            <p>Source unknown. Git doesn’t record which app created this {item.kind === 'branch' ? 'branch' : 'folder'}.</p>
+            <p>{item.kind === 'branch' ? t('cleanup.list.unknownBranch') : t('cleanup.list.unknownFolder')}</p>
           {/if}
           <div class="links">
-            <button class="button" onclick={() => copy(item.path)}><Clipboard /> Copy path</button>
+            <button class="button" onclick={() => copy(item.path)}><Clipboard /> {t('cleanup.list.copyPath')}</button>
             {#if item.checkout_id}
-              <button class="button" onclick={() => onReview(item.checkout_id!)}><CornerUpRight /> Review checkout</button>
+              <button class="button" onclick={() => onReview(item.checkout_id!)}><CornerUpRight /> {t('cleanup.list.reviewCheckout')}</button>
             {/if}
             <span role="status">{copiedPath === item.path ? copyStatus : ''}</span>
           </div>
@@ -109,7 +124,7 @@
   {/each}
 </ul>
 {#if !selectedOnly && limit < rows.length}
-  <button class="button more" onclick={() => { limit += 50; }}>Show {Math.min(rows.length - limit, 50)} more</button>
+  <button class="button more" onclick={() => { limit += 50; }}>{t('cleanup.list.showMore', { count: Math.min(rows.length - limit, 50), n: formatNumber(Math.min(rows.length - limit, 50)) })}</button>
 {/if}
 
 <style>

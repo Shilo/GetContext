@@ -1,6 +1,7 @@
 // AI review and "Walk me through it" (redesign step 5). Pure rules: what is
 // sent to the user's agent CLI, which findings show, how a kept finding
 // becomes a note, and the order the page reads in while Claude guides it.
+import { formatNumber, t } from 'whisper-i18n/svelte';
 import type { Note, NoteSide } from './notes';
 
 /** A line Claude flagged. `line` counts on the new version of the file. */
@@ -67,7 +68,7 @@ export async function reviewInput(files: readonly FileForReview[], cap = MAX_INP
   const names = paths.map(path => `- ${path}\n`);
   let remaining = size(names.join(''));
   let room = cap - size(head);
-  if (room < 1) throw new Error('Too many file names for one review. Review a few files first.');
+  if (room < 1) throw new Error(t('ai.tooManyFiles'));
 
   // Keep Git work proportional to the prompt, even for thousands of files.
   // Preserve reading order and never split a patch or a UTF-8 character.
@@ -83,7 +84,7 @@ export async function reviewInput(files: readonly FileForReview[], cap = MAX_INP
         const tail = omitted + names.slice(next).join('');
         // A long manifest already names every path once in the header.
         const summary = '\nPatches omitted for size. Read the listed files in the folder.\n';
-        if (size(tail) > room && size(summary) > room) throw new Error('Too many file names for one review. Review a few files first.');
+        if (size(tail) > room && size(summary) > room) throw new Error(t('ai.tooManyFiles'));
         return { input: head + body + (size(tail) > room ? summary : tail), paths, left: paths.slice(next) };
       }
       remaining = rest;
@@ -124,8 +125,8 @@ export const findingTarget = (finding: Finding, deleted = false) => ({ path: fin
 
 /** The page bar's button once Claude has answered. */
 export function flaggedLabel(open: number, total: number, who = 'Claude'): string {
-  if (open) return `${who} flagged ${open}`;
-  return total ? `${who} flagged nothing else` : `${who} flagged nothing`;
+  if (open) return t('ai.flagged', { count: open, n: formatNumber(open), who });
+  return total ? t('ai.flaggedNothingElse', { who }) : t('ai.flaggedNothing', { who });
 }
 
 /**

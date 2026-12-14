@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
+  import { t, getLocale } from 'whisper-i18n/svelte';
+  import { intl } from 'whisper-i18n';
   import { ArrowLeft, Check, ChevronRight, FolderGit2, Search } from '@lucide/svelte';
   import { checkoutLabel, choicesFor, searchCheckouts, toolNames } from '../checkouts';
   import type { RecentWork, WorkSummary } from '../recent-work';
@@ -45,6 +47,7 @@
 
   export function show(initialRepositoryId?: string) {
     pressedBackdrop = false;
+    const byName = intl('Collator', undefined, getLocale()).compare;
     snapshot = repositories.filter((repo) => !repo.hidden)
       .map(repo => ({
         ...repo,
@@ -53,7 +56,7 @@
           return last ? { ...checkout, branch: last.branch, head: last.head } : checkout;
         }),
       }))
-      .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
+      .sort((a, b) => byName(a.name, b.name) || byName(a.path, b.path));
     repositoryId = initialRepositoryId ?? snapshot[0]?.id;
     highlightedId = selectedId;
     browsing = !repositoryId;
@@ -137,7 +140,7 @@
   bind:this={dialog}
   id="checkout-picker"
   class="popover checkout-picker"
-  aria-label="Switch checkout"
+  aria-label={t('picker.title')}
   aria-describedby={open && !browsing ? 'checkout-help' : undefined}
   onclose={close}
   onkeydown={repositoryKeys}
@@ -148,9 +151,9 @@
     <div class="popover-content picker-content">
       <div class="picker-tools">
         <button class="button" bind:this={browseButton} onclick={browse}>
-          {#if browsing}<ArrowLeft /> Back to checkouts{:else}<FolderGit2 /> Browse repositories{/if}
+          {#if browsing}<ArrowLeft /> {t('picker.back')}{:else}<FolderGit2 /> {t('picker.browse')}{/if}
         </button>
-        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>Commands <kbd>Ctrl K</kbd></button>
+        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>{t('picker.commands')} <kbd>Ctrl K</kbd></button>
       </div>
 
       {#if !browsing}
@@ -162,13 +165,13 @@
             oninput={searchChanged}
             onkeydown={searchKey}
             role="combobox"
-            aria-label="Search all checkouts"
+            aria-label={t('picker.search')}
             aria-autocomplete="list"
             aria-expanded="true"
             aria-controls="checkout-results"
             aria-activedescendant={highlightedIndex < 0 ? undefined : `checkout-option-${highlightedIndex}`}
-            placeholder="Search all checkouts"
-            title="Open a folder without changing its Git branch"
+            placeholder={t('picker.search')}
+            title={t('picker.searchHint')}
             spellcheck="false"
             autocomplete="off"
           />
@@ -176,7 +179,7 @@
       {/if}
 
       <h2 class="picker-heading" id="picker-heading">
-        {browsing ? 'Repositories' : query.trim() ? 'Matching checkouts' : currentRepository?.name ?? 'Checkouts'}
+        {browsing ? t('picker.repositories') : query.trim() ? t('picker.matching') : currentRepository?.name ?? t('picker.checkouts')}
       </h2>
 
       {#if browsing}
@@ -188,11 +191,11 @@
                 <strong>{repo.name}</strong>
                 <span class="path" title={repo.path}>{repo.path}</span>
               </span>
-              {#if !repo.available}<span class="muted">Unavailable</span>{/if}
+              {#if !repo.available}<span class="muted">{t('picker.unavailable')}</span>{/if}
               <ChevronRight />
             </button>
           {:else}
-            <p class="picker-empty">No repositories to browse.</p>
+            <p class="picker-empty">{t('picker.noRepositories')}</p>
           {/each}
         </div>
       {:else}
@@ -216,22 +219,22 @@
               </span>
               <span class="picker-meta">
                 {[
-                  !repository.available || !checkout.available ? 'Unavailable' : '',
-                  writing.has(checkout.id) ? 'Files changed just now' : '',
-                  row?.draft ? 'Draft note' : '',
-                  row?.noteCount ? `${row.noteCount} ${row.noteCount === 1 ? 'note' : 'notes'}` : '',
-                  row?.toReview ? `${row.toReview} to review` : '',
-                  row?.uncommitted ? `${row.uncommitted} uncommitted` : '',
+                  !repository.available || !checkout.available ? t('picker.unavailable') : '',
+                  writing.has(checkout.id) ? t('picker.filesChanged') : '',
+                  row?.draft ? t('work.draftNote') : '',
+                  row?.noteCount ? t('work.notes', { count: row.noteCount }) : '',
+                  row?.toReview ? t('work.toReviewCount', { count: row.toReview }) : '',
+                  row?.uncommitted ? t('work.uncommittedCount', { count: row.uncommitted }) : '',
                 ].filter(Boolean).join(' · ')}
                 {#if checkout.tool || checkout.main}
-                  <span>{checkout.tool ? toolNames[checkout.tool] : 'Main checkout'}</span>
+                  <span>{checkout.tool ? toolNames[checkout.tool] : t('picker.mainCheckout')}</span>
                 {/if}
               </span>
             </button>
           {/each}
         </div>
-        <p id="checkout-help" hidden>Open a folder to review it. Its Git branch stays unchanged.</p>
-        {#if !matches.length}<p class="picker-empty" role="status">No matching checkouts.</p>{/if}
+        <p id="checkout-help" hidden>{t('picker.help')}</p>
+        {#if !matches.length}<p class="picker-empty" role="status">{t('picker.noMatches')}</p>{/if}
       {/if}
     </div>
   {/if}
