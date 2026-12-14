@@ -75,6 +75,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # The runner's TEMP is an 8.3 short path (C:\Users\RUNNER~1\...), which cleanup's exact-path checks refuse.
+      - name: Use a full-length temp folder
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - name: Install Linux build and test dependencies
         if: runner.os == 'Linux'
         run: |
