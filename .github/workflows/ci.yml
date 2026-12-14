@@ -114,9 +114,9 @@ jobs:
           cargo clippy --locked --all-targets --manifest-path crates/getcontext-core/Cargo.toml -- -D warnings
           cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
       - name: Core tests
-        run: cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml
+        run: cargo test --locked --no-fail-fast --manifest-path crates/getcontext-core/Cargo.toml
       - name: App tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --no-fail-fast --manifest-path src-tauri/Cargo.toml
       # Saves, reads and deletes a test key in Credential Manager, the Keychain or the Secret Service.
       - name: System credential store
         shell: bash

@@ -248,6 +248,10 @@ fn generated_storm_stays_quiet_and_next_write_is_seen() {
     plan.add_checkout(paths.clone());
     let (service, changes) = WatchService::start(plan).unwrap();
     await_change(&changes, &PLAN_CHANGED);
+    // FSEvents can report the fixture's own new folders after the stream starts. Let them land
+    // before the storm, so only the storm's events meet the assertion below.
+    #[cfg(target_os = "macos")]
+    while changes.recv_timeout(Duration::from_millis(650)).is_ok() {}
 
     let storm = Instant::now();
     for i in 0..5000 {
