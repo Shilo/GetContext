@@ -15,10 +15,12 @@ document.addEventListener('mousedown', (event) => {
 document.addEventListener('focusin', (event) => {
   if (event.target instanceof HTMLElement && !event.target.closest('dialog[open]')) returnFocus = event.target;
 });
-// `close` does not bubble, so listen while it travels down to the dialog.
+// `close` does not bubble, so listen while it travels down to the dialog. Check after the dialog's own close handler
+// has run and the page has updated, since that may remove the focused control.
 document.addEventListener('close', () => {
-  queueMicrotask(() => {
-    const lost = !document.activeElement || document.activeElement === document.body;
+  setTimeout(() => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active.closest('dialog:not([open])') !== null;
     if (lost && returnFocus?.isConnected && !document.querySelector('dialog[open]')) returnFocus.focus({ preventScroll: true });
   });
 }, true);
