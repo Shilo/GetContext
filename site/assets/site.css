@@ -268,7 +268,7 @@ a:hover { text-decoration-thickness: 2px; }
 .hero-copy {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title title" "lede actions" "lede note";
+  grid-template-areas: "title title" "lede note" "lede actions";
   column-gap: clamp(32px, 6vw, 88px);
   margin-block-end: clamp(32px, 4vw, 52px);
 }
@@ -297,8 +297,9 @@ h1::before {
   line-height: 1.5;
   text-wrap: pretty;
 }
-.hero-actions { grid-area: actions; align-self: end; display: flex; flex-wrap: wrap; gap: 12px; margin-block-start: 26px; }
-.hero-note { grid-area: note; margin-block-start: 12px; color: var(--muted); font-size: .9rem; }
+/* The note comes first, so "free" is read before the button is. */
+.hero-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: 12px; margin-block-start: 12px; }
+.hero-note { grid-area: note; align-self: end; margin-block-start: 26px; color: var(--muted); font-size: .9rem; }
 /* The words lead to the source, quietly: the hero's one button stays the demo. */
 .hero-note a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .22em; }
 .hero-note a:hover { color: var(--text); text-decoration-color: currentColor; }
@@ -540,7 +541,7 @@ h2 {
   /* The header's button names the platform only where there is room for it. */
   .split [data-download-top-long] { display: none; }
   .split [data-download-top-short] { display: inline !important; }
-  .hero-copy { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "lede" "actions" "note"; }
+  .hero-copy { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "lede" "note" "actions"; }
   .lede { margin-block-start: 18px; }
   .stage-screen { aspect-ratio: 760 / 480; }
   .lead { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
