@@ -18,7 +18,6 @@ pub enum CloneOutcome {
         root: getcontext_core::store::Root,
         repository: super::catalog::Repository,
     },
-    #[cfg(windows)]
     Failed {
         problem: getcontext_core::git::clone::CloneProblem,
         path: Option<String>,
@@ -38,16 +37,16 @@ pub async fn clone_repository(
     name: String,
     progress: Channel<CloneProgress>,
 ) -> Result<CloneOutcome, String> {
-    #[cfg(windows)]
     {
         use super::{catalog, live};
         use std::path::Path;
         use tauri::Manager;
 
         tauri::async_runtime::spawn_blocking(move || {
-            let git = app.state::<catalog::Catalog>().git().map_err(
-                |_| "Git is unavailable. Install Git for Windows, then restart the app.",
-            )?;
+            let git = app
+                .state::<catalog::Catalog>()
+                .git()
+                .map_err(|_| "Git is unavailable. Install Git, then restart the app.")?;
             let path = match git.clone_repository(&remote, Path::new(&parent), &name, || {
                 let _ = progress.send(CloneProgress::Finishing);
             }) {
@@ -75,10 +74,5 @@ pub async fn clone_repository(
         .map_err(|_| {
             "The clone was interrupted. Check the destination folder before retrying.".to_owned()
         })?
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, remote, parent, name, progress);
-        Err("Cloning in the app is currently available on Windows.".into())
     }
 }

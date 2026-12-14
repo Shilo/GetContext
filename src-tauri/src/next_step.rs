@@ -361,14 +361,20 @@ fn parse_pull_request(stdout: &[u8]) -> Result<PullRequest, String> {
     })
 }
 
-/// Finds `gh` on PATH: `gh.exe`, or a `gh.cmd` shim.
+/// Finds `gh` on PATH: `gh.exe` or a `gh.cmd` shim on Windows, `gh`
+/// elsewhere.
 fn find_gh(path: Option<OsString>) -> Option<PathBuf> {
     let path = path?;
+    let names: &[&str] = if cfg!(windows) {
+        &["gh.exe", "gh.cmd"]
+    } else {
+        &["gh"]
+    };
     for dir in std::env::split_paths(&path) {
         if !dir.is_absolute() {
             continue;
         }
-        for name in ["gh.exe", "gh.cmd"] {
+        for name in names {
             let candidate = dir.join(name);
             if candidate.is_file() {
                 return Some(candidate);
@@ -376,6 +382,18 @@ fn find_gh(path: Option<OsString>) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// The app's PATH, and on macOS where Homebrew puts `gh`: an app opened from
+/// Finder gets only the system PATH.
+fn gh_path() -> Option<OsString> {
+    let path = std::env::var_os("PATH");
+    if !cfg!(target_os = "macos") {
+        return path;
+    }
+    let dirs = path.iter().flat_map(std::env::split_paths);
+    std::env::join_paths(dirs.chain(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from)))
+        .ok()
 }
 
 fn gh_command(gh: &Path, cwd: &Path) -> Command {
@@ -564,11 +582,7 @@ pub async fn pull_request_state(
 ) -> Result<PullRequestState, String> {
     blocking(move || {
         let root = checkout_root(&app, &checkout_id)?;
-        Ok(state_for(
-            find_gh(std::env::var_os("PATH")),
-            &root,
-            branch.as_deref(),
-        ))
+        Ok(state_for(find_gh(gh_path()), &root, branch.as_deref()))
     })
     .await
 }
@@ -584,7 +598,7 @@ fn checked_text(title: &str, body: &str) -> Result<(), String> {
 }
 
 fn ready_gh(cwd: &Path) -> Result<PathBuf, String> {
-    let gh = find_gh(std::env::var_os("PATH")).ok_or(
+    let gh = find_gh(gh_path()).ok_or(
         "Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.",
     )?;
     if !signed_in(&gh, cwd)? {
@@ -704,7 +718,7 @@ pub async fn open_pull_request(
 ) -> Result<(), String> {
     blocking(move || {
         let root = checkout_root(&app, &checkout_id)?;
-        let gh = find_gh(std::env::var_os("PATH")).ok_or("GitHub CLI (gh) isn’t installed.")?;
+        let gh = find_gh(gh_path()).ok_or("GitHub CLI (gh) isn’t installed.")?;
         let number = OsString::from(number.to_string());
         let output = run_gh(
             &gh,
@@ -775,10 +789,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("igc-find-gh-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(find_gh(Some(dir.as_os_str().into())), None);
-        std::fs::write(dir.join("gh.cmd"), "@echo off\r\n").unwrap();
+        let name = if cfg!(windows) { "gh.cmd" } else { "gh" };
+        std::fs::write(dir.join(name), "@echo off\r\n").unwrap();
         let found = find_gh(Some(dir.as_os_str().into()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(found, Some(dir.join("gh.cmd")));
+        assert_eq!(found, Some(dir.join(name)));
         assert_eq!(find_gh(Some(OsString::from("relative"))), None);
         assert_eq!(find_gh(None), None);
     }

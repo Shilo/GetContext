@@ -37,6 +37,8 @@ pub(super) fn key() -> String {
     )
 }
 
+// Compression plans, the largest variant on Windows, are empty elsewhere.
+#[cfg_attr(not(windows), allow(clippy::large_enum_variant))]
 pub(super) enum Action {
     Tree(cleanup_trees::TreeItem),
     Compress(compress::Plan),

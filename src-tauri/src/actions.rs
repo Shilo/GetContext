@@ -263,7 +263,7 @@ fn open_codex(
 
 /// `codex://threads/new?path=` with every byte outside the unreserved set
 /// percent-encoded, so no folder name can add a parameter (such as a prompt).
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(all(unix, not(target_os = "macos")), allow(dead_code))]
 fn codex_link(folder: &str) -> String {
     let mut link = String::from("codex://threads/new?path=");
     for byte in folder.bytes() {
@@ -289,9 +289,221 @@ fn program(root: &Option<PathBuf>, relative: &str) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-#[cfg(not(windows))]
-fn open(_path: &Path, _tool: HandoffTool) -> Result<(), String> {
-    Err("Desktop hand-off is available on Windows.".into())
+/// Opens the folder on macOS through Launch Services: `open` finds an app
+/// by bundle ID wherever it is installed and fails when it is missing.
+#[cfg(target_os = "macos")]
+fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
+    const OPEN: &str = "/usr/bin/open";
+    let shown = shown_path(path);
+    let (args, missing): (Vec<&str>, &str) = match tool {
+        HandoffTool::Explorer => (vec![&shown], "Finder could not open the checkout."),
+        HandoffTool::Terminal => (
+            vec!["-a", "Terminal", &shown],
+            "Terminal could not be found.",
+        ),
+        HandoffTool::VsCode => (
+            vec!["-b", "com.microsoft.VSCode", &shown],
+            "Visual Studio Code is not installed.",
+        ),
+        HandoffTool::Cursor => (
+            vec!["-b", "com.todesktop.230313mzl4w4u92", &shown],
+            "Cursor is not installed.",
+        ),
+        HandoffTool::T3Code => return open_t3(path),
+        HandoffTool::Codex => {
+            let link = codex_link(&shown);
+            return finish(
+                Command::new(OPEN).arg(link),
+                "The Codex app is not installed.",
+            );
+        }
+    };
+    finish(Command::new(OPEN).args(args), missing)
+}
+
+/// Opens the folder on Linux: the file manager through `xdg-open`, the
+/// desktop's own terminal, and editors where their packages put them.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
+    let shown = shown_path(path);
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let found = |candidates: &[PathBuf]| candidates.iter().find(|path| path.is_file()).cloned();
+    let at_home = |relative: &str| home.as_ref().map(|home| home.join(relative));
+    match tool {
+        HandoffTool::Explorer => {
+            let opener = found(&[PathBuf::from("/usr/bin/xdg-open")])
+                .ok_or("xdg-open could not be found. Install xdg-utils.")?;
+            spawn(Command::new(opener).arg(&shown))
+        }
+        HandoffTool::Terminal => {
+            let (terminal, flag) = terminal().ok_or("No terminal could be found.")?;
+            let mut command = Command::new(terminal);
+            command.current_dir(path);
+            match flag {
+                TerminalFlag::Equals(flag) => {
+                    command.arg(format!("{flag}={shown}"));
+                }
+                TerminalFlag::Separate(flag) => {
+                    command.args([flag, &shown]);
+                }
+                TerminalFlag::WorkingFolder => {}
+            }
+            spawn(&mut command)
+        }
+        HandoffTool::VsCode | HandoffTool::Cursor => {
+            let candidates: Vec<PathBuf> = if matches!(tool, HandoffTool::VsCode) {
+                ["/usr/bin/code", "/usr/local/bin/code", "/snap/bin/code"]
+                    .map(PathBuf::from)
+                    .into_iter()
+                    .chain(at_home(
+                        ".local/share/flatpak/exports/bin/com.visualstudio.code",
+                    ))
+                    .chain([PathBuf::from(
+                        "/var/lib/flatpak/exports/bin/com.visualstudio.code",
+                    )])
+                    .collect()
+            } else {
+                [
+                    "/usr/bin/cursor",
+                    "/usr/local/bin/cursor",
+                    "/opt/cursor/cursor",
+                ]
+                .map(PathBuf::from)
+                .into_iter()
+                .chain(at_home(".local/bin/cursor"))
+                .collect()
+            };
+            let editor = found(&candidates).ok_or(if matches!(tool, HandoffTool::VsCode) {
+                "Visual Studio Code could not be found in its standard locations."
+            } else {
+                "Cursor could not be found in its standard locations."
+            })?;
+            spawn(Command::new(editor).args(["--new-window", "--", &shown]))
+        }
+        HandoffTool::T3Code => open_t3(path),
+        HandoffTool::Codex => Err("The Codex app isn't available on Linux.".into()),
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+enum TerminalFlag {
+    /// `--working-directory=<folder>`
+    Equals(&'static str),
+    /// `--workdir <folder>`
+    Separate(&'static str),
+    /// No option: the terminal starts in its own working folder.
+    WorkingFolder,
+}
+
+/// The desktop's own terminal first, then any other common one.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn terminal() -> Option<(PathBuf, TerminalFlag)> {
+    use TerminalFlag::*;
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let kde = [("konsole", Separate("--workdir"))];
+    let xfce = [("xfce4-terminal", Equals("--working-directory"))];
+    let gnome = [
+        ("ptyxis", Equals("--working-directory")),
+        ("kgx", Equals("--working-directory")),
+        ("gnome-terminal", Equals("--working-directory")),
+    ];
+    let mut order: Vec<(&str, TerminalFlag)> = Vec::new();
+    if desktop.contains("KDE") {
+        order.extend(kde);
+    } else if desktop.contains("XFCE") {
+        order.extend(xfce);
+    }
+    order.extend(gnome);
+    order.extend([("konsole", Separate("--workdir"))]);
+    order.extend([("xfce4-terminal", Equals("--working-directory"))]);
+    order.extend([
+        ("x-terminal-emulator", WorkingFolder),
+        ("xterm", WorkingFolder),
+    ]);
+    order.into_iter().find_map(|(name, flag)| {
+        ["/usr/bin", "/usr/local/bin"]
+            .iter()
+            .map(|dir| Path::new(dir).join(name))
+            .find(|path| path.is_file())
+            .map(|path| (path, flag))
+    })
+}
+
+/// T3 Code's own `t3 app <folder>`, which asks the running app to open (or
+/// reuse) the project at that folder. On macOS without the `t3` command,
+/// the app's executable runs its server bundle in Node mode, as the command
+/// does on Windows.
+#[cfg(unix)]
+fn open_t3(path: &Path) -> Result<(), String> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let launcher = home.as_ref().map(|home| home.join(".t3/bin/t3"));
+    let mut command = if let Some(launcher) = launcher.filter(|path| path.is_file()) {
+        Command::new(launcher)
+    } else {
+        t3_bundle(home.as_deref())?
+    };
+    let output = command
+        .args(["app", &shown_path(path)])
+        .output()
+        .map_err(|error| format!("Could not start T3 Code: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err("T3 Code needs to be open first".into())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn t3_bundle(home: Option<&Path>) -> Result<Command, String> {
+    let folders = [
+        Some(PathBuf::from("/Applications")),
+        home.map(|home| home.join("Applications")),
+    ];
+    let names = ["T3 Code (Nightly)", "T3 Code (Beta)", "T3 Code"];
+    let (bundle, name) = folders
+        .iter()
+        .flatten()
+        .flat_map(|folder| {
+            names
+                .iter()
+                .map(move |name| (folder.join(format!("{name}.app")), *name))
+        })
+        .find(|(bundle, _)| bundle.is_dir())
+        .ok_or("T3 Code could not be found in Applications.")?;
+    let mut command = Command::new(bundle.join("Contents/MacOS").join(name));
+    command
+        .arg(bundle.join("Contents/Resources/server.asar/apps/server/dist/bin.mjs"))
+        .env("ELECTRON_RUN_AS_NODE", "1")
+        .env("T3CODE_DESKTOP_CLI_LAUNCHER", "1");
+    Ok(command)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn t3_bundle(_: Option<&Path>) -> Result<Command, String> {
+    Err("T3 Code’s t3 command could not be found in ~/.t3/bin.".into())
+}
+
+/// Start a program that returns at once, and report its failure.
+#[cfg(target_os = "macos")]
+fn finish(command: &mut Command, missing: &str) -> Result<(), String> {
+    let output = command
+        .output()
+        .map_err(|error| format!("Could not open the checkout: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(missing.into())
+    }
+}
+
+/// Start a program that keeps running, and reap it when it exits.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn spawn(command: &mut Command) -> Result<(), String> {
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not open the checkout: {error}"))?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 #[cfg(test)]
