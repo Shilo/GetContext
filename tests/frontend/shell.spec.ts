@@ -1773,7 +1773,9 @@ test('cleanup quick review is scoped to matches, can be edited and never applies
   await details.focus();
   await page.keyboard.press('End');
   await expect.poll(() => details.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  await expect(dialog.getByText(/bypass the Recycle Bin/)).toBeInViewport();
+  // WebKit runs as the Linux app, which has a Trash.
+  const trash = info.project.name === 'webkit' ? 'Trash' : 'Recycle Bin';
+  await expect(dialog.getByText(`bypass the ${trash}`)).toBeInViewport();
   await dialog.getByRole('button', { name: 'Edit selection' }).click();
   await expect(search).toBeFocused();
   await expect(pane.getByRole('button', { name: 'Review 2 selected' })).toBeVisible();
@@ -1782,7 +1784,7 @@ test('cleanup quick review is scoped to matches, can be edited and never applies
   await expect(pane.getByRole('group', { name: 'Review matching items' })).toHaveCount(0);
   await pane.getByRole('button', { name: 'Clear', exact: true }).click();
   await pane.getByRole('button', { name: 'Review 1 matching build folder' }).click();
-  await expect(dialog).not.toContainText('Recycle Bin');
+  await expect(dialog).not.toContainText(trash);
   await expect(dialog.getByRole('button', { name: 'Compress files' })).toBeVisible();
   await page.keyboard.press('Escape');
   const calls = await page.evaluate(() => window.mock.calls);
@@ -2059,9 +2061,16 @@ test('where the app can open the tool at the folder, the button copies and opens
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Paste into Cursor’s chat.');
 });
 
-test('Codex opens at the folder with the notes copied', async ({ page }) => {
+test('Codex opens at the folder with the notes copied', async ({ page }, info) => {
   await mockTransport(page, true, {}, { notes: true, tool: 'codex' });
   await addNote(page, 'src/layout.ts', 2, 'Use a constant.');
+  // WebKit runs as the Linux app, and the Codex app has no Linux version: the notes are only copied.
+  if (info.project.name === 'webkit') {
+    await margin(page).getByRole('button', { name: 'Copy 1 note for Codex' }).click();
+    await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Paste into Codex’s chat.');
+    expect(await page.evaluate(() => window.mock.opens)).toEqual([]);
+    return;
+  }
   await margin(page).getByRole('button', { name: 'Copy 1 note, open Codex' }).click();
   await expect.poll(() => page.evaluate(() => window.mock.opens)).toEqual([['agent', 'codex']]);
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('Paste into Codex’s chat.');

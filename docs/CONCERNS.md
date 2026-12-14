@@ -305,7 +305,7 @@ From [PROPOSAL §9](PROPOSAL.md) and [HANDOFF §9](../HANDOFF.md). Unless marked
 1. ~~Browse with unread dots and a separate What's new view.~~ **Superseded 2026-12-10:** the app opens on Recent work.
 2. ~~Mark seen after about one second on open, with an optional Viewed control.~~ **Superseded 2026-12-10:** explicit "Mark reviewed".
 3. ~~Which agent tools must be recognized on day one?~~ **Answered:** Claude, Codex **and T3 Code**.
-4. Windows first, with portable code where practical.
+4. ~~Windows first, with portable code where practical.~~ **Answered 2026-12-14:** Windows, macOS and Linux.
 5. Target a small download with Tauri.
 6. Support HTTPS through Git Credential Manager and SSH with askpass.
 7. Deliver the full v1 in the handoff.
@@ -344,7 +344,7 @@ The current, consolidated list is [TODO.md](../TODO.md). This section keeps the 
 - [x] Verify the existing "Show only what is new" behavior for stored blobs and worktree-only versions (§2b).
 - [ ] Claude Desktop's default branch prefix; Cursor's local worktree folder; whether Codex `/undo` still exists (02 open questions).
 - [ ] Azure Artifact Signing 2026 price and individual eligibility (03).
-- [ ] WebKitGTK `oklch()` support, if Linux ever matters (05).
+- [x] WebKitGTK `oklch()` support (05): WebKitGTK 2.36 and later has it, and Ubuntu 22.04, the oldest supported system, ships a newer one.
 
 ### Phase 0 spikes (see [PROPOSAL §7](PROPOSAL.md))
 - [ ] (a) Install Rust and MSVC Build Tools; Tauri hello-world; RAM and cold/warm start measurement; freeze the shell.

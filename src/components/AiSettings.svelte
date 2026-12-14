@@ -1,8 +1,9 @@
 <script lang="ts">
   // Settings › AI: who writes commit messages and pull requests, who reviews,
   // where each sends the text and who pays, and API keys. Keys go to the
-  // Windows Credential Manager and are never shown again, only "saved".
+  // OS credential store and are never shown again, only "saved".
   import type { AiOptions, AiSettingsClient, Assist, Credential, RouteInfo } from '../next-step-client';
+  import { keyStore } from '../platform';
 
   let { client, on, assist, draftRoute, reviewRoute, onToggle, onRoute }: {
     client: AiSettingsClient;
@@ -173,7 +174,7 @@
 
     <details class="key-settings">
     <summary>API keys</summary>
-    <p class="muted">Kept in Windows Credential Manager, never in the app’s files. Subscriptions use the sign-in of the tool itself.</p>
+    <p class="muted">Kept in {keyStore}, never in the app’s files. Subscriptions use the sign-in of the tool itself.</p>
     {#each KEYS as { credential, name, used } (credential)}
       {@const saved = options?.keys[credential]}
       <div class="setting-row">

@@ -2,6 +2,7 @@
   import { Search } from '@lucide/svelte';
   import WorkList from './WorkList.svelte';
   import { menuKeys, under } from './menu';
+  import { shortcutLabel } from '../platform';
   import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
@@ -54,7 +55,7 @@
       </div>
       <button class="menu-item" onclick={() => choose(onSearch)}>
         <Search />
-        <span>Search all repositories…</span><kbd>Ctrl P</kbd>
+        <span>Search all repositories…</span><kbd>{shortcutLabel('Ctrl+P').replace('+', ' ')}</kbd>
       </button>
     </div>
   {/if}

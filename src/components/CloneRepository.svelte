@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { FolderOpen, X } from '@lucide/svelte';
   import type { CloneProblem, CloneResult, GitClient } from '../client';
+  import { fileManager } from '../platform';
 
   let { client, lastParent, onStart, onComplete, onOpen }: {
     client: GitClient;
@@ -15,16 +16,16 @@
   const errors: Record<CloneProblem, { field?: Field; message: string }> = {
     remote: { field: 'remote', message: 'Enter an HTTPS, SSH, or local file URL for a Git repository. Use your Git credential helper for sign-in.' },
     parent: { field: 'parent', message: 'Choose an existing folder on your computer.' },
-    name: { field: 'name', message: 'Enter a Windows folder name using up to 255 characters.' },
+    name: { field: 'name', message: 'Enter a folder name of up to 255 characters, without < > : " / \\ | ? * or a reserved Windows name.' },
     destination_exists: { field: 'name', message: 'A file or folder already exists at this destination. Choose a different name or parent folder.' },
     destination_unavailable: { field: 'parent', message: 'Couldn’t write to this location. Choose a folder you can write to.' },
-    path_too_long: { field: 'parent', message: 'Git hit a Windows path length limit. Try a shorter parent folder or folder name.' },
+    path_too_long: { field: 'parent', message: 'Git hit a path length limit. Try a shorter parent folder or folder name.' },
     authentication: { field: 'remote', message: 'Git couldn’t sign in. Check your access and your Git credential helper or SSH agent, then retry.' },
     host_key: { field: 'remote', message: 'SSH couldn’t verify the server. Verify the host key with your Git provider, then retry.' },
     connection: { field: 'remote', message: 'Git couldn’t reach the repository. Check the URL, your access, and your connection.' },
     timed_out: { message: 'Git stopped after 15 minutes. Check your connection before retrying.' },
     git_failed: { message: 'Git couldn’t finish the clone. Check the URL, available disk space, and your Git setup before retrying.' },
-    move_failed: { field: 'parent', message: 'Git downloaded the repository, but Windows couldn’t move it into the destination.' },
+    move_failed: { field: 'parent', message: 'Git downloaded the repository, but couldn’t move it into the destination.' },
   };
 
   let dialog: HTMLDialogElement;
@@ -116,7 +117,7 @@
         if (field) fieldError = { field, message };
         const remaining = outcome.remaining ? (outcome.downloaded
           ? `Downloaded checkout saved at ${outcome.remaining}\\checkout. Use Add folder to open it there.`
-          : `An incomplete clone may remain at ${outcome.remaining}. Check it in File Explorer before removing it.`) : undefined;
+          : `An incomplete clone may remain at ${outcome.remaining}. Check it in ${fileManager} before removing it.`) : undefined;
         result = { message, path: outcome.path ?? '', remaining, retry: true };
         // Correct input errors in place when focus is still on the launch control.
         // A reader who resumed review can return through the notice.

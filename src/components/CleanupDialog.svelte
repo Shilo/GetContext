@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { Check, CircleAlert, Undo2 } from '@lucide/svelte';
+  import { trash } from '../platform';
   import {
     actions, formatBytes, label, name, nouns, type ActionKind,
     type Receipt, type Review, type ResultRow, type createCleanupClient,
@@ -152,7 +153,7 @@
           {/if}
           {#if removing}
             <p class="risk">
-              {#if removesTrees}Worktree folders bypass the Recycle Bin. Their branches stay.{/if}
+              {#if removesTrees}Worktree folders bypass the {trash}. Their branches stay.{/if}
               {#if deletesBranches}Deleting a branch erases the record of where it pointed (its reflog).{/if}
             </p>
           {/if}

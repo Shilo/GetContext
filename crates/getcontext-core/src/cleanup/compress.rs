@@ -4,6 +4,8 @@ use crate::git::Git;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+// Elsewhere the private field only keeps a Plan from being built outside.
+#[cfg_attr(not(windows), allow(clippy::manual_non_exhaustive))]
 pub struct Plan {
     /// Logical bytes selected for compression, never a savings estimate.
     pub bytes: u64,
@@ -49,12 +51,12 @@ impl Plan {
 
 #[cfg(not(windows))]
 pub fn inspect(_: &Git, _: &Path, _: &Path) -> Result<Plan, String> {
-    Err("Compression requires a local Windows NTFS drive.".into())
+    Err("Compressing build files is available on Windows only.".into())
 }
 
 #[cfg(not(windows))]
 pub fn apply(_: &Git, _: &Plan) -> Result<String, String> {
-    Err("Compression requires a local Windows NTFS drive.".into())
+    Err("Compressing build files is available on Windows only.".into())
 }
 
 #[cfg(windows)]

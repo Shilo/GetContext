@@ -7,6 +7,8 @@ pub mod artifact_removal;
 pub mod cleanup;
 pub mod discovery;
 pub mod git;
+#[cfg(unix)]
+mod process_group;
 pub mod repositories;
 pub mod store;
 pub mod watch;

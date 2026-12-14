@@ -320,7 +320,6 @@ pub fn set_repository_hidden(
         .map_err(|error| error.to_string())
 }
 
-#[cfg(windows)]
 pub fn register_clone(
     app: &AppHandle,
     git: &Git,

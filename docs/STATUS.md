@@ -1,5 +1,27 @@
 # Project status
 
+## macOS and Linux, CI and releases, December 14, 2026
+
+[Install and build](../README.md#install) · [Release workflow](../.github/workflows/release.yml)
+
+The app now builds, runs and packages on Windows, macOS and Linux. Git, the AI routes, saved keys (Keychain on macOS, the Secret Service on Linux), Open in, clone and branch cleanup are built for all three. Worktree removal and compressing build files stay Windows-only, and say so. CI checks every push on all three systems. The Release workflow runs only when started by hand and gathers the installers into a draft release.
+
+Checked on Windows: both Rust crates lint clean and their tests pass (177 and 25). The native WebView2 acceptance run (`native.mjs --review`) passed against a fresh debug build: two repositories, one linked worktree, no console or page errors, and a pending note recovered.
+
+Checked on Linux in Docker (Ubuntu 22.04): both crates lint clean and their tests pass, and the credential store's tests pass against a real GNOME Keyring. A debug deb, unpacked and started under Xvfb, opened its window and kept running.
+
+Checked macOS from Windows by linting both crates for `aarch64-apple-darwin`; it compiled nothing to run. The macOS runtime checks come from CI below.
+
+The UI tests run in two engines: Edge as the Windows app and WebKit, with a Linux user agent, as the macOS and Linux apps. All 170 passed locally after three fixes: dialogs now return focus once WebKit has updated the page, the narrow rail fits "Cleanup" in DejaVu Sans, and two tests expect Linux's words (Trash, no Codex app).
+
+The release dry run built every installer: the Windows setup (5 MB), a universal macOS disk image (12 MB) and Linux deb, rpm and AppImage for x64 and arm64. The disk image holds one app with both Intel and Apple silicon code, ad-hoc signed, for macOS 13 and later. The x64 deb installed with apt and opened its window on clean Ubuntu 22.04 and 24.04. The rpm installed on clean Fedora but the app failed for want of OpenSSL; both packages now require it, and the rebuilt rpm opened its window there. The AppImage opened on Ubuntu 24.04 with only GTK and the Mesa graphics libraries installed, using its own WebKit.
+
+CI passed on all four jobs. On Windows Server 2025, macOS 15 and Ubuntu 22.04 both crates lint clean and their tests pass, a test key round-trips through the real store (Credential Manager, the Keychain, GNOME Keyring), and a packaged debug build (NSIS installer, app bundle, deb) opens its GetContext window and keeps running. The screenshots show the first screen on each; on macOS the traffic lights sit level with the wordmark. The frontend job passed the type check, the unit tests and all 170 UI tests on Linux.
+
+Runners showed problems no local check had. Windows' temp folder is an 8.3 short path and macOS' is below the `/var` symlink, and the app's exact-path checks refuse both, so CI points the tests at the runner's own temp folder. The long-path clone test now pads its path instead of relying on a long temp folder. APFS refuses file names that aren't UTF-8, so one Git path test uses a UTF-8 name on macOS. On macOS the watcher can report a test's own new folders late, so one test lets them land first. The rpm and deb now require OpenSSL 3.
+
+Not verified: no one has run the app on a real Mac or a Linux desktop session, only on CI runners and under Xvfb. The Keychain's first-use prompt, Open in on macOS and Linux, the arm64 Linux packages and the integrated Linux title bar are untried. The macOS app is not notarized, so Gatekeeper asks to confirm the first launch.
+
 ## Website: Recent work, ten languages and demo guards, December 14, 2026
 
 [How the site is built](WEBSITE.md)

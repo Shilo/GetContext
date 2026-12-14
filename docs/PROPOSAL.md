@@ -90,7 +90,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
 | Fonts | **Segoe UI Variable** for the UI and **Cascadia Code** for code, with Segoe UI, Cascadia Mono and Consolas fallbacks (2026-12-12). | Native rendering, no font payload and readable narrow rows | Bahnschrift and bundled fonts |
-| Packaging | NSIS per-user installer, Azure Artifact Signing, tauri-plugin-updater on GitHub Releases, winget via CI | Windows-first | — |
+| Packaging | NSIS per-user installer on Windows, a universal disk image on macOS, and deb, rpm and AppImage on Linux, built by hand into a draft GitHub release; later signing, tauri-plugin-updater and winget | All three systems (2026-12-14) | — |
 
 **Budgets:** installer ≤ 10 MB; initial frontend ≤ 150 KB gzip; warm launch ≤ 1 s to cached projects; hot-repo refresh ≤ 100 ms p50. The idle target remains baseline + 60 MiB and ≤ 25% of like-for-like VS Code private working set. The [first shell run](spikes/tauri/README.md) measured 69.88 MiB and a 380.13 MiB VS Code snapshot, making roughly 95 MiB the stricter comparison on that session. Record the workload with the final app measurements. Measure post-reboot launch separately.
 
@@ -218,7 +218,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | **1b. Work-first redesign** (approved 2026-12-10, five steps merged on `main`) | Recent work list and header → continuous Review → next-step button → notes hand-off → AI review | The first-use tasks in [design/redesign/tests/](design/redesign/tests/) pass with people before release |
 | **2. v1.1** | Cleanup Step 2, search, branch create | — |
 | **3. v1.2** | `getcontext` CLI, deep link, session files, cloud-agent pull requests | — |
-| **4. Platforms & polish** | macOS, Linux, Mica, graph gutter, blame, gix if budgets are missed | — |
+| **4. Polish** | Mica, graph gutter, blame, gix if budgets are missed (macOS and Linux arrived 2026-12-14) | — |
 
 **Cut line, if time runs out around week 8:** ship 1–8, 10 and 14. Recent work (11) degrades to bold-unread in History only. Hand-off (12) degrades to "Open in editor" plus "Copy path". "Changing" (13) is limited to the open repo.
 
@@ -296,7 +296,7 @@ New questions (AI commit, visual clutter) are tracked in [CONCERNS.md §5](CONCE
 | Review workflow | Browse or inbox triage → **browse**, with unread dots and What's new available | Start with changes in one checkout and make catch-up optional |
 | Viewed state | Open or tick → **mark after about one second** with optional explicit Viewed | Preserve progress during routine reading while allowing direct control |
 | Day-one tools | Confirmed → **Claude, Codex and T3 Code** | The user explicitly requested all three |
-| Platform | Open → **Windows first**, with portable code where practical | Windows is the user's daily environment |
+| Platform | **Windows, macOS and Linux** from one codebase (answered 2026-12-14; was Windows first) | The owner asked for all three, each built and tested in CI |
 | Download size | Open → **Tauri** under Phase 0 measurement | The user prioritizes a lightweight download and runtime |
 | Credentials | HTTPS or SSH → **both**, with Git Credential Manager and SSH askpass | Use the system Git credentials for either remote type |
 | Release scope | Schedule-dependent cut line → **full handoff v1** | The user authorized the full build and acceptance checks |

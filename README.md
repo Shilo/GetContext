@@ -7,13 +7,15 @@
   </a>
 </h1>
 
-**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
+**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Install](#install) · [Brand assets](docs/brand.md)
 
 Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
 ## Get started
 
-Add a parent folder to discover repositories and their linked worktrees in this free, open-source Git client for Windows. Each review stays in one checkout, even when several coding tools are working at once.
+Add a parent folder to discover repositories and their linked worktrees in this free, open-source Git client for Windows, macOS and Linux. Each review stays in one checkout, even when several coding tools are working at once.
+
+On macOS, press **⌘** wherever this page says **Ctrl**.
 
 Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a Git repository. Paste its URL, choose a parent folder, and confirm the new checkout’s name. The clone appears in your workspace when it’s ready.
 
@@ -40,7 +42,7 @@ A large review opens as a file list when more than eight files are unread. Open 
 
 Click **Cleanup** at the bottom of the sidebar or above Settings on the narrow rail. You can also use **Settings → Free up space** or press **Ctrl+K** and search for “cleanup”. The read-only scan covers your project folders, registered worktrees and common agent locations. **Scan locations** lets you add a parent folder or look for local Codex thread IDs for this visit. The app never reads chat text.
 
-Expand a result to check the path, evidence and likely tool. Select individual items or all matches in a group, then review the entire selection before confirming. The app can compress eligible ignored build files on NTFS, permanently remove verified ordinary linked checkouts while keeping their branches, and delete unused merged local branches. **Cleanup history** can recreate a branch at its saved commit while that commit remains on the primary branch. It cannot recover the old reflog.
+Expand a result to check the path, evidence and likely tool. Select individual items or all matches in a group, then review the entire selection before confirming. The app can delete unused merged local branches. On Windows it can also compress eligible ignored build files on NTFS and permanently remove verified ordinary linked checkouts while keeping their branches; macOS and Linux show these as not available yet. **Cleanup history** can recreate a branch at its saved commit while that commit remains on the primary branch. It cannot recover the old reflog.
 
 Check any paused sessions first. Recognized agent worktrees, unmatched folders and whole repositories stay protected from removal. [See how it works and what to check after an interruption](docs/design/CLEANUP.md).
 
@@ -48,22 +50,36 @@ Check any paused sessions first. Recognized agent worktrees, unmatched folders a
 
 - **History** shows commits and their patches. **Browse repo** shows files from a chosen revision, with text and image previews. Use arrow keys to move through a list, then Enter to open the selection. **R** applies a pending refresh in all three views.
 - **Ctrl+\\** toggles the sidebar. The rail reopens Recent work with the same filter.
-- **Open in** opens the selected checkout in Explorer, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
+- **Open in** opens the selected checkout in File Explorer, Finder or your file manager, a terminal, or a supported editor. Copy as prompt includes the checkout, file, and selected lines for pasting into an agent session.
 
-Choose **Commands** in the checkout switcher or press **Ctrl+K** for Fetch and other actions. Settings has light, dark, and system themes, and a colorblind diff palette. The three window buttons share the checkout toolbar. **Use Windows title bar** restores the system caption.
+Choose **Commands** in the checkout switcher or press **Ctrl+K** for Fetch and other actions. Settings has light, dark, and system themes, and a colorblind diff palette. On Windows the three window buttons share the checkout toolbar, and **Use Windows title bar** restores the system caption. macOS keeps its own window buttons above the sidebar. Linux starts with the system title bar; turn off **Use system title bar** to use the integrated one.
 
-## Run on Windows
+## Install
 
-Use Windows 11 with WebView2 and Git for Windows 2.37 or later. To build from source, install Node.js 24 or later, Rust with the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
+Download the file for your system from [Releases](https://github.com/Shilo/GetContext/releases). Every system needs Git 2.37 or later.
+
+- **Windows 11**: run `GetContext_<version>_x64-setup.exe`. It installs for your user and uses WebView2. Install [Git for Windows](https://git-scm.com/download/win).
+- **macOS 13 or later**, Apple silicon or Intel: open `GetContext_<version>_universal.dmg` and drag GetContext to Applications. The app is not notarized yet, so the first time macOS blocks it: open it once, then choose **Open Anyway** in System Settings › Privacy & Security. Git comes with Apple's command line tools (`xcode-select --install`); a newer Homebrew `git` is used when present.
+- **Linux** with WebKitGTK 4.1 (Ubuntu 22.04, Debian 12, Fedora 37 or later), x64 or arm64: install the `.deb` or `.rpm`, or run the `.AppImage`. Ubuntu 22.04 ships Git 2.34, so add the [Git PPA](https://launchpad.net/~git-core/+archive/ubuntu/ppa) first. API keys are kept in a Secret Service keyring such as GNOME Keyring or KWallet.
+
+## Build from source
+
+Install Node.js 24 or later and Rust, plus:
+
+- **Windows**: the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
+- **macOS**: Apple's command line tools.
+- **Linux** (Debian or Ubuntu): `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev libxdo-dev`.
 
 ```powershell
 npm ci
 npm run tauri dev
 ```
 
-Build a local NSIS installer with `npm run tauri build -- --bundles nsis`. Cargo puts the bundle under `src-tauri/target/release/bundle/nsis`.
+`npm run tauri build` makes this system's installers under `src-tauri/target/release/bundle`: NSIS on Windows, an app and disk image on macOS, and deb, rpm and AppImage on Linux.
 
-See [current design and screenshots](docs/design/PARALLEL-REVIEW.md) and [Windows verification and release gates](docs/STATUS.md).
+Releases are built by hand. On GitHub, run **Actions › Release › Run workflow**: each system builds its own installers, and they are gathered with their checksums into a draft release for the version in `src-tauri/tauri.conf.json`. Review the draft, then publish it. Every push and pull request runs CI on Windows, macOS and Linux.
+
+See [current design and screenshots](docs/design/PARALLEL-REVIEW.md) and [verification and release gates](docs/STATUS.md).
 
 ## Verify changes
 
@@ -72,8 +88,9 @@ npm run check
 npm test
 npm run test:e2e
 cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 node tests/e2e/native.mjs --review
 node tests/e2e/native.mjs --ui
 ```
 
-The native acceptance test creates its own Git repositories, remotes, worktrees, and WebView2 profile. [Fixture guide](tests/fixtures/README.md) · [Windows acceptance guide](tests/e2e/README.md)
+`npm run test:e2e` runs the interface in Edge, as the Windows app, and in WebKit, as the macOS and Linux apps. The native acceptance test creates its own Git repositories, remotes, worktrees, and WebView2 profile. [Fixture guide](tests/fixtures/README.md) · [Windows acceptance guide](tests/e2e/README.md)

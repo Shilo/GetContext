@@ -230,6 +230,8 @@ fn check_entry(path: &Path, directory: bool, deleting: bool) -> Result<(), &'sta
     crate::artifact_removal::verify_git_entry(&file, directory).map_err(|_| BUSY)
 }
 
+// Only Windows peeks ahead in the loop.
+#[cfg_attr(not(windows), allow(clippy::while_let_on_iterator))]
 fn regular_path(root: &Path, relative: &str) -> Result<bool, &'static str> {
     let mut path = root.to_owned();
     let mut parts = relative.split('/').peekable();

@@ -146,18 +146,11 @@ pub struct DraftRequest<'a> {
 /// Whether the route's tool is where the app runs it from. A cheap check for
 /// offering a button; every request repeats the full checks.
 pub fn installed(route: &Route) -> bool {
-    #[cfg(windows)]
-    {
-        match route {
-            Route::ClaudeSubscription | Route::ClaudeApiKey => claude::installed(),
-            Route::CodexChatGpt | Route::CodexApiKey => codex::installed(),
-            Route::OpenCode { .. } => opencode::installed(),
-            Route::Api { .. } => true,
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        matches!(route, Route::Api { .. })
+    match route {
+        Route::ClaudeSubscription | Route::ClaudeApiKey => claude::installed(),
+        Route::CodexChatGpt | Route::CodexApiKey => codex::installed(),
+        Route::OpenCode { .. } => opencode::installed(),
+        Route::Api { .. } => true,
     }
 }
 
@@ -180,7 +173,6 @@ pub fn draft(request: DraftRequest<'_>, cancelled: &AtomicBool) -> Result<String
         Route::Api { service, model } => {
             http::generate(*service, model, secret()?, input, cancelled, request.kind)?
         }
-        #[cfg(windows)]
         Route::ClaudeSubscription | Route::ClaudeApiKey => claude::generate(
             request.checkout,
             request.reviewed_claude_sha256,
@@ -192,21 +184,16 @@ pub fn draft(request: DraftRequest<'_>, cancelled: &AtomicBool) -> Result<String
                 _ => claude::Auth::Subscription,
             },
         )?,
-        #[cfg(windows)]
         Route::CodexChatGpt => {
             codex::generate(input, cancelled, request.kind, codex::Auth::ChatGpt)?
         }
-        #[cfg(windows)]
         Route::CodexApiKey => codex::generate(
             input,
             cancelled,
             request.kind,
             codex::Auth::ApiKey(secret()?),
         )?,
-        #[cfg(windows)]
         Route::OpenCode { model } => opencode::generate(model, input, cancelled, request.kind)?,
-        #[cfg(not(windows))]
-        _ => return Err(ManualFallback::UnsupportedPlatform),
     };
     let draft = draft::validate(request.kind, &text)?;
     if cancelled.load(Ordering::Acquire) {
@@ -249,7 +236,6 @@ pub fn review(
     if request.route.credential().is_some() && request.secret.is_none() {
         return Err(ManualFallback::CredentialMissing);
     }
-    #[cfg(windows)]
     {
         let answer = match request.route {
             Route::ClaudeSubscription => claude::review(
@@ -279,19 +265,28 @@ pub fn review(
         }
         Ok(outcome)
     }
-    #[cfg(not(windows))]
-    {
-        let _ = input;
-        Err(ManualFallback::UnsupportedPlatform)
-    }
 }
 
 /// The models OpenCode offers with its current connections.
 pub fn opencode_models() -> Result<Vec<String>, ManualFallback> {
-    #[cfg(windows)]
-    return opencode::models();
-    #[cfg(not(windows))]
-    Err(ManualFallback::UnsupportedPlatform)
+    opencode::models()
+}
+
+/// A path as text, for comparing two spellings of it: without the `\\?\`
+/// prefix or a trailing separator, with `\` separators. Windows paths
+/// ignore case; elsewhere case counts, so two folders that differ only in
+/// case never match.
+fn path_key(path: &str) -> String {
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(path)
+        .replace('/', "\\");
+    let path = path.trim_end_matches('\\');
+    if cfg!(windows) {
+        path.to_lowercase()
+    } else {
+        path.to_owned()
+    }
 }
 
 fn checked_input<'a>(
@@ -325,15 +320,9 @@ mod http;
 mod review;
 pub use review::{Finding, MAX_FINDINGS, ReviewKind, ReviewOutcome, Step};
 
-#[cfg(windows)]
 mod claude;
-#[cfg(windows)]
 mod codex;
-#[cfg(windows)]
 pub mod credentials;
-#[cfg(windows)]
 mod host;
-#[cfg(windows)]
 mod opencode;
-#[cfg(windows)]
 mod runner;

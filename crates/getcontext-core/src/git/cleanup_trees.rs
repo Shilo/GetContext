@@ -31,7 +31,7 @@ pub fn inspect(git: &Git, root: &Path, registration: &Registration) -> Result<Tr
         let _ = (git, root, registration);
         Ok(TreeItem {
             eligible: false,
-            reason: "Worktree removal requires local Windows NTFS.".into(),
+            reason: "Removing worktrees is available on Windows for now.".into(),
             base: None,
         })
     }
@@ -45,6 +45,6 @@ pub fn remove(git: &Git, item: &TreeItem) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = (git, item);
-        Err("Worktree removal requires local Windows NTFS.".into())
+        Err("Removing worktrees is available on Windows for now.".into())
     }
 }

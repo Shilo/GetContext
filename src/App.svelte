@@ -11,6 +11,7 @@
   import CloneRepository from './components/CloneRepository.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
   import { openMenu, menuKeys } from './components/menu';
+  import { ariaShortcut, fileManager, mac, platform, primaryKey, shortcutLabel } from './platform';
   import type { ReadingPlace } from './review-page';
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
@@ -136,7 +137,8 @@
   let colorblind = $state(false);
   /** Whether the agent CLI may draft commit messages and pull requests. On unless turned off. */
   let aiDrafts = $state(true);
-  let nativeTitleBar = $state(false);
+  // Linux starts with the system title bar (see tauri.linux.conf.json); Windows starts integrated.
+  let nativeTitleBar = $state(platform === 'linux');
   let changingTitleBar = $state(false);
   let sidebar = $state<Sidebar>('open');
   let narrow = $state(false);
@@ -157,7 +159,9 @@
   const choices = $derived(choicesFor(repositories));
   const incomplete = $derived(choices.filter(({ repository, checkout }) =>
     repository.available && checkout.available && missingWork.has(checkout.id)).length);
-  const integratedTitleBar = $derived(nativeWindow && !nativeTitleBar);
+  // macOS keeps its own window buttons over the top-left corner, and the page draws the rest of the title bar.
+  const macTitleBar = nativeWindow && mac;
+  const integratedTitleBar = $derived(nativeWindow && !mac && !nativeTitleBar);
   const shownRepositories = $derived(repositories.filter((repo) => !repo.hidden));
   const hiddenRepositories = $derived(repositories.filter((repo) => repo.hidden));
   const target = $derived(choices.find(({ checkout }) => checkout.id === savedCheckoutId)
@@ -390,7 +394,8 @@
       cloneParent = preferences.cloneParent ?? '';
       if (preferences.theme === 'dark' || preferences.theme === 'light') theme = preferences.theme;
       colorblind = preferences.colorblindDiff === 'true';
-      if (nativeWindow && preferences.nativeTitleBar === 'true') void changeTitleBar(true, false);
+      const systemTitleBar = preferences.nativeTitleBar ? preferences.nativeTitleBar === 'true' : platform === 'linux';
+      if (nativeWindow && !mac && systemTitleBar !== nativeTitleBar) void changeTitleBar(systemTitleBar, false);
       // Open on first run, then as the user left it.
       sidebar = preferences.sidebar === 'collapsed' ? 'collapsed' : 'open';
     }
@@ -915,30 +920,30 @@
 
   function handleKeys(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
-    if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p' && choices.length) {
+    if (primaryKey(event) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p' && choices.length) {
       event.preventDefault();
       picker.show(target?.repository.id);
       return;
     }
-    if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'j' && nextReviewId
+    if (primaryKey(event) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'j' && nextReviewId
         && !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) {
       event.preventDefault();
       openNextReview();
       return;
     }
-    if (event.ctrlKey && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'l' && previousCheckout) {
+    if (primaryKey(event) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'l' && previousCheckout) {
       event.preventDefault();
       selectCheckout(previousCheckout.checkout.id);
       return;
     }
-    if (event.ctrlKey && !event.altKey && (
+    if (primaryKey(event) && !event.altKey && (
       event.key.toLowerCase() === 'k' || (event.shiftKey && event.key.toLowerCase() === 'p')
     )) {
       event.preventDefault();
       showCommands();
       return;
     }
-    if (event.ctrlKey && !event.altKey && event.key === '\\' && desktop) {
+    if (primaryKey(event) && !event.altKey && event.key === '\\' && desktop) {
       event.preventDefault();
       toggleSidebar();
       return;
@@ -963,12 +968,12 @@
   </button>
 {/snippet}
 
-<div class={['shell', { 'side-collapsed': !sideOpen, welcome: firstRun }]} data-theme={theme} data-colorblind={colorblind}>
+<div class={['shell', { 'side-collapsed': !sideOpen, welcome: firstRun, 'mac-title-bar': macTitleBar }]} data-theme={theme} data-colorblind={colorblind}>
   <header class={['toolbar', { 'integrated-toolbar': integratedTitleBar }]}>
     {#if target}
       <div class="crumb">
         <button class="chip checkout-trigger" bind:this={checkoutTrigger} aria-haspopup="dialog" aria-controls="checkout-picker"
-          aria-keyshortcuts="Control+P" title={`Switch checkout · ${target.checkout.path}`}
+          aria-keyshortcuts={ariaShortcut('Ctrl+P')} title={`Switch checkout · ${target.checkout.path}`}
           onclick={() => picker.show(target?.repository.id)}>
           <FolderGit2 />
           <b class="repo-name">{target.repository.name}{#if repoQualifier}{' '}<span class="qual">(in {repoQualifier})</span>{/if}</b>
@@ -981,7 +986,7 @@
         {#if where}<span class="where">{where}</span>{/if}
       </div>
     {:else}
-      <picture class="app-name" data-tauri-drag-region={integratedTitleBar ? '' : undefined}>
+      <picture class="app-name" data-tauri-drag-region={integratedTitleBar || macTitleBar ? '' : undefined}>
         {#if theme === 'system'}
           <source media="(prefers-color-scheme: dark)" srcset={`${import.meta.env.BASE_URL}brand/inline.svg`} />
         {/if}
@@ -989,7 +994,7 @@
           width="120" height="22" alt="GetContext" draggable="false" />
       </picture>
     {/if}
-    {#if integratedTitleBar}<div class="toolbar-drag" data-tauri-drag-region aria-hidden="true"></div>{/if}
+    {#if integratedTitleBar || macTitleBar}<div class="toolbar-drag" data-tauri-drag-region aria-hidden="true"></div>{/if}
 
     <div class="toolbar-actions">
       {#if target}
@@ -1005,8 +1010,8 @@
         </button>
       {/if}
       {#if firstRun}<button class="button" onclick={showSettings}><Settings2 /> Settings</button>{/if}
-      {#if !target}<button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title="Commands (Ctrl+K)" onclick={showCommands}>
-        <Search /> <span>Commands</span> <kbd>Ctrl K</kbd>
+      {#if !target}<button class="button commands-trigger" aria-label="Commands" aria-haspopup="dialog" title={`Commands (${shortcutLabel('Ctrl+K')})`} onclick={showCommands}>
+        <Search /> <span>Commands</span> <kbd>{shortcutLabel('Ctrl+K').replace('+', ' ')}</kbd>
       </button>{/if}
     </div>
     {#if integratedTitleBar}<WindowControls onError={(value) => { notice = value; }} />{/if}
@@ -1033,7 +1038,7 @@
         bind:this={workButton}
         aria-label={`Show recent work, ${work.count} to review${pendingNotes ? `, ${pendingNotes} notes to share` : ''}`}
         aria-haspopup={narrow ? 'dialog' : undefined}
-        title="Show recent work (Ctrl+\)"
+        title={`Show recent work (${shortcutLabel('Ctrl+\\')})`}
         onclick={showWork}
       >
         <PanelLeft />{#if work.count}<span class="badge">{work.count}</span>{/if}<span>Work</span>
@@ -1094,9 +1099,9 @@
               if (desktop) savePreference('colorblindDiff', String(colorblind));
             }} />
           </label>
-          {#if nativeWindow}
+          {#if nativeWindow && !mac}
             <label class="setting-row">
-              Use Windows title bar
+              {platform === 'windows' ? 'Use Windows title bar' : 'Use system title bar'}
               <input type="checkbox" checked={nativeTitleBar} disabled={changingTitleBar} onchange={(event) => changeTitleBar(event.currentTarget.checked)} />
             </label>
           {/if}
@@ -1312,7 +1317,7 @@
       <div class="command-list">
         {#each actions as action (action.label)}
           <button class="picker-row" onclick={() => { commands.close(); void action.run(); }}>
-            {action.label}{#if action.shortcut}<kbd>{action.shortcut}</kbd>{/if}
+            {action.label}{#if action.shortcut}<kbd>{shortcutLabel(action.shortcut)}</kbd>{/if}
           </button>
         {:else}
           <p class="picker-empty">No commands available.</p>
@@ -1323,13 +1328,13 @@
 
   <dialog class="popover handoff-popover" id="handoff-dialog" aria-label="Open in" bind:this={handoff} onkeydown={(event) => menuKeys(event, handoff)} onclick={(event) => { if (event.target === handoff) handoff.close(); }}>
     <div class="popover-content handoff-content">
-      {#if handoffTool === 'T3 Code' || handoffTool === 'Codex'}
+      {#if handoffTool === 'T3 Code' || (handoffTool === 'Codex' && platform !== 'linux')}
         <button class="picker-row" onclick={() => openCheckout(handoffTool === 'Codex' ? 'codex' : 't3_code')}><FolderOpen /> {handoffTool}</button>
       {/if}
       <button class="picker-row" onclick={copyCheckoutPath}><Clipboard /> Copy checkout path{handoffTool ? ` for ${handoffTool}` : ''}</button>
       <button class="picker-row" onclick={() => openCheckout('vs_code')}><FolderOpen /> Visual Studio Code</button>
       <button class="picker-row" onclick={() => openCheckout('cursor')}><FolderOpen /> Cursor</button>
-      <button class="picker-row" onclick={() => openCheckout('explorer')}><FolderOpen /> File Explorer</button>
+      <button class="picker-row" onclick={() => openCheckout('explorer')}><FolderOpen /> {fileManager}</button>
       <button class="picker-row" onclick={() => openCheckout('terminal')}><SquareTerminal /> Terminal</button>
       <input class="handoff-path path" aria-label="Checkout path" readonly value={copyPath} />
     </div>

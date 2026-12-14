@@ -17,20 +17,23 @@ impl Process {
         {
             windows::finish(self)
         }
-        #[cfg(not(windows))]
+        #[cfg(unix)]
         {
             let mut child = self.child;
-            if child.try_wait()?.is_none() {
-                child.kill()?;
-                child.wait()?;
-            }
-            Ok(())
+            // Stop the whole group before reaping, so its ID stays ours.
+            let stopped = crate::process_group::stop(&child);
+            let reaped = child.wait();
+            stopped.and(reaped.map(|_| ()))
         }
     }
 }
 
 enum Mode {
-    Background { allow_children: bool },
+    // A process group can't forbid helpers, so only Windows reads it.
+    #[cfg_attr(unix, allow(dead_code))]
+    Background {
+        allow_children: bool,
+    },
     Foreground,
 }
 
@@ -63,13 +66,15 @@ fn spawn_with_mode(
     {
         windows::spawn(command, mode)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
-        // Development fallback. The runner can terminate only the direct child.
-        if let Mode::Background { allow_children } = mode {
-            let _ = allow_children;
-        }
-        let child = command.spawn().map_err(|error| ("spawn", error))?;
+        // A process group stops Git and every helper it started. Unlike a
+        // Windows job, it cannot also forbid a background read from starting
+        // helpers; the read options keep Git from needing any.
+        let _ = mode;
+        let child = crate::process_group::lead(command)
+            .spawn()
+            .map_err(|error| ("spawn", error))?;
         Ok(Process { child })
     }
 }

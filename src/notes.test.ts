@@ -5,11 +5,17 @@ import type { Note } from './notes';
 describe('the send button says what will really happen', () => {
   it('copies and opens T3 Code and Codex at the folder, proven on 2026-12-10', () => {
     for (const [tool, name, open] of [['t3', 'T3 Code', 't3_code'], ['codex', 'Codex', 'codex']] as const) {
-      const route = routeFor(tool);
+      const route = routeFor(tool, 'windows');
       expect(route).toEqual({ tool: name, open });
       expect(sendLabel(route, 2)).toBe(`Copy 2 notes, open ${name}`);
       expect(sendHint(route)).toBe(`Paste into ${name}’s chat.`);
     }
+    expect(routeFor('codex', 'mac').open).toBe('codex');
+  });
+
+  it('only copies for Codex on Linux, which has no Codex app', () => {
+    expect(routeFor('codex', 'linux')).toEqual({ tool: 'Codex', open: null });
+    expect(routeFor('t3', 'linux').open).toBe('t3_code');
   });
 
   it('only copies for Claude, whose link opens a worktree at the main checkout', () => {

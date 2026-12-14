@@ -43,24 +43,23 @@
         "form-action": "'none'",
         "frame-ancestors": "'none'"
       },
-      "capabilities": ["main"]
+      "capabilities": [
+        "main"
+      ]
     }
   },
   "bundle": {
     "active": true,
     "shortDescription": "Git client for AI-assisted development.",
     "longDescription": "Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
-    "targets": ["nsis"],
-    "icon": ["icons/icon.ico", "icons/icon.png"],
-    "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
-      "nsis": {
-        "installMode": "currentUser",
-        "headerImage": "icons/header.bmp",
-        "sidebarImage": "icons/sidebar.bmp",
-        "installerIcon": "icons/icon.ico",
-        "uninstallerIcon": "icons/icon.ico"
-      }
-    }
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png",
+      "icons/icon.icns"
+    ],
+    "publisher": "Shilo",
+    "homepage": "https://shilo.github.io/GetContext/",
+    "license": "MIT",
+    "category": "DeveloperTool"
   }
 }

@@ -157,8 +157,11 @@ impl Preference {
             // The routes whose notice was accepted, one per line.
             Self::AiNotice | Self::AiReviewNotice => value.len() <= 2048 && !value.contains('\0'),
             Self::AiDraftRoute => getcontext_core::ai::Route::from_key(value).is_some(),
-            Self::AiReviewRoute => getcontext_core::ai::Route::from_key(value)
-                .is_some_and(|route| route.supports(getcontext_core::ai::Capability::ReviewFindings)),
+            Self::AiReviewRoute => {
+                getcontext_core::ai::Route::from_key(value).is_some_and(|route| {
+                    route.supports(getcontext_core::ai::Capability::ReviewFindings)
+                })
+            }
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }

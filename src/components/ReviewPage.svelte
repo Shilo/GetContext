@@ -29,6 +29,7 @@
   import '../review-page.css';
   import '../notes.css';
   import '../ai-review.css';
+  import { ariaShortcut } from '../platform';
 
   let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
     notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
@@ -711,7 +712,7 @@
       {/if}
       {#if nextReview && !hasNotes && (done || !order.length)}
         <div class="next-review">
-          <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts="Control+Shift+J">
+          <button class="button bordered" onclick={onNextReview} title={nextReview.path} aria-keyshortcuts={ariaShortcut('Ctrl+Shift+J')}>
             Next review <b>{nextReview.repository} · {nextReview.name}</b><ArrowRight />
           </button>
         </div>

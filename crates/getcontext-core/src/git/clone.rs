@@ -1,16 +1,15 @@
-//! Clone a remote into a new Windows checkout without replacing a destination.
+//! Clone a remote into a new checkout without replacing a destination.
 
 use super::sync::{SyncError, inherit_transport_environment, run_write};
 use super::{Git, background_command};
 use crate::discovery::canonical_folder;
 use serde::Serialize;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use url::Url;
-use windows_sys::Win32::Storage::FileSystem::MoveFileW;
 
 pub const STAGING_PREFIX: &str = ".igc-clone-";
 const TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -79,7 +78,13 @@ impl Git {
         };
         // Git review commands use the checkout as their process directory.
         // Windows cannot use an extended-length path as that directory.
-        if git_path(&destination).encode_utf16().count() >= 260 {
+        #[cfg(windows)]
+        if git_path(&destination)
+            .to_string_lossy()
+            .encode_utf16()
+            .count()
+            >= 260
+        {
             return Err(at_destination(CloneProblem::PathTooLong));
         }
         ensure_absent(&destination).map_err(at_destination)?;
@@ -146,12 +151,20 @@ impl Git {
     }
 }
 
-fn git_path(path: &Path) -> String {
+/// The path as Git takes it: on Windows without the `\\?\` prefix and with
+/// `/` separators, elsewhere unchanged.
+fn git_path(path: &Path) -> OsString {
+    if cfg!(not(windows)) {
+        return path.as_os_str().to_owned();
+    }
     let raw = path.to_string_lossy();
     if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
-        format!("//{unc}").replace('\\', "/")
+        format!("//{unc}").replace('\\', "/").into()
     } else {
-        raw.strip_prefix(r"\\?\").unwrap_or(&raw).replace('\\', "/")
+        raw.strip_prefix(r"\\?\")
+            .unwrap_or(&raw)
+            .replace('\\', "/")
+            .into()
     }
 }
 
@@ -163,7 +176,10 @@ fn ensure_absent(path: &Path) -> Result<(), CloneProblem> {
     }
 }
 
+#[cfg(windows)]
 fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
     let wide = |path: &Path| {
         path.as_os_str()
             .encode_wide()
@@ -173,6 +189,32 @@ fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
     // MoveFileW fails atomically if another process has claimed the name.
     // Both buffers remain NUL-terminated and alive for the duration of the call.
     if unsafe { MoveFileW(wide(source).as_ptr(), wide(destination).as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Rename that fails atomically if another process has claimed the name.
+#[cfg(unix)]
+fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let c = |path: &Path| CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (from, to) = (c(source)?, c(destination)?);
+    // SAFETY: both strings are NUL-terminated and outlive the call.
+    #[cfg(target_os = "macos")]
+    let status = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+    #[cfg(not(target_os = "macos"))]
+    let status = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if status != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())
@@ -316,15 +358,18 @@ mod tests {
         let git = Git::detect().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let remote = remote(&git, temp.path());
+        let name = "checkout folder ".repeat(4) + "main";
+        // Pad the parent so the checkout path is 240 characters, whatever the temp folder's length.
+        let pad = 236 - (temp.path().as_os_str().len() + 1 + name.len() + 1);
         let parent = temp
             .path()
-            .join("long parent with spaces ".repeat(5) + "root");
+            .join("long parent with spaces ".repeat(10)[..pad].to_owned() + "root");
         fs::create_dir(&parent).unwrap();
-        let name = "checkout folder ".repeat(4) + "main";
         let path = git
             .clone_repository(&remote, &parent, &name, || {})
             .unwrap();
-        assert!(git_path(&path).encode_utf16().count() > 220);
+        #[cfg(windows)]
+        assert!(git_path(&path).len() > 220);
         assert_eq!(
             fs::read_to_string(path.join("README.md")).unwrap().trim(),
             "clone fixture"
@@ -351,6 +396,7 @@ mod tests {
         assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
     }
 
+    #[cfg(windows)]
     #[test]
     fn overlong_checkout_is_reported_before_creating_files() {
         let git = Git::detect().unwrap();

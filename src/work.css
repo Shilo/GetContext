@@ -181,6 +181,8 @@ button.menu-item:hover { background: var(--row-hover); }
 }
 @media (max-width: 560px) {
   .shell.side-collapsed { --side: 52px; }
+  /* Room for "Cleanup" in Linux's wider fallback fonts, such as DejaVu Sans. */
+  .rail { padding-inline: 2px; }
   .rail-button { font-size: 11px; }
   .badge { right: 2px; }
   .crumb { gap: 4px; }
@@ -188,3 +190,8 @@ button.menu-item:hover { background: var(--row-hover); }
   .toolbar .button { padding-inline: 7px; }
 }
 .shell.welcome { --side: 0px; }
+
+/* ── macOS: the system draws its window buttons over the top-left corner ── */
+.mac-title-bar .side-head { padding-inline-start: 84px; }
+.mac-title-bar .rail { padding-block-start: var(--toolbar-height); }
+.mac-title-bar .toolbar { padding-inline-start: max(12px, calc(80px - var(--side))); }

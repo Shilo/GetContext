@@ -74,6 +74,11 @@ app = ico([16, 20, 24, 28, 30, 32, 36, 40, 44, 48, 60, 64, 72, 80, 96, 128, 256]
 (WINDOWS / "icon.ico").write_bytes(app)
 render(symbol, 256).save(BRAND / "app.png", optimize=True)
 (WINDOWS / "icon.png").write_bytes((BRAND / "app.png").read_bytes())
+# macOS draws app icons as tiles on Apple's grid: an 824 px rounded square on a
+# transparent 1024 px canvas, so the Dock lines it up with other apps.
+mac = symbol.replace("<path ", f'<rect x="25" y="25" width="206" height="206" rx="46.35" fill="{PAPER}"/><g transform="translate(54 54) scale(.578125)"><path ', 1)
+mac = mac.replace("</svg>", "</g></svg>")
+render(mac, 1024).save(WINDOWS / "icon.icns", format="ICNS")
 composite(render(symbol, 104), (164, 314), PAPER).save(WINDOWS / "sidebar.bmp")
 composite(render(read("inline-light"), 122), (150, 57), "white").save(WINDOWS / "header.bmp")
 

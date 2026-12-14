@@ -6,6 +6,7 @@ How to write, test and commit code in this repository. Product decisions live in
 
 - Rust: Git, discovery, storage, watching, AI and cleanup logic belong in `crates/getcontext-core`. Keep `src-tauri` commands thin: IPC, argument checks and window handling.
 - Run background Git only through `background_command` in [git.rs](../crates/getcontext-core/src/git.rs) (no optional locks, gc, maintenance or fsmonitor; quotepath off; no terminal prompt). Never spawn git another way.
+- Platforms: the app runs on Windows, macOS and Linux. In Rust, keep each platform's code behind `#[cfg(windows)]`, `#[cfg(target_os = "macos")]` or `#[cfg(unix)]` in the module that owns the behavior, and give the others a clear "not available" message rather than a silent no-op. In the UI, take shortcuts and platform words from [platform.ts](../src/platform.ts): Ctrl is ⌘ on macOS.
 - Svelte: runes only (`$state`, `$derived`, `$props`, `$effect`); no `export let` or stores. Put logic in a plain `.ts` module beside the component with a colocated `*.test.ts`; components mostly render. IPC wrappers live in `*-client.ts`.
 - Styling: use the tokens in [shell.css](../src/shell.css) and [work.css](../src/work.css); add no new color literals. Dark and light only.
 - Diff viewer: read [src/diff/README.md](../src/diff/README.md); syntax highlighting stays in the worker.
@@ -26,16 +27,17 @@ Run from the repo root.
 
 - Dev: `npm run dev` (Vite, port 1420) or `npm run tauri dev`
 - Type check: `npm run check` (fails on warnings)
-- Unit tests: `npm test [-- <file filter>]` and `cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml`
-- UI tests: `npm run test:e2e` (Playwright against Vite, `tests/frontend/`)
-- Native smoke: `node tests/e2e/native.mjs [--review | --cleanup]`; read [tests/e2e/README.md](../tests/e2e/README.md) first
-- Installer: `npm run tauri build -- --bundles nsis`
+- Unit tests: `npm test [-- <file filter>]`, `cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml` and `cargo test --locked --manifest-path src-tauri/Cargo.toml`
+- UI tests: `npm run test:e2e` (Playwright against Vite, `tests/frontend/`): Edge as the Windows app and WebKit as the macOS and Linux apps; add `--project=edge` or `--project=webkit` for one
+- Native smoke: `node tests/e2e/native.mjs [--review | --cleanup]` on Windows; read [tests/e2e/README.md](../tests/e2e/README.md) first
+- Packaged launch: `node tests/e2e/native-launch.mjs --bundle nsis|app|deb` after a `--debug` build; CI runs it on each system
+- Installer: `npm run tauri build` makes this system's formats. Releases are built only by hand, with the Release workflow on GitHub; CI (`.github/workflows/ci.yml`) checks every push on all three systems
 - Website: `npm run site:build`, `npm run site:serve` and `npm run site:shots`; read [WEBSITE.md](WEBSITE.md) first
 
 ## Testing
 
 - While iterating, run only the test that covers your change. When done, run check, `npm test` and `cargo test` once, plus the UI or native specs for what you changed. Docs-only changes need none.
-- Test at the cheapest level that proves it: Rust tests for Git and cleanup logic, Vitest for TS logic, Playwright for UI wiring, native smoke for IPC and real Windows behavior.
+- Test at the cheapest level that proves it: Rust tests for Git and cleanup logic, Vitest for TS logic, Playwright for UI wiring, native smoke for IPC and real desktop behavior. Code for macOS or Linux is proven in CI or a Linux container, never assumed.
 - Use generated, disposable repositories ([tests/fixtures/](../tests/fixtures/README.md)). Test cleanup only on disposable folders.
 - Rerun a passed check only after changing code it covers. A failure your change can't explain: rerun it once alone; if it passes, report a suspected flake.
 - Add a test only for changed behavior no existing test catches: a bug fix gets one regression test, a behavior change updates the tests that cover it, refactors and styling get none.

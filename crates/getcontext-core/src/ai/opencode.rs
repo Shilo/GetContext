@@ -17,7 +17,7 @@
 //! checked against that list.
 
 use super::ManualFallback::{self, *};
-use super::host::{Budget, CliOutput, Sandbox, base_env, native_exe, required_directory, version};
+use super::host::{Budget, CliOutput, Sandbox, base_env, isolated, native_exe, version};
 use super::review::{self, ReviewKind};
 use super::{DraftKind, draft, runner};
 use std::ffi::OsString;
@@ -68,11 +68,18 @@ fn config(review: bool) -> String {
     )
 }
 
-/// The native install from opencode.ai's installer.
+/// The native install from opencode.ai's installer, or Homebrew's.
 pub(super) fn launcher() -> Result<PathBuf, ManualFallback> {
-    let home = required_directory("USERPROFILE")?;
-    native_exe(&home, r".local\bin\opencode.exe", None)
-        .or_else(|_| native_exe(&home, r".opencode\bin\opencode.exe", None))
+    let home = super::host::home()?;
+    let exe = |folder: &str| format!("{folder}/opencode{}", std::env::consts::EXE_SUFFIX);
+    #[allow(unused_mut)]
+    let mut found = native_exe(&home, &exe(".local/bin"), None)
+        .or_else(|_| native_exe(&home, &exe(".opencode/bin"), None));
+    #[cfg(unix)]
+    for prefix in ["/opt/homebrew", "/usr/local", "/home/linuxbrew/.linuxbrew"] {
+        found = found.or_else(|_| native_exe(Path::new(prefix), "bin/opencode", None));
+    }
+    found
 }
 
 pub(super) fn installed() -> bool {
@@ -131,16 +138,9 @@ impl Setup {
     }
 
     fn command(&self, cwd: &Path, review: bool, args: &[&str]) -> Command {
-        let mut command = Command::new(&self.launcher);
-        let system = Path::new(&self.env[1].1).join("System32");
+        let mut command = isolated(&self.launcher, &self.env, cwd, self.sandbox.scratch.path());
         command
             .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(self.env.iter().map(|(key, value)| (*key, value)))
-            .env("PATH", &system)
-            .env("TEMP", self.sandbox.scratch.path())
-            .env("TMP", self.sandbox.scratch.path())
             .env("OPENCODE_CONFIG_CONTENT", config(review))
             .env("OPENCODE_CONFIG_DIR", self.config_dir.path())
             .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
@@ -290,11 +290,7 @@ fn run(
 pub(super) fn only_own_layers(config: &[u8], own: &Path) -> Result<(), ManualFallback> {
     let layers: serde_json::Value = serde_json::from_slice(config).map_err(|_| InvalidResponse)?;
     let layers = layers.as_array().ok_or(InvalidResponse)?;
-    let plain = |path: &str| {
-        path.replace('/', "\\")
-            .trim_end_matches('\\')
-            .to_lowercase()
-    };
+    let plain = super::path_key;
     let own = plain(&own.to_string_lossy());
     let foreign =
         layers.iter().any(
@@ -442,14 +438,9 @@ fn inside(tool: &str, input: &serde_json::Value, checkout: &Path) -> bool {
                     }
                     acc
                 });
-                let plain = |path: &Path| {
-                    path.to_string_lossy()
-                        .trim_start_matches(r"\\?\")
-                        .replace('/', "\\")
-                        .to_lowercase()
-                };
+                let plain = |path: &Path| super::path_key(&path.to_string_lossy());
                 let (normal, root) = (plain(&normal), plain(checkout));
-                normal == root || normal.starts_with(&format!("{}\\", root.trim_end_matches('\\')))
+                normal == root || normal.starts_with(&format!("{root}\\"))
             }
             _ => false,
         })
@@ -489,7 +480,7 @@ fn classify(error: &serde_json::Value) -> ManualFallback {
 /// load into a run (their plugins, agents and providers stay out); the app
 /// only honours what they turn off.
 fn user_settings() -> Result<Vec<serde_json::Value>, ManualFallback> {
-    let folder = required_directory("USERPROFILE")?.join(r".config\opencode");
+    let folder = super::host::config_home()?.join("opencode");
     let mut found = Vec::new();
     for name in ["config.json", "opencode.json", "opencode.jsonc"] {
         let path = folder.join(name);
@@ -702,7 +693,20 @@ mod tests {
 
     #[test]
     fn a_review_may_read_only_inside_the_checkout() {
-        let checkout = Path::new(r"C:\Work\shop");
+        let (checkout, key, keys) = if cfg!(windows) {
+            (
+                r"C:\Work\shop",
+                r"C:\Users\someone\.ssh\id_ed25519",
+                r"C:\Users\someone\**",
+            )
+        } else {
+            (
+                "/work/shop",
+                "/home/someone/.ssh/id_ed25519",
+                "/home/someone/**",
+            )
+        };
+        let checkout = Path::new(checkout);
         let ok = output(&[
             STEP,
             &read("src/cart.ts", "read"),
@@ -714,7 +718,7 @@ mod tests {
         assert_eq!(parse(&ok, Some(checkout)), Ok("{\"findings\":[]}".into()));
         for (path, tool) in [
             ("../secret.txt", "read"),
-            (r"C:\Users\someone\.ssh\id_ed25519", "read"),
+            (key, "read"),
             ("src/cart.ts", "bash"),
             ("src/cart.ts", "edit"),
         ] {
@@ -726,7 +730,7 @@ mod tests {
             );
         }
         // A glob's pattern and grep's file filter are paths; grep's pattern is a regex.
-        let glob = serde_json::json!({ "pattern": r"C:\Users\someone\**" });
+        let glob = serde_json::json!({ "pattern": keys });
         assert!(!inside("glob", &glob, checkout));
         assert!(inside(
             "glob",

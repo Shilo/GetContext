@@ -2,7 +2,6 @@
 
 pub mod cleanup_branches;
 pub mod cleanup_trees;
-#[cfg(windows)]
 pub mod clone;
 pub mod commit;
 mod isolation;
@@ -32,8 +31,8 @@ use std::time::{Duration, Instant};
 const TIMEOUT: Duration = Duration::from_secs(15);
 const DEFAULT_READ_LIMIT: usize = 16 * 1024 * 1024;
 
-/// Whether this build requires a single-process job for background Git reads.
-/// Other platforms use a development fallback that can only reap the Git process.
+/// Whether background Git reads are also held to a single process. A Windows
+/// job can forbid helpers; a Unix process group can only stop them afterwards.
 pub const BACKGROUND_READ_PROCESS_ISOLATION: bool = cfg!(windows);
 
 const MINIMUM: GitVersion = GitVersion {
@@ -587,6 +586,12 @@ fn executable_candidates() -> Vec<PathBuf> {
         {
             add_candidates(&mut candidates, &root.join(relative));
         }
+    }
+    // An app opened from Finder gets only the system PATH, whose Git (from
+    // Apple's command line tools) is often older than Homebrew's.
+    #[cfg(target_os = "macos")]
+    for directory in ["/opt/homebrew/bin", "/usr/local/bin"] {
+        add_candidates(&mut candidates, Path::new(directory));
     }
     if let Some(path) = env::var_os("PATH") {
         for directory in env::split_paths(&path).filter(|directory| directory.is_absolute()) {

@@ -314,7 +314,7 @@ The user's open questions are in CONCERNS §5. Since you work autonomously, **us
 | Browse vs triage | **Browse** (GitHub Desktop shape) with unread dots; "What's new" available |
 | Seen on open vs tick | **Automatic on open (~1 s)**, optional Viewed checkbox |
 | Agent tools on day one | **Claude, Codex, T3 Code** (answered by the user) |
-| Windows-only v1 | **Yes, Windows first**; keep code portable |
+| Windows-only v1 | ~~Yes, Windows first~~ Superseded 2026-12-14: Windows, macOS and Linux ([PROPOSAL](docs/PROPOSAL.md)) |
 | Lightweight = tiny download | **Yes**, so stay on Tauri |
 | Push credentials | Support **both** GCM (HTTPS) and SSH with an askpass helper |
 | AI commit CLI | **Auto-detect**; prefer whichever is installed (Claude Code, then Codex); configurable |

@@ -106,11 +106,17 @@ pub fn describe(route: &Route, installed: bool, has_key: bool) -> RouteInfo {
 }
 
 fn has_key(credential: Option<Credential>) -> bool {
-    #[cfg(windows)]
-    return credential.is_none_or(getcontext_core::ai::credentials::exists);
-    #[cfg(not(windows))]
-    credential.is_none()
+    credential.is_none_or(getcontext_core::ai::credentials::exists)
 }
+
+/// What the user's system calls the place keys are kept, for error messages.
+const KEY_STORE: &str = if cfg!(windows) {
+    "Windows Credential Manager"
+} else if cfg!(target_os = "macos") {
+    "The macOS Keychain"
+} else {
+    "The system keyring"
+};
 
 pub fn info(route: &Route) -> RouteInfo {
     describe(
@@ -240,7 +246,8 @@ pub async fn ai_route_info(route: String) -> Result<RouteInfo, String> {
 #[tauri::command]
 pub async fn opencode_models() -> Result<Vec<String>, String> {
     super::review::blocking(|| {
-        getcontext_core::ai::opencode_models().map_err(|_| "OpenCode didn’t list its models.".to_string())
+        getcontext_core::ai::opencode_models()
+            .map_err(|_| "OpenCode didn’t list its models.".to_string())
     })
     .await
 }
@@ -248,22 +255,16 @@ pub async fn opencode_models() -> Result<Vec<String>, String> {
 #[tauri::command]
 pub async fn save_ai_key(credential: Credential, key: String) -> Result<(), String> {
     super::review::blocking(move || {
-        #[cfg(windows)]
-        {
-            getcontext_core::ai::credentials::save(credential, key.trim()).map_err(|error| match error {
+        getcontext_core::ai::credentials::save(credential, key.trim()).map_err(
+            |error| match error {
                 getcontext_core::ai::credentials::CredentialError::Invalid => {
                     "That doesn’t look like an API key.".to_string()
                 }
                 getcontext_core::ai::credentials::CredentialError::Store => {
-                    "Windows Credential Manager didn’t save the key.".to_string()
+                    format!("{KEY_STORE} didn’t save the key. Check that it is unlocked.")
                 }
-            })
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (credential, key);
-            Err("Keys are stored only on Windows for now.".to_string())
-        }
+            },
+        )
     })
     .await
 }
@@ -271,14 +272,8 @@ pub async fn save_ai_key(credential: Credential, key: String) -> Result<(), Stri
 #[tauri::command]
 pub async fn delete_ai_key(credential: Credential) -> Result<(), String> {
     super::review::blocking(move || {
-        #[cfg(windows)]
-        return getcontext_core::ai::credentials::delete(credential)
-            .map_err(|_| "Windows Credential Manager didn’t remove the key.".to_string());
-        #[cfg(not(windows))]
-        {
-            let _ = credential;
-            Ok(())
-        }
+        getcontext_core::ai::credentials::delete(credential)
+            .map_err(|_| format!("{KEY_STORE} didn’t remove the key."))
     })
     .await
 }
@@ -315,16 +310,10 @@ pub fn authorize(
 }
 
 fn load_key(credential: Credential) -> Result<Secret, &'static str> {
-    #[cfg(windows)]
-    return getcontext_core::ai::credentials::load(credential)
+    getcontext_core::ai::credentials::load(credential)
         .ok()
         .flatten()
-        .ok_or("Add the API key in Settings › AI.");
-    #[cfg(not(windows))]
-    {
-        let _ = credential;
-        Err("Keys are stored only on Windows for now.")
-    }
+        .ok_or("Add the API key in Settings › AI.")
 }
 
 /// The user's message for a failure. Names the tool, never its output.

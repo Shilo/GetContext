@@ -7,28 +7,28 @@ use super::DraftKind;
 use super::ManualFallback::{self, *};
 use super::Secret;
 use super::host::{
-    Budget, CliOutput, Sandbox, absent, base_env, local_canonical, required_directory,
+    Budget, CliOutput, Sandbox, absent, base_env, executable, isolated, local_canonical,
 };
 use super::review::{self, ReviewKind};
 use super::runner;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::env;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
-use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
-use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
-use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY, RegCloseKey,
-    RegOpenKeyExW,
-};
-use windows_sys::w;
+
+/// Where the native installer puts the command, under the home folder. On
+/// macOS and Linux it links to the current build in [`VERSIONS`].
+#[cfg(windows)]
+const LAUNCHER: &str = r".local\bin\claude.exe";
+#[cfg(unix)]
+const LAUNCHER: &str = ".local/bin/claude";
+#[cfg(unix)]
+const VERSIONS: &str = ".local/share/claude/versions";
 
 /// Which account Claude Code uses. The environment decides it: with
 /// `ANTHROPIC_API_KEY` set, `-p` uses the key ahead of a stored login, so the
@@ -149,8 +149,8 @@ pub(super) fn generate(
     let launcher = discover_launcher(&paths.home, &checkout)?;
     let _verified_file = verify_executable(&launcher, digest, &budget)?;
     paths.check_policy()?;
-    // The CLI writes its own scratch files under TEMP (a file-watch probe
-    // since 2.1.34x), so TEMP is a sibling and the working folder stays empty.
+    // The CLI writes its own scratch files in its temp folder (a file-watch
+    // probe since 2.1.34x), so that folder is a sibling and the working folder stays empty.
     let sandbox = Sandbox::new(Some(&checkout), "igc-ai-claude-")?;
     let mut invoke = |args: &[&str], input: &[u8]| {
         paths.check_policy()?;
@@ -207,18 +207,24 @@ pub(super) fn review(
 }
 
 fn discover_launcher(home: &Path, checkout: &Path) -> Result<PathBuf, ManualFallback> {
-    let launcher = home.join(r".local\bin\claude.exe");
-    let launcher = local_canonical(&launcher).map_err(|error| match error.kind() {
+    let launcher = local_canonical(&home.join(LAUNCHER)).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => LauncherMissing,
         _ => UnverifiedLauncher,
     })?;
-    let install_dir = local_canonical(&home.join(r".local\bin")).map_err(|_| UnverifiedLauncher)?;
+    let install_dir = Path::new(LAUNCHER).parent().map(|dir| home.join(dir));
+    let install_dir = install_dir
+        .and_then(|dir| local_canonical(&dir).ok())
+        .ok_or(UnverifiedLauncher)?;
+    #[cfg(windows)]
+    let installed = launcher.starts_with(&install_dir);
+    #[cfg(unix)]
+    let installed = launcher.starts_with(&install_dir)
+        || local_canonical(&home.join(VERSIONS))
+            .is_ok_and(|versions| versions.starts_with(home) && launcher.starts_with(versions));
     if !install_dir.starts_with(home)
-        || !launcher.starts_with(&install_dir)
+        || !installed
         || launcher.starts_with(checkout)
-        || launcher
-            .extension()
-            .is_none_or(|ext| !ext.eq_ignore_ascii_case("exe"))
+        || !executable(&launcher)
     {
         return Err(UnverifiedLauncher);
     }
@@ -230,13 +236,18 @@ fn verify_executable(
     digest: Option<[u8; 32]>,
     budget: &Budget<'_>,
 ) -> Result<File, ManualFallback> {
-    // Pin the reviewed file across both probes and generation. Allow the OS
-    // loader to read it while denying replacement and writes to the file.
-    let mut file = OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .open(launcher)
-        .map_err(|_| UnverifiedLauncher)?;
+    // Pin the reviewed file across both probes and generation. On Windows,
+    // allow the OS loader to read it while denying replacement and writes.
+    // macOS and Linux have no such lock; the launcher is the resolved build,
+    // which the installer adds beside the old ones rather than overwriting.
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ);
+    }
+    let mut file = options.open(launcher).map_err(|_| UnverifiedLauncher)?;
     let metadata = file.metadata().map_err(|_| UnverifiedLauncher)?;
     if !metadata.is_file() || metadata.len() > MAX_EXE_BYTES {
         return Err(UnverifiedLauncher);
@@ -265,7 +276,6 @@ fn verify_executable(
 
 struct HostPaths {
     home: PathBuf,
-    system_root: PathBuf,
     env: Vec<(&'static str, OsString)>,
     policy_dirs: Vec<PathBuf>,
     /// The stored key for the API-key route, only ever set in the child's
@@ -277,18 +287,10 @@ impl HostPaths {
     fn discover(auth: Auth<'_>) -> Result<Self, ManualFallback> {
         let env = base_env()?;
         let home = env[0].1.clone().into();
-        let system_root = env[1].1.clone().into();
-        let mut policy_dirs = vec![required_directory("ProgramFiles")?.join("ClaudeCode")];
-        for key in ["ProgramW6432", "ProgramFiles(x86)", "ProgramData"] {
-            if env::var_os(key).is_some() {
-                policy_dirs.push(required_directory(key)?.join("ClaudeCode"));
-            }
-        }
         Ok(Self {
             home,
-            system_root,
+            policy_dirs: policy_dirs()?,
             env,
-            policy_dirs,
             api_key: match auth {
                 Auth::Subscription => None,
                 Auth::ApiKey(secret) => Some(secret.expose().into()),
@@ -308,57 +310,103 @@ impl HostPaths {
                 }
             }
         }
-        if !absent(&self.home.join(r".claude\remote-settings.json")) {
+        if !absent(&self.home.join(".claude").join("remote-settings.json")) {
             return Err(IsolationUnverified);
         }
-        for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
-            for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
-                let mut key = std::ptr::null_mut();
-                // A present policy key or an unreadable registry view both
-                // leave managed isolation unverified.
-                let status = unsafe {
-                    RegOpenKeyExW(
-                        hive,
-                        w!(r"SOFTWARE\Policies\ClaudeCode"),
-                        0,
-                        KEY_READ | view,
-                        &mut key,
-                    )
-                };
-                if status != ERROR_FILE_NOT_FOUND {
-                    if !key.is_null() {
-                        unsafe { RegCloseKey(key) };
-                    }
-                    return Err(IsolationUnverified);
-                }
+        // Settings pushed by a device manager.
+        #[cfg(target_os = "macos")]
+        {
+            let profiles = Path::new("/Library/Managed Preferences");
+            let mut plists = vec![profiles.join("com.anthropic.claudecode.plist")];
+            if let Some(user) = std::env::var_os("USER") {
+                plists.push(profiles.join(user).join("com.anthropic.claudecode.plist"));
+            }
+            if !plists.iter().all(|plist| absent(plist)) {
+                return Err(IsolationUnverified);
             }
         }
+        #[cfg(windows)]
+        registry_policy()?;
         Ok(())
     }
 
     fn command(&self, launcher: &Path, cwd: &Path, scratch: &Path, args: &[&str]) -> Command {
-        let mut command = Command::new(launcher);
-        let system = self.system_root.join("System32");
+        let mut command = isolated(launcher, &self.env, cwd, scratch);
         command
             .args(SAFE_ARGS)
             .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(self.env.iter().map(|(key, value)| (*key, value)))
-            .env("PATH", &system)
-            .env("ComSpec", system.join("cmd.exe"))
             .env("DISABLE_AUTOUPDATER", "1")
             .env("DISABLE_ERROR_REPORTING", "1")
             .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
             // Anything the CLI asks of Git in a checkout takes no optional lock.
-            .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("TEMP", scratch)
-            .env("TMP", scratch);
+            .env("GIT_OPTIONAL_LOCKS", "0");
+        #[cfg(windows)]
+        if let Some((_, root)) = self.env.iter().find(|(key, _)| *key == "SystemRoot") {
+            command.env("ComSpec", Path::new(root).join(r"System32\cmd.exe"));
+        }
         if let Some(key) = &self.api_key {
             command.env("ANTHROPIC_API_KEY", key);
         }
         command
     }
+}
+
+/// The folders where an administrator's managed settings for Claude Code go.
+#[cfg(windows)]
+fn policy_dirs() -> Result<Vec<PathBuf>, ManualFallback> {
+    use super::host::required_directory;
+    let mut dirs = vec![required_directory("ProgramFiles")?.join("ClaudeCode")];
+    for key in ["ProgramW6432", "ProgramFiles(x86)", "ProgramData"] {
+        if std::env::var_os(key).is_some() {
+            dirs.push(required_directory(key)?.join("ClaudeCode"));
+        }
+    }
+    Ok(dirs)
+}
+
+#[cfg(target_os = "macos")]
+fn policy_dirs() -> Result<Vec<PathBuf>, ManualFallback> {
+    Ok(vec![PathBuf::from(
+        "/Library/Application Support/ClaudeCode",
+    )])
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn policy_dirs() -> Result<Vec<PathBuf>, ManualFallback> {
+    Ok(vec![PathBuf::from("/etc/claude-code")])
+}
+
+/// A Claude Code policy key in the registry. A present key or an unreadable
+/// registry view both leave managed isolation unverified.
+#[cfg(windows)]
+fn registry_policy() -> Result<(), ManualFallback> {
+    use windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND;
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
+        RegCloseKey, RegOpenKeyExW,
+    };
+    use windows_sys::w;
+    for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
+            let mut key = std::ptr::null_mut();
+            let status = unsafe {
+                RegOpenKeyExW(
+                    hive,
+                    w!(r"SOFTWARE\Policies\ClaudeCode"),
+                    0,
+                    KEY_READ | view,
+                    &mut key,
+                )
+            };
+            if status != ERROR_FILE_NOT_FOUND {
+                if !key.is_null() {
+                    unsafe { RegCloseKey(key) };
+                }
+                return Err(IsolationUnverified);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn generate_using_cli(
@@ -464,9 +512,7 @@ fn supported_version(stdout: &[u8]) -> bool {
 /// Whether Claude Code is where the app runs it from. A cheap check for
 /// offering the button; generation repeats every check.
 pub(super) fn installed() -> bool {
-    env::var_os("USERPROFILE")
-        .map(|home| Path::new(&home).join(r".local\bin\claude.exe"))
-        .is_some_and(|path| path.is_file())
+    super::host::home().is_ok_and(|home| home.join(LAUNCHER).is_file())
 }
 
 #[derive(Deserialize)]

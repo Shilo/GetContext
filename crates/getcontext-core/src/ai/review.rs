@@ -173,14 +173,7 @@ fn init_is_read_only(event: &serde_json::Value, checkout: Option<&str>) -> bool 
 }
 
 fn same_folder(a: &str, b: &str) -> bool {
-    let clean = |path: &str| {
-        path.strip_prefix(r"\\?\")
-            .unwrap_or(path)
-            .replace('/', "\\")
-            .trim_end_matches('\\')
-            .to_lowercase()
-    };
-    clean(a) == clean(b)
+    super::path_key(a) == super::path_key(b)
 }
 
 #[derive(Deserialize)]
@@ -344,10 +337,14 @@ mod tests {
             result(r#"{"findings":[]}"#, 2),
         ];
         assert_eq!(run(&lines).as_deref(), Ok(r#"{"findings":[]}"#));
-        // The working folder may be spelled with a verbatim prefix or slashes.
+        // The working folder may be spelled with a verbatim prefix or
+        // slashes, and in any case on Windows only.
         let mut spelled = lines.clone();
-        spelled[0] = spelled[0].replace(r"C:\\Work\\shop", r"\\\\?\\c:/work/shop/");
+        spelled[0] = spelled[0].replace(r"C:\\Work\\shop", r"\\\\?\\C:/Work/shop/");
         assert!(run(&spelled).is_ok());
+        let mut cased = lines.clone();
+        cased[0] = cased[0].replace(r"C:\\Work\\shop", r"c:\\work\\shop");
+        assert_eq!(run(&cased).is_ok(), cfg!(windows));
     }
 
     #[test]

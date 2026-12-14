@@ -1,0 +1,36 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "GetContext",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 500,
+        "minHeight": 460,
+        "decorations": true
+      }
+    ]
+  },
+  "bundle": {
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "git",
+          "libssl3"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "git",
+          "libssl.so.3()(64bit)"
+        ]
+      }
+    }
+  }
+}

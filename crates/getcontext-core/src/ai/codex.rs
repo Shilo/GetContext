@@ -13,7 +13,7 @@ use super::DraftKind;
 use super::ManualFallback::{self, *};
 use super::Secret;
 use super::draft;
-use super::host::{Budget, CliOutput, Sandbox, base_env, native_exe, required_directory, version};
+use super::host::{Budget, CliOutput, Sandbox, base_env, isolated, native_exe, version};
 use super::runner;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -25,7 +25,38 @@ use std::time::{Duration, Instant};
 const OLDEST: (u32, u32, u32) = (0, 176, 0);
 /// An invalid key makes Codex retry for about 17 seconds before it fails.
 const TIMEOUT: Duration = Duration::from_secs(60);
-const NPM_EXE: &str = r"npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe";
+/// The native binary inside npm's package, below the npm prefix. The
+/// `codex` shim beside it would need a shell or Node.
+fn npm_exe() -> String {
+    let suffix = std::env::consts::EXE_SUFFIX;
+    format!(
+        "node_modules/@openai/codex/node_modules/@openai/codex-{PACKAGE}/vendor/{TRIPLE}/bin/codex{suffix}"
+    )
+}
+#[cfg(all(windows, target_arch = "x86_64"))]
+const PACKAGE: &str = "win32-x64";
+#[cfg(all(windows, target_arch = "aarch64"))]
+const PACKAGE: &str = "win32-arm64";
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const PACKAGE: &str = "darwin-x64";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PACKAGE: &str = "darwin-arm64";
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const PACKAGE: &str = "linux-x64";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const PACKAGE: &str = "linux-arm64";
+#[cfg(all(windows, target_arch = "x86_64"))]
+const TRIPLE: &str = "x86_64-pc-windows-msvc";
+#[cfg(all(windows, target_arch = "aarch64"))]
+const TRIPLE: &str = "aarch64-pc-windows-msvc";
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const TRIPLE: &str = "x86_64-apple-darwin";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const TRIPLE: &str = "aarch64-apple-darwin";
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const TRIPLE: &str = "x86_64-unknown-linux-musl";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const TRIPLE: &str = "aarch64-unknown-linux-musl";
 const SCHEMA: &str = r#"{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}"#;
 const ANSWER: &str =
     "Answer with one JSON object whose \"text\" field holds exactly that plain text.";
@@ -81,9 +112,25 @@ pub(super) const EXEC_ARGS: &[&str] = &[
 ];
 
 /// Where npm puts the native binary. The `codex.cmd` shim would need a shell.
+#[cfg(windows)]
 pub(super) fn launcher() -> Result<PathBuf, ManualFallback> {
-    let appdata = required_directory("APPDATA")?;
-    native_exe(&appdata, NPM_EXE, None)
+    let appdata = super::host::required_directory("APPDATA")?;
+    native_exe(&appdata.join("npm"), &npm_exe(), None)
+}
+
+/// The first of: the install script's binary, Homebrew's, and the native
+/// binary inside a global npm install.
+#[cfg(unix)]
+pub(super) fn launcher() -> Result<PathBuf, ManualFallback> {
+    let home = super::host::home()?;
+    let mut found = native_exe(&home, ".local/bin/codex", None);
+    for prefix in ["/opt/homebrew", "/usr/local", "/home/linuxbrew/.linuxbrew"] {
+        found = found.or_else(|_| native_exe(Path::new(prefix), "bin/codex", None));
+    }
+    for prefix in ["/opt/homebrew/lib", "/usr/local/lib", "/usr/lib"] {
+        found = found.or_else(|_| native_exe(Path::new(prefix), &npm_exe(), None));
+    }
+    found
 }
 
 pub(super) fn installed() -> bool {
@@ -139,16 +186,9 @@ fn command(
     key: Option<&OsString>,
     args: &[&str],
 ) -> Command {
-    let mut command = Command::new(launcher);
-    let system = Path::new(&env[1].1).join("System32");
+    let mut command = isolated(launcher, env, cwd, scratch);
     command
         .args(args)
-        .current_dir(cwd)
-        .env_clear()
-        .envs(env.iter().map(|(key, value)| (*key, value)))
-        .env("PATH", &system)
-        .env("TEMP", scratch)
-        .env("TMP", scratch)
         .env("NO_COLOR", "1")
         .env("GIT_OPTIONAL_LOCKS", "0");
     // A configured Codex home holds the user's sign-in.
