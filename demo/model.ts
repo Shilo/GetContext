@@ -194,7 +194,8 @@ export function createCommit(repository: DemoRepository, parent: string | null, 
   const author = input.author ?? USER;
   const message = input.body ? `${input.subject}\n\n${input.body}` : input.subject;
   const commit: Commit = {
-    oid: oidOf(`commit\0${repository.id}\0${parent}\0${message}\0${input.at}`),
+    // The age, not the time: sample dates follow the clock, but a visitor sees the same IDs on every visit.
+    oid: oidOf(`commit\0${repository.id}\0${parent}\0${message}\0${NOW - input.at}`),
     parents: parent ? [parent] : [],
     author: author.name,
     email: author.email,

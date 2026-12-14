@@ -202,7 +202,9 @@ export function installDemo(params: URLSearchParams) {
     line: lineOf(workingContent(find(seed.checkoutId), seed.path) ?? '', seed.find), text: seed.text, from: null,
   }));
 
-  const git: GitClient = {
+  // Every client is Required<>, so a method the app adds, even an optional one, fails the type check
+  // here instead of going missing from the published demo.
+  const git: Required<GitClient> = {
     getRoots: async () => {
       await wait(20, 60);
       return [...roots];
@@ -290,7 +292,7 @@ export function installDemo(params: URLSearchParams) {
     return { path: bytesOf(path), old_path: null, kind: kindOf(before, after), before: side(before), after: side(after) };
   }
 
-  const review: ReviewClient = {
+  const review: Required<ReviewClient> = {
     async history(checkoutId, revision, offset = 0) {
       await wait(120, 260);
       const checkout = find(checkoutId);
@@ -448,7 +450,7 @@ export function installDemo(params: URLSearchParams) {
   let nextPrepare = 1;
   const receiptOf = (commit: Commit): CommitReceipt => ({ oid: commit.oid, subject: commit.subject, message: commit.message, hookWarnings: [] });
 
-  const commits: CommitClient = {
+  const commits: Required<CommitClient> = {
     async prepare(checkoutId, files) {
       await wait(120, 220);
       const checkout = find(checkoutId);
@@ -547,7 +549,7 @@ export function installDemo(params: URLSearchParams) {
     return { ...routeInfo('claude-subscription'), key };
   }
 
-  const settings: AiSettingsClient = {
+  const settings: Required<AiSettingsClient> = {
     options: async (): Promise<AiOptions> => {
       await wait(120, 220);
       return {
@@ -597,7 +599,7 @@ export function installDemo(params: URLSearchParams) {
     checkout.ahead = 0;
   }
 
-  const next: NextStepClient = {
+  const next: Required<NextStepClient> = {
     assist: async (): Promise<Assist> => {
       await wait(40, 90);
       if (preferences.aiDrafts === 'off') {
@@ -657,7 +659,7 @@ export function installDemo(params: URLSearchParams) {
     },
   };
 
-  const notesClient: NotesClient = {
+  const notesClient: Required<NotesClient> = {
     list: async (checkoutId) => {
       await wait(40, 90);
       return notes.filter((note) => note.checkoutId === checkoutId).map(({ checkoutId: _, ...note }) => note);
@@ -681,7 +683,7 @@ export function installDemo(params: URLSearchParams) {
     },
   };
 
-  const reviewer: AiReviewClient = {
+  const reviewer: Required<AiReviewClient> = {
     async run(checkoutId, ask, _input, paths, _route, request): Promise<Help> {
       if (!(await think(request, 1300, 1700))) return { outcome: null, fallback: 'Stopped. Nothing was changed.' };
       const checkout = find(checkoutId);

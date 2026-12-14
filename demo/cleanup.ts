@@ -79,7 +79,7 @@ const branchSeeds: BranchSeed[] = [
   { repository: 'api', branch: 'fix/empty-orders', mergedAt: hoursAgo(20) },
 ];
 
-export function createCleanup(deps: { repositories: () => DemoRepository[]; removeCheckout: (id: string) => void }): CleanupClient {
+export function createCleanup(deps: { repositories: () => DemoRepository[]; removeCheckout: (id: string) => void }): Required<CleanupClient> {
   const drives: Drive[] = [
     { drive: 'C:', total: 1_000_202_273_280, available: 51_874_011_136 },
     { drive: 'D:', total: 2_000_381_014_016, available: 1_214_036_221_952 },
