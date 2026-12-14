@@ -21,12 +21,14 @@
     "linux": {
       "deb": {
         "depends": [
-          "git"
+          "git",
+          "libssl3"
         ]
       },
       "rpm": {
         "depends": [
-          "git"
+          "git",
+          "libssl.so.3()(64bit)"
         ]
       }
     }
