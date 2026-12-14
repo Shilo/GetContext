@@ -18,6 +18,8 @@ Not verified: the nine translations were written and cross-checked by AI, and no
 
 Later the same day the language menu became the page's own instead of the browser's, drawn like the app's menus. In Edge, 25 checks covered it at 1440, 390 and 320 px in both themes: it stays inside the window, opens on the chosen language, follows the arrow, Home, End, Escape and Tab keys, closes on a press elsewhere, and a choice changes the page and is remembered. The 87 language checks and 83 page checks still pass. Not checked in Firefox or Safari, or with a screen reader.
 
+The header then gained a Features link and a Download button that becomes a split button once a release has an installer for the visitor's platform. Links to GitHub open in a new tab, the whole demo card starts the demo, the hero note no longer mentions a coming installer, and the footer lost its legal line. In Edge, 68 checks covered the header at 1440, 900, 820, 640, 390 and 320 px in both themes, with no release, with a simulated Windows release seen from Windows and from a Mac, in four languages, by keyboard, and the demo started from the card's bar. The 83 page checks and 87 language checks still pass. The split button has only been seen with a simulated release, since none is published. Not checked in Firefox or Safari, or with a screen reader.
+
 ## Website, December 13, 2026
 
 [How the site is built](WEBSITE.md)

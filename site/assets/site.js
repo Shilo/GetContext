@@ -422,10 +422,15 @@
   }
 
   // The slot's words now come from this script, so the language module leaves them alone.
+  // An installer downloads in place. Any other link is a page on GitHub, which opens in its own tab.
   function setSlotLink(link, label, words, href, primary, icon) {
     delete label.dataset.i18n;
     label.textContent = words;
     link.href = href;
+    for (const [name, value] of [['target', '_blank'], ['rel', 'noopener'], ['aria-describedby', 'new-tab']]) {
+      if (primary) link.removeAttribute(name);
+      else link.setAttribute(name, value);
+    }
     link.classList.toggle('primary', primary);
     link.classList.toggle('bordered', !primary);
     link.querySelector('use')?.setAttribute('href', icon);
@@ -461,6 +466,8 @@
     const available = Object.keys(PLATFORMS).filter((platform) => installers[platform]);
     if (!primary || !primaryLabel || !available.length) return;
 
+    showTopDownload(visitor && installers[visitor] ? visitor : null, installers[visitor], release);
+
     // An installer exists, so Download becomes the hero's main action and the demo's button moves to its window.
     const heroDemo = document.querySelector('[data-demo-hero]');
     const hadFocus = heroDemo && document.activeElement === heroDemo;
@@ -487,6 +494,26 @@
       if (note) note.textContent = text('download.available', { platforms: names.join(', ') });
     }
     primary.append(version);
+    if (note) note.hidden = false;
+  }
+
+  // The header's button. With an installer for the visitor's platform it downloads that one, and the
+  // arrow joined to it leads to the rest. Otherwise it stays one button that leads to the downloads.
+  function showTopDownload(platform, installer, release) {
+    const top = document.querySelector('[data-download-top]');
+    const main = top?.querySelector('[data-download-top-main]');
+    const short = top?.querySelector('[data-download-top-short]');
+    const long = top?.querySelector('[data-download-top-long]');
+    const more = top?.querySelector('[data-download-top-more]');
+    if (!main || !short || !long || !more) return;
+    main.classList.replace('bordered', 'primary');
+    main.href = platform ? installer.url : '#download';
+    main.title = platform ? [release.version, formatSize(installer.size)].filter(Boolean).join(' · ') : '';
+    if (platform) long.textContent = text('download.for', { platform: PLATFORMS[platform].name });
+    long.hidden = !platform;
+    short.hidden = Boolean(platform);
+    more.hidden = !platform;
+    top.classList.toggle('joined', Boolean(platform));
   }
 
   // GitHub could not be asked (offline, blocked or rate limited), so the page cannot tell whether an

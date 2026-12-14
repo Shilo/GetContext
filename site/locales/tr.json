@@ -8,10 +8,12 @@
     "home": "GetContext ana sayfa",
     "sections": "Bölümler",
     "download": "İndir",
+    "allDownloads": "Tüm indirmeler",
     "language": "Dil",
     "automatic": "Otomatik",
     "source": "GitHub'da kaynak kod",
-    "project": "Proje bağlantıları"
+    "project": "Proje bağlantıları",
+    "newTab": "Yeni sekmede açılır"
   },
   "theme": {
     "dark": "Koyu temaya geç",
@@ -21,8 +23,7 @@
     "title": "AI destekli geliştirme için Git istemcisi.",
     "lede": "Repolardaki değişiklikleri incele, inceleme notlarını AI prompt'larına dönüştür, tek tıkla AI ile commit et, eski branch ve worktree'leri temizle.",
     "source": "Kaynak kod",
-    "free": "Ücretsiz ve açık kaynak",
-    "soon": "Windows yükleyicisi yakında"
+    "free": "Ücretsiz ve açık kaynak"
   },
   "demo": {
     "try": "Canlı demoyu dene",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "Sürümler",
     "issues": "Issues",
-    "license": "MIT lisansı",
-    "legal": "© 2026 Shilo. GetContext bağımsızdır; birlikte çalıştığı AI araçlarının yapımcılarıyla bağlantılı değildir."
+    "license": "MIT lisansı"
   }
 }

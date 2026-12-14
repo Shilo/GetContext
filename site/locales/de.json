@@ -8,10 +8,12 @@
     "home": "GetContext-Startseite",
     "sections": "Abschnitte",
     "download": "Download",
+    "allDownloads": "Alle Downloads",
     "language": "Sprache",
     "automatic": "Automatisch",
     "source": "Quellcode auf GitHub",
-    "project": "Projektlinks"
+    "project": "Projektlinks",
+    "newTab": "Öffnet in neuem Tab"
   },
   "theme": {
     "dark": "Zum dunklen Design wechseln",
@@ -21,8 +23,7 @@
     "title": "Git-Client für KI-gestützte Entwicklung.",
     "lede": "Prüfe Änderungen über Repos hinweg, mach aus Review-Notizen KI-Prompts, committe mit KI per Klick und räume alte Branches und Worktrees auf.",
     "source": "Quellcode",
-    "free": "Kostenlos und Open Source",
-    "soon": "Windows-Installer kommt bald"
+    "free": "Kostenlos und Open Source"
   },
   "demo": {
     "try": "Live-Demo testen",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "Releases",
     "issues": "Issues",
-    "license": "MIT-Lizenz",
-    "legal": "© 2026 Shilo. GetContext ist unabhängig und steht in keiner Verbindung zu den Herstellern der KI-Tools, mit denen es arbeitet."
+    "license": "MIT-Lizenz"
   }
 }

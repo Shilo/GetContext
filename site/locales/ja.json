@@ -8,10 +8,12 @@
     "home": "GetContext ホーム",
     "sections": "セクション",
     "download": "ダウンロード",
+    "allDownloads": "すべてのダウンロード",
     "language": "言語",
     "automatic": "自動",
     "source": "GitHubのソースコード",
-    "project": "プロジェクトのリンク"
+    "project": "プロジェクトのリンク",
+    "newTab": "新しいタブで開きます"
   },
   "theme": {
     "dark": "ダークテーマに切り替え",
@@ -21,8 +23,7 @@
     "title": "AI支援開発のためのGitクライアント。",
     "lede": "リポジトリをまたいで変更をレビューし、レビューメモをAIへのプロンプトに変え、ワンクリックでAIにコミットさせ、古いブランチやワークツリーを片付けます。",
     "source": "ソースコード",
-    "free": "無料のオープンソース",
-    "soon": "Windowsインストーラーは近日公開"
+    "free": "無料のオープンソース"
   },
   "demo": {
     "try": "ライブデモを試す",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "リリース",
     "issues": "Issues",
-    "license": "MITライセンス",
-    "legal": "© 2026 Shilo。GetContextは独立したプロジェクトで、連携するAIツールの開発元とは提携していません。"
+    "license": "MITライセンス"
   }
 }

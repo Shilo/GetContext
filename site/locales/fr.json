@@ -8,10 +8,12 @@
     "home": "Accueil GetContext",
     "sections": "Sections",
     "download": "Télécharger",
+    "allDownloads": "Tous les téléchargements",
     "language": "Langue",
     "automatic": "Automatique",
     "source": "Code source sur GitHub",
-    "project": "Liens du projet"
+    "project": "Liens du projet",
+    "newTab": "S’ouvre dans un nouvel onglet"
   },
   "theme": {
     "dark": "Passer au thème sombre",
@@ -21,8 +23,7 @@
     "title": "Client Git pour le développement avec l’IA.",
     "lede": "Relisez les changements de tous vos dépôts, transformez vos notes de revue en prompts, faites un commit avec l’IA en un clic et nettoyez les branches et worktrees obsolètes.",
     "source": "Code source",
-    "free": "Gratuit et open source",
-    "soon": "Installateur Windows bientôt disponible"
+    "free": "Gratuit et open source"
   },
   "demo": {
     "try": "Essayer la démo en direct",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "Versions",
     "issues": "Issues",
-    "license": "Licence MIT",
-    "legal": "© 2026 Shilo. GetContext est indépendant et n’est pas affilié aux éditeurs des outils d’IA avec lesquels il fonctionne."
+    "license": "Licence MIT"
   }
 }

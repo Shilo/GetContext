@@ -8,10 +8,12 @@
     "home": "Beranda GetContext",
     "sections": "Bagian",
     "download": "Unduh",
+    "allDownloads": "Semua unduhan",
     "language": "Bahasa",
     "automatic": "Otomatis",
     "source": "Kode sumber di GitHub",
-    "project": "Tautan proyek"
+    "project": "Tautan proyek",
+    "newTab": "Terbuka di tab baru"
   },
   "theme": {
     "dark": "Ganti ke tema gelap",
@@ -21,8 +23,7 @@
     "title": "Klien Git untuk pengembangan berbantuan AI.",
     "lede": "Tinjau perubahan di banyak repo, ubah catatan tinjauan jadi prompt AI, commit dengan AI dalam satu klik, dan bersihkan branch serta worktree lama.",
     "source": "Kode sumber",
-    "free": "Gratis dan open source",
-    "soon": "Installer Windows segera hadir"
+    "free": "Gratis dan open source"
   },
   "demo": {
     "try": "Coba demo langsung",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "Rilis",
     "issues": "Issues",
-    "license": "Lisensi MIT",
-    "legal": "© 2026 Shilo. GetContext adalah proyek independen dan tidak berafiliasi dengan pembuat alat AI yang didukungnya."
+    "license": "Lisensi MIT"
   }
 }

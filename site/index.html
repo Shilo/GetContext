@@ -94,6 +94,7 @@
       <symbol id="i-windows" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
       <symbol id="i-macos" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
       <symbol id="i-linux" viewBox="0 0 24 24"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
       <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
     </svg>
@@ -108,10 +109,10 @@
         </picture>
       </a>
       <nav class="top-nav" aria-label="Sections" data-i18n-attr="aria-label:nav.sections">
-        <a href="#download" data-i18n="nav.download">Download</a>
+        <a href="#features" data-i18n="features.title">Features</a>
       </nav>
       <div class="top-actions">
-        <!-- A native menu over the icon: it needs the script, so it starts hidden. -->
+        <!-- The language menu needs the script, so it starts hidden. -->
         <div class="language" data-language hidden>
           <button class="icon-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu" aria-label="Language" title="Language" data-i18n-attr="aria-label:nav.language;title:nav.language" data-language-toggle>
             <svg aria-hidden="true" class="icon"><use href="#i-languages"/></svg>
@@ -135,9 +136,21 @@
           <svg aria-hidden="true" class="icon theme-icon-moon"><use href="#i-moon"/></svg>
           <svg aria-hidden="true" class="icon theme-icon-sun"><use href="#i-sun"/></svg>
         </button>
-        <a class="icon-button" href="https://github.com/Shilo/GetContext" aria-label="Source code on GitHub" title="Source code on GitHub" data-i18n-attr="aria-label:nav.source;title:nav.source">
+        <a class="icon-button" href="https://github.com/Shilo/GetContext" target="_blank" rel="noopener" aria-describedby="new-tab" aria-label="Source code on GitHub" title="Source code on GitHub" data-i18n-attr="aria-label:nav.source;title:nav.source">
           <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
         </a>
+        <!-- Leads to the downloads below. Once a release has an installer for the visitor's platform,
+             the script makes it download that installer and shows the arrow beside it. -->
+        <div class="split" data-download-top>
+          <a class="button bordered" href="#download" data-download-top-main>
+            <svg aria-hidden="true" class="icon"><use href="#i-download"/></svg>
+            <span data-download-top-short data-i18n="nav.download">Download</span>
+            <span data-download-top-long hidden></span>
+          </a>
+          <a class="button primary" href="#download" aria-label="All downloads" title="All downloads" data-i18n-attr="aria-label:nav.allDownloads;title:nav.allDownloads" data-download-top-more hidden>
+            <svg aria-hidden="true" class="icon"><use href="#i-chevron-down"/></svg>
+          </a>
+        </div>
       </div>
     </header>
 
@@ -155,15 +168,19 @@
               <svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg>
               <span data-i18n="demo.try">Try the live demo</span>
             </a>
-            <a class="button bordered large" href="https://github.com/Shilo/GetContext">
+            <a class="button bordered large" href="https://github.com/Shilo/GetContext" target="_blank" rel="noopener" aria-describedby="new-tab">
               <svg aria-hidden="true" class="icon"><use href="#i-github"/></svg>
               <span data-i18n="hero.source">Source code</span>
             </a>
           </div>
-          <p class="hero-note"><span data-i18n="hero.free">Free and open source</span><span data-release-note><a href="#download" data-i18n="hero.soon">Windows installer coming soon</a></span></p>
+          <p class="hero-note"><span data-i18n="hero.free">Free and open source</span><span data-release-note hidden></span></p>
         </div>
 
         <div class="stage" id="demo" data-stage data-state="idle">
+          <!-- Pointer shortcut over the whole card: the buttons do the same for keyboards and screen readers. -->
+          <a class="stage-play" href="demo/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-demo-start>
+            <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg><span data-i18n="demo.try">Try the live demo</span></span>
+          </a>
           <div class="stage-bar">
             <p class="stage-label">
               <span data-stage-idle data-i18n="demo.idle">The real interface, running on sample data.</span>
@@ -194,10 +211,6 @@
               <source data-theme-source="dark" media="screen and (prefers-color-scheme: dark)" srcset="shots/review-dark-1200.webp 1200w, shots/review-dark.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360">
               <img src="shots/review-light.webp" srcset="shots/review-light-1200.webp 1200w, shots/review-light.webp 2400w" sizes="(min-width: 1296px) 1200px, 94vw" width="2400" height="1360" fetchpriority="high" decoding="async" alt="GetContext reviewing an agent worktree as one continuous diff." data-i18n-attr="alt:shots.review">
             </picture>
-            <!-- Pointer shortcut: the buttons do the same for keyboards and screen readers. -->
-            <a class="stage-play" href="demo/" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true" data-demo-start>
-              <span><svg aria-hidden="true" class="icon solid"><use href="#i-play"/></svg><span data-i18n="demo.try">Try the live demo</span></span>
-            </a>
             <p class="stage-status" role="status" aria-live="polite" data-stage-status></p>
           </div>
         </div>
@@ -314,7 +327,7 @@
               <svg aria-hidden="true" class="icon platform-icon"><use href="#i-windows"/></svg>
               <h3>Windows</h3>
               <p class="platform-status" data-platform-status data-i18n="download.soon">Installer coming soon</p>
-              <a class="button bordered" href="https://github.com/Shilo/GetContext#run-on-windows" data-platform-link>
+              <a class="button bordered" href="https://github.com/Shilo/GetContext#run-on-windows" target="_blank" rel="noopener" aria-describedby="new-tab" data-platform-link>
                 <svg aria-hidden="true" class="icon"><use href="#i-external"/></svg>
                 <span data-platform-label data-i18n="download.build">Build from source</span>
               </a>
@@ -341,7 +354,7 @@
           <details class="download-help" data-unsigned-help hidden>
             <summary data-i18n="download.help.title">Windows says it protected your PC?</summary>
             <p data-i18n="download.help.body">GetContext is new and its installer is not code signed yet, so SmartScreen may warn on the first run. Choose "More info", then "Run anyway".</p>
-            <p><a href="https://github.com/Shilo/GetContext#run-on-windows" data-i18n="download.help.build">Or build it from source</a></p>
+            <p><a href="https://github.com/Shilo/GetContext#run-on-windows" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="download.help.build">Or build it from source</a></p>
           </details>
         </div>
       </section>
@@ -353,12 +366,13 @@
         <img src="brand/stacked-light.svg" width="896" height="226" loading="lazy" alt="GetContext() // Git client for AI-assisted development.">
       </picture>
       <nav class="foot-nav" aria-label="Project links" data-i18n-attr="aria-label:nav.project">
-        <a href="https://github.com/Shilo/GetContext" data-i18n="hero.source">Source code</a>
-        <a href="https://github.com/Shilo/GetContext/releases" data-i18n="foot.releases">Releases</a>
-        <a href="https://github.com/Shilo/GetContext/issues" data-i18n="foot.issues">Issues</a>
-        <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE" data-i18n="foot.license">MIT license</a>
+        <a href="https://github.com/Shilo/GetContext" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="hero.source">Source code</a>
+        <a href="https://github.com/Shilo/GetContext/releases" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.releases">Releases</a>
+        <a href="https://github.com/Shilo/GetContext/issues" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.issues">Issues</a>
+        <a href="https://github.com/Shilo/GetContext/blob/main/LICENSE" target="_blank" rel="noopener" aria-describedby="new-tab" data-i18n="foot.license">MIT license</a>
       </nav>
-      <p class="foot-legal" data-i18n="foot.legal">© 2026 Shilo. GetContext is independent and not affiliated with the makers of the AI tools it works with.</p>
     </footer>
+    <!-- Read to screen readers after each link that leaves for GitHub. -->
+    <p id="new-tab" data-i18n="nav.newTab" hidden>Opens in a new tab</p>
   </body>
 </html>

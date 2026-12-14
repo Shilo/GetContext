@@ -8,10 +8,12 @@
     "home": "GetContext home",
     "sections": "Sections",
     "download": "Download",
+    "allDownloads": "All downloads",
     "language": "Language",
     "automatic": "Automatic",
     "source": "Source code on GitHub",
-    "project": "Project links"
+    "project": "Project links",
+    "newTab": "Opens in a new tab"
   },
   "theme": {
     "dark": "Switch to dark theme",
@@ -21,8 +23,7 @@
     "title": "Git client for AI-assisted development.",
     "lede": "Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
     "source": "Source code",
-    "free": "Free and open source",
-    "soon": "Windows installer coming soon"
+    "free": "Free and open source"
   },
   "demo": {
     "try": "Try the live demo",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "Releases",
     "issues": "Issues",
-    "license": "MIT license",
-    "legal": "© 2026 Shilo. GetContext is independent and not affiliated with the makers of the AI tools it works with."
+    "license": "MIT license"
   }
 }

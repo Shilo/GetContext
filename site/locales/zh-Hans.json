@@ -8,10 +8,12 @@
     "home": "GetContext 首页",
     "sections": "章节",
     "download": "下载",
+    "allDownloads": "所有下载",
     "language": "语言",
     "automatic": "自动",
     "source": "GitHub 上的源代码",
-    "project": "项目链接"
+    "project": "项目链接",
+    "newTab": "在新标签页中打开"
   },
   "theme": {
     "dark": "切换到深色主题",
@@ -21,8 +23,7 @@
     "title": "面向 AI 辅助开发的 Git 客户端。",
     "lede": "跨仓库审查改动，把审查笔记变成 AI 提示词，一键用 AI 提交，并清理过时的分支和工作树。",
     "source": "源代码",
-    "free": "免费开源",
-    "soon": "Windows 安装程序即将推出"
+    "free": "免费开源"
   },
   "demo": {
     "try": "试用在线演示",
@@ -100,7 +101,6 @@
   "foot": {
     "releases": "发布版本",
     "issues": "问题反馈",
-    "license": "MIT 许可证",
-    "legal": "© 2026 Shilo。GetContext 是独立项目，与它所支持的 AI 工具的开发商均无关联。"
+    "license": "MIT 许可证"
   }
 }
