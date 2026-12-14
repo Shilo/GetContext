@@ -1,5 +1,21 @@
 # Project status
 
+## Website: Recent work, ten languages and demo guards, December 14, 2026
+
+[How the site is built](WEBSITE.md)
+
+The page now leads with Recent work and its two tabs, puts each section's words before its image, and reads in ten languages. The demo can no longer drift from the app unnoticed: a publish stops when the type check, the unit tests, the language check or a smoke run of the built site fails.
+
+Checked the built site in headless Edge at the `/GetContext/` sub-path. The earlier pass of 83 checks still holds after the rebuild. A second pass of 87 checks covered languages: English requests neither the language module nor a language file, the menu switches and remembers, Automatic follows the browser again, `?lang=` wins for one visit, nine browser languages each get their match, a returning reader never sees English first, a release in German keeps its version line, a running demo survives a language change, a choice made while another language loads wins, and a missing file or module leaves a visible English page. Every language fit at 320, 390, 820 and 1440 px with no sideways scroll, no clipped button or heading and level tile rows.
+
+Svelte reported zero errors and warnings. All 78 unit tests passed, including four that hold the demo to the app and six that hold the page, its script and the language files together. `npm run site:smoke` opened the built demo and switched the page to German and back.
+
+The page is 3,450 px tall at 1440 × 900, up from 2,880, and 4,730 px on a 390 px phone.
+
+The sample data gained one old uncommitted file, in the `t3/healthcheck` worktree, so the Uncommitted tab lists a folder the To review tab does not. Every capture was retaken. The hero, Recent work, changed-file and commit captures came out different.
+
+Not verified: the nine translations were written and cross-checked by AI, and no native speaker has read them. The new publish steps had not run on GitHub's Linux runner before this push. Firefox and Safari remain unchecked, and the 85 Edge tests of the app were not rerun, because `src/` did not change.
+
 ## Website, December 13, 2026
 
 [How the site is built](WEBSITE.md)
