@@ -1,4 +1,17 @@
-# Native Windows acceptance smoke
+# Native acceptance tests
+
+## Packaged launch on Windows, macOS and Linux
+
+`native-launch.mjs` checks that a packaged build starts on this system. It unpacks the package into a temporary folder: the NSIS installer installs silently there and is uninstalled afterwards, the macOS app runs from its bundle, and the deb is extracted with `dpkg-deb`. It checks the package's icon (and, for the deb, its Git dependency and desktop entry), starts the app with a fresh `IGC_TEST_APP_DATA` folder, waits for its database and its "GetContext" window, takes a screenshot and stops it. CI runs it after each `--debug` build and keeps the screenshot as the `launch-<system>` artifact.
+
+```sh
+npm run tauri build -- --debug --bundles deb
+xvfb-run -a dbus-run-session -- node tests/e2e/native-launch.mjs --bundle deb
+```
+
+Use `--bundle app` on macOS. `--bundle nsis` installs software, so it runs only when `CI` is set. Linux needs `xvfb`, `x11-utils` and `imagemagick` for the window check and screenshot; macOS asks once for screen recording and automation permissions outside CI.
+
+## Native Windows acceptance smoke
 
 Run from the project root after `npm ci`. The test needs an interactive Windows session, Git on PATH, and an installed WebView2 Runtime. Playwright attaches to the app's WebView2 over loopback CDP, so a Playwright Chromium download is unnecessary.
 

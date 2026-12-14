@@ -230,12 +230,12 @@ The sanctioned AI features are commit messages, pull request titles and descript
 |---|---|---|
 | Command palette | v1 | Ctrl+K, with Ctrl+Shift+P as an alias; every action with its shortcut shown |
 | Keyboard accelerators | v1 | J/K between files, Enter on a code line starts a note, arrow keys in menus, Ctrl+K, Ctrl+P; listed in a `?` sheet; everything also clickable. The redesign's full key list is not settled |
-| Themes | v1 | Dark / light / match Windows. A teal/orange colorblind diff mode is available in Settings |
+| Themes | v1 | Dark / light / match the system. A teal/orange colorblind diff mode is available in Settings |
 | Responsive | v1 | The sidebar collapses to a rail on narrow windows. The diff stays unified at every width unless the user chose split. The work list folds to a rail at 900 px. Notes move below the diff at 810 px and narrower |
 | Settings access | v1 | A settings button in both sidebar states, plus the command palette |
 | Settings and onboarding | v1 | Settings view; "Git not installed" onboarding; clear error states |
 | Mica / vibrancy window materials | later | — |
-| macOS and Linux | later | — |
+| Windows, macOS and Linux | v1 | One codebase. macOS uses ⌘ for Ctrl and keeps its own window buttons; Linux starts with the system title bar. Worktree removal and build-file compression stay Windows-only for now ([TODO](../TODO.md)) |
 
 ---
 

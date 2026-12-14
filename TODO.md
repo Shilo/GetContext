@@ -76,8 +76,15 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] `git::commit::tests::late_index_sharing_reports_published_commit_and_preserves_index` (unchanged since before the AI routes) waits at most 15 s for a Git hook. It passes alone in 13 s, but takes 60 to 65 s and fails under the full parallel suite on a busy machine. Make its wait robust to load, or run it serially.
 - [ ] The first Playwright test in a run times out on `page.goto` while Vite compiles cold; it passes on a warm server. Warm the dev server before the first test.
 
+## macOS and Linux
+
+- [ ] Port worktree removal to macOS and Linux. The Windows code proves each entry through NTFS handles; the Unix version needs the same proof with `openat`, `fstatat` and `unlinkat` and device and inode checks. Until then removal shows as not available there. Build-file compression stays Windows-only.
+- [ ] Sign and notarize the macOS app with a Developer ID, so Gatekeeper opens it without **Open Anyway**; sign the Windows installer.
+- [ ] On a real Mac: the traffic lights' position (`trafficLightPosition` y 20 was set from a CI screenshot), the Keychain prompt on the first saved key, and Open in for T3 Code and Codex (their macOS paths are researched, not tried).
+- [ ] On real Linux desktops (GNOME, KDE): the integrated title bar option, the terminal Open in picks, and whether programs started from the AppImage inherit its GTK variables.
+- [ ] The native acceptance runs (`native.mjs`) attach to WebView2 and run on Windows only. Port them to WebKitGTK's WebDriver (`webkit2gtk-driver`) for Linux.
+
 ## Later (deferred by the owner)
 
 - [ ] v1.1 and v1.2: branch creation, expanded cleanup, cross-repo file search, CLI and deep links, session awareness, pull requests from cloud agents.
-- [ ] macOS and Linux.
 - [ ] Remote repositories over SSH or T3 environments: deferred indefinitely ([research 11 §9](docs/research/11-remote-environments.md) says how to revive it).
