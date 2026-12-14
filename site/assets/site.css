@@ -299,6 +299,9 @@ h1::before {
 }
 .hero-actions { grid-area: actions; align-self: end; display: flex; flex-wrap: wrap; gap: 12px; margin-block-start: 26px; }
 .hero-note { grid-area: note; margin-block-start: 12px; color: var(--muted); font-size: .9rem; }
+/* The words lead to the source, quietly: the hero's one button stays the demo. */
+.hero-note a { color: inherit; text-decoration-color: var(--line); text-underline-offset: .22em; }
+.hero-note a:hover { color: var(--text); text-decoration-color: currentColor; }
 
 /* The stage holds the product: a capture first, the running interface on request. */
 .stage {
@@ -576,15 +579,20 @@ h2 {
   body { font-size: 16px; }
   .hero-actions .button { flex: 1 1 100%; }
   .logo img { height: 26px; }
-  /* A phone cannot run the app, and its header has no room. The downloads end the page. */
-  .top-actions .split { display: none; }
+  /* A narrow header keeps Download as an icon, without its words or its arrow. */
+  .top-actions .split { margin-inline-start: 0; }
+  .split [data-download-top-main] { width: 40px; padding: 0; border-radius: 6px !important; }
+  .split [data-download-top-main] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .split [data-download-top-more] { display: none; }
   .platform:first-child { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon name" "icon status" "action action"; }
   .platform:first-child .button { margin-block-start: 14px; }
   .platform:not(:first-child) { padding-inline: 14px; }
 }
 
-/* Two slots with download buttons need a row each on the narrowest phones. */
+/* Two slots with download buttons need a row each on the narrowest phones. Their header fits three
+   buttons beside the logo, so the source icon gives way: the hero's note and the footer link there. */
 @media (max-width: 420px) {
+  .top-actions > a.icon-button { display: none; }
   .platforms:has(.platform:not(:first-child)[data-state="available"]) { grid-template-columns: minmax(0, 1fr); }
 }
 

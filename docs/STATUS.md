@@ -22,6 +22,8 @@ The header then gained a Features link and a Download button that becomes a spli
 
 Last, the hero went down to one button, Try the demo, over "Free and open source". It no longer shows a download or source button at any stage, so a release changes only the header and the download section. The header checks (67), page checks (82) and language checks (87) were updated for that and pass in Edge.
 
+The first screen then got one main-colored button at a time, and narrow headers kept Download as an icon. Header checks (72) now also cover 480, 360 and 320 px; page checks (82) and language checks (87) pass in Edge.
+
 ## Website, December 13, 2026
 
 [How the site is built](WEBSITE.md)

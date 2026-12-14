@@ -470,7 +470,14 @@
     const long = top?.querySelector('[data-download-top-long]');
     const more = top?.querySelector('[data-download-top-more]');
     if (!main || !short || !long || !more) return;
-    main.classList.replace('bordered', 'primary');
+    // One button on the first screen carries the main color: a direct download when there is one,
+    // and the demo otherwise.
+    const direct = Boolean(platform);
+    main.classList.toggle('primary', direct);
+    main.classList.toggle('bordered', !direct);
+    const heroDemo = document.querySelector('[data-demo-hero]');
+    heroDemo?.classList.toggle('primary', !direct);
+    heroDemo?.classList.toggle('bordered', direct);
     main.href = platform ? installer.url : '#download';
     main.title = platform ? [release.version, formatSize(installer.size)].filter(Boolean).join(' · ') : '';
     if (platform) long.textContent = text('download.for', { platform: PLATFORMS[platform].name });
