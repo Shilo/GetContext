@@ -161,7 +161,8 @@ fn summarize(
             .iter()
             .flat_map(|section| section.files())
             .filter(|file| {
-                !file.generated && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
+                !file.generated
+                    && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
             })
             .count(),
         note_count: store
