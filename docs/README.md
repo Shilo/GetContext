@@ -1,6 +1,6 @@
 # GetContext documentation
 
-Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
+Know what your AI agents changed. A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
 The Windows app is in integration and hardening. Start with the [user guide](../README.md), [current status](STATUS.md) and [remaining work](../TODO.md). The [project guide](../AGENTS.md) explains decisions and the reading order.
 

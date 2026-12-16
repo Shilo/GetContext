@@ -61,9 +61,9 @@ For a small link on any background, use the tile.
 
 Use the following paragraph for the README, GitHub About, the website, package descriptions and link preview descriptions (`og:description`).
 
-> Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
+> Know what your AI agents changed. A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
-If a document needs only the catchphrase, use its own code block as shown in the [design guide](../DESIGN.md#brand). Keep the two slashes and final period. Omit the period only in the artwork. When the stacked logo or social preview already shows the comment, skip the standalone code block.
+If a document needs only the comment from the artwork, `// Git client for AI-assisted development.`, use its own code block as shown in the [design guide](../DESIGN.md#brand). Keep the two slashes and final period. Omit the period only in the artwork. When the stacked logo or social preview already shows the comment, skip the standalone code block.
 
 ## Usage guidelines
 

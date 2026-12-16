@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GetContext · Git client for AI-assisted development",
-    "description": "Git client for AI-assisted development. Review changes across repos, convert review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees."
+    "description": "Know what your AI agents changed. A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees."
   },
   "nav": {
     "skip": "Skip to content",
