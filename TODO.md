@@ -39,7 +39,8 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] Validate cleanup with first-time users, Narrator, large generated roots, simulated low disk space, abrupt interruption and additional concurrent writers. Keep custom agent sessions, NTFS metadata races and new Git registrations during ref transactions in the [safety review](docs/CONCERNS.md#4b-free-up-space). All destructive tests stay in disposable projects.
 - [ ] Git sync credentials: SSH askpass stays off after the bundled helper corrupted a Unicode passphrase. Clone over HTTPS and SSH still needs a test account.
 - [ ] Branch switching and branch creation.
-- [ ] Third-party notices: run `npm run notices` before the release, check the files in the installed app, and decide whether to leave the GPL-listed Shiki grammars and theme out of the build. [Details](docs/STATUS.md#release-gates)
+- [x] Leave the Shiki grammars and theme under the GPL out of the app and the demo. [Details](docs/STATUS.md#release-gates)
+- [ ] Third-party notices: run `npm run notices` before the release and check the files in the installed app. [Details](docs/STATUS.md#release-gates)
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
 
 ## Website

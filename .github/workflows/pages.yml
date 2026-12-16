@@ -9,6 +9,7 @@ on:
       - 'src/**'
       - 'scripts/site.mjs'
       - 'scripts/site-i18n.js'
+      - 'scripts/gpl-grammars.ts'
       - 'scripts/site-smoke.mjs'
       - 'vite.demo.config.ts'
       - 'vite.config.ts'

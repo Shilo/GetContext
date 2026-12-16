@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { gplGrammars, gplThemes } from './gpl-grammars.ts';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 process.chdir(root);
@@ -91,7 +92,12 @@ try {
       const text = read(folder, file);
       // Each section is a ruled header naming the files, their source and license, then the license text.
       const sections = [...text.matchAll(/^={20,}\r?\nFiles: +(.+)\r?\nLicense: +(.+)\r?\nSPDX: +(.+)\r?\n-{20,}\r?\n([\s\S]*?)(?=^={20,}\r?$|(?![\s\S]))/gm)];
-      for (const [, files, source, spdx, license] of sections) npm.push({ name: `${spec}: ${files} (${spdx}), ${source}`, text: license });
+      for (const [, files, source, spdx, license] of sections) {
+        // The builds leave these out. A new one under the GPL has to be left out too.
+        if ([...gplGrammars, ...gplThemes].some((name) => files.trim() === `${name}.json`)) continue;
+        if (/GPL|GNU/.test(spdx)) throw new Error(`${files} is under ${spdx}. Add it to scripts/gpl-grammars.ts`);
+        npm.push({ name: `${spec}: ${files} (${spdx}), ${source}`, text: license });
+      }
       if (!sections.length) npm.push({ name: spec, text });
     }
     rmSync(folder, { recursive: true });

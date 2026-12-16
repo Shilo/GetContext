@@ -304,7 +304,7 @@ The 31-minute WebView2 soak passed on integration build `7e5be89`. It processed 
 ## Release gates
 
 - The installer configuration carries the MIT license and both third-party notice files. Run `npm run notices` after the last dependency change before a release, and check that the installed app folder has all three files. No installer has been built with them yet.
-- The diff viewer bundles every Shiki language and theme. Six grammars (ada, ahk2, gnuplot, nginx, org, racket) and the aurora-x theme are listed under the GPL in the [notices](../site/THIRD-PARTY-NOTICES.txt). The website demo already serves them. Decide before the first installer whether to leave them out of the build.
+- Closed: the app and the website demo leave out the six Shiki grammars (ada, ahk2, gnuplot, nginx, org, racket) and the aurora-x theme that are under the GPL. [Empty files](../scripts/gpl-grammars.ts) take their place, so those languages show as plain text, and either build fails if an original returns.
 - The five-second comprehension test and pointer-only test still need participants, including the choice between Add folder and Clone repository. Automated keyboard and pointer walkthroughs check interactions in Edge and WebView2.
 - The installed launch needs an isolated Windows profile to avoid migrating an existing app database. Post-reboot cold startup needs its own run.
 - Notes go to agent tools through the clipboard, and the app now opens T3 Code and Codex at the checkout (verified with owner-approved launches on a throwaway folder, [HANDOFF](spikes/ai-commit/HANDOFF.md)). Still open: Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.

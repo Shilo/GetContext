@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { withoutGplGrammars } from './scripts/gpl-grammars';
 
 // The live demo for the website: the real frontend with an in-memory backend,
 // served from a sub-path (relative base) at /demo/.
@@ -8,7 +9,7 @@ export default defineConfig({
   root: 'demo',
   base: './',
   publicDir: '../public',
-  plugins: [svelte({ configFile: fileURLToPath(new URL('./svelte.config.js', import.meta.url)) })],
+  plugins: [svelte({ configFile: fileURLToPath(new URL('./svelte.config.js', import.meta.url)) }), withoutGplGrammars()],
   // The app's clients use the window.__IGC_TEST_*__ backends only when
   // import.meta.env.DEV is true, so desktop builds never contain that path.
   // The demo installs its backend through those same hooks, so its production
