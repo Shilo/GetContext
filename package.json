@@ -38,7 +38,7 @@
     "typescript": "6.0.3",
     "vite": "8.4.0",
     "vitest": "4.1.12",
-    "whisper-i18n": "file:../whisper-i18n-next.tgz"
+    "whisper-i18n": "3.1.0"
   },
   "whisper-i18n": {
     "locales": [
