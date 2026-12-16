@@ -1,6 +1,6 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
-import { withoutGplGrammars } from './scripts/gpl-grammars';
+import { withoutGplGrammars } from './scripts/gpl-grammars.ts';
 
 export default defineConfig({
   plugins: [svelte(), withoutGplGrammars()],

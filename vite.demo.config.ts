@@ -1,7 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { withoutGplGrammars } from './scripts/gpl-grammars';
+import { withoutGplGrammars } from './scripts/gpl-grammars.ts';
 
 // The live demo for the website: the real frontend with an in-memory backend,
 // served from a sub-path (relative base) at /demo/.
