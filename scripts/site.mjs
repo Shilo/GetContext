@@ -41,8 +41,8 @@ async function buildLanguages() {
 async function build() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  // Provenance notes beside the captures (*.webp.json) and notes for translators and the page's test are not part of the site.
-  cpSync(join(root, 'site'), out, { recursive: true, filter: (path) => !/\.webp\.json$|\.md$|\.test\.ts$/.test(path) });
+  // Provenance notes beside the captures (*.webp.json), notes for translators, the page's test and the locale tools' lock are not part of the site.
+  cpSync(join(root, 'site'), out, { recursive: true, filter: (path) => !/\.webp\.json$|\.md$|\.test\.ts$|\.lock$/.test(path) });
   cpSync(join(root, 'public', 'brand'), join(out, 'brand'), { recursive: true });
   cpSync(join(root, 'public', 'og.png'), join(out, 'og.png'));
   await buildLanguages();
