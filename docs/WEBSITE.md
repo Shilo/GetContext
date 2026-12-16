@@ -7,6 +7,7 @@
 | [site/](../site/) | The page, its stylesheet and script, the not-found page and the captures in `site/shots/`. |
 | [site/locales/](../site/locales/) | One file of text per language, and notes for translators. |
 | [scripts/site-i18n.js](../scripts/site-i18n.js) | The language module. The build bundles it with [whisper-i18n](https://github.com/Shilo/whisper-i18n). |
+| [site/THIRD-PARTY-NOTICES.txt](../site/THIRD-PARTY-NOTICES.txt) | Licenses of the packages in the page, the demo and the app. `npm run notices` rewrites it after a dependency change. |
 | [demo/](../demo/) | An in-memory backend and sample repositories for the live demo. |
 | [vite.demo.config.ts](../vite.demo.config.ts) | Builds the real frontend from `src/` against that backend. |
 | [scripts/site.mjs](../scripts/site.mjs) | Assembles `_site/` and previews it. |

@@ -40,7 +40,7 @@
     "marks": "Eine geprüfte Datei, die sich erneut geändert hat, als „Changed“ markiert und nur mit den fünf seit dem Review hinzugefügten Zeilen.",
     "prompt": "Ein Prompt zum Kopieren für Claude: zwei Review-Notizen, jeweils mit Datei, Zeilennummer und dem betroffenen Code.",
     "commit": "Ein geprüfter Branch nach einem Klick: ein neuer Commit mit einer von Claude Code entworfenen Nachricht, Optionen zum Bearbeiten oder Rückgängigmachen und Buttons zum Pushen und Öffnen eines Pull Requests.",
-    "cleanup": "Zwei gemergte Worktrees, zum Entfernen ausgewählt, jeweils mit dem Grund, warum das sicher ist, und ein Button, um die Auswahl zu prüfen."
+    "cleanup": "Zwei gemergte Worktrees, zum Entfernen ausgewählt, jeweils mit dem Grund für den Vorschlag, und ein Button, um die Auswahl zu prüfen."
   },
   "features": {
     "title": "Funktionen"
@@ -100,6 +100,7 @@
     "source": "Quellcode",
     "releases": "Releases",
     "issues": "Issues",
-    "license": "MIT-Lizenz"
+    "license": "MIT-Lizenz",
+    "terms": "Nutzungsbedingungen & Datenschutz"
   }
 }

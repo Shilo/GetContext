@@ -40,7 +40,7 @@
     "marks": "A reviewed file that changed again, marked Changed and showing only the five lines added since the review.",
     "prompt": "A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.",
     "commit": "A reviewed branch after one click: a new commit with a message drafted by Claude Code, options to edit or undo it, and buttons to push and open a pull request.",
-    "cleanup": "Two merged worktrees selected for removal, each with the reason it is safe, and a button to review the selection."
+    "cleanup": "Two merged worktrees selected for removal, each with the reason it was suggested, and a button to review the selection."
   },
   "features": {
     "title": "Features"
@@ -100,6 +100,7 @@
     "source": "Source code",
     "releases": "Releases",
     "issues": "Issues",
-    "license": "MIT license"
+    "license": "MIT license",
+    "terms": "Terms & privacy"
   }
 }

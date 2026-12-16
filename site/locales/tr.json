@@ -40,7 +40,7 @@
     "marks": "Yeniden değişen, incelenmiş bir dosya: “Changed” olarak işaretli ve yalnızca incelemeden sonra eklenen beş satırı gösteriyor.",
     "prompt": "Claude için kopyalanmaya hazır bir prompt: her biri dosyası, satır numarası ve ilgili koduyla iki inceleme notu.",
     "commit": "Tek tıktan sonra incelenmiş bir branch: Claude Code'un yazdığı mesajla yeni bir commit, düzenleme ya da geri alma seçenekleri, push ve pull request açma düğmeleri.",
-    "cleanup": "Kaldırmak için seçilmiş, merge edilmiş iki worktree, her birinde neden güvenli olduğu yazıyor, ayrıca seçimi incelemek için bir düğme."
+    "cleanup": "Kaldırmak için seçilmiş, merge edilmiş iki worktree, her birinde neden önerildiği yazıyor, ayrıca seçimi incelemek için bir düğme."
   },
   "features": {
     "title": "Özellikler"
@@ -100,6 +100,7 @@
     "source": "Kaynak kod",
     "releases": "Sürümler",
     "issues": "Issues",
-    "license": "MIT lisansı"
+    "license": "MIT lisansı",
+    "terms": "Koşullar ve gizlilik"
   }
 }

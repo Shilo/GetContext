@@ -40,7 +40,7 @@
     "marks": "File yang sudah ditinjau lalu berubah lagi, ditandai “Changed” dan hanya menampilkan lima baris yang ditambahkan sejak ditinjau.",
     "prompt": "Prompt siap salin untuk Claude: dua catatan tinjauan, masing-masing dengan file, nomor baris, dan kode yang dirujuk.",
     "commit": "Branch yang sudah ditinjau setelah satu klik: commit baru dengan pesan yang disusun Claude Code, opsi untuk mengedit atau membatalkannya, serta tombol untuk push dan membuka pull request.",
-    "cleanup": "Dua worktree yang sudah di-merge dipilih untuk dihapus, masing-masing dengan alasan aman dihapus, dan tombol untuk meninjau pilihan."
+    "cleanup": "Dua worktree yang sudah di-merge dipilih untuk dihapus, masing-masing dengan alasan disarankannya, dan tombol untuk meninjau pilihan."
   },
   "features": {
     "title": "Fitur"
@@ -100,6 +100,7 @@
     "source": "Kode sumber",
     "releases": "Rilis",
     "issues": "Issues",
-    "license": "Lisensi MIT"
+    "license": "Lisensi MIT",
+    "terms": "Ketentuan & privasi"
   }
 }

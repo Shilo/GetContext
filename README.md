@@ -77,3 +77,9 @@ node tests/e2e/native.mjs --ui
 ```
 
 The native acceptance test creates its own Git repositories, remotes, worktrees, and WebView2 profile. [Fixture guide](tests/fixtures/README.md) · [Windows acceptance guide](tests/e2e/README.md)
+
+## License
+
+[MIT](LICENSE) · [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md) · Third-party notices for the [interface and website](site/THIRD-PARTY-NOTICES.txt) and the [Rust crates](src-tauri/THIRD-PARTY-NOTICES-RUST.txt)
+
+GetContext is an independent project. It is not affiliated with or endorsed by the Git project, GitHub, Anthropic or OpenAI.

@@ -40,7 +40,7 @@
     "marks": "Un archivo revisado que volvió a cambiar, marcado como «Changed» y mostrando solo las cinco líneas añadidas desde la revisión.",
     "prompt": "Un prompt listo para copiar para Claude: dos notas de revisión, cada una con su archivo, número de línea y el código al que se refiere.",
     "commit": "Una rama revisada tras un clic: un nuevo commit con un mensaje redactado por Claude Code, opciones para editarlo o deshacerlo y botones para hacer push y abrir un pull request.",
-    "cleanup": "Dos worktrees fusionados seleccionados para eliminar, cada uno con el motivo por el que es seguro, y un botón para revisar la selección."
+    "cleanup": "Dos worktrees fusionados seleccionados para eliminar, cada uno con el motivo por el que se sugirió, y un botón para revisar la selección."
   },
   "features": {
     "title": "Funciones"
@@ -100,6 +100,7 @@
     "source": "Código fuente",
     "releases": "Releases",
     "issues": "Issues",
-    "license": "Licencia MIT"
+    "license": "Licencia MIT",
+    "terms": "Términos y privacidad"
   }
 }
