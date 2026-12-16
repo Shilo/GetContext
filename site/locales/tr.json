@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GetContext · AI destekli geliştirme için Git istemcisi",
-    "description": "AI destekli geliştirme için Git istemcisi. Repolardaki değişiklikleri incele, inceleme notlarını AI prompt'larına dönüştür, tek tıkla AI ile commit et, eski branch ve worktree'leri temizle."
+    "description": "AI agent'larının neyi değiştirdiğini gör. AI destekli geliştirme için masaüstü Git istemcisi: repolardaki değişiklikleri incele, inceleme notlarını AI prompt'larına dönüştür, tek tıkla AI ile commit et, eski branch ve worktree'leri temizle."
   },
   "nav": {
     "skip": "İçeriğe geç",

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GetContext · Klien Git untuk pengembangan berbantuan AI",
-    "description": "Klien Git untuk pengembangan berbantuan AI. Tinjau perubahan di banyak repo, ubah catatan tinjauan jadi prompt AI, commit dengan AI dalam satu klik, dan bersihkan branch serta worktree lama."
+    "description": "Ketahui apa yang diubah agen AI kamu. Klien Git desktop untuk pengembangan berbantuan AI: tinjau perubahan di banyak repo, ubah catatan tinjauan jadi prompt AI, commit dengan AI dalam satu klik, dan bersihkan branch serta worktree lama."
   },
   "nav": {
     "skip": "Langsung ke konten",

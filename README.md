@@ -7,9 +7,9 @@
   </a>
 </h1>
 
-**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
-
 **Know what your AI agents changed.** A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
+
+**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
 
 ## Get started
 

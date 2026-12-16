@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GetContext · Git-Client für KI-gestützte Entwicklung",
-    "description": "Git-Client für KI-gestützte Entwicklung. Prüfe Änderungen über Repos hinweg, mach aus Review-Notizen KI-Prompts, committe mit KI per Klick und räume alte Branches und Worktrees auf."
+    "description": "Wisse, was deine KI-Agenten geändert haben. Ein Desktop-Git-Client für KI-gestützte Entwicklung: Prüfe Änderungen über Repos hinweg, mach aus Review-Notizen KI-Prompts, committe mit KI per Klick und räume alte Branches und Worktrees auf."
   },
   "nav": {
     "skip": "Zum Inhalt springen",

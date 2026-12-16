@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GetContext · Cliente Git para desarrollo con IA",
-    "description": "Cliente Git para desarrollo con IA. Revisa cambios en varios repos, convierte notas de revisión en prompts para IA, haz commit con IA en un clic y limpia ramas y worktrees obsoletos."
+    "description": "Descubre qué han cambiado tus agentes de IA. Un cliente Git de escritorio para desarrollo con IA: revisa cambios en varios repos, convierte notas de revisión en prompts para IA, haz commit con IA en un clic y limpia ramas y worktrees obsoletos."
   },
   "nav": {
     "skip": "Saltar al contenido",
