@@ -43,6 +43,8 @@ jobs:
       # Vite neither type checks nor runs the demo, so these stop a publish when the app and demo drift apart,
       # or a language file lacks a key or breaks a placeholder.
       - run: npm run check
+      # The app's translations may lag behind until a release; the website's are published, so they must be complete.
+      - run: npx whisper-i18n check --dir site/locales
       - run: npm test
       # Assembles _site: the page, the brand files and the live demo built from src/.
       - run: npm run site:build

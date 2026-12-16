@@ -30,7 +30,7 @@
     "shots.marks": "bb8ce802",
     "shots.prompt": "26be9bfe",
     "shots.commit": "77c3e0c3",
-    "shots.cleanup": "bc743cde",
+    "shots.cleanup": "05c48f30",
     "features.title": "5697d03d",
     "work.title": "9ae5e4f9",
     "work.body": "7f8b1ad2",
@@ -64,6 +64,7 @@
     "foot.source": "bf046c73",
     "foot.releases": "1a6f7cae",
     "foot.issues": "666067dd",
-    "foot.license": "dda6e5f4"
+    "foot.license": "dda6e5f4",
+    "foot.terms": "342e4165"
   }
 }
