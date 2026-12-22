@@ -198,8 +198,7 @@ fn ask(git: &Git, checkout: &Path, paths: &BTreeSet<PathBuf>) -> Result<Answer, 
     let topmost = |path: &Path| {
         parts(path)
             .into_iter()
-            .filter(|(_, name)| ignored.contains(name))
-            .next_back()
+            .rfind(|(_, name)| ignored.contains(name))
             .map(|(part, _)| part)
     };
     let candidates: BTreeSet<PathBuf> = paths
