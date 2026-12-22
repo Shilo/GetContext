@@ -1119,10 +1119,16 @@ mod tests {
             }
             cmd.args(args);
             // Only fixture setup needs child processes (worktree add).
-            let output = super::super::run_foreground(&mut cmd, "branch fixture", Instant::now())
-                .unwrap()
-                .checked("branch fixture", cwd)
-                .unwrap();
+            let output = super::super::run_unlimited(
+                &mut cmd,
+                "branch fixture",
+                None,
+                &std::sync::atomic::AtomicBool::new(false),
+                super::super::Afterwards::EndTree,
+            )
+            .unwrap()
+            .checked("branch fixture", cwd)
+            .unwrap();
             String::from_utf8(output).unwrap().trim_end().to_owned()
         }
 
