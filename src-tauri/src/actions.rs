@@ -277,6 +277,20 @@ pub(super) fn handoff_program(tool: HandoffTool) -> Option<PathBuf> {
     }
 }
 
+/// Explorer splits an unquoted argument at a comma and opens the first part:
+/// for `run.bat,x.txt` it would run `run.bat`. A Windows path has no quotes.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn explorer_argument(path: &str) -> String {
+    format!("\"{path}\"")
+}
+
+/// Windows Terminal starts a new command at every semicolon, also inside
+/// quotes, unless a backslash stands before it. A folder name can have one.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn terminal_folder(path: &str) -> String {
+    path.replace(';', r"\;")
+}
+
 #[cfg(windows)]
 fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
     #[cfg(windows)]
@@ -305,10 +319,10 @@ fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
                 .creation_flags(0x0000_0010); // CREATE_NEW_CONSOLE
         }
         HandoffTool::Terminal => {
-            command.args(["-d", &shown]);
+            command.args(["-d", &terminal_folder(&shown)]);
         }
         HandoffTool::Explorer => {
-            command.arg(shown);
+            command.raw_arg(explorer_argument(&shown));
         }
         HandoffTool::VsCode | HandoffTool::Cursor => {
             command.args(["--new-window", "--", &shown]);
@@ -449,6 +463,16 @@ mod tests {
     fn only_a_push_that_met_other_commits_carries_the_prefix() {
         assert!(sync_error(SyncError::PushRejected).starts_with("diverged: This branch"));
         assert!(!sync_error(SyncError::Diverged).contains("diverged:"));
+    }
+
+    #[test]
+    fn a_folder_name_cannot_start_another_program() {
+        assert_eq!(
+            explorer_argument(r"C:\work\run.bat,x.txt"),
+            r#""C:\work\run.bat,x.txt""#
+        );
+        assert_eq!(terminal_folder(r"C:\work\a; calc"), r"C:\work\a\; calc");
+        assert_eq!(terminal_folder(r"C:\work\shop"), r"C:\work\shop");
     }
 
     #[test]

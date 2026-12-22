@@ -227,7 +227,7 @@ fn editor_arguments(file: &str, line: Option<u32>) -> [String; 2] {
 
 #[cfg(windows)]
 mod launch {
-    use super::super::actions::{HandoffTool, handoff_program};
+    use super::super::actions::{HandoffTool, explorer_argument, handoff_program};
     use super::super::catalog::shown_path;
     use super::{Editor, Way, editor_arguments, way};
     use std::os::windows::process::CommandExt;
@@ -253,7 +253,10 @@ mod launch {
                 Command::new(editor).args(editor_arguments(&shown_path(file), line)),
                 "open the editor",
             ),
-            (Way::DefaultProgram, _) => start(explorer()?.arg(shown_path(file)), "open the file"),
+            (Way::DefaultProgram, _) => start(
+                explorer()?.raw_arg(explorer_argument(&shown_path(file))),
+                "open the file",
+            ),
             _ => reveal(file),
         }
     }
