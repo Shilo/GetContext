@@ -1616,7 +1616,10 @@
     "reverting": "Reverting…",
     "undoing": "Undoing…",
     "switching": "Switching…",
-    "updatingFiles": "Updating files…"
+    "updatingFiles": "Updating files…",
+    "merging": "Merging…",
+    "working": "Working…",
+    "checking": "Checking the merge…"
   },
   "diverged": {
     "heading": "Your branch and the remote have both changed",
@@ -1772,5 +1775,174 @@
     "unnamed": "No name",
     "otherTool": "made by another tool",
     "close": "Close"
+  },
+  "merge": {
+    "updateFrom": "Update from {base}",
+    "into": "Merge into {base}…",
+    "branchInto": "Merge into {current}…",
+    "chooseBranch": "Merge a branch into {current}…",
+    "undoMerge": "Undo the last merge",
+    "undone": "The merge was undone.",
+    "cleanUp": "Clean up…",
+    "updated": {
+      "one": "Updated from {source}: {n} commit.",
+      "other": "Updated from {source}: {n} commits."
+    },
+    "merged": {
+      "one": "Merged {source} into {target}: {n} commit.",
+      "other": "Merged {source} into {target}: {n} commits."
+    },
+    "staged": "All changes from {source} are staged as one commit. Check the message and commit.",
+    "upToDate": "Already up to date with {source}.",
+    "needsLook": "{source} can’t be merged here without a decision, so nothing changed. Open this folder and try again.",
+    "targetBusy": "Something else is running in the folder that has {target}. Try again when it’s done.",
+    "heading": "Merge {source} into {target}",
+    "updateHeading": "Update {branch} from {source}",
+    "chooseHeading": "Merge a branch into {current}",
+    "searchBranches": "Search branches",
+    "readingBranches": "Reading branches…",
+    "noBranches": "No other branches.",
+    "noMatch": "No matching branches.",
+    "reading": "Checking the merge…",
+    "conflicts": {
+      "one": "{n} file changed on both sides, and Git can’t merge it by itself:",
+      "other": "{n} files changed on both sides, and Git can’t merge them by itself:"
+    },
+    "conflictsHelp": "If you start anyway, the merge waits until these are resolved here or by your agent. You can abort it at any time.",
+    "dirty": {
+      "one": "{n} file in this folder is in the way:",
+      "other": "{n} files in this folder are in the way:"
+    },
+    "dirtyHelp": "Commit them, set them aside or move them, then try again.",
+    "dirtyThere": {
+      "one": "{n} file in the {target} folder is in the way:",
+      "other": "{n} files in the {target} folder are in the way:"
+    },
+    "dirtyThereHelp": "Commit or set them aside in that folder first.",
+    "setAside": "Set aside and try again",
+    "startAnyway": "Start anyway",
+    "merge": "Merge",
+    "cancel": "Cancel",
+    "close": "Close",
+    "tryAgain": "Try again",
+    "arriving": {
+      "one": "{n} commit will arrive:",
+      "other": "{n} commits will arrive:"
+    },
+    "moreCommits": "and {n} more",
+    "folder": "Changes the folder {path}",
+    "noFolder": "No folder has {target} checked out, so only the branch moves.",
+    "leftOut": {
+      "one": "{n} uncommitted file stays here and is not included.",
+      "other": "{n} uncommitted files stay here and are not included."
+    },
+    "staysLocal": "Nothing is pushed.",
+    "how": "How to merge",
+    "keep": "Keep the commits",
+    "keepHelp": "{target} gets every commit, as they are.",
+    "one": "Make one commit",
+    "oneHelp": "All changes are staged in {target} with a message, for you to check and commit.",
+    "oneHelpHere": "All changes are staged here with a message, for you to check and commit.",
+    "squashConflicts": "One commit needs a merge without conflicts.",
+    "squashNeedsFolder": "One commit needs a folder in this app that has {target} checked out.",
+    "updateFirst": "Update this branch from {target} first",
+    "prepareOne": "Stage as one commit",
+    "openFolder": "Open that folder",
+    "intoUpToDate": "{target} already has everything from {source}.",
+    "waiting": "The merge isn’t finished. Open this folder to resolve what is left."
+  },
+  "operation": {
+    "title": {
+      "merge": "Merging {source} into {target}",
+      "rebase": "Rebasing {source} onto {target}",
+      "rebaseStep": "Rebasing {source} onto {target}, step {step} of {steps}",
+      "cherryPick": "Copying commit {source}",
+      "revert": "Reverting commit {source}",
+      "patch": "Applying patches",
+      "patchStep": "Applying patches, step {step} of {steps}",
+      "bisect": "Searching for the commit that caused a problem",
+      "conflicts": "Files in conflict",
+      "other": "A Git operation is not finished"
+    },
+    "kind": {
+      "bothModified": "Changed on both sides",
+      "bothBinary": "Changed on both sides, not a text file",
+      "bothAdded": "Added on both sides",
+      "deletedHere": "Deleted in {this}, changed in {other}",
+      "deletedThere": "Changed in {this}, deleted in {other}",
+      "other": "In conflict"
+    },
+    "left": {
+      "one": "{n} file to resolve",
+      "other": "{n} files to resolve"
+    },
+    "readyHelp": "Every file is resolved. Review the result, then finish.",
+    "help": "Use your editor, choose a version, or hand the conflicts to your agent.",
+    "noneLeft": "No conflicts. Review the result, then finish.",
+    "reading": "Reading what Git is doing…",
+    "readFailed": "Couldn’t read the unfinished operation.",
+    "tryAgain": "Try again",
+    "markers": "Still has conflict markers",
+    "noMarkers": "No markers left",
+    "choose": "Needs a choice",
+    "resolved": "Resolved",
+    "useSide": "Use the version from {side}",
+    "deleteLike": "Delete the file, as in {side}",
+    "keepFile": "Keep the file as it is now",
+    "keepDeleted": "Leave the file deleted",
+    "markResolved": "Mark resolved",
+    "openInEditor": "Open in editor",
+    "chooseVersion": "Choose version…",
+    "actionsFor": "Choices for {name}",
+    "actions": "More choices",
+    "files": "Files in conflict",
+    "replaces": "A version you choose replaces the file. If anyone edited the file, that copy goes to the Recycle Bin.",
+    "copyPrompt": "Copy prompt",
+    "copyPromptFor": "Copy prompt for {tool}",
+    "promptCopied": "Prompt copied. Paste it into {tool}.",
+    "promptCopiedAgent": "Prompt copied. Paste it into your agent.",
+    "copyFailed": "Couldn’t copy the prompt. Try again.",
+    "finish": {
+      "merge": "Finish merge",
+      "rebase": "Continue rebase",
+      "cherryPick": "Finish commit",
+      "revert": "Finish revert",
+      "patch": "Continue patches"
+    },
+    "skip": "Skip this commit",
+    "abort": {
+      "merge": "Abort merge…",
+      "rebase": "Abort rebase…",
+      "cherryPick": "Abort copying…",
+      "revert": "Abort revert…",
+      "patch": "Abort patches…",
+      "bisect": "End the search…"
+    },
+    "abortHeading": {
+      "merge": "Abort the merge?",
+      "rebase": "Abort the rebase?",
+      "cherryPick": "Abort copying the commit?",
+      "revert": "Abort the revert?",
+      "patch": "Abort applying patches?",
+      "bisect": "End the search?"
+    },
+    "abortBody": "{branch} goes back to where it was before this started. What you or your agent resolved in the conflicted files is lost, and the app can’t undo that.",
+    "abortBodyHere": "This folder goes back to where it was before this started. What you or your agent resolved in the conflicted files is lost, and the app can’t undo that.",
+    "abortBisect": "Git goes back to {branch}. The marks for good and bad commits are removed.",
+    "abortStart": "where it started",
+    "abortNow": "Abort",
+    "endNow": "End the search",
+    "keepGoing": "Keep going",
+    "finished": {
+      "merge": "Merge finished.",
+      "rebase": "Rebase finished.",
+      "cherryPick": "Commit copied.",
+      "revert": "Revert finished.",
+      "patch": "Patches applied.",
+      "other": "Finished."
+    },
+    "aborted": "Aborted. The branch is back where it was.",
+    "searchEnded": "The search has ended.",
+    "changed": "The checkout changed. Refresh and try again."
   }
 }

@@ -53,7 +53,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(row(page, 'fix/menu').getByRole('button', { name: 'Actions for fix/menu' })).toBeFocused();
   await page.keyboard.press('Enter');
   const actions = page.getByRole('dialog', { name: 'Actions for fix/menu', exact: true });
-  await expect(actions.getByRole('button')).toHaveText(['New branch from here…', 'Copy name', 'Rename…', 'Delete…']);
+  await expect(actions.getByRole('button')).toHaveText(['New branch from here…', 'Merge into t3/nav…', 'Copy name', 'Rename…', 'Delete…']);
   await page.keyboard.press('Escape');
   await expect(actions).toBeHidden();
   await expect(menu(page)).toBeVisible();

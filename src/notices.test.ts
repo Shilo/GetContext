@@ -28,6 +28,14 @@ describe('notices', () => {
     expect(notices.list.map((notice) => notice.checkoutId)).toEqual(['b', 'a']);
   });
 
+  it('keeps a success that still offers something to do', () => {
+    const notices = new Notices();
+    notices.add({ text: 'Merged.', tone: 'success', second: { label: 'Clean up', run: () => {} } });
+    vi.advanceTimersByTime(SUCCESS_MS * 2);
+    notices.leave();
+    expect(texts(notices)).toEqual(['Merged.']);
+  });
+
   it('drops only successes when another checkout opens', () => {
     const notices = new Notices();
     notices.about('a')('Fetched.', { tone: 'success' });

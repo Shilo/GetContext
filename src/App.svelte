@@ -10,15 +10,16 @@
   import { createAiReviewClient } from './ai-review-client';
   import { createBranchClient } from './branch-client';
   import { suggestName } from './branches';
-  import { Branches, changedPaths } from './branches.svelte';
+  import { Branches, changedPaths, seenIn } from './branches.svelte';
   import type { AiState } from './ai-review';
   import { Catalog } from './catalog.svelte';
   import { CheckoutSessions } from './checkout-session.svelte';
   import { checkoutLabel, choicesFor, repoPathQualifier } from './checkouts';
   import { createClient, createSetupClient, hasDesktopTransport } from './client';
-  import type { CloneResult, CreatedRepository, FolderKind, Preference, Repository, RootFolder } from './client';
+  import type { CheckoutStatus, CloneResult, CreatedRepository, FolderKind, Preference, Repository, RootFolder } from './client';
   import { createCommitClient } from './commit-client';
   import type { CommitMemory } from './commit-client';
+  import { clearText, commitWork, messageOf, offerMessage } from './commit-drafts';
   import AiSettings from './components/AiSettings.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
   import BranchDialogs from './components/BranchDialogs.svelte';
@@ -35,8 +36,13 @@
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
   import HistoryReview from './components/HistoryReview.svelte';
+  import MergeDialog from './components/MergeDialog.svelte';
+  import MergeEntries from './components/MergeEntries.svelte';
+  import MergeIntoDialog from './components/MergeIntoDialog.svelte';
   import NextStep from './components/NextStep.svelte';
   import NoticeStack from './components/NoticeStack.svelte';
+  import OperationPanel from './components/OperationPanel.svelte';
+  import OperationStep from './components/OperationStep.svelte';
   import PublishRepository from './components/PublishRepository.svelte';
   import RevertDialog from './components/RevertDialog.svelte';
   import ReviewPage from './components/ReviewPage.svelte';
@@ -56,6 +62,8 @@
   import { createHistoryClient } from './history-client';
   import type { WebTarget } from './history-client';
   import { HistoryWrites } from './history-writes.svelte';
+  import { createIntegrateClient } from './integrate-client';
+  import { Merging } from './merging.svelte';
   import { headerSync, isDivergedStatus, isWriting, nextStep, SETTLE_MS } from './next-step';
   import type { HeaderSync } from './next-step';
   import { createAiSettingsClient, createNextStepClient, usable, withNotice } from './next-step-client';
@@ -63,6 +71,8 @@
   import type { Note } from './notes';
   import { createNotesClient } from './notes-client';
   import { Notices } from './notices.svelte';
+  import { isUnfinished } from './operation';
+  import { Operations } from './operations.svelte';
   import { PullRequests } from './pull-requests.svelte';
   import { currentBranch, recentWork, workName, workOrder } from './recent-work';
   import { createReviewClient } from './review-client';
@@ -182,6 +192,44 @@
     current: () => targetId,
     setAside: (id, seen) => workingFiles.putAside(id, seen),
   });
+  const integrate = createIntegrateClient();
+  const operations = new Operations({
+    client: integrate, writes,
+    status: (id) => sessions.status(id),
+    ended: (id, how, was, message) => {
+      const said = was.operation === 'bisect' ? t('operation.searchEnded')
+        : how === 'aborted' ? t('operation.aborted') : t(`operation.finished.${was.operation}`);
+      notices.add({ checkoutId: id, text: said, tone: 'success' });
+      if (message) notices.about(id)(message);
+    },
+  });
+  const merging = new Merging({
+    client: integrate, writes,
+    status: (id) => sessions.status(id),
+    current: () => targetId,
+    branches: async (id) => {
+      await branches.read(id);
+      const list = branches.list(id);
+      return [...list?.local ?? [], ...(list?.remote ?? []).map(({ remote, name }) => ({ name: `${remote}/${name}` }))].map(({ name }) => name);
+    },
+    say: (checkoutId, text, options) => notices.add({ checkoutId, text, ...options }),
+    unsay: (notice) => notices.dismiss(notice),
+    stopped: (id, message) => {
+      operations.say(id, message);
+      if (id === targetId) showTab('Review');
+      else notices.about(id)(t('merge.waiting'));
+    },
+    commit: (id, message) => {
+      offerMessage(id, message);
+      formFor = { id, stale: sessions.status(id) };
+      if (id !== targetId) selectCheckout(id);
+      else showTab('Review');
+    },
+    withdraw: (id, message) => { if (messageOf(commitWork(id)).trim() === message.trim()) clearText(id); },
+    cleanup: (id) => choices.some(({ checkout }) => checkout.id === id && !checkout.main) ? { label: t('merge.cleanUp'), run: showCleanup } : undefined,
+  });
+  /** A squash is staged here: its commit form opens once the page shows it. */
+  let formFor = $state.raw<{ id: string; stale: CheckoutStatus | undefined }>();
   /** What Claude said about each checkout: on screen only, never stored. */
   const aiBy = new SvelteMap<string, AiState>();
   /** Each checkout's last commit, so its Undo survives a tab switch and an empty page. */
@@ -232,6 +280,7 @@
   let createDialog: ReturnType<typeof CreateRepository>;
   let publishDialog: ReturnType<typeof PublishRepository>;
   let workMenu: ReturnType<typeof WorkMenu>;
+  let nextStepBox: ReturnType<typeof NextStep> | undefined = $state();
   let cleanupButton: HTMLButtonElement | undefined = $state();
   let workButton: HTMLButtonElement | undefined = $state();
 
@@ -272,6 +321,11 @@
   const canUndoLast = $derived(Boolean(status?.head && status.branch && !status.operation && !running
     && (!status.hasRemote || (status.upstream && !status.publish ? status.ahead : targetSummary?.unpushed))));
   const canPublishRepository = $derived(Boolean(status?.head && status.branch && !status.hasRemote && !status.operation && !running));
+
+  /** The branch this one can be merged with: the one it started from. */
+  const mergeBase = $derived(status?.branch && status.head && targetPage?.base && status.branch !== targetPage.base && !isUnfinished(status)
+    ? targetPage.base : undefined);
+  const mergeWait = $derived(Boolean(running) || merging.checking(targetId));
 
   // ── recent work ──────────────────────────────────────────────────────
   /** The open row stays listed after its last file is reviewed, until another checkout opens. */
@@ -349,6 +403,26 @@
     const id = targetId;
     const count = status?.stashCount;
     if (desktop && id && count !== undefined) untrack(() => workingFiles.ensure(id, count));
+  });
+
+  // An unfinished merge or rebase is explained once for each status that shows one.
+  $effect(() => {
+    const id = targetId;
+    const now = status;
+    if (!desktop || !id || !now) return;
+    untrack(() => {
+      operations.follow(id, now);
+      merging.follow(id, now);
+    });
+  });
+
+  $effect(() => {
+    if (!formFor || !status || !nextStepBox) return;
+    if (formFor.id !== targetId) formFor = undefined;
+    else if (status !== formFor.stale) {
+      formFor = undefined;
+      untrack(() => nextStepBox?.commitSquash());
+    }
   });
 
   // The remote state on screen is pinned now, so a click acts on what was shown.
@@ -792,6 +866,13 @@
       { id: 'branch.create', label: t('commands.createBranch'), keywords: 'new', enabled: Boolean(status && !running), run: createBranchHere },
       { id: 'branch.rename', label: t('commands.renameBranch'), enabled: Boolean(status?.branch && status.head && !running),
         run: () => { if (targetId) return branches.askRenameCurrent(targetId); } },
+      { id: 'git.updateFrom', label: mergeBase ? t('merge.updateFrom', { base: mergeBase }) : '', keywords: 'merge sync', enabled: Boolean(mergeBase) && !mergeWait,
+        run: () => { if (targetId) return merging.start(targetId, { kind: 'base' }); } },
+      { id: 'git.mergeInto', label: mergeBase ? t('merge.into', { base: mergeBase }) : '', keywords: 'accept squash', enabled: Boolean(mergeBase) && !mergeWait,
+        run: () => { if (targetId && mergeBase) return merging.openInto(targetId, mergeBase); } },
+      { id: 'branch.merge', label: t('merge.chooseBranch', { current: status?.branch ?? '' }), keywords: 'squash', enabled: Boolean(status?.branch && status.head && !isUnfinished(status)) && !mergeWait,
+        run: () => { if (targetId) return merging.choose(targetId); } },
+      { id: 'git.undoMerge', label: t('merge.undoMerge'), enabled: merging.canUndo(targetId) && !running, run: () => { if (targetId) return merging.undo(targetId); } },
       { id: 'files.discard', label: t('commands.discard'), keywords: 'revert undo all', enabled: Boolean(status?.files.some(canDiscard) && !running && updated === undefined),
         run: () => { if (targetId) workingFiles.askDiscard(targetId); } },
       { id: 'files.setAside', label: t('commands.setAside'), keywords: 'stash', enabled: Boolean(status?.head && status.files.length && !running && updated === undefined),
@@ -826,9 +907,19 @@
   </button>
 {/snippet}
 
+{#snippet mergeEntries(close: () => void)}
+  {#if targetId && mergeBase}
+    {@const id = targetId}
+    {@const base = mergeBase}
+    <MergeEntries {base} disabled={mergeWait} {close}
+      onUpdate={() => void merging.start(id, { kind: 'base' })} onInto={() => void merging.openInto(id, base)} />
+  {/if}
+{/snippet}
+
 <div class={['shell', { 'side-collapsed': !sideOpen, welcome: firstRun }]} data-theme={theme} data-colorblind={colorblind}>
   <CheckoutHeader bind:this={header} {target} qualifier={target && repoPathQualifier(target.repository, shownRepositories)}
-    branch={targetBranch} name={targetName} {where} {status} sync={headerAction} {running} client={reviewClient}
+    branch={targetBranch} name={targetName} {where} {status} sync={headerAction}
+    running={running ?? (merging.checking(targetId) ? { kind: 'mergeCheck' } : undefined)} client={reviewClient}
     notify={notices.about(targetId)} {web} {theme} integrated={integratedTitleBar} {firstRun}
     onSwitch={() => picker.show(target?.repository.id)}
     onFetch={() => { if (targetId) void sync.fetch(targetId); }} onCompare={() => { page = 'compare'; }}
@@ -836,7 +927,9 @@
     onSettings={showSettings} onCommands={() => palette.show()}>
     {#snippet branchList(menu)}
       {#if targetId}
-        <BranchList checkoutId={targetId} {...menu} {branches} busy={Boolean(running)} {canOpen} onOpen={selectCheckout} notify={notices.about(targetId)} />
+        <BranchList checkoutId={targetId} {...menu} {branches} busy={Boolean(running)} {canOpen} onOpen={selectCheckout} notify={notices.about(targetId)}
+          onMerge={(name) => { if (targetId) void merging.start(targetId, { kind: 'branch', name }, { confirm: true }); }} />
+        {@render mergeEntries(menu.close)}
       {/if}
     {/snippet}
   </CheckoutHeader>
@@ -958,6 +1051,11 @@
                       <button class="button bordered" onclick={() => refresh(id)}>{t('app.tryAgain')}</button>
                     </div>
                   {/if}
+                  {#if status}
+                    <OperationPanel checkoutId={id} {status} {operations} busy={Boolean(running)} agent={target.checkout.tool} {notify}
+                      about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
+                      onOpenInEditor={(path) => void workingFiles.open(id, path)} />
+                  {/if}
                   {#if status}<SetAsideLine checkoutId={id} branch={status.branch} files={workingFiles} busy={Boolean(running)} />{/if}
                 {/snippet}
                 {#snippet blankActions()}
@@ -973,7 +1071,7 @@
                 {/snippet}
                 {#snippet actions()}
                   {#if status && step}
-                    <NextStep checkoutId={id} repository={target.repository.name} folder={target.checkout.path} {status} page={targetPage} {step}
+                    <NextStep bind:this={nextStepBox} checkoutId={id} repository={target.repository.name} folder={target.checkout.path} {status} page={targetPage} {step}
                       {gh} {assist} {aiNotice} {commitClient} client={nextClient} {drafts} {writes} {updated} onRefresh={showNewest}
                       bind:last={() => commits.get(id), (value) => commits.set(id, value)}
                       bind:opened={() => opened.get(id), (value) => opened.set(id, value)}
@@ -989,10 +1087,15 @@
                       onPublishRepository={() => publishDialog.show(id, status)}
                       onCreateBranch={createBranchHere}
                       onCleanup={target.checkout.main ? undefined : showCleanup}
+                      mergeMenu={mergeBase ? mergeEntries : undefined}
                       {notify}>
                       {#snippet folderMenu(close)}
                         <button class="menu-item" onclick={() => { close(); workingFiles.askSetAside(id); }}><span>{t('commands.setAside')}</span></button>
                         <button class="menu-item" onclick={() => { close(); workingFiles.askDiscard(id); }}><span>{t('commands.discard')}</span></button>
+                      {/snippet}
+                      {#snippet operation(at)}
+                        <OperationStep operation={at.operation} unfinished={operations.get(id)} busy={Boolean(running)} {updated} onRefresh={showNewest}
+                          onFinish={(how) => void operations.finish(id, how)} />
                       {/snippet}
                     </NextStep>
                   {/if}
@@ -1079,7 +1182,13 @@
     })} />
   <BranchDialogs {branches} changed={status ? changedPaths(status) : 0} writing={Boolean(running)} />
   <WorkingFilesDialogs files={workingFiles} branch={status?.branch ?? null} writing={Boolean(running)} />
-  <DivergedDialog bind:this={divergedDialog} {status} replacement={() => sync.replacement(targetId ?? '')}
+  <MergeDialog {merging} busy={Boolean(running)} onSetAside={async (id) => {
+    const now = sessions.status(id);
+    if (!now) return false;
+    return (await writes.run(id, 'stash', () => workingFiles.putAside(id, seenIn(now)))).ok;
+  }} />
+  <MergeIntoDialog {merging} busy={Boolean(running)} onOpen={selectCheckout} />
+  <DivergedDialog bind:this={divergedDialog} {status} onMerge={() => { if (targetId) void merging.start(targetId, { kind: 'upstream' }); }} replacement={() => sync.replacement(targetId ?? '')}
     onReplace={async (reviewed) => {
       const id = targetId;
       if (!id) return undefined;

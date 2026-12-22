@@ -12,6 +12,8 @@ export interface Notice {
   /** The checkout the message is about. Shown by name while another one is open. */
   checkoutId?: string;
   action?: NoticeAction;
+  /** Another thing to do next. */
+  second?: NoticeAction;
 }
 
 /** Anything not marked a success is kept until it is dismissed, so no failure goes unseen. */
@@ -58,7 +60,7 @@ export class Notices {
   }
 
   #passing(notice: Notice) {
-    return notice.tone === 'success' && !notice.action;
+    return notice.tone === 'success' && !notice.action && !notice.second;
   }
 
   #expire(notice: Notice) {

@@ -198,9 +198,12 @@
     });
   }
 
-  /** Opens the message form. "Choose which files" opens it with the file list showing. */
+  /**
+   * Opens the message form. "Choose which files" opens it with the file list
+   * showing. `staged` takes only what is staged: a squash, apart from other work.
+   */
   export function start(options: {
-    choose?: boolean; versions?: boolean; push?: boolean; fallback?: string;
+    choose?: boolean; versions?: boolean; staged?: boolean; push?: boolean; fallback?: string;
     /** A drafted message for all files that someone should read before it is used. */
     draft?: { text: string; tool: string; check: DraftCheck };
   } = {}) {
@@ -214,7 +217,8 @@
     draftFallback = options.fallback ?? '';
     frozen = status;
     // Selection is opt-in. Keep the single-file and all-files message paths quick.
-    included = options.choose && files.length > 1 ? [] : files.map((file) => file.path);
+    const offered = options.staged ? files.filter((file) => file.staged) : files;
+    included = options.choose && files.length > 1 ? [] : offered.map((file) => file.path);
     workingFiles = [];
     secrets = [];
     ticked = new Set();

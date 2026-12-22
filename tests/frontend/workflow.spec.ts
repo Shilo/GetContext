@@ -188,7 +188,7 @@ test.describe('the header', () => {
     await page.keyboard.press('Enter');
     const menu = page.getByRole('dialog', { name: 'Branch' });
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(menu.getByRole('button').filter({ hasNotText: '2 h' })).toHaveText([...Array(3).fill(''), 'Compare branches…', 'Fetch']);
+    await expect(menu.getByRole('button').filter({ hasNotText: '2 h' })).toHaveText([...Array(3).fill(''), 'Update from main', 'Merge into main…', 'Compare branches…', 'Fetch']);
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(700);

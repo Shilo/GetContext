@@ -19,19 +19,25 @@ function onto(checkout: DemoCheckout, { name, ...branch }: DemoBranch) {
 }
 
 /** Every commit a branch holds. */
-function reach(repository: DemoRepository, head: string): Set<string> {
+export function reach(repository: DemoRepository, head: string): Set<string> {
   const seen = new Set<string>();
-  for (let oid: string | undefined = head; oid; oid = repository.commits.get(oid)?.parents[0]) seen.add(oid);
+  const next = [head];
+  for (let oid = next.pop(); oid; oid = next.pop()) {
+    if (seen.has(oid)) continue;
+    seen.add(oid);
+    next.push(...repository.commits.get(oid)?.parents ?? []);
+  }
   return seen;
 }
 
-export function createWorking(find: (checkoutId: string) => DemoCheckout) {
-  function expect(checkout: DemoCheckout, seen: Seen) {
-    if (checkout.head !== seen.head || checkout.checkout.branch !== seen.branch) {
-      throw new Error('The checkout changed. Refresh the review and try again.');
-    }
+/** Every write says what its button was about, and refuses when that moved on. */
+export function expectSeen(checkout: DemoCheckout, seen: Seen) {
+  if (checkout.head !== seen.head || checkout.checkout.branch !== seen.branch) {
+    throw new Error('The checkout changed. Refresh the review and try again.');
   }
+}
 
+export function createWorking(find: (checkoutId: string) => DemoCheckout) {
   const names = (repository: DemoRepository) => [
     ...repository.checkouts.flatMap((item) => item.checkout.branch ?? []), ...repository.branches.map((branch) => branch.name),
   ];
@@ -92,7 +98,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async switchTo(checkoutId, seen, name) {
       await wait(250);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       const target = checkout.repository.branches.find((branch) => branch.name === name);
       if (!target) throw new Error(`The branch ${name} is not here anymore, or another folder has it.`);
       move(checkout, target);
@@ -100,7 +106,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async create(checkoutId, seen, name, start, switchTo) {
       await wait(200);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       const { repository } = checkout;
       requireName(repository, name);
       const from = start ? [...repository.branches, ...repository.checkouts.map((item) => parked(item, ''))].find((branch) => branch.head === start) : undefined;
@@ -111,7 +117,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async checkOutRemote(checkoutId, seen, _remote, name) {
       await wait(300);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       requireName(checkout.repository, name);
       const remote = checkout.repository.remotes.find((branch) => branch.name === name);
       if (!remote) throw new Error(`origin/${name} no longer exists here. Fetch and try again.`);
@@ -120,7 +126,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async rename(checkoutId, seen, name, newName) {
       await wait(150);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       requireName(checkout.repository, newName, name);
       const other = checkout.repository.branches.find((branch) => branch.name === name);
       if (other) other.name = newName;
@@ -169,6 +175,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     for (const path of paths) {
       checkout.working.delete(path);
       checkout.untracked.delete(path);
+      checkout.staged.delete(path);
     }
     checkout.lastChanged = now();
     return taken;
@@ -196,7 +203,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async discard(checkoutId, seen, files) {
       await wait(250);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       const paths = files.map((file) => file.path);
       const gone = paths.find((path) => !checkout.working.has(path));
       if (gone) throw new Error(`${gone} changed since you looked at it, so nothing was discarded.`);
@@ -241,7 +248,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async stash(checkoutId, seen, message) {
       await wait(250);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       if (!checkout.working.size) throw new Error('There are no changes to set aside.');
       const taken = takeOut(checkout, [...checkout.working.keys()]);
       const entry: Stash = {
@@ -254,7 +261,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     async applyStash(checkoutId, seen, oid) {
       await wait(250);
       const checkout = find(checkoutId);
-      expect(checkout, seen);
+      expectSeen(checkout, seen);
       const found = stashOf(checkout, oid);
       const inWay = [...found.working.keys()].filter((path) => checkout.working.has(path));
       if (inWay.length) {

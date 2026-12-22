@@ -85,6 +85,8 @@ export function sections(page: ReviewPage, now = Date.now()): Section[] {
     const files = all.filter((item) => !item.file.generated);
     const generated = all.filter((item) => item.file.generated);
     if (section.kind === 'uncommitted') {
+      // Nothing can be finished before these are settled.
+      files.sort((a, b) => Number(b.file.source === 'conflict') - Number(a.file.source === 'conflict'));
       const count = { count: all.length, n: formatNumber(all.length) };
       const sub = generated.length
         ? t('review.section.filesGenerated', { ...count, generated: formatNumber(generated.length) })
