@@ -17,11 +17,13 @@ mod cleanup_view;
 mod clone;
 mod commit;
 mod diagnostics;
+mod history;
 mod live;
 mod next_step;
 mod notes;
 mod page;
 mod review;
+mod setup;
 mod shell;
 mod startup;
 mod work;
@@ -117,7 +119,6 @@ async fn remove_root(app: tauri::AppHandle, id: i64) -> Result<bool, String> {
 enum Preference {
     Theme,
     ColorblindDiff,
-    AutoViewed,
     NativeTitleBar,
     Sidebar,
     SelectedCheckout,
@@ -139,7 +140,6 @@ impl Preference {
         match self {
             Self::Theme => "theme",
             Self::ColorblindDiff => "colorblindDiff",
-            Self::AutoViewed => "autoViewed",
             Self::NativeTitleBar => "nativeTitleBar",
             Self::Sidebar => "sidebar",
             Self::SelectedCheckout => "selectedCheckout",
@@ -155,7 +155,7 @@ impl Preference {
     fn accepts(self, value: &str) -> bool {
         match self {
             Self::Theme => matches!(value, "light" | "dark" | "system"),
-            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar => {
+            Self::ColorblindDiff | Self::NativeTitleBar => {
                 matches!(value, "true" | "false")
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
@@ -184,7 +184,6 @@ async fn get_preferences(
     for key in [
         Preference::Theme,
         Preference::ColorblindDiff,
-        Preference::AutoViewed,
         Preference::NativeTitleBar,
         Preference::Sidebar,
         Preference::SelectedCheckout,
@@ -371,6 +370,15 @@ pub fn run() {
             shell::diagnostics_text,
             shell::report_ui_error,
             shell::open_app_link,
+            history::search_history,
+            history::commit_details,
+            history::revert_commit,
+            history::web_links,
+            history::open_web,
+            setup::folder_kind,
+            setup::create_repository,
+            setup::publish_target,
+            setup::publish_repository,
         ])
         .build(tauri::generate_context!())
         .expect("build GetContext")

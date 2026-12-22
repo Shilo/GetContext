@@ -30,8 +30,8 @@ use super::catalog::{for_checkout, for_checkout_write};
 use super::commit::pending_patch;
 use super::review::blocking;
 
-const GH_READ_TIMEOUT: Duration = Duration::from_secs(20);
-const GH_WRITE_TIMEOUT: Duration = Duration::from_secs(90);
+pub(super) const GH_READ_TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const GH_WRITE_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_TITLE: usize = 256;
 const MAX_BODY: usize = 64 * 1024;
 
@@ -212,7 +212,7 @@ pub fn cancel_draft(app: AppHandle, request: u64) {
 /// Pushes the checkout's branch to the remote branch of the same name. When
 /// there is none yet, or the branch follows another one such as the base
 /// branch, this publishes it, which `set_upstream` has to allow.
-fn push(
+pub(super) fn push(
     git: &Git,
     checkout: &CheckoutIdentity,
     expected_head: &str,
@@ -448,7 +448,7 @@ fn gh_command(gh: &Path, cwd: &Path) -> Command {
 
 /// Runs `gh` with a deadline. Its output is read on threads so a full pipe
 /// cannot stall it, and it is stopped when the deadline passes.
-fn run_gh(
+pub(super) fn run_gh(
     gh: &Path,
     cwd: &Path,
     args: &[&OsStr],
@@ -550,7 +550,7 @@ fn view(gh: &Path, cwd: &Path, selector: &OsStr) -> Result<Option<PullRequest>, 
     Err(gh_failure(&output, "read the pull request"))
 }
 
-fn gh_failure(output: &Output, doing: &str) -> String {
+pub(super) fn gh_failure(output: &Output, doing: &str) -> String {
     let detail = String::from_utf8_lossy(&output.stderr);
     let line = detail
         .lines()
@@ -620,14 +620,17 @@ fn checked_text(title: &str, body: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn ready_gh(cwd: &Path) -> Result<PathBuf, String> {
-    let gh = find_gh(std::env::var_os("PATH")).ok_or(
-        "Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.",
-    )?;
+const PULL_REQUESTS: &str = "open pull requests";
+
+/// `gh`, signed in. `purpose` says what the user needs it for.
+pub(super) fn ready_gh(cwd: &Path, purpose: &str) -> Result<PathBuf, String> {
+    let gh = find_gh(std::env::var_os("PATH")).ok_or_else(|| {
+        format!("Install GitHub CLI (gh) and sign in with “gh auth login” to {purpose} from here.")
+    })?;
     if !signed_in(&gh, cwd)? {
-        return Err(
-            "Sign in to GitHub CLI with “gh auth login” to open pull requests from here.".into(),
-        );
+        return Err(format!(
+            "Sign in to GitHub CLI with “gh auth login” to {purpose} from here."
+        ));
     }
     Ok(gh)
 }
@@ -650,7 +653,7 @@ pub async fn create_pull_request(
             return Err("This branch has no base branch to open a pull request against.".into());
         }
         let root = checkout_root(&app, &checkout_id)?;
-        let gh = ready_gh(&root)?;
+        let gh = ready_gh(&root, PULL_REQUESTS)?;
         for_checkout_write(&app, &checkout_id, |git, checkout| {
             with_transfer(&checkout_id, None, |transfer| {
                 push(
@@ -710,7 +713,7 @@ pub async fn edit_pull_request(
     blocking(move || {
         checked_text(&title, &body)?;
         let root = checkout_root(&app, &checkout_id)?;
-        let gh = ready_gh(&root)?;
+        let gh = ready_gh(&root, PULL_REQUESTS)?;
         let number = OsString::from(number.to_string());
         let output = run_gh(
             &gh,
@@ -880,10 +883,23 @@ mod tests {
         let again = attempt(false);
         let main = run(&["ls-remote", "origin", "refs/heads/main"]);
         let feat = run(&["ls-remote", "origin", "refs/heads/feat"]);
+        // GitHub deletes a merged branch, and the next fetch drops it here.
+        run(&["push", "origin", "--delete", "feat"]);
+        run(&["fetch", "--prune", "origin"]);
+        let gone_refused = attempt(false);
+        let gone_published = attempt(true);
+        let back = run(&["ls-remote", "origin", "refs/heads/feat"]);
         let _ = std::fs::remove_dir_all(&temp);
         assert!(refused.unwrap_err().contains("no remote branch of its own"));
         assert_eq!((published, again), (Ok(()), Ok(())));
         assert!(!main.starts_with(head) && feat.starts_with(head));
+        assert!(
+            gone_refused
+                .unwrap_err()
+                .contains("no remote branch of its own")
+        );
+        assert_eq!(gone_published, Ok(()));
+        assert!(back.starts_with(head));
     }
 
     #[test]
