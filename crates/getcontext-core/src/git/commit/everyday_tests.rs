@@ -475,9 +475,10 @@ fn an_index_refresh_between_preview_and_commit_changes_nothing() {
     let preview = f.worktree(&["a"]);
     let index = f.path.join(".git/index");
     let before = fs::read(&index).unwrap();
-    // Touching a file makes the next status rewrite its entry.
-    f.write("c", b"original c\n");
+    // Touching a file makes the next status rewrite its entry, if the time
+    // differs in whole seconds.
     thread::sleep(Duration::from_millis(1100));
+    f.write("c", b"original c\n");
     let status = Command::new(f.git.executable())
         .current_dir(&f.path)
         .args(["status"])

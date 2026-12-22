@@ -332,11 +332,14 @@ mod tests {
         let git = Git::detect().unwrap();
         let temp = tempfile::tempdir().unwrap();
         let remote = remote(&git, temp.path());
+        let name = "checkout folder ".repeat(4) + "main";
+        // The same length wherever the temporary folder is.
+        let rest = temp.path().as_os_str().len() + name.len() + 2;
+        let width = 238_usize.saturating_sub(rest);
         let parent = temp
             .path()
-            .join("long parent with spaces ".repeat(5) + "root");
+            .join(format!("{:x<width$}", "long parent with spaces"));
         fs::create_dir(&parent).unwrap();
-        let name = "checkout folder ".repeat(4) + "main";
         let path = git
             .clone_repository(&remote, &parent, &name, || {})
             .unwrap();

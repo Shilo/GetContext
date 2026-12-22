@@ -94,10 +94,13 @@ jobs:
           node-version: 24
           cache: npm
       # The default one is a short path (C:\Users\RUNNER~1\...), which the app's exact path checks refuse.
+      # RUNNER_TEMP is on another drive, which has no Recycle Bin.
       - &temp
         name: Use a plain temp folder
         shell: bash
-        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+        run: |
+          mkdir -p /c/getcontext-temp
+          printf '%s=C:\\getcontext-temp\n' TEMP TMP >> "$GITHUB_ENV"
       - run: npm ci
       # Bash stops at the first command that fails. PowerShell would go on.
       - name: Run

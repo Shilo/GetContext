@@ -1002,7 +1002,9 @@ fn missing_permission_stops_setting_aside_before_it_starts() {
         assert_eq!(fixture.status(), status);
     }
     {
-        // Nothing can be saved, as on a full disk.
+        // Nothing can be saved, as on a full disk. The attempt above saved what
+        // it saw, so there has to be something new.
+        fixture.write("a.txt", "mine again\n");
         let _objects = Denied::new(fixture.path(".git/objects"), "(OI)(CI)(WD,AD)");
         let error = fixture.git.stash_changes(&fixture.state(), None);
         let error = error.unwrap_err().to_string();
