@@ -1263,7 +1263,7 @@ test('the disclosure comes before the first AI commit, and Settings turns drafti
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
   await expect(notice).toContainText('gives Claude Code the selected patch');
-  await expect(notice).toContainText('It goes to Anthropic. It’s paid by your Claude subscription.');
+  await expect(notice).toContainText('This goes to Anthropic. It’s paid by your Claude subscription.');
   await notice.getByRole('button', { name: 'Cancel' }).click();
   expect(await calls(page)).toEqual([]);
   expect(await page.evaluate(() => window.mock.preferences.aiNotice)).toBeUndefined();
