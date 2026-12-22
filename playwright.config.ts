@@ -6,6 +6,8 @@ const url = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: './tests/frontend',
+  // Every test opens its own page, so a long file need not run on one worker.
+  fullyParallel: true,
   globalSetup: './tests/frontend/warm-up.ts',
   workers: process.env.CI ? undefined : 4,
   use: { baseURL: url, channel: 'msedge' },
