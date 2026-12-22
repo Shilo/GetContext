@@ -23,6 +23,11 @@ const TOKEN_PREFIXES: [&str; 13] = [
 
 /// The last lines of `raw`, safe to show. Empty when nothing is left.
 pub fn shown_output(raw: &str) -> String {
+    shown_lines(raw, MAX_LINES)
+}
+
+/// [`shown_output`] with room for `limit` lines, such as a hook's report.
+pub(super) fn shown_lines(raw: &str, limit: usize) -> String {
     let lines: Vec<String> = raw
         .split(['\n', '\r'])
         .map(|line| redact(strip_controls(line).trim_end()))
@@ -37,7 +42,7 @@ pub fn shown_output(raw: &str) -> String {
         .map_or(0, |index| index + 1);
     let mut kept = Vec::new();
     let mut size = 0;
-    for line in lines[..end].iter().rev().take(MAX_LINES) {
+    for line in lines[..end].iter().rev().take(limit) {
         let mut line: String = if line.chars().count() > MAX_LINE {
             line.chars().take(MAX_LINE).chain(['…']).collect()
         } else {

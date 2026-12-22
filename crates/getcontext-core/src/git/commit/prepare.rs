@@ -1072,7 +1072,7 @@ fn staging_reason(stderr: &str) -> String {
     } else if stderr.contains("filter '") {
         format!(
             "Its Git filter failed. Install the tool it needs (such as Git LFS), or leave it out. Git said: {}",
-            redact(first)
+            shown_lines(first, 1)
         )
     } else if stderr.contains("Permission denied") {
         "Another program has it open, or Windows denies access to it. Close it there and try again, or leave it out.".into()
@@ -1081,6 +1081,6 @@ fn staging_reason(stderr: &str) -> String {
     } else if first.is_empty() {
         "Git could not read it.".into()
     } else {
-        format!("Git could not read it: {}", redact(first))
+        format!("Git could not read it: {}", shown_lines(first, 1))
     }
 }

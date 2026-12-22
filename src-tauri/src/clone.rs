@@ -46,7 +46,7 @@ pub async fn clone_repository(
 
         tauri::async_runtime::spawn_blocking(move || {
             let git = app.state::<catalog::Catalog>().git().map_err(
-                |_| "Git is unavailable. Install Git for Windows, then restart the app.",
+                |_| "Git is missing or too old. Install or update Git for Windows, then try again.",
             )?;
             let path = match git.clone_repository(&remote, Path::new(&parent), &name, || {
                 let _ = progress.send(CloneProgress::Finishing);

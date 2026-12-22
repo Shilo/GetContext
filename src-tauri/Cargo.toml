@@ -22,6 +22,12 @@ serde_json = "1"
 sha2 = "0.11"
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-window-state = "=2.5.1"
+
+# The dialog plugin already builds this. Used before there is a window.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6"] }
 
 [profile.release]
 codegen-units = 1

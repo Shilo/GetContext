@@ -4,26 +4,47 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use getcontext_core::cleanup::volume;
 use getcontext_core::discovery::{
     self, CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome,
 };
 use getcontext_core::git::write::Operation;
 use getcontext_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, Status, StatusEntry};
-use getcontext_core::repositories::{self, AgentTool, Repository as Inventory, ToolSignatures};
+use getcontext_core::repositories::{
+    self, AgentTool, Repository as Inventory, RepositoryError, ToolSignatures,
+};
 use getcontext_core::store::{CachedRepository, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
+use super::shell::UntrustedFolder;
+
 const SCAN_WORKERS: usize = 6;
 const CANCEL_CHECK: Duration = Duration::from_millis(20);
+/// Every read asks for Git. Without one, look again only this often.
+const GIT_RETRY: Duration = Duration::from_secs(10);
+/// A network folder answers directory reads many times slower.
+const REMOTE_LIMITS: ScanLimits = ScanLimits {
+    max_depth: 8,
+    max_entries: 25_000,
+};
 
 pub struct Catalog {
-    git: Mutex<Option<Git>>,
+    git: Mutex<GitState>,
+    untrusted: Mutex<BTreeMap<i64, BTreeSet<UntrustedFolder>>>,
     scanning: Mutex<HashMap<i64, Arc<AtomicBool>>>,
     background_slots: Slots,
     foreground_slots: Slots,
+}
+
+#[derive(Default)]
+enum GitState {
+    #[default]
+    Unknown,
+    Found(Git),
+    Failed(GitError, Instant),
 }
 
 #[derive(Serialize)]
@@ -35,6 +56,8 @@ pub struct Repository {
     root_ids: Vec<i64>,
     available: bool,
     hidden: bool,
+    /// On a network share or in WSL: read at intervals and slower.
+    network: bool,
     checkouts: Vec<Checkout>,
 }
 
@@ -54,15 +77,66 @@ struct Checkout {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ScanUpdate {
-    Candidate { path: String },
-    Repository { repository: Repository },
-    Warning { path: String, message: String },
+    Candidate {
+        path: String,
+    },
+    Repository {
+        repository: Repository,
+    },
+    Warning {
+        path: String,
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<WarningCode>,
+    },
+}
+
+/// Warnings the interface can act on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WarningCode {
+    /// Git refuses the folder because of who owns it. See `untrusted_folders`.
+    Ownership,
+    /// The folder is too large or too deep to scan to the end.
+    Limit,
 }
 
 #[derive(Serialize)]
 pub struct ScanResult {
     complete: bool,
     count: usize,
+}
+
+/// Why Git could not read a folder during a scan.
+enum ReadFailure {
+    Untrusted { directory: String },
+    Other(String),
+}
+
+impl std::fmt::Display for ReadFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Untrusted { .. } => f.write_str(
+                "Another Windows user owns this folder, so Git won’t read it until you trust it.",
+            ),
+            Self::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<&str> for ReadFailure {
+    fn from(message: &str) -> Self {
+        Self::Other(message.to_owned())
+    }
+}
+
+impl From<GitError> for ReadFailure {
+    fn from(error: GitError) -> Self {
+        match error.safe_directory() {
+            Some(directory) => Self::Untrusted { directory },
+            None => Self::Other(error.to_string()),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -100,7 +174,8 @@ struct FileChange {
 impl Default for Catalog {
     fn default() -> Self {
         Self {
-            git: Mutex::new(None),
+            git: Mutex::default(),
+            untrusted: Mutex::default(),
             scanning: Mutex::new(HashMap::new()),
             background_slots: Slots::new(SCAN_WORKERS),
             foreground_slots: Slots::new(2),
@@ -110,13 +185,53 @@ impl Default for Catalog {
 
 impl Catalog {
     pub fn git(&self) -> Result<Git, GitError> {
-        let mut cached = self.git.lock().expect("Git detector mutex");
-        if let Some(git) = &*cached {
-            return Ok(git.clone());
+        let mut state = self.git.lock().expect("Git detector mutex");
+        match &*state {
+            // An update can move Git while the app runs.
+            GitState::Found(git) if git.executable().is_file() => return Ok(git.clone()),
+            GitState::Failed(error, at) if at.elapsed() < GIT_RETRY => return Err(error.clone()),
+            _ => {}
         }
-        let git = Git::detect()?;
-        *cached = Some(git.clone());
-        Ok(git)
+        let found = Git::detect();
+        *state = match &found {
+            Ok(git) => GitState::Found(git.clone()),
+            Err(error) => GitState::Failed(error.clone(), Instant::now()),
+        };
+        found
+    }
+
+    /// Looks again now, for a user who just installed Git.
+    pub fn retry_git(&self) -> Result<Git, GitError> {
+        {
+            let mut state = self.git.lock().expect("Git detector mutex");
+            if matches!(*state, GitState::Failed(..)) {
+                *state = GitState::Unknown;
+            }
+        }
+        self.git()
+    }
+
+    pub fn untrusted(&self) -> Vec<UntrustedFolder> {
+        let folders: BTreeSet<_> = self
+            .untrusted
+            .lock()
+            .expect("Untrusted folders mutex")
+            .values()
+            .flatten()
+            .cloned()
+            .collect();
+        folders.into_iter().collect()
+    }
+
+    pub fn trusted(&self, directory: &str) {
+        for folders in self
+            .untrusted
+            .lock()
+            .expect("Untrusted folders mutex")
+            .values_mut()
+        {
+            folders.retain(|folder| folder.directory != directory);
+        }
     }
 
     fn scan(&self, root_id: i64, cancel: Arc<AtomicBool>) -> Result<ScanGuard<'_>, String> {
@@ -135,6 +250,9 @@ impl Catalog {
     }
 
     pub fn cancel_removed_roots(&self, roots: &[getcontext_core::store::Root]) {
+        if let Ok(mut untrusted) = self.untrusted.lock() {
+            untrusted.retain(|id, _| roots.iter().any(|root| root.id == *id));
+        }
         if let Ok(active) = self.scanning.lock() {
             for (id, cancel) in active.iter() {
                 if !roots.iter().any(|root| root.id == *id) {
@@ -142,13 +260,6 @@ impl Catalog {
                 }
             }
         }
-    }
-
-    pub fn idle_roots(&self, roots: impl Iterator<Item = i64>) -> BTreeSet<i64> {
-        self.scanning.lock().map_or_else(
-            |_| BTreeSet::new(),
-            |active| roots.filter(|id| !active.contains_key(id)).collect(),
-        )
     }
 }
 
@@ -286,8 +397,9 @@ fn cached_sources(store: &Store) -> Result<BTreeMap<String, RepoSource>, String>
     merge_sources(store.cached_repositories().map_err(|e| e.to_string())?)
 }
 
+// Async keeps a busy database from freezing the window.
 #[tauri::command]
-pub fn list_repositories(store: State<'_, Mutex<Store>>) -> Result<Vec<Repository>, String> {
+pub async fn list_repositories(store: State<'_, Mutex<Store>>) -> Result<Vec<Repository>, String> {
     let store = store.lock().map_err(|_| "App state is unavailable")?;
     let hidden: HashSet<_> = store
         .hidden_repositories()
@@ -315,7 +427,7 @@ pub fn list_repositories(store: State<'_, Mutex<Store>>) -> Result<Vec<Repositor
 }
 
 #[tauri::command]
-pub fn set_repository_hidden(
+pub async fn set_repository_hidden(
     store: State<'_, Mutex<Store>>,
     repository_id: String,
     hidden: bool,
@@ -337,7 +449,7 @@ pub fn register_clone(
 ) -> Result<(getcontext_core::store::Root, Repository), String> {
     let inventory = repositories::inspect(path, |cwd, args| git.read(cwd, args))
         .map_err(|error| error.to_string())?;
-    let path = discovery::canonical_folder(path).map_err(|error| format!("{error:?}"))?;
+    let path = discovery::canonical_folder(path).map_err(|error| error.to_string())?;
     let key = raw_path(&inventory.selected.common_dir);
     let metadata = serde_json::to_string(&inventory).map_err(|error| error.to_string())?;
     let observation = RootObservation {
@@ -402,7 +514,7 @@ fn run_scan(
         .into_iter()
         .find(|root| root.id == root_id)
         .ok_or("The folder was removed from the client")?;
-    if cleanup && !getcontext_core::cleanup::volume::local(Path::new(&root.path)) {
+    if cleanup && !volume::local(Path::new(&root.path)) {
         return Err("Free up space only checks fixed local drives.".into());
     }
     // Arm a newly added root before traversing it. The catalog can stream its
@@ -416,6 +528,7 @@ fn run_scan(
         updates,
         cancel: &cancel,
         unresolved: Mutex::default(),
+        untrusted: Mutex::default(),
         seen: Mutex::default(),
         error: Mutex::default(),
     };
@@ -446,6 +559,8 @@ fn run_scan(
                 max_depth: 0,
                 max_entries: 1,
             }
+        } else if volume::remote(Path::new(&root.path)) {
+            REMOTE_LIMITS
         } else {
             ScanLimits::default()
         };
@@ -463,15 +578,43 @@ fn run_scan(
         );
         drop(tx);
         if root.checkout_only && outcome == ScanOutcome::DepthLimitReached {
-            ScanOutcome::Complete
-        } else {
-            outcome
+            return ScanOutcome::Complete;
         }
+        if let Some(message) = limit_message(outcome, limits) {
+            let _ = scan.send(ScanUpdate::Warning {
+                path: shown_path(Path::new(&root.path)),
+                message,
+                code: Some(WarningCode::Limit),
+            });
+        }
+        outcome
     });
 
+    if !cancel.load(Relaxed)
+        && let Ok(mut untrusted) = catalog.untrusted.lock()
+    {
+        untrusted.insert(root_id, std::mem::take(&mut scan.untrusted.lock().unwrap()));
+    }
     let result = scan.finish(outcome);
     super::live::refresh_plan(app);
     result
+}
+
+fn limit_message(outcome: ScanOutcome, limits: ScanLimits) -> Option<String> {
+    let reached = match outcome {
+        ScanOutcome::EntryLimitReached => format!(
+            "The scan stopped after {} files and folders",
+            limits.max_entries
+        ),
+        ScanOutcome::DepthLimitReached => format!(
+            "Folders more than {} levels down were not searched",
+            limits.max_depth
+        ),
+        ScanOutcome::Complete | ScanOutcome::Cancelled => return None,
+    };
+    Some(format!(
+        "{reached}. If a repository is missing, add the folder that holds it instead of this one."
+    ))
 }
 
 fn queue_candidate(
@@ -499,6 +642,7 @@ struct Scan<'a> {
     updates: &'a Channel<ScanUpdate>,
     cancel: &'a AtomicBool,
     unresolved: Mutex<BTreeSet<PathBuf>>,
+    untrusted: Mutex<BTreeSet<UntrustedFolder>>,
     seen: Mutex<BTreeMap<String, BTreeSet<PathBuf>>>,
     error: Mutex<Option<String>>,
 }
@@ -518,23 +662,46 @@ impl Scan<'_> {
     }
 
     fn warn(&self, path: &Path, unresolved: bool, message: String) -> ControlFlow<()> {
+        self.warn_with(path, unresolved, message, None)
+    }
+
+    fn warn_with(
+        &self,
+        path: &Path,
+        unresolved: bool,
+        message: String,
+        code: Option<WarningCode>,
+    ) -> ControlFlow<()> {
         if unresolved {
             self.unresolved.lock().unwrap().insert(scope_path(path));
         }
         self.send(ScanUpdate::Warning {
             path: shown_path(path),
             message,
+            code,
         })
     }
 
+    /// Keeps every folder that waits for trust, not only the first warning.
+    fn refused(&self, path: &Path, error: &RepositoryError<ReadFailure>) -> Option<WarningCode> {
+        let RepositoryError::Git(ReadFailure::Untrusted { directory }) = error else {
+            return None;
+        };
+        self.untrusted.lock().unwrap().insert(UntrustedFolder {
+            path: shown_path(path),
+            directory: directory.clone(),
+        });
+        Some(WarningCode::Ownership)
+    }
+
     fn discovery_issue(&self, path: &Path, issue: DiscoveryIssue) -> ControlFlow<()> {
-        self.warn(path, !confirmed_absence(path, issue), format!("{issue:?}"))
+        self.warn(path, !confirmed_absence(path, issue), issue.to_string())
     }
 
     fn inspect(&self, path: &Path, git: &Git) -> Result<(), String> {
         let read = |cwd: &Path, args: &[&OsStr]| {
             if self.cancelled() {
-                return Err("Discovery was cancelled".to_owned());
+                return Err("Discovery was cancelled".into());
             }
             // A cleanup rescan also refreshes the catalog. Apply the local
             // registration gate before Git inspects each discovery candidate.
@@ -550,14 +717,15 @@ impl Scan<'_> {
                     Err(_) => return Err(preflight::REGISTRATION.into()),
                 }
             }
-            git.read(cwd, args).map_err(|e| e.to_string())
+            git.read(cwd, args).map_err(ReadFailure::from)
         };
         let inventory = match repositories::inspect(path, read) {
             Ok(repo) => repo,
             Err(error) => {
                 let unresolved = !discovery::canonical_folder(path)
                     .is_err_and(|issue| confirmed_absence(path, issue));
-                let _ = self.warn(path, unresolved, error.to_string());
+                let code = self.refused(path, &error);
+                let _ = self.warn_with(path, unresolved, error.to_string(), code);
                 return Ok(());
             }
         };
@@ -589,7 +757,9 @@ impl Scan<'_> {
             match repositories::inspect(Path::new(&candidate), read) {
                 Ok(module) => self.observe(module, None)?,
                 Err(error) => {
-                    let _ = self.warn(&path, true, format!("Cannot inspect submodule: {error}"));
+                    let code = self.refused(&path, &error);
+                    let message = format!("Cannot inspect submodule: {error}");
+                    let _ = self.warn_with(&path, true, message, code);
                 }
             }
         }
@@ -616,7 +786,7 @@ impl Scan<'_> {
                     ControlFlow::Continue(())
                 }
                 DiscoveryEvent::Issue { issue, .. } if !confirmed_absence(path, issue) => {
-                    self.warn(path, true, format!("Cannot check submodule: {issue:?}"))
+                    self.warn(path, true, format!("Cannot check submodule. {issue}"))
                 }
                 _ => ControlFlow::Continue(()),
             },
@@ -657,12 +827,26 @@ impl Scan<'_> {
 
     fn finish(self, outcome: ScanOutcome) -> Result<ScanResult, String> {
         let seen = self.seen.into_inner().unwrap();
-        let unresolved = self.unresolved.into_inner().unwrap();
+        let mut unresolved = self.unresolved.into_inner().unwrap();
         let complete = outcome == ScanOutcome::Complete && !self.cancel.load(Relaxed);
+        // A folder that is too large never completes. Its known repositories
+        // are still checked, one by one, so a deleted one is noticed.
+        let limited = matches!(
+            outcome,
+            ScanOutcome::EntryLimitReached | ScanOutcome::DepthLimitReached
+        ) && !self.cancel.load(Relaxed);
         if let Some(error) = self.error.into_inner().unwrap() {
             return Err(error);
         }
-        if complete {
+        if limited {
+            let known = known_locations(self.store, self.root_id)?;
+            unresolved.extend(
+                known
+                    .into_iter()
+                    .filter(|path| discovery::holds_repository(path) != Some(false)),
+            );
+        }
+        if complete || limited {
             let mut store = self.store.lock().map_err(|_| "App state is unavailable")?;
             if !self.cancel.load(Relaxed) {
                 reconcile_root(&mut store, self.root_id, &seen, &unresolved)?;
@@ -673,6 +857,20 @@ impl Scan<'_> {
             count: seen.len(),
         })
     }
+}
+
+fn known_locations(store: &Mutex<Store>, root_id: i64) -> Result<Vec<PathBuf>, String> {
+    let rows = store
+        .lock()
+        .map_err(|_| "App state is unavailable")?
+        .cached_root(root_id)
+        .map_err(|e| e.to_string())?;
+    let mut paths = Vec::new();
+    for row in rows.iter().filter(|row| row.available) {
+        let observation = RootObservation::load(&row.metadata)?;
+        paths.extend(observation.locations.iter().map(|path| scope_path(path)));
+    }
+    Ok(paths)
 }
 
 fn cache_observation(
@@ -1014,6 +1212,7 @@ fn card(inventory: &Inventory, root_ids: Vec<i64>, available: bool, hidden: bool
         root_ids,
         available,
         hidden,
+        network: volume::remote(path) || volume::remote(&inventory.selected.common_dir),
         checkouts,
     }
 }
@@ -1243,6 +1442,61 @@ mod tests {
         assert!(!cached_sources(&store).unwrap()[&module_key].available);
     }
 
+    /// Without this a repository deleted from a very large folder stayed listed
+    /// as available for good, because no scan of the folder ever completed.
+    #[test]
+    fn a_scan_that_hits_a_limit_still_notices_deleted_repositories() {
+        let db = TestStore::new();
+        let folder = db.0.with_extension("folder");
+        std::fs::create_dir_all(folder.join("kept/.git")).unwrap();
+        let mut store = db.open();
+        let root_id = store.add_root("projects").unwrap().id;
+        let kept = inventory(folder.join("kept").to_str().unwrap(), "main");
+        let deleted = inventory(folder.join("deleted").to_str().unwrap(), "main");
+        let keys = [&kept, &deleted].map(|repo| raw_path(&repo.selected.common_dir));
+        cache_observation(&mut store, root_id, kept, None).unwrap();
+        cache_observation(&mut store, root_id, deleted, None).unwrap();
+        let store = Mutex::new(store);
+        let updates = Channel::new(|_| Ok(()));
+        let cancel = AtomicBool::default();
+        let scan = |cancel| Scan {
+            root_id,
+            cleanup: false,
+            store: &store,
+            updates: &updates,
+            cancel,
+            unresolved: Mutex::default(),
+            untrusted: Mutex::default(),
+            seen: Mutex::default(),
+            error: Mutex::default(),
+        };
+        let available =
+            |key: &String| cached_sources(&store.lock().unwrap()).unwrap()[key].available;
+
+        let cancelled = AtomicBool::new(true);
+        let result = scan(&cancelled).finish(ScanOutcome::EntryLimitReached);
+        assert!(!result.unwrap().complete);
+        assert!(
+            keys.iter().all(available),
+            "a cancelled scan proves nothing"
+        );
+        let result = scan(&cancel).finish(ScanOutcome::EntryLimitReached);
+        assert!(!result.unwrap().complete);
+        assert!(available(&keys[0]) && !available(&keys[1]));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_refused_folder_keeps_git_s_own_trust_value() {
+        let error = GitError::DubiousOwnership {
+            cwd: PathBuf::from("repo"),
+            stderr: "fatal: detected dubious ownership in repository at 'C:/repo'\n\n\tgit config --global --add safe.directory C:/repo".into(),
+        };
+        let failure = ReadFailure::from(error);
+        assert!(matches!(&failure, ReadFailure::Untrusted { directory } if directory == "C:/repo"));
+        assert!(!failure.to_string().contains("safe.directory"));
+    }
+
     #[test]
     fn failed_worker_send_cancels_a_full_candidate_queue() {
         let db = TestStore::new();
@@ -1256,6 +1510,7 @@ mod tests {
             updates: &updates,
             cancel: &cancel,
             unresolved: Mutex::default(),
+            untrusted: Mutex::default(),
             seen: Mutex::default(),
             error: Mutex::default(),
         };

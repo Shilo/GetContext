@@ -1,4 +1,19 @@
+use std::process::Command;
+
 fn main() {
+    // About names the commit of a release. Debug builds skip it, since a new
+    // commit would rebuild the whole app.
+    if std::env::var("PROFILE").as_deref() == Ok("release") {
+        println!("cargo:rerun-if-changed=../.git");
+        let commit = Command::new("git")
+            .args(["rev-parse", "--short=10", "HEAD"])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .unwrap_or_default();
+        println!("cargo:rustc-env=GETCONTEXT_COMMIT={}", commit.trim());
+    }
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "get_roots",
@@ -80,6 +95,15 @@ fn main() {
             "apply_stash",
             "drop_stash",
             "restore_stash",
+            "git_status",
+            "untrusted_folders",
+            "trust_folder",
+            "forget_repository",
+            "index_lock",
+            "app_info",
+            "diagnostics_text",
+            "report_ui_error",
+            "open_app_link",
         ]),
     ))
     .expect("build Tauri app metadata");

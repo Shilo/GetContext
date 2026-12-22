@@ -27,6 +27,7 @@ fn route_path(
     path: &Path,
     changes: &mut BTreeSet<Invalidation>,
 ) {
+    // Ancestors come deepest first, so a nested checkout claims its own files.
     let mut in_checkout = false;
     let mut in_git_dir = false;
     for ancestor in path.ancestors() {
@@ -65,7 +66,7 @@ fn route_path(
             }
         }
         if let Some(checkout) = plan.checkouts.get(ancestor) {
-            in_checkout = true;
+            let nested = std::mem::replace(&mut in_checkout, true);
             if equal(relative.as_os_str(), ".git") {
                 // A main checkout has an administrative directory at this path.
                 // Directory writes can also generate metadata-only notifications.
@@ -81,7 +82,7 @@ fn route_path(
                     ancestor.to_owned(),
                     CheckoutChange::Layout,
                 ));
-            } else if !in_git_dir && !built_in_checkout_exclusion(relative) {
+            } else if !in_git_dir && !nested && !built_in_checkout_exclusion(relative) {
                 if relative
                     .file_name()
                     .is_some_and(|name| equal(name, ".gitignore"))
@@ -93,8 +94,14 @@ fn route_path(
                 } else if !plan
                     .ignore
                     .as_ref()
-                    .is_some_and(|ignore| ignore(ancestor, relative))
+                    .is_some_and(|filter| filter.ignored(ancestor, relative))
+                    // A folder is also reported when an entry in it changed.
+                    // That entry has its own event.
+                    && (kind_changes_name(kind) || !path.is_dir())
                 {
+                    if let Some(filter) = &plan.ignore {
+                        filter.changed(ancestor, relative);
+                    }
                     changes.insert(Invalidation::Checkout(
                         ancestor.to_owned(),
                         CheckoutChange::Worktree,
@@ -105,7 +112,7 @@ fn route_path(
         if plan.roots.contains(ancestor)
             && !in_checkout
             && !in_git_dir
-            && discovery_candidate(relative, kind)
+            && discovery_candidate(plan, path, relative, kind)
         {
             changes.insert(Invalidation::Discovery(ancestor.to_owned()));
         }
@@ -136,7 +143,7 @@ fn checkout_metadata(path: &Path, kind: EventKind) -> Option<CheckoutChange> {
     } else if equal(first, "index.lock") && kind_changes_name(kind) {
         Some(CheckoutChange::Operation)
     } else if equal(first, "config.worktree") {
-        Some(CheckoutChange::Worktree)
+        Some(CheckoutChange::IgnoreRules)
     } else if one_of(
         first,
         &[
@@ -219,7 +226,7 @@ fn kind_changes_name(kind: EventKind) -> bool {
     )
 }
 
-fn discovery_candidate(relative: &Path, kind: EventKind) -> bool {
+fn discovery_candidate(plan: &WatchPlan, path: &Path, relative: &Path, kind: EventKind) -> bool {
     if !kind_changes_name(kind) {
         return false;
     }
@@ -261,7 +268,13 @@ fn discovery_candidate(relative: &Path, kind: EventKind) -> bool {
                 .is_none_or(|name| one_of(name, &["HEAD", "config"]) && parts.next().is_none());
         }
     }
-    true
+    // Any other folder matters only when it came or went with a repository in
+    // it: known checkouts for a folder that is gone, contents for a new one.
+    // A bare repository is recognized by its HEAD.
+    relative.as_os_str().is_empty()
+        || plan.holds_checkout(path)
+        || relative.file_name().is_some_and(|name| equal(name, "HEAD"))
+        || std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some())
 }
 
 fn one_of(name: &OsStr, choices: &[&str]) -> bool {

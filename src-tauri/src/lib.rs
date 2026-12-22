@@ -1,11 +1,12 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use getcontext_core::discovery::canonical_folder;
+use getcontext_core::discovery::chosen_folder;
 use getcontext_core::store::{Root, Store};
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_window_state::StateFlags;
 
 mod actions;
 mod ai;
@@ -15,11 +16,14 @@ mod catalog;
 mod cleanup_view;
 mod clone;
 mod commit;
+mod diagnostics;
 mod live;
 mod next_step;
 mod notes;
 mod page;
 mod review;
+mod shell;
+mod startup;
 mod work;
 mod worktree_files;
 
@@ -81,10 +85,10 @@ async fn choose_folder(
 
 #[tauri::command]
 async fn add_root(store: State<'_, Mutex<Store>>, path: String) -> Result<Root, String> {
-    let path = tauri::async_runtime::spawn_blocking(move || canonical_folder(Path::new(&path)))
+    let path = tauri::async_runtime::spawn_blocking(move || chosen_folder(Path::new(&path)))
         .await
         .map_err(|error| format!("Cannot check the selected folder: {error}"))?
-        .map_err(|issue| format!("Cannot scan the selected folder: {issue:?}"))?;
+        .map_err(|issue| format!("This folder can’t be added. {issue}"))?;
     store
         .lock()
         .map_err(|_| "App state is unavailable".to_owned())?
@@ -217,21 +221,66 @@ async fn set_preference(
         .map_err(|error| format!("Cannot save the preference: {error}"))
 }
 
+/// A second copy would compete for the database and watch everything twice.
+/// Development and test builds run beside the installed app.
+fn single_instance() -> bool {
+    !cfg!(any(debug_assertions, feature = "fixture-profile"))
+        || std::env::var_os("IGC_TEST_SINGLE_INSTANCE").is_some()
+}
+
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if single_instance() {
+        // First, so a second launch ends before it opens anything.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_window(app);
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data_dir = app_data(app)?;
-            std::fs::create_dir_all(&app_data_dir)?;
-            let store = Store::open(&app_data_dir.join("state.db"))?;
+            diagnostics::start(&app_data_dir);
+            let Some(store) = startup::open_store(&app_data_dir) else {
+                std::process::exit(0);
+            };
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(cleanup_view::actions::Plans::default());
             app.manage(commit::Commits::default());
             app.manage(ai::DraftRequests::default());
             app.manage(ai::ReviewRequests::default());
-            live::start(app.handle())?;
+            app.handle().plugin(
+                tauri_plugin_window_state::Builder::default()
+                    .with_state_flags(
+                        StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED,
+                    )
+                    .with_filename(app_data_dir.join("window.json").to_string_lossy())
+                    .build(),
+            )?;
+            // Without live updates the app still works, with manual refresh.
+            if let Err(error) = live::start(app.handle()) {
+                diagnostics::note("watch", &error.to_string());
+            }
+            if let Err(error) = startup::open_window(app) {
+                startup::explain_no_window(&error);
+                std::process::exit(1);
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
+                let minimized = window.is_minimized().unwrap_or(false);
+                live::set_visible(window.app_handle(), !minimized);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_roots,
@@ -313,6 +362,15 @@ pub fn run() {
             worktree_files::apply_stash,
             worktree_files::drop_stash,
             worktree_files::restore_stash,
+            shell::git_status,
+            shell::untrusted_folders,
+            shell::trust_folder,
+            shell::forget_repository,
+            shell::index_lock,
+            shell::app_info,
+            shell::diagnostics_text,
+            shell::report_ui_error,
+            shell::open_app_link,
         ])
         .build(tauri::generate_context!())
         .expect("build GetContext")

@@ -37,6 +37,32 @@ pub fn local(path: &Path) -> bool {
     path.is_absolute()
 }
 
+/// Network shares, mapped network drives and WSL folders. Removable drives are
+/// neither remote nor `local`.
+#[cfg(windows)]
+pub fn remote(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+    use windows_sys::Win32::System::WindowsProgramming::DRIVE_REMOTE;
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    match prefix.kind() {
+        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
+        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
+            let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+            // SAFETY: NUL-terminated drive root, alive through the call.
+            unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
+        }
+        _ => false,
+    }
+}
+
+#[cfg(not(windows))]
+pub fn remote(_: &Path) -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub fn capacity(path: &Path) -> Option<Capacity> {
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -81,7 +107,16 @@ fn only_fixed_local_absolute_paths_are_offered() {
         assert!(!local(Path::new(example)));
     }
     let here = std::env::temp_dir();
-    assert!(local(&here));
+    assert!(local(&here) && !remote(&here));
+    for share in [
+        r"\\server\share\repo",
+        r"\\?\UNC\server\share",
+        r"\\wsl.localhost\Ubuntu\home\me\repo",
+        r"\\wsl$\Ubuntu\home",
+    ] {
+        assert!(remote(Path::new(share)), "{share}");
+    }
+    assert!(!remote(Path::new(r"\\.\device")) && !remote(Path::new("relative")));
     let space = capacity(&here).unwrap();
     assert!(space.total > 0 && space.available <= space.total);
 }

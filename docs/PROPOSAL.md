@@ -86,7 +86,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Diff viewer | **@pierre/diffs 1.7.2** as the integration candidate, lazy-loaded through an app adapter | Preserved Git hunks, found deleted and added text, and reached 60 FPS in the [headless Edge bake-off](spikes/diff-viewer/README.md). Measure plain-text-first launch, mixed-side copy and reduced syntax assets on WebView2. | CodeMirror with Git ranges remains the fallback, with deleted-line find to be addressed. |
 | Highlighting | Shiki core + JS regex engine in a worker, lazy languages (~53 KB gz), via whichever viewer wins | VS Code-quality grammars, light on weight | Shiki WASM, highlight.js |
 | Git engine | **git CLI only in v1**, behind a `GitRead`/`GitWrite` trait. One persistent `git cat-file --batch` per open repo for blobs. HEAD, branch and in-progress state come from plain file reads. **gix becomes a later optimization**, used only if measured latency misses budget. | Log is 28 ms p50 and status 31 ms p50. The real cost is the **23–30 ms Windows process spawn**, which the persistent process and file reads avoid. gix ships breaking releases monthly and risks diff and CRLF parity. ([04](research/04-git-engine-and-architecture.md)) | libgit2/git2 |
-| Git install | **System Git for Windows ≥ 2.37**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
+| Git install | **System Git for Windows ≥ 2.47**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
 | Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
 | Fonts | **Segoe UI Variable** for the UI and **Cascadia Code** for code, with Segoe UI, Cascadia Mono and Consolas fallbacks (2026-12-12). | Native rendering, no font payload and readable narrow rows | Bahnschrift and bundled fonts |
@@ -169,7 +169,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 
 | State | UX |
 |---|---|
-| Git missing or < 2.37 | Onboarding screen with a winget command and a link |
+| Git missing or < 2.47 | Onboarding screen with a winget command and a link |
 | Dubious ownership (`safe.directory`; 10 repos here) | Row warning, an explanation, an opt-in fix that shows the exact config line |
 | Invalid gitfile / broken worktree | Greyed row, "Forget" |
 | Detached HEAD | Label "detached @ abc123" (normal for Codex) |
@@ -178,7 +178,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Push rejected (non-fast-forward) | "Pull first" with guided pull |
 | Auth failed | git stderr plus Retry; never store credentials |
 | Hook failed | Show the hook output in a sheet |
-| WSL or network path | "Slow repo" mode: status `-uno`, no watcher |
+| WSL or network path | Labeled "network folder": no watcher, read every 2 minutes, one at a time and last. Untracked files stay listed, since hiding new files would break a review |
 | Line-ending-only change | A notice instead of a full red/green diff |
 
 ---

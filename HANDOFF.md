@@ -198,7 +198,7 @@ Before writing UI code:
 | Lists | @tanstack/svelte-virtual | Everything virtualized |
 | Diff viewer | **Buy**: bake-off between **@pierre/diffs** (Apache-2.0) and **CodeMirror 6 MergeView**; build only if both fail (a 50k-line diff at 60 fps, copying 200 lines, find) | A custom renderer is the biggest schedule risk |
 | Highlighting | Shiki core + JS regex engine in a Web Worker, lazy languages | Quality at ~53 KB gz. **No Monaco** |
-| Git engine | **git CLI** (system Git for Windows ≥ 2.37) behind `GitRead`/`GitWrite` traits; persistent `git cat-file --batch`; file reads for HEAD/refs/in-progress state; gix only later if budgets are missed | Windows spawn costs 23–30 ms per process; correctness and credentials come from the real git |
+| Git engine | **git CLI** (system Git for Windows ≥ 2.47) behind `GitRead`/`GitWrite` traits; persistent `git cat-file --batch`; file reads for HEAD/refs/in-progress state; gix only later if budgets are missed | Windows spawn costs 23–30 ms per process; correctness and credentials come from the real git |
 | Persistence | SQLite (rusqlite, WAL) in app data; settings JSON; **hashes only, never file contents** | Seen-state queries; privacy |
 | Watching | Recursive watcher per worktree root (`ReadDirectoryChangesW`); ignore-filtered; 300 ms debounce, 2 s max wait; storm fallback | Live "Changing" everywhere |
 | AI commit | The user's installed agent CLI (`claude -p`, `codex exec`), non-interactive, no tools; diff on stdin | No in-app model calls, no keys |

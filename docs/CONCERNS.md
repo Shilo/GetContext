@@ -295,6 +295,7 @@ The user wants committing to be **AI-first**: one button writes the message and 
 | Pull requests need `gh`, a sign-in and the network (§2b) | Open | On a click only; state read on open or fetch |
 | AI review cost, latency and wrong findings (§2b) | Open | On a click only; findings are suggestions the user keeps or dismisses |
 | "Still writing" is inferred from file events (§2b) | Open | "Skip wait" reveals options after recent changes |
+| Windows won’t rename or move a folder above a watched worktree while the app runs | Accepted | Each watch holds its folder open, so its parents are locked. The folder itself can be renamed or removed. Quit the app to rename a parent. One shared watch higher up would report far more files |
 
 ---
 

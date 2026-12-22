@@ -1,6 +1,7 @@
 //! Read-only, breadth-first discovery of filesystem candidates for Git confirmation.
 
 use std::collections::{HashSet, VecDeque};
+use std::fmt;
 use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Read};
 use std::ops::ControlFlow;
@@ -46,6 +47,28 @@ pub enum DiscoveryIssue {
     NonUtf8Path,
 }
 
+impl fmt::Display for DiscoveryIssue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Missing => "This folder no longer exists.",
+            Self::Inaccessible(io::ErrorKind::PermissionDenied) => {
+                "Windows denied access to this folder."
+            }
+            Self::Inaccessible(_) => {
+                "This folder could not be read. Check that its drive or network share is connected."
+            }
+            Self::NotDirectory => "This is not a folder.",
+            Self::SkippedLink => {
+                "This is a link to another folder. Add the folder it points to instead."
+            }
+            Self::BrokenGitMarker => {
+                "The .git entry in this folder is damaged or not safe to open."
+            }
+            Self::NonUtf8Path => "The name of this folder contains characters the app can’t read.",
+        })
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub enum DiscoveryEvent {
     Candidate {
@@ -72,6 +95,27 @@ pub enum ScanOutcome {
 /// Scan one folder with the default limits. Return `Break(())` from `emit` to stop.
 pub fn scan(root: &Path, emit: impl FnMut(DiscoveryEvent) -> ControlFlow<()>) -> ScanOutcome {
     scan_with_limits(&[root], ScanLimits::default(), || false, emit)
+}
+
+/// The real folder behind one the user picked, which may be a junction or
+/// symbolic link, or lie below one. Folders found by scanning follow no links.
+pub fn chosen_folder(folder: &Path) -> Result<String, DiscoveryIssue> {
+    let absolute = std::path::absolute(folder).map_err(filesystem_issue)?;
+    canonical_folder(&fs::canonicalize(absolute).map_err(filesystem_issue)?)
+}
+
+/// Whether the folder is a repository or checkout, judged by its markers.
+/// Git is not asked. None means that the folder could not be checked.
+pub fn holds_repository(folder: &Path) -> Option<bool> {
+    match validate_directory_ancestry(folder).and_then(|()| classify(folder)) {
+        Ok(kind) => Some(kind.is_some()),
+        Err(DiscoveryIssue::Missing) => {
+            let drive = folder.ancestors().filter(|path| path.has_root()).last()?;
+            drive.is_dir().then_some(false)
+        }
+        Err(DiscoveryIssue::NotDirectory) => Some(false),
+        Err(_) => None,
+    }
 }
 
 /// Validate a user-selected root and return its canonical path spelling.
@@ -462,7 +506,54 @@ fn is_skipped_name(name: &std::ffi::OsStr) -> bool {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::normal_path;
+    use super::*;
+
+    #[test]
+    fn a_picked_junction_leads_to_the_real_folder_and_links_below_stay_skipped() {
+        let temp = tempfile::tempdir().unwrap();
+        let real = temp.path().join("drive").join("projects");
+        fs::create_dir_all(real.join("repo/.git")).unwrap();
+        let link = temp.path().join("projects");
+        let junction = |link: &Path, target: &Path| {
+            assert!(
+                std::process::Command::new("cmd")
+                    .args(["/D", "/C", "mklink", "/J"])
+                    .args([link, target])
+                    .stdout(std::process::Stdio::null())
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        junction(&link, &real);
+        junction(&real.join("again"), &real.join("repo"));
+
+        let root = chosen_folder(&link).unwrap();
+        assert_eq!(root, canonical_folder(&real).unwrap());
+        assert_eq!(
+            chosen_folder(&link.join("repo")).unwrap(),
+            canonical_folder(&real.join("repo")).unwrap()
+        );
+        let mut found = Vec::new();
+        let outcome = scan(Path::new(&root), |event| {
+            found.push(event);
+            ControlFlow::Continue(())
+        });
+        assert_eq!(outcome, ScanOutcome::Complete);
+        assert_eq!(found.len(), 1, "{found:?}");
+        // The app's own checks still refuse a link.
+        assert_eq!(canonical_folder(&link), Err(DiscoveryIssue::SkippedLink));
+
+        assert_eq!(holds_repository(&real.join("repo")), Some(true));
+        assert_eq!(holds_repository(&real), Some(false));
+        assert_eq!(holds_repository(&real.join("gone")), Some(false));
+        assert_eq!(
+            chosen_folder(&real.join("gone")),
+            Err(DiscoveryIssue::Missing)
+        );
+        fs::remove_dir(real.join("again")).unwrap();
+        fs::remove_dir(link).unwrap();
+    }
 
     #[test]
     fn renders_windows_drive_and_unc_paths_without_changing_their_meaning() {

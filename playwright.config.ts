@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// Another checkout's dev server can hold the usual port: IGC_DEV_PORT picks another one.
-const port = process.env.IGC_DEV_PORT ?? '1420';
+// Another checkout's run may already hold the port.
+const port = process.env.IGC_TEST_PORT ?? '1420';
 const url = `http://localhost:${port}`;
 
 export default defineConfig({

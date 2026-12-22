@@ -1,5 +1,6 @@
 //! Explicit, checkout-scoped commit confirmations and in-process ownership receipts.
 
+use super::text::shown_lines;
 use super::{
     Afterwards, BranchOid, Git, GitError, GitVersion, RenameKind, StatusEntry, background_command,
     hook_command, os_string, pipe_reader, run, run_bounded, run_unlimited, run_with_stdin,
@@ -1228,55 +1229,17 @@ fn name_list<'a>(paths: impl IntoIterator<Item = &'a [u8]>) -> String {
 
 /// The end of a hook's output, as plain text to show.
 fn hook_text(hooks: &[HookOutput]) -> String {
-    const LINES: usize = 60;
     let mut lines = Vec::new();
     for hook in hooks {
         for text in [&hook.stdout, &hook.stderr] {
-            lines.extend(text.lines().map(plain_line));
+            // Of a progress line, only what it ended on.
+            lines.extend(text.lines().map(|line| {
+                let line = line.trim_end_matches('\r');
+                line.rsplit('\r').next().unwrap_or(line)
+            }));
         }
     }
-    let lines = &lines[lines.len().saturating_sub(LINES)..];
-    redact(lines.join("\n").trim())
-}
-
-/// Drops color codes and what a progress line overwrote.
-fn plain_line(line: &str) -> String {
-    let line = line.trim_end_matches('\r');
-    let line = line.rsplit('\r').next().unwrap_or(line);
-    let mut plain = String::new();
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' {
-            if chars.next() == Some('[') {
-                chars.by_ref().find(|c| ('@'..='~').contains(c));
-            }
-        } else if c == '\t' || !c.is_control() {
-            plain.push(c);
-        }
-    }
-    plain
-}
-
-/// Hides the user name and password of every URL.
-fn redact(text: &str) -> String {
-    let mut shown = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("://") {
-        let (before, after) = rest.split_at(at + 3);
-        shown.push_str(before);
-        let end = after
-            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '"' | '\'' | '<' | '>'))
-            .unwrap_or(after.len());
-        match after[..end].rfind('@') {
-            Some(at) => {
-                shown.push_str("***");
-                rest = &after[at..];
-            }
-            None => rest = after,
-        }
-    }
-    shown.push_str(rest);
-    shown
+    shown_lines(&lines.join("\n"), 60)
 }
 
 fn io_error(path: &Path, error: io::Error) -> CommitError {
