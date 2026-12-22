@@ -5,11 +5,13 @@ pub mod cleanup_trees;
 #[cfg(windows)]
 pub mod clone;
 pub mod commit;
+mod ignored;
 mod isolation;
 mod review;
 mod status;
 pub mod sync;
 
+pub use isolation::started_processes;
 pub use review::*;
 
 pub use status::{
@@ -30,15 +32,19 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// Network and WSL folders answer file reads many times slower.
+const REMOTE_TIMEOUT: Duration = Duration::from_secs(60);
 const DEFAULT_READ_LIMIT: usize = 16 * 1024 * 1024;
 
 /// Whether this build requires a single-process job for background Git reads.
 /// Other platforms use a development fallback that can only reap the Git process.
 pub const BACKGROUND_READ_PROCESS_ISOLATION: bool = cfg!(windows);
 
-const MINIMUM: GitVersion = GitVersion {
+/// One minimum for everything. Commits need 2.47, and a version that can show
+/// changes but not commit them would only fail later.
+pub const MINIMUM: GitVersion = GitVersion {
     major: 2,
-    minor: 37,
+    minor: 47,
 };
 const NO_LAZY_FETCH: GitVersion = GitVersion {
     major: 2,
@@ -52,6 +58,12 @@ const STATUS_SAFETY_KEYS: &str =
 pub struct GitVersion {
     pub major: u16,
     pub minor: u16,
+}
+
+impl fmt::Display for GitVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.major, self.minor)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -119,9 +131,7 @@ impl fmt::Display for GitError {
                 version,
             } => write!(
                 f,
-                "Git {}.{} at {} is older than the required Git 2.37",
-                version.major,
-                version.minor,
+                "Git {version} at {} is older than the required Git {MINIMUM}",
                 executable.display()
             ),
             Self::UnsupportedRead { command } => write!(f, "Unsupported Git read: {command}"),
@@ -165,6 +175,26 @@ impl fmt::Display for GitError {
     }
 }
 
+impl GitError {
+    /// The value for `safe.directory` that makes Git accept this folder, as
+    /// Git itself spells it. Network paths need Git's own form.
+    pub fn safe_directory(&self) -> Option<String> {
+        let Self::DubiousOwnership { stderr, .. } = self else {
+            return None;
+        };
+        let value = stderr
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(SAFE_DIRECTORY_COMMAND))?
+            .trim();
+        // Git quotes for a shell, where a quote inside becomes '\''.
+        let value = match value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+            Some(quoted) => quoted.replace(r"'\''", "'").replace(r"'\!'", "!"),
+            None => value.to_owned(),
+        };
+        (!value.is_empty() && value != "*").then_some(value)
+    }
+}
+
 impl std::error::Error for GitError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -173,6 +203,8 @@ impl std::error::Error for GitError {
         }
     }
 }
+
+const SAFE_DIRECTORY_COMMAND: &str = "git config --global --add safe.directory ";
 
 #[derive(Debug, Clone)]
 pub struct Git {
@@ -242,6 +274,20 @@ impl Git {
     }
 
     fn probe(executable: PathBuf) -> Result<Self, GitError> {
+        match Self::probe_direct(executable.clone()) {
+            // Package managers such as Scoop put a small launcher on PATH. It
+            // starts the real Git, which a single-process job does not allow.
+            Err(error) if !matches!(error, GitError::UnsupportedVersion { .. }) => {
+                match launched_executable(&executable) {
+                    Some(real) if real != executable => Self::probe_direct(real),
+                    _ => Err(error),
+                }
+            }
+            result => result,
+        }
+    }
+
+    fn probe_direct(executable: PathBuf) -> Result<Self, GitError> {
         let cwd = executable
             .parent()
             .expect("absolute executable has a parent");
@@ -262,6 +308,28 @@ impl Git {
             executable,
             version,
         })
+    }
+
+    /// Adds one folder to the user's global `safe.directory` list. Only for an
+    /// explicit request that showed this exact value.
+    pub fn trust_directory(&self, directory: &str) -> Result<(), GitError> {
+        let cwd = self.executable.parent().expect("absolute executable");
+        let label = "config --global";
+        let mut command = background_command(&self.executable, cwd);
+        command.args(["config", "--global", "-z", "--get-all", "safe.directory"]);
+        let listed = run(&mut command, label, Instant::now())?;
+        if listed
+            .stdout
+            .split(|byte| *byte == 0)
+            .any(|value| value == directory.as_bytes())
+        {
+            return Ok(());
+        }
+        let mut command = background_command(&self.executable, cwd);
+        command.args(["config", "--global", "--add", "safe.directory", directory]);
+        run(&mut command, label, Instant::now())?
+            .checked(label, cwd)
+            .map(|_| ())
     }
 
     /// Match possible local clones without exporting remote URLs (which can
@@ -573,6 +641,36 @@ fn parse_version(output: &[u8]) -> Option<GitVersion> {
     Some(GitVersion { major, minor })
 }
 
+/// Ask a launcher where the Git it starts lives.
+fn launched_executable(launcher: &Path) -> Option<PathBuf> {
+    let cwd = launcher.parent()?;
+    let mut command = background_command(launcher, cwd);
+    command.arg("--exec-path");
+    let label = "--exec-path";
+    let output = run_process(
+        &mut command,
+        label,
+        Instant::now(),
+        TIMEOUT,
+        64 * 1024,
+        None,
+        Capture::Foreground,
+    )
+    .and_then(|output| output.checked(label, cwd))
+    .ok()?;
+    // <prefix>/libexec/git-core
+    let core = PathBuf::from(std::str::from_utf8(&output).ok()?.trim());
+    let prefix = core
+        .is_absolute()
+        .then_some(core.as_path())?
+        .ancestors()
+        .nth(2)?;
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    fs::canonicalize(prefix.join("bin").join(name))
+        .ok()
+        .filter(|path| path.is_file())
+}
+
 fn executable_candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     #[cfg(windows)]
@@ -580,6 +678,10 @@ fn executable_candidates() -> Vec<PathBuf> {
         ("ProgramW6432", "Git/cmd"),
         ("ProgramFiles", "Git/cmd"),
         ("LOCALAPPDATA", "Programs/Git/cmd"),
+        ("SCOOP", "apps/git/current/cmd"),
+        ("USERPROFILE", "scoop/apps/git/current/cmd"),
+        ("SCOOP_GLOBAL", "apps/git/current/cmd"),
+        ("ProgramData", "scoop/apps/git/current/cmd"),
     ] {
         if let Some(root) = env::var_os(root)
             .map(PathBuf::from)
@@ -701,7 +803,15 @@ impl Output {
 }
 
 fn run(command: &mut Command, label: &str, started: Instant) -> Result<Output, GitError> {
-    run_with_timeout(command, label, started, TIMEOUT)
+    let timeout = read_timeout(command);
+    run_with_timeout(command, label, started, timeout)
+}
+
+fn read_timeout(command: &Command) -> Duration {
+    match command.get_current_dir() {
+        Some(cwd) if crate::cleanup::volume::remote(cwd) => REMOTE_TIMEOUT,
+        _ => TIMEOUT,
+    }
 }
 
 fn run_with_timeout(
@@ -728,11 +838,12 @@ fn run_bounded(
     limit: usize,
     stdin: Option<Vec<u8>>,
 ) -> Result<Output, GitError> {
+    let timeout = read_timeout(command);
     run_process(
         command,
         label,
         started,
-        TIMEOUT,
+        timeout,
         limit,
         stdin,
         Capture::Complete,
@@ -962,11 +1073,51 @@ mod tests {
 
     #[test]
     fn recognizes_git_versions_and_minimum() {
-        assert_eq!(parse_version(b"git version 2.37.0\r\n"), Some(MINIMUM));
+        assert_eq!(parse_version(b"git version 2.47.0\r\n"), Some(MINIMUM));
         assert!(parse_version(b"git version 2.56.0.windows.4\n").unwrap() > MINIMUM);
-        assert!(parse_version(b"git version 2.36.9\n").unwrap() < MINIMUM);
+        assert!(parse_version(b"git version 2.46.9\n").unwrap() < MINIMUM);
         assert_eq!(parse_version(b"git version 2.37.fake\n"), None);
         assert_eq!(parse_version(b"some program version 2.37.0\n"), None);
+    }
+
+    /// Git for Windows ships a launcher in `cmd` that starts the real Git as a
+    /// child, which is what a Scoop shim does too.
+    #[cfg(windows)]
+    #[test]
+    fn a_launcher_on_path_leads_to_the_real_git() {
+        let git = Git::detect().unwrap();
+        let install = git.executable().ancestors().nth(3).unwrap();
+        let launcher = install.join("cmd/git.exe").canonicalize().unwrap();
+        assert!(
+            Git::probe_direct(launcher.clone()).is_err(),
+            "the single-process job should stop a launcher"
+        );
+        let found = Git::probe(launcher).unwrap();
+        assert_eq!(found.executable(), git.executable());
+        assert_eq!(found.version(), git.version());
+    }
+
+    #[test]
+    fn the_safe_directory_value_is_git_s_own() {
+        let error = |line: &str| GitError::DubiousOwnership {
+            cwd: PathBuf::from("repo"),
+            stderr: format!(
+                "fatal: detected dubious ownership in repository at 'x'\nTo add an exception for this directory, call:\n\n\t{line}"
+            ),
+        };
+        let value = |line: &str| error(line).safe_directory();
+        let command = "git config --global --add safe.directory";
+        assert_eq!(
+            value(&format!("{command} C:/work/repo")).as_deref(),
+            Some("C:/work/repo")
+        );
+        assert_eq!(
+            value(&format!("{command} '%(prefix)///server/share/it'\\''s'")).as_deref(),
+            Some("%(prefix)///server/share/it's")
+        );
+        assert_eq!(value(&format!("{command} '*'")), None);
+        assert_eq!(value("something else"), None);
+        assert_eq!(GitError::NotFound.safe_directory(), None);
     }
 
     #[test]
@@ -1000,17 +1151,21 @@ mod tests {
         assert_eq!(status, git.status(root).unwrap());
         assert!(status.branch.upstream.is_none());
 
+        let older = GitVersion {
+            major: 2,
+            minor: 44,
+        };
         let older_git = Git {
-            version: MINIMUM,
+            version: older,
             ..git
         };
         // Exercise the compatibility gate with the installed executable and
-        // the minimum supported version as the cached version.
+        // an older version as the cached version.
         assert!(older_git.status_with_remote(root).unwrap().1);
         fs::write(&include, "[remote \"Dotted.Name\"]\n\tpromisor = true\n").unwrap();
         assert!(matches!(
             older_git.status_with_remote(root),
-            Err(GitError::PartialCloneRequiresNewerGit { version: MINIMUM })
+            Err(GitError::PartialCloneRequiresNewerGit { version }) if version == older
         ));
     }
 

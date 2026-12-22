@@ -3,6 +3,14 @@
 
 use std::io;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static STARTED: AtomicU64 = AtomicU64::new(0);
+
+/// Git processes started since launch, for diagnostics and idle checks.
+pub fn started_processes() -> u64 {
+    STARTED.load(Ordering::Relaxed)
+}
 
 pub(super) struct Process {
     pub(super) child: Child,
@@ -55,6 +63,7 @@ fn spawn_with_mode(
     stdin: Stdio,
     mode: Mode,
 ) -> Result<Process, (&'static str, io::Error)> {
+    STARTED.fetch_add(1, Ordering::Relaxed);
     command
         .stdin(stdin)
         .stdout(Stdio::piped())
