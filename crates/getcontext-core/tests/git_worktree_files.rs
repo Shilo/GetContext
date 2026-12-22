@@ -731,3 +731,128 @@ fn files_behind_a_filter_come_back_converted() {
     assert_eq!(fixture.git.apply_stash(&fixture.state(), &oid), Ok(false));
     assert_eq!(fixture.read("a.big"), "shown two\n");
 }
+
+#[test]
+fn setting_aside_refuses_what_a_file_and_a_folder_in_its_place_would_lose() {
+    let excluded = |fixture: &Fixture| {
+        fixture.write(".git/info/exclude", "*.env\n/conf\n");
+    };
+    let refused = |fixture: &Fixture, name: &str| {
+        let status = fixture.status();
+        let message = refusal(fixture.git.stash_changes(&fixture.state(), None));
+        assert!(message.contains(name), "{message}");
+        assert_eq!(fixture.status(), status);
+        assert_eq!(fixture.run(&["stash", "list"]), "");
+    };
+
+    // A file became a folder with an ignored file or a repository in it.
+    let fixture = Fixture::with(&[("config", "old\n")]);
+    excluded(&fixture);
+    fs::remove_file(fixture.path("config")).unwrap();
+    fixture.write("config/secret.env", "mine\n");
+    refused(&fixture, "config took the place of config");
+    assert_eq!(fixture.read("config/secret.env"), "mine\n");
+    fs::remove_file(fixture.path("config/secret.env")).unwrap();
+    fixture.run(&["init", "-q", "config"]);
+    fixture.write("config/work.txt", "work\n");
+    refused(&fixture, "config took the place of config");
+    assert_eq!(fixture.read("config/work.txt"), "work\n");
+
+    // A folder became an ignored file.
+    let fixture = Fixture::with(&[("conf/a.txt", "a\n")]);
+    excluded(&fixture);
+    fs::remove_dir_all(fixture.path("conf")).unwrap();
+    fixture.write("conf", "mine\n");
+    refused(&fixture, "conf took the place of conf/a.txt");
+    assert_eq!(fixture.read("conf"), "mine\n");
+}
+
+#[test]
+fn what_can_be_set_aside_can_be_restored() {
+    // A new file under the old name of a tracked one would never fit again.
+    let fixture = Fixture::with(&[("a.txt", "one\n"), ("b.txt", "one\n")]);
+    fixture.run(&["rm", "-q", "--cached", "a.txt"]);
+    fixture.write("a.txt", "mine\n");
+    let message = refusal(fixture.git.stash_changes(&fixture.state(), None));
+    assert!(message.contains("a.txt"), "{message}");
+    assert_eq!(fixture.read("a.txt"), "mine\n");
+
+    // An ignored one is not touched at all.
+    fixture.write(".git/info/exclude", "a.txt\n");
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
+    assert_eq!(fixture.read("a.txt"), "mine\n");
+    assert_eq!(fixture.status(), "D  a.txt");
+
+    // Plain deletions and renames still work.
+    let fixture = Fixture::with(&[("a.txt", "one\n"), ("dir/b.txt", "two\n")]);
+    fixture.run(&["mv", "a.txt", "c.txt"]);
+    fs::remove_dir_all(fixture.path("dir")).unwrap();
+    let status = fixture.status();
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.status(), "");
+    fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
+    assert_eq!(fixture.status(), status);
+}
+
+#[test]
+fn setting_aside_keeps_edits_that_git_was_told_to_overlook() {
+    let fixture = Fixture::with(&[("local.json", "shared\n"), ("b.txt", "b\n")]);
+    fixture.run(&["update-index", "--assume-unchanged", "local.json"]);
+    fixture.write("b.txt", "changed\n");
+    // Without an edit the flag does not matter.
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
+    fixture.write("local.json", "mine\n");
+    let message = refusal(fixture.git.stash_changes(&fixture.state(), None));
+    assert!(
+        message.contains("local.json") && message.contains("--no-assume-unchanged"),
+        "{message}"
+    );
+    assert_eq!(fixture.read("local.json"), "mine\n");
+    assert_eq!(fixture.read("b.txt"), "changed\n");
+}
+
+#[test]
+fn setting_aside_never_empties_a_folder_behind_a_link() {
+    let fixture = Fixture::with(&[("a.txt", "a\n")]);
+    let outside = fixture.sandbox.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("work.txt"), "work\n").unwrap();
+    fixture.junction("link", &outside);
+    let message = refusal(fixture.git.stash_changes(&fixture.state(), None));
+    assert!(message.contains("link"), "{message}");
+    assert_eq!(
+        fs::read_to_string(outside.join("work.txt")).unwrap(),
+        "work\n"
+    );
+    assert!(
+        fs::symlink_metadata(fixture.path("link"))
+            .unwrap()
+            .is_symlink()
+    );
+}
+
+#[test]
+fn an_open_file_stops_a_restore_before_it_starts() {
+    let fixture = Fixture::with(&[("a.txt", "1\n"), ("m.txt", "1\n"), ("z.txt", "1\n")]);
+    for path in ["a.txt", "m.txt", "z.txt", "new.txt"] {
+        fixture.write(path, "mine\n");
+    }
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(fixture.path("m.txt"))
+        .unwrap();
+    let error = fixture
+        .git
+        .apply_stash(&fixture.state(), &oid)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("has m.txt open"), "{error}");
+    assert_eq!(fixture.status(), "");
+    drop(held);
+    fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
+    assert_eq!(fixture.read("new.txt"), "mine\n");
+}
