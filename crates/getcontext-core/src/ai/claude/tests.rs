@@ -575,6 +575,28 @@ fn runner_cancels_job_and_descendant() {
 }
 
 #[test]
+fn a_stopped_run_leaves_no_folder_behind() {
+    let sandbox = Sandbox::new(None, "getcontext-ai-test-").unwrap();
+    let folders = [&sandbox.cwd, &sandbox.scratch].map(|folder| folder.path().to_owned());
+    let cancelled = AtomicBool::new(false);
+    let deadline = budget(&cancelled, 3000);
+    thread::scope(|threads| {
+        let run = threads.spawn(|| {
+            let command = fixture(&folders[0], "parent");
+            let result = runner::run(command, b"", &deadline, runner::OUTPUT_LIMIT);
+            drop(sandbox);
+            result.map(|_| ())
+        });
+        while !folders[0].join("descendant-started").exists() && !run.is_finished() {
+            thread::sleep(Duration::from_millis(10));
+        }
+        cancelled.store(true, Ordering::Release);
+        assert_eq!(run.join().unwrap(), Err(Cancelled));
+    });
+    assert!(folders.iter().all(|folder| !folder.exists()));
+}
+
+#[test]
 fn git_detection_matches_git_and_ignores_an_empty_dot_git() {
     let temp = tempfile::tempdir().unwrap();
     let root = local_canonical(temp.path()).unwrap();
