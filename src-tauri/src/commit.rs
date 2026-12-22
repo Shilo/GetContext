@@ -1,66 +1,189 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use getcontext_core::ai::MAX_DIFF_BYTES;
 use getcontext_core::git::commit::{
-    CommitBlob, CommitChange, CommitError, CommitResult, CommitSelection, CommitSnapshot,
-    CommitSource, OwnedCommit,
+    CommitError, CommitPreview, CommitResult, CommitSelection, CommitSource, CommitStep,
+    CommitWatch, FileProblem, Identity, OwnedCommit, PatchContent, UndoneCommit,
 };
-use getcontext_core::git::sync::try_lock_repo_write;
-use getcontext_core::git::{Git, LocalDiff, ReviewChangeKind, ReviewIdentity, ReviewIdentitySide};
+use getcontext_core::git::sync::{SyncError, try_lock_repo_write};
+use getcontext_core::git::{Git, LocalDiff};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, ipc::Response};
+use tauri::{AppHandle, Manager, ipc::Channel, ipc::Response};
 
 use super::catalog::for_checkout;
 use super::review::{binary_response, blocking, string_error};
 
-const COMMIT_REVIEW_DRIFT: &str =
-    "The selected versions changed. Refresh Changes and review the commit again.";
-const MAX_REVIEW_BYTES: usize = 2 * 1024 * 1024;
+/// How long a preparation can wait for the click.
+const PREPARED_FOR: Duration = Duration::from_secs(600);
+const MAX_FILES: usize = 10_000;
 
+/// Per checkout: the preparation on screen, the last commit the app made, and
+/// the commit running now. Work in one folder never expires another's.
 #[derive(Default)]
 pub struct Commits {
-    current: Mutex<Option<Pending>>,
-    receipt: Mutex<Option<Receipt>>,
     sequence: AtomicU64,
+    newest: Mutex<HashMap<String, (u64, Arc<AtomicBool>)>>,
+    prepared: Mutex<HashMap<String, Prepared>>,
+    receipts: Mutex<HashMap<String, OwnedCommit>>,
+    running: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
-struct Pending {
+struct Prepared {
     id: u64,
-    checkout_id: String,
     created: Instant,
-    snapshot: CommitSnapshot,
-    /// The reviewed patch, for drafting a message from exactly what is committed.
-    patch: Vec<u8>,
+    preview: Arc<CommitPreview>,
+    /// What a message writer gets: only the files in this commit.
+    draft: Arc<str>,
 }
 
-struct Receipt {
+impl Commits {
+    /// Starts a preparation and ends the one it replaces.
+    fn begin(&self, checkout_id: &str) -> (u64, Arc<AtomicBool>) {
+        let id = self.sequence.fetch_add(1, Ordering::Relaxed) + 1;
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut newest = held(&self.newest);
+        // Requests can arrive out of order; the newest number wins.
+        match newest.get(checkout_id) {
+            Some((other, _)) if *other > id => stop.store(true, Ordering::Release),
+            _ => {
+                if let Some((_, old)) =
+                    newest.insert(checkout_id.to_owned(), (id, Arc::clone(&stop)))
+                {
+                    old.store(true, Ordering::Release);
+                }
+            }
+        }
+        (id, stop)
+    }
+
+    /// Keeps a finished preparation, unless a newer one has started.
+    fn keep(&self, checkout_id: &str, id: u64, preview: CommitPreview, draft: String) -> bool {
+        let newest = held(&self.newest);
+        if newest
+            .get(checkout_id)
+            .is_none_or(|(newest, _)| *newest != id)
+        {
+            return false;
+        }
+        let mut prepared = held(&self.prepared);
+        prepared.retain(|_, other| other.created.elapsed() < PREPARED_FOR);
+        prepared.insert(
+            checkout_id.to_owned(),
+            Prepared {
+                id,
+                created: Instant::now(),
+                preview: Arc::new(preview),
+                draft: draft.into(),
+            },
+        );
+        true
+    }
+
+    fn current<T>(
+        &self,
+        checkout_id: &str,
+        confirmation: u64,
+        read: impl FnOnce(&Prepared) -> T,
+    ) -> Option<T> {
+        let newest = held(&self.newest);
+        if newest.get(checkout_id)?.0 != confirmation {
+            return None;
+        }
+        held(&self.prepared)
+            .get(checkout_id)
+            .filter(|prepared| {
+                prepared.id == confirmation && prepared.created.elapsed() < PREPARED_FOR
+            })
+            .map(read)
+    }
+
+    /// Marks the checkout's commit as running until the guard is dropped.
+    fn run(&self, checkout_id: &str) -> Running<'_> {
+        let stop = Arc::new(AtomicBool::new(false));
+        held(&self.running).insert(checkout_id.to_owned(), Arc::clone(&stop));
+        Running {
+            commits: self,
+            checkout_id: checkout_id.to_owned(),
+            stop,
+        }
+    }
+}
+
+struct Running<'a> {
+    commits: &'a Commits,
     checkout_id: String,
-    owned: OwnedCommit,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        held(&self.commits.running).remove(&self.checkout_id);
+    }
+}
+
+fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// A hook can run for minutes, so commits only look the checkout up in a Git
+/// slot and leave the slot to the pages.
+struct Place {
+    git: Git,
+    root: PathBuf,
+    common_dir: PathBuf,
+}
+
+fn place(app: &AppHandle, checkout_id: &str) -> Result<Place, String> {
+    for_checkout(app, checkout_id, |git, checkout| {
+        Ok(Place {
+            git: git.clone(),
+            root: checkout.root.clone(),
+            common_dir: checkout.common_dir.clone(),
+        })
+    })
+}
+
+fn write_error(error: SyncError) -> String {
+    match error {
+        SyncError::AppWriteInProgress => {
+            "GetContext is still working in this repository. Try again in a moment.".into()
+        }
+        error => error.to_string(),
+    }
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct SelectedFile {
+    path: Vec<u8>,
+    staged: bool,
+}
+
+/// A prepared commit, followed by the text of its patches. When some files
+/// can't be committed there is no `id`, only the `problems`.
+#[derive(Serialize, Default)]
+struct PreviewResponse {
+    id: Option<u64>,
+    files: Vec<ReviewedFile>,
+    unchanged: Vec<Vec<u8>>,
+    problems: Vec<FileProblem>,
+    message: Option<String>,
+    identity: Option<Identity>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewedFile {
     path: Vec<u8>,
     old_path: Option<Vec<u8>>,
     staged: bool,
-    has_staged: bool,
-    untracked: bool,
-}
-
-#[derive(Serialize)]
-struct CommitPreview {
-    id: u64,
-    files: Vec<ReviewedFile>,
-}
-
-#[derive(Serialize)]
-struct ReviewedFile {
-    path: Vec<u8>,
-    staged: bool,
+    content: &'static str,
+    size: Option<u64>,
     patches: Vec<ReviewedPatch>,
 }
 
@@ -70,6 +193,54 @@ struct ReviewedPatch {
     size: usize,
 }
 
+fn describe(id: u64, preview: &CommitPreview) -> (PreviewResponse, Vec<u8>) {
+    let mut bytes = Vec::new();
+    let files = preview
+        .files
+        .iter()
+        .map(|file| {
+            let (content, patches) = match &file.content {
+                PatchContent::Text(text) => {
+                    bytes.extend_from_slice(text.as_bytes());
+                    let patch = ReviewedPatch {
+                        source: file.source,
+                        size: text.len(),
+                    };
+                    ("text", vec![patch])
+                }
+                PatchContent::Binary => ("binary", Vec::new()),
+                PatchContent::TooLarge => ("tooLarge", Vec::new()),
+                PatchContent::NotUtf8 => ("notUtf8", Vec::new()),
+            };
+            ReviewedFile {
+                path: file.path.clone(),
+                old_path: file.old_path.clone(),
+                staged: file.source == LocalDiff::Staged,
+                content,
+                size: file.after_size.or(file.before_size),
+                patches,
+            }
+        })
+        .collect();
+    let response = PreviewResponse {
+        id: Some(id),
+        files,
+        unchanged: preview.unchanged.clone(),
+        problems: Vec::new(),
+        message: preview.message.clone(),
+        identity: preview.missing_identity.clone(),
+    };
+    (response, bytes)
+}
+
+fn draft_input(git: &Git, preview: &CommitPreview) -> String {
+    // The style examples are a help, not a condition.
+    let subjects = preview.snapshot.recent_subjects(git).unwrap_or_default();
+    preview.draft_input(&subjects, MAX_DIFF_BYTES)
+}
+
+const REPLACED: &str = "The file selection has changed. Prepare the commit again.";
+
 #[tauri::command]
 pub async fn prepare_commit(
     app: AppHandle,
@@ -78,219 +249,63 @@ pub async fn prepare_commit(
     expected_head: Option<String>,
     expected_branch: String,
 ) -> Result<Response, String> {
-    let id = app
-        .state::<Commits>()
-        .sequence
-        .fetch_add(1, Ordering::Relaxed)
-        + 1;
+    let (id, stop) = app.state::<Commits>().begin(&checkout_id);
     blocking(move || {
-        for_checkout(&app, &checkout_id, |git, checkout| {
-            if files.is_empty() || files.len() > 10_000 {
-                return Err("Select files to commit.".into());
+        if files.is_empty() || files.len() > MAX_FILES {
+            return Err("Select files to commit.".into());
+        }
+        let selected: Vec<_> = files
+            .into_iter()
+            .map(|file| CommitSelection {
+                path: file.path,
+                source: if file.staged {
+                    CommitSource::Staged
+                } else {
+                    CommitSource::Worktree
+                },
+            })
+            .collect();
+        let Place { git, root, .. } = place(&app, &checkout_id)?;
+        let preview = match git.prepare_commit(&root, &selected, &stop) {
+            Ok(preview) => preview,
+            Err(_) if stop.load(Ordering::Acquire) => return Err(REPLACED.into()),
+            Err(CommitError::Files { problems }) => {
+                let response = PreviewResponse {
+                    problems,
+                    ..PreviewResponse::default()
+                };
+                return binary_response(&response, Vec::new());
             }
-            let selected: Vec<_> = files
-                .iter()
-                .map(|file| CommitSelection {
-                    path: file.path.clone(),
-                    source: if file.staged {
-                        CommitSource::Staged
-                    } else {
-                        CommitSource::Worktree
-                    },
-                })
-                .collect();
-            let snapshot = git
-                .preview_commit(&checkout.root, &selected)
-                .map_err(string_error)?;
-            if snapshot.head_oid() != expected_head.as_deref()
-                || snapshot.branch_ref().strip_prefix("refs/heads/") != Some(&expected_branch)
-            {
-                return Err("The checkout changed. Refresh the review before committing.".into());
-            }
-            let state = app.state::<Commits>();
-            let (files, bytes) = review_snapshot(git, &checkout.root, &snapshot, files, || {
-                id == state.sequence.load(Ordering::Relaxed)
-            })?;
-            let patch = bytes.clone();
-            let response = binary_response(&CommitPreview { id, files }, bytes)?;
-            let mut current = state
-                .current
-                .lock()
-                .map_err(|_| "Commit state is unavailable")?;
-            if id != state.sequence.load(Ordering::Relaxed) {
-                return Err("The file selection has changed. Prepare the commit again.".into());
-            }
-            *current = Some(Pending {
-                id,
-                checkout_id: checkout_id.clone(),
-                created: Instant::now(),
-                snapshot,
-                patch,
-            });
-            Ok(response)
-        })
+            Err(error) => return Err(string_error(error)),
+        };
+        if preview.snapshot.head_oid() != expected_head.as_deref()
+            || preview.snapshot.branch_ref().strip_prefix("refs/heads/") != Some(&expected_branch)
+        {
+            return Err("The checkout changed. Refresh the review before committing.".into());
+        }
+        let (response, bytes) = describe(id, &preview);
+        let draft = draft_input(&git, &preview);
+        if !app
+            .state::<Commits>()
+            .keep(&checkout_id, id, preview, draft)
+        {
+            return Err(REPLACED.into());
+        }
+        binary_response(&response, bytes)
     })
     .await
 }
 
-/// The patch of a prepared commit that is still current.
+/// What a message writer gets for a prepared commit that is still current.
 pub(super) fn pending_patch(
     app: &AppHandle,
     checkout_id: &str,
     confirmation: u64,
 ) -> Option<Vec<u8>> {
-    let state = app.state::<Commits>();
-    let current = state.current.lock().ok()?;
-    current
-        .as_ref()
-        .filter(|pending| {
-            pending.id == confirmation
-                && confirmation == state.sequence.load(Ordering::Relaxed)
-                && pending.checkout_id == checkout_id
-                && pending.created.elapsed() < Duration::from_secs(600)
+    app.state::<Commits>()
+        .current(checkout_id, confirmation, |prepared| {
+            prepared.draft.as_bytes().to_vec()
         })
-        .map(|pending| pending.patch.clone())
-}
-
-fn review_snapshot(
-    git: &Git,
-    root: &Path,
-    snapshot: &CommitSnapshot,
-    files: Vec<SelectedFile>,
-    current: impl Fn() -> bool,
-) -> Result<(Vec<ReviewedFile>, Vec<u8>), String> {
-    let mut bytes = Vec::new();
-    let mut covered = BTreeSet::new();
-    let mut proven = BTreeMap::new();
-    let mut reviewed = Vec::with_capacity(files.len());
-    let started = Instant::now();
-    for file in files {
-        if !current() {
-            return Err("The file selection has changed. Prepare the commit again.".into());
-        }
-        if started.elapsed() >= Duration::from_secs(20) {
-            return Err("Commit review took too long. Select fewer files and try again.".into());
-        }
-        // Compare the chosen version directly with HEAD. With both staged
-        // and unstaged changes, two sequential diffs could expose discarded
-        // index content to the message writer.
-        let source = if file.staged {
-            LocalDiff::Staged
-        } else if file.untracked {
-            LocalDiff::Untracked
-        } else {
-            LocalDiff::Unstaged
-        };
-        let old_path = file.old_path.as_deref();
-        let patch = if !file.staged && file.has_staged {
-            git.base_patch(root, snapshot.head_oid(), &file.path, old_path)
-        } else {
-            git.local_patch(root, source, &file.path, old_path)
-        }
-        .map_err(string_error)?;
-        let mut transitions = BTreeMap::new();
-        if patch.metadata.too_large || patch.bytes.len() > MAX_REVIEW_BYTES - bytes.len() {
-            return Err("The selected changes exceed the commit review limit. Select fewer or smaller files.".into());
-        }
-        if patch.metadata.binary || patch.bytes.is_empty() {
-            return Err(format!(
-                "The app cannot review the contents of {} for this commit.",
-                String::from_utf8_lossy(&file.path)
-            ));
-        }
-        let identity = patch.metadata.review_identity.ok_or(COMMIT_REVIEW_DRIFT)?;
-        if identity.path != file.path || identity.old_path.as_deref() != old_path {
-            return Err(COMMIT_REVIEW_DRIFT.into());
-        }
-        join_patch(&mut transitions, identity)?;
-        std::str::from_utf8(&patch.bytes).map_err(|_| {
-            format!(
-                "The patch for {} is not UTF-8 and cannot be reviewed here.",
-                String::from_utf8_lossy(&file.path)
-            )
-        })?;
-        let patches = vec![ReviewedPatch {
-            source,
-            size: patch.bytes.len(),
-        }];
-        bytes.extend(patch.bytes);
-        if !transitions
-            .values()
-            .any(|change| change.before != change.after)
-        {
-            return Err(
-                "A selected version has no change from HEAD. Remove it from the selection.".into(),
-            );
-        }
-        for (path, change) in transitions {
-            if !covered.insert(path.clone()) {
-                return Err(COMMIT_REVIEW_DRIFT.into());
-            }
-            if change.before != change.after {
-                proven.insert(path, change);
-            }
-        }
-        reviewed.push(ReviewedFile {
-            path: file.path,
-            staged: file.staged,
-            patches,
-        });
-    }
-    if !proven.values().eq(snapshot.changes())
-        || git
-            .preview_commit(root, snapshot.selection())
-            .map_err(string_error)?
-            != *snapshot
-    {
-        return Err(COMMIT_REVIEW_DRIFT.into());
-    }
-    Ok((reviewed, bytes))
-}
-
-// Prove the exact before and after blobs, including both sides of a rename.
-fn join_patch(
-    transitions: &mut BTreeMap<Vec<u8>, CommitChange>,
-    identity: ReviewIdentity,
-) -> Result<(), String> {
-    let blob = |side: ReviewIdentitySide| CommitBlob {
-        oid: side.oid,
-        mode: side.mode,
-    };
-    let before = identity.before.map(blob);
-    let after = identity.after.map(blob);
-    if identity.kind == ReviewChangeKind::Renamed {
-        let old_path = identity.old_path.ok_or(COMMIT_REVIEW_DRIFT)?;
-        join_change(transitions, old_path, before, None)?;
-        join_change(transitions, identity.path, None, after)
-    } else if identity.old_path.is_some() {
-        Err(COMMIT_REVIEW_DRIFT.into())
-    } else {
-        join_change(transitions, identity.path, before, after)
-    }
-}
-
-fn join_change(
-    transitions: &mut BTreeMap<Vec<u8>, CommitChange>,
-    path: Vec<u8>,
-    before: Option<CommitBlob>,
-    after: Option<CommitBlob>,
-) -> Result<(), String> {
-    if let Some(change) = transitions.get_mut(&path) {
-        if change.after != before {
-            return Err(COMMIT_REVIEW_DRIFT.into());
-        }
-        change.after = after;
-    } else {
-        transitions.insert(
-            path.clone(),
-            CommitChange {
-                path,
-                before,
-                after,
-            },
-        );
-    }
-    Ok(())
 }
 
 #[derive(Serialize)]
@@ -302,12 +317,27 @@ pub struct CommitReceipt {
     hook_warnings: Vec<String>,
 }
 
+/// How a confirmed commit ended. `hookChanged` is followed by the patches of
+/// its preview.
 #[derive(Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
-pub enum CommitOutcome {
-    Complete { receipt: CommitReceipt },
-    IndexNeedsReview { oid: String },
-    PublicationUncertain { oid: String },
+enum CommitOutcome {
+    Complete {
+        receipt: CommitReceipt,
+    },
+    HookChanged {
+        reason: String,
+        output: String,
+        paths: Vec<Vec<u8>>,
+        /// The version the hook staged. Without it, the files changed on disk.
+        preview: Option<PreviewResponse>,
+    },
+    IndexNeedsReview {
+        oid: String,
+    },
+    PublicationUncertain {
+        oid: String,
+    },
 }
 
 fn receipt_from(result: CommitResult) -> (CommitReceipt, OwnedCommit) {
@@ -336,48 +366,88 @@ pub async fn confirm_commit(
     checkout_id: String,
     confirmation: u64,
     message: String,
-) -> Result<CommitOutcome, String> {
+    progress: Channel<CommitStep>,
+) -> Result<Response, String> {
     blocking(move || {
-        for_checkout(&app, &checkout_id, |git, checkout| {
-            let state = app.state::<Commits>();
-            let pending = {
-                let mut current = state
-                    .current
-                    .lock()
-                    .map_err(|_| "Commit state is unavailable")?;
-                if !current.as_ref().is_some_and(|pending| {
-                    pending.id == confirmation
-                        && confirmation == state.sequence.load(Ordering::Relaxed)
-                        && pending.checkout_id == checkout_id
-                        && pending.created.elapsed() < Duration::from_secs(600)
-                }) {
-                    return Err("This selection expired. Prepare the commit again.".into());
+        let state = app.state::<Commits>();
+        let preview = state
+            .current(&checkout_id, confirmation, |prepared| {
+                Arc::clone(&prepared.preview)
+            })
+            .ok_or("This selection expired. Prepare the commit again.")?;
+        let place = place(&app, &checkout_id)?;
+        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
+        // One click makes one commit, however it ends.
+        held(&state.prepared).remove(&checkout_id);
+        let running = state.run(&checkout_id);
+        let watch = CommitWatch {
+            stop: &running.stop,
+            step: &|step| {
+                let _ = progress.send(step);
+            },
+        };
+        let applied = place
+            .git
+            .apply_commit_watched(&preview.snapshot, &message, &watch);
+        let outcome = match applied {
+            Ok(result) => {
+                let (receipt, owned) = receipt_from(result);
+                held(&state.receipts).insert(checkout_id.clone(), owned);
+                CommitOutcome::Complete { receipt }
+            }
+            Err(CommitError::HookChanged {
+                hook,
+                output,
+                changed,
+                formatted,
+            }) => {
+                let reason = CommitError::HookChanged {
+                    hook,
+                    output: String::new(),
+                    changed: changed.clone(),
+                    formatted: None,
                 }
-                current.take().expect("Commit preparation was checked")
-            };
-            let _write = try_lock_repo_write(&checkout.common_dir).map_err(string_error)?;
-            let result = match git.apply_commit(&pending.snapshot, &message) {
-                Ok(result) => result,
-                Err(CommitError::IndexAfterCommit { oid, .. }) => {
-                    return Ok(CommitOutcome::IndexNeedsReview { oid });
-                }
-                Err(CommitError::PublicationUncertain { oid, .. }) => {
-                    return Ok(CommitOutcome::PublicationUncertain { oid });
-                }
-                Err(error) => return Err(string_error(error)),
-            };
-            let (receipt, owned) = receipt_from(result);
-            *state
-                .receipt
-                .lock()
-                .map_err(|_| "Commit state is unavailable")? = Some(Receipt {
-                checkout_id: checkout_id.clone(),
-                owned,
-            });
-            Ok(CommitOutcome::Complete { receipt })
-        })
+                .to_string();
+                let formatted = formatted
+                    .and_then(|snapshot| place.git.preview_formatted(*snapshot).ok())
+                    .and_then(|preview| {
+                        let (id, _) = state.begin(&checkout_id);
+                        let described = describe(id, &preview);
+                        let draft = draft_input(&place.git, &preview);
+                        state
+                            .keep(&checkout_id, id, preview, draft)
+                            .then_some(described)
+                    });
+                let (preview, bytes) = formatted.unzip();
+                return binary_response(
+                    &CommitOutcome::HookChanged {
+                        reason,
+                        output,
+                        paths: changed,
+                        preview,
+                    },
+                    bytes.unwrap_or_default(),
+                );
+            }
+            Err(CommitError::IndexAfterCommit { oid, .. }) => {
+                CommitOutcome::IndexNeedsReview { oid }
+            }
+            Err(CommitError::PublicationUncertain { oid, .. }) => {
+                CommitOutcome::PublicationUncertain { oid }
+            }
+            Err(error) => return Err(string_error(error)),
+        };
+        binary_response(&outcome, Vec::new())
     })
     .await
+}
+
+/// Ends the hook or signature the checkout's commit is waiting for.
+#[tauri::command]
+pub fn stop_commit(app: AppHandle, checkout_id: String) {
+    if let Some(stop) = held(&app.state::<Commits>().running).get(&checkout_id) {
+        stop.store(true, Ordering::Release);
+    }
 }
 
 #[tauri::command]
@@ -386,34 +456,91 @@ pub async fn rewrite_app_commit(
     checkout_id: String,
     oid: String,
     message: Option<String>,
+    progress: Channel<CommitStep>,
 ) -> Result<Option<CommitReceipt>, String> {
     blocking(move || {
-        for_checkout(&app, &checkout_id, |git, checkout| {
-            let state = app.state::<Commits>();
-            let _write = try_lock_repo_write(&checkout.common_dir).map_err(string_error)?;
-            let mut receipt = state
-                .receipt
-                .lock()
-                .map_err(|_| "Commit state is unavailable")?;
-            let Some(current) = receipt
-                .as_mut()
-                .filter(|current| current.checkout_id == checkout_id && current.owned.oid() == oid)
-            else {
-                return Err("This commit is no longer available to edit or undo.".into());
-            };
-            if let Some(message) = message {
-                let amended = git
-                    .amend_commit_message(&current.owned, &message)
-                    .map_err(string_error)?;
-                let (result, owned) = receipt_from(amended);
-                current.owned = owned;
-                Ok(Some(result))
-            } else {
-                git.undo_commit(&current.owned).map_err(string_error)?;
-                receipt.take();
-                Ok(None)
+        let state = app.state::<Commits>();
+        let place = place(&app, &checkout_id)?;
+        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
+        // Taken out while hooks run, and put back if nothing changed.
+        let owned = {
+            let mut receipts = held(&state.receipts);
+            match receipts.remove(&checkout_id) {
+                Some(owned) if owned.oid() == oid => owned,
+                other => {
+                    if let Some(other) = other {
+                        receipts.insert(checkout_id.clone(), other);
+                    }
+                    return Err("This commit is no longer available to edit or undo.".into());
+                }
             }
-        })
+        };
+        let running = state.run(&checkout_id);
+        let watch = CommitWatch {
+            stop: &running.stop,
+            step: &|step| {
+                let _ = progress.send(step);
+            },
+        };
+        let result = match &message {
+            Some(message) => place
+                .git
+                .amend_commit_message_watched(&owned, message, &watch)
+                .map(Some),
+            None => place.git.undo_commit(&owned).map(|()| None),
+        };
+        match result {
+            Ok(Some(amended)) => {
+                let (receipt, owned) = receipt_from(amended);
+                held(&state.receipts).insert(checkout_id, owned);
+                Ok(Some(receipt))
+            }
+            Ok(None) => Ok(None),
+            Err(error) => {
+                held(&state.receipts).insert(checkout_id, owned);
+                Err(string_error(error))
+            }
+        }
+    })
+    .await
+}
+
+/// Takes back the newest commit, whoever made it, if it is only on this PC.
+/// Returns its message for the commit form.
+#[tauri::command]
+pub async fn undo_last_commit(
+    app: AppHandle,
+    checkout_id: String,
+    expected_head: String,
+) -> Result<UndoneCommit, String> {
+    blocking(move || {
+        let place = place(&app, &checkout_id)?;
+        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
+        let undone = place
+            .git
+            .undo_last_commit(&place.root, &expected_head)
+            .map_err(string_error)?;
+        held(&app.state::<Commits>().receipts).remove(&checkout_id);
+        Ok(undone)
+    })
+    .await
+}
+
+/// Saves the commit author in this repository's own Git config.
+#[tauri::command]
+pub async fn set_commit_identity(
+    app: AppHandle,
+    checkout_id: String,
+    name: String,
+    email: String,
+) -> Result<(), String> {
+    blocking(move || {
+        let place = place(&app, &checkout_id)?;
+        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
+        place
+            .git
+            .set_commit_identity(&place.root, &name, &email)
+            .map_err(string_error)
     })
     .await
 }
@@ -421,7 +548,6 @@ pub async fn rewrite_app_commit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use getcontext_core::git::commit::CommitError;
     use std::fs;
     use std::process::Command;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -487,59 +613,69 @@ mod tests {
         let objects = run(&["count-objects"]);
         let head = run(&["rev-parse", "HEAD"]);
 
-        let prepare = |source| {
-            git.preview_commit(
-                root,
-                &[CommitSelection {
-                    path: path.clone(),
-                    source,
-                }],
-            )
-            .unwrap()
-        };
-        let review = |snapshot, staged| {
-            let file = SelectedFile {
+        let review = |source| {
+            let selection = [CommitSelection {
                 path: path.clone(),
-                old_path: None,
-                staged,
-                has_staged: true,
-                untracked: false,
-            };
-            let (files, bytes) =
-                review_snapshot(&git, root, snapshot, vec![file], || true).unwrap();
-            (
-                files.into_iter().next().unwrap().patches,
-                String::from_utf8(bytes).unwrap(),
-            )
+                source,
+            }];
+            let preview = git
+                .prepare_commit(root, &selection, &AtomicBool::new(false))
+                .unwrap();
+            let (response, bytes) = describe(1, &preview);
+            assert_eq!(response.files.len(), 1);
+            let patches = response.files.into_iter().next().unwrap().patches;
+            (preview, patches, String::from_utf8(bytes).unwrap())
         };
 
-        let staged_snapshot = prepare(CommitSource::Staged);
-        let (patches, text) = review(&staged_snapshot, true);
+        let (_, patches, text) = review(CommitSource::Staged);
         assert_eq!(patches.len(), 1);
         assert!(text.contains("+staged version"));
         assert!(!text.contains("current working version"));
 
-        let worktree_snapshot = prepare(CommitSource::Worktree);
-        let (patches, text) = review(&worktree_snapshot, false);
+        let (worktree, patches, text) = review(CommitSource::Worktree);
         assert_eq!(
             patches.iter().map(|patch| patch.source).collect::<Vec<_>>(),
             [LocalDiff::Unstaged]
         );
         assert!(text.contains("+current working version"));
         assert!(text.contains("-baseline"));
-        assert!(
-            !text.contains("staged version"),
-            "draft exposed the intermediate index"
-        );
+        for exposed in [&text, &draft_input(&git, &worktree)] {
+            assert!(
+                !exposed.contains("staged version"),
+                "draft exposed the intermediate index"
+            );
+        }
         assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
         assert_eq!(run(&["count-objects"]), objects);
         assert_eq!(run(&["rev-parse", "HEAD"]), head);
 
         fs::write(&disk, b"another version from the agent\r\n").unwrap();
         assert!(matches!(
-            git.apply_commit(&worktree_snapshot, "Commit reviewed patch"),
+            git.apply_commit(&worktree.snapshot, "Commit reviewed patch"),
             Err(CommitError::Drift)
         ));
         assert_eq!(run(&["rev-parse", "HEAD"]), head);
+    }
+
+    #[test]
+    fn each_checkout_keeps_its_own_preparation() {
+        let commits = Commits::default();
+        let (first, first_stop) = commits.begin("a");
+        let (other, other_stop) = commits.begin("b");
+        assert!(!first_stop.load(Ordering::Acquire));
+        let (second, second_stop) = commits.begin("a");
+        assert!(
+            first_stop.load(Ordering::Acquire),
+            "a newer selection ends the older one"
+        );
+        assert!(!second_stop.load(Ordering::Acquire) && !other_stop.load(Ordering::Acquire));
+        assert!(first < other && other < second);
+        assert!(commits.current("a", second, |_| ()).is_none());
+
+        let running = commits.run("a");
+        held(&commits.running)["a"].store(true, Ordering::Release);
+        assert!(running.stop.load(Ordering::Acquire));
+        drop(running);
+        assert!(held(&commits.running).is_empty());
     }
 }
