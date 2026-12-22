@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+use getcontext_core::cleanup::volume;
 use getcontext_core::git::{BranchHead, BranchOid, Git, StatusEntry};
 use getcontext_core::repositories::CheckoutIdentity;
 use getcontext_core::store::Store;
@@ -75,7 +76,9 @@ pub async fn recent_work(
         }
 
         let started = Instant::now();
-        let queue = Mutex::new(VecDeque::from(repositories));
+        let queue = Mutex::new(network_last(repositories, |key| {
+            volume::remote(Path::new(key))
+        }));
         let stopped = AtomicBool::new(false);
         let partial = AtomicBool::new(!complete);
         std::thread::scope(|scope| {
@@ -83,7 +86,7 @@ pub async fn recent_work(
                 scope.spawn(|| {
                     loop {
                         let next = queue.lock().expect("Recent work queue").pop_front();
-                        let Some((_, ids)) = next else { break };
+                        let Some(ids) = next else { break };
                         for checkout_id in ids {
                             if stopped.load(Relaxed) || started.elapsed() >= TIME_LIMIT {
                                 partial.store(true, Relaxed);
@@ -115,6 +118,22 @@ pub async fn recent_work(
         Ok(!partial.load(Relaxed) && !stopped.load(Relaxed))
     })
     .await
+}
+
+/// One entry for each repository, and one for everything on network folders.
+/// Those are slow, so a single worker reads them after the rest.
+fn network_last(
+    repositories: Vec<(String, Vec<String>)>,
+    remote: impl Fn(&str) -> bool,
+) -> VecDeque<Vec<String>> {
+    let (network, local): (Vec<_>, Vec<_>) =
+        repositories.into_iter().partition(|(key, _)| remote(key));
+    let mut queue: VecDeque<_> = local.into_iter().map(|(_, ids)| ids).collect();
+    let network: Vec<_> = network.into_iter().flat_map(|(_, ids)| ids).collect();
+    if !network.is_empty() {
+        queue.push_back(network);
+    }
+    queue
 }
 
 fn summarize(
@@ -161,7 +180,8 @@ fn summarize(
             .iter()
             .flat_map(|section| section.files())
             .filter(|file| {
-                !file.generated && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
+                !file.generated
+                    && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
             })
             .count(),
         note_count: store
@@ -210,6 +230,25 @@ mod tests {
                 let _ = fs::remove_dir_all(&self.0);
             }
         }
+    }
+
+    #[test]
+    fn slow_network_folders_never_hold_up_the_others() {
+        let row = |key: &str, ids: &[&str]| {
+            (
+                key.to_owned(),
+                ids.iter().map(|id| (*id).to_owned()).collect(),
+            )
+        };
+        let queue = network_last(
+            vec![
+                row("//nas/a", &["1", "2"]),
+                row("C:/b", &["3"]),
+                row("//nas/c", &["4"]),
+            ],
+            |key| key.starts_with("//"),
+        );
+        assert_eq!(queue, [vec!["3"], vec!["1", "2", "4"]]);
     }
 
     /// Marks as the page does: the identity and the blob that was read.

@@ -38,7 +38,7 @@ fn checked_note(path: &str, line: i64, text: &str) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn review_notes(
+pub async fn review_notes(
     store: State<'_, Mutex<Store>>,
     checkout_id: String,
 ) -> Result<Vec<ReviewNote>, String> {
@@ -48,7 +48,7 @@ pub fn review_notes(
 }
 
 #[tauri::command]
-pub fn add_review_note(
+pub async fn add_review_note(
     store: State<'_, Mutex<Store>>,
     checkout_id: String,
     path: String,
@@ -67,7 +67,7 @@ pub fn add_review_note(
 }
 
 #[tauri::command]
-pub fn remove_review_note(
+pub async fn remove_review_note(
     store: State<'_, Mutex<Store>>,
     checkout_id: String,
     id: i64,
@@ -81,7 +81,7 @@ pub fn remove_review_note(
 }
 
 #[tauri::command]
-pub fn clear_review_notes(
+pub async fn clear_review_notes(
     store: State<'_, Mutex<Store>>,
     checkout_id: String,
     ids: Vec<i64>,

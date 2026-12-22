@@ -240,7 +240,8 @@ pub async fn ai_route_info(route: String) -> Result<RouteInfo, String> {
 #[tauri::command]
 pub async fn opencode_models() -> Result<Vec<String>, String> {
     super::review::blocking(|| {
-        getcontext_core::ai::opencode_models().map_err(|_| "OpenCode didn’t list its models.".to_string())
+        getcontext_core::ai::opencode_models()
+            .map_err(|_| "OpenCode didn’t list its models.".to_string())
     })
     .await
 }
@@ -250,12 +251,14 @@ pub async fn save_ai_key(credential: Credential, key: String) -> Result<(), Stri
     super::review::blocking(move || {
         #[cfg(windows)]
         {
-            getcontext_core::ai::credentials::save(credential, key.trim()).map_err(|error| match error {
-                getcontext_core::ai::credentials::CredentialError::Invalid => {
-                    "That doesn’t look like an API key.".to_string()
-                }
-                getcontext_core::ai::credentials::CredentialError::Store => {
-                    "Windows Credential Manager didn’t save the key.".to_string()
+            getcontext_core::ai::credentials::save(credential, key.trim()).map_err(|error| {
+                match error {
+                    getcontext_core::ai::credentials::CredentialError::Invalid => {
+                        "That doesn’t look like an API key.".to_string()
+                    }
+                    getcontext_core::ai::credentials::CredentialError::Store => {
+                        "Windows Credential Manager didn’t save the key.".to_string()
+                    }
                 }
             })
         }
