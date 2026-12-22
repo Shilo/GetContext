@@ -84,6 +84,18 @@ describe('the registry', () => {
     expect(actions.get('off')).toBe(off);
   });
 
+  it('finds words in any order: the name first, then other names for it, then parts of words', () => {
+    const main = action({ id: 'git.updateFrom', label: 'Update from main', keywords: 'rebase' });
+    const review = action({ id: 'ai.review', label: 'Ask Claude to review', keywords: 'ai' });
+    const either = action({ id: 'branch.switch', label: 'Switch or create branch…', keywords: 'checkout delete' });
+    const create = action({ id: 'branch.create', label: 'Create branch…' });
+    const search = (text: string) => registry(main, review, either, create).search(text, 'en').map(({ id }) => id);
+    expect(search('create branch')).toEqual(['branch.create', 'branch.switch']);
+    expect(search('branch delete')).toEqual(['branch.switch']);
+    expect(search('ai')).toEqual(['ai.review', 'git.updateFrom']);
+    expect(search('rebase')).toEqual(['git.updateFrom']);
+  });
+
   it('forgets a source that was taken out', () => {
     const actions = new Actions();
     const remove = actions.add(() => [action()]);

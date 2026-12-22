@@ -50,12 +50,22 @@ export class Actions {
     return this.list.find((action) => action.id === id);
   }
 
-  /** The palette's list for what was typed. */
+  /**
+   * The palette's list for what was typed: every word, in any order. What is
+   * called that comes before what another client calls that, and a word's start
+   * before its middle ("ai" is not "main").
+   */
   search(query: string, locale: string): Action[] {
     const text = query.trim().toLocaleLowerCase(locale);
-    return this.list.filter((action) => action.enabled && !action.keyOnly
-      && `${action.label} ${action.keywords ?? ''}`.toLocaleLowerCase(locale).includes(text))
-      .toSorted((a, b) => rank(a) - rank(b));
+    const typed = text.split(/\s+/);
+    const found = this.list.filter((action) => action.enabled && !action.keyOnly).flatMap((action) => {
+      const label = action.label.toLocaleLowerCase(locale);
+      const all = `${label} ${(action.keywords ?? '').toLocaleLowerCase(locale)}`;
+      if (!typed.every((word) => all.includes(word))) return [];
+      const start = (where: string) => typed.every((word) => where.split(/[^\p{L}\p{N}]+/u).some((part) => part.startsWith(word)));
+      return [{ action, order: label.startsWith(text) ? 0 : start(label) ? 1 : start(all) ? 2 : 3 }];
+    });
+    return found.toSorted((a, b) => a.order - b.order || rank(a.action) - rank(b.action)).map(({ action }) => action);
   }
 
   /**

@@ -28,7 +28,7 @@
   <div class="notices" aria-live="polite" aria-atomic="false"
     onpointerenter={() => notices.hold(true)} onpointerleave={() => notices.hold(false)}
     onfocusin={() => notices.hold(true)} onfocusout={() => notices.hold(false)}>
-    {#each notices.list as notice (notice.id)}
+    {#each notices.shown(current) as notice (notice.id)}
       <div class="notice" data-tone={notice.tone}>
         <span>{notice.checkoutId && notice.checkoutId !== current
           ? t('app.elsewhere', { destination: nameOf(notice.checkoutId), message: notice.text }) : notice.text}</span>

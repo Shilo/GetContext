@@ -17,7 +17,9 @@
 
   function when(createdAt: number): string {
     const minutes = Math.max(0, Math.round((Date.now() / 1000 - createdAt) / 60));
-    const [amount, unit] = minutes < 1 ? [0, 'second'] as const : minutes < 60 ? [minutes, 'minute'] as const
+    // "Set aside now" would read as something to do.
+    if (minutes < 1) return t('aside.justNow');
+    const [amount, unit] = minutes < 60 ? [minutes, 'minute'] as const
       : minutes < 1440 ? [Math.round(minutes / 60), 'hour'] as const : [Math.round(minutes / 1440), 'day'] as const;
     return intl('RelativeTimeFormat', { numeric: 'auto' }, getLocale()).format(-amount, unit);
   }

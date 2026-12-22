@@ -95,7 +95,7 @@
     {/if}
     {#if firstRun}<button class="button" onclick={onSettings}><Settings2 /> {t('app.settings')}</button>{/if}
     {#if !target}<button class="button commands-trigger" aria-label={t('commands.label')} aria-haspopup="dialog" title={t('commands.title')} onclick={onCommands}>
-      <Search /> <span>{t('commands.label')}</span> <kbd>Ctrl K</kbd>
+      <Search /> <span>{t('commands.label')}</span> <kbd>Ctrl+K</kbd>
     </button>{/if}
   </div>
   {#if integrated}<WindowControls onError={(value) => notify(value)} />{/if}

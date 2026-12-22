@@ -153,7 +153,7 @@
         <button class="button" bind:this={browseButton} onclick={browse}>
           {#if browsing}<ArrowLeft /> {t('picker.back')}{:else}<FolderGit2 /> {t('picker.browse')}{/if}
         </button>
-        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>{t('picker.commands')} <kbd>Ctrl K</kbd></button>
+        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>{t('picker.commands')} <kbd>Ctrl+K</kbd></button>
       </div>
 
       {#if !browsing}

@@ -14,6 +14,8 @@ export interface Notice {
   action?: NoticeAction;
   /** Another thing to do next. */
   second?: NoticeAction;
+  /** Its checkout was left: it waits there, out of the way of the next one. */
+  left?: boolean;
 }
 
 /** Anything not marked a success is kept until it is dismissed, so no failure goes unseen. */
@@ -30,6 +32,8 @@ export class Notices {
     const added: Notice = { tone: 'error', ...notice, id: this.#next++ };
     // Saying the same thing twice replaces it, so a retry does not pile up copies.
     for (const old of this.list) if (old.text === added.text && old.checkoutId === added.checkoutId) this.dismiss(old.id);
+    // Good news replaces older good news about the same folder: only the last is news.
+    if (this.#passing(added) && !this.#held) for (const old of this.list) if (this.#passing(old) && old.checkoutId === added.checkoutId) this.dismiss(old.id);
     this.list = [...this.list, added];
     if (!this.#held) this.#expire(added);
     return added.id;
@@ -46,9 +50,18 @@ export class Notices {
     this.list = this.list.filter((notice) => notice.id !== id);
   }
 
-  /** Another checkout opened: what went well in the last one is no longer news. */
+  /**
+   * Another checkout opened: what went well in the last one is no longer news.
+   * An Undo waits in its own checkout, and a failure stays in sight.
+   */
   leave() {
     for (const notice of this.list) if (this.#passing(notice)) this.dismiss(notice.id);
+    this.list = this.list.map((notice) => notice.tone === 'success' && notice.checkoutId ? { ...notice, left: true } : notice);
+  }
+
+  /** What to show while a checkout is open. */
+  shown(current: string | undefined): readonly Notice[] {
+    return this.list.filter((notice) => !notice.left || notice.checkoutId === current);
   }
 
   /** A pointer or the keyboard is on the messages: none goes away under it. */

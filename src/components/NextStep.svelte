@@ -466,7 +466,8 @@
     const result = await writes.run(folder, 'pullRequest', () => client.createPullRequest(folder, head, branch, base, title, body, setUpstream, asDraft), { quiet: true });
     busy = '';
     if (!result.ok) return refuse(result.busy ? t('next.busy') : divergedText(result.error) ?? result.error);
-    if (last?.receipt) last = { ...last, pushed: true };
+    // The pull request's own message says the rest: nothing is left to do about the commit.
+    if (last?.receipt) last = { ...last, pushed: true, dismissed: true };
     if ('complete' in result.value) {
       // GitHub's page has the rest. A description too long for the link stays here to copy.
       onPullRequest();
@@ -517,13 +518,13 @@
     const free = !busy && !running;
     const commits = step.kind === 'commit' && free && updated === undefined;
     return [
-      { id: 'commit.all', label: t('commands.commitAll'), enabled: commits, run: () => void commit() },
-      { id: 'commit.push', label: t('next.commitAndPush'), enabled: commits, run: () => void commit(true) },
-      { id: 'commit.choose', label: t('next.chooseFiles'), enabled: commits, run: () => commitBox.start({ choose: true }) },
-      { id: 'git.publish', label: t('next.publishBranch'), enabled: free && Boolean(status.publish) && ['publish', 'pullRequest', 'unavailable'].includes(step.kind), run: () => void pushOnly() },
-      { id: 'git.pushStep', label: t('commands.push'), enabled: free && step.kind === 'push', run: () => void pushOnly() },
-      { id: 'pullRequest.open', label: t('next.openPullRequest'), enabled: free && step.kind === 'pullRequest', run: () => pullRequest() },
-      { id: 'pullRequest.view', label: t('commands.viewPullRequest'), enabled: step.kind === 'open',
+      { id: 'commit.all', label: t('commands.commitAll'), keywords: 'stage save', enabled: commits, run: () => void commit() },
+      { id: 'commit.push', label: t('next.commitAndPush'), keywords: 'sync', enabled: commits, run: () => void commit(true) },
+      { id: 'commit.choose', label: t('next.chooseFiles'), keywords: 'stage unstage partial', enabled: commits, run: () => commitBox.start({ choose: true }) },
+      { id: 'git.publish', label: t('next.publishBranch'), keywords: 'push sync upstream remote', enabled: free && Boolean(status.publish) && ['publish', 'pullRequest', 'unavailable'].includes(step.kind), run: () => void pushOnly() },
+      { id: 'git.pushStep', label: t('commands.push'), keywords: 'sync', enabled: free && step.kind === 'push', run: () => void pushOnly() },
+      { id: 'pullRequest.open', label: t('next.openPullRequest'), keywords: 'pr create', enabled: free && step.kind === 'pullRequest', run: () => pullRequest() },
+      { id: 'pullRequest.view', label: t('commands.viewPullRequest'), keywords: 'pr', enabled: step.kind === 'open',
         run: () => { if (step.kind === 'open') void openOnGitHub(step.pullRequest.number); } },
     ];
   });
@@ -596,7 +597,7 @@
 
 {#snippet pullRequestStep(at: Of<'pullRequest'>)}
   {@const commits = { count: at.commits, n: formatNumber(at.commits) }}
-  {#if at.unread}<span class="status warn">{t('next.notReviewed', { count: at.unread, n: formatNumber(at.unread) })}</span>{/if}
+  {#if at.unread}<span class="status warn not-reviewed">{t('next.notReviewed', { count: at.unread, n: formatNumber(at.unread) })}</span>{/if}
   <span class="go">
     <button class="go-main" disabled={Boolean(running)} onclick={() => pullRequest()}
       title={at.push
@@ -678,6 +679,7 @@
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>{t('next.chooseFiles')}</span></button>
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ versions: mixedVersions }))}><span>{t('next.writeMessageMyself')}</span></button>
         <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? t('next.checkVersionsAndPush') : t('next.commitAndPush')}</span></button>
+        {#if folderMenu}<hr class="menu-rule" />{/if}
         {@render folderMenu?.(() => menu.close())}
         {#if mergeMenu}<hr class="menu-rule" />{/if}
         {@render mergeMenu?.(() => menu.close())}

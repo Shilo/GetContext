@@ -3,6 +3,7 @@
   // its line, and one button under them that hands them to the agent's tool.
   import { Sparkles, Trash2 } from '../icons';
   import { tick } from 'svelte';
+  import { useActions } from '../actions.svelte';
   import { baseName, fromClaude, placeCards, sendHint, sendLabel, targetKey } from '../notes';
   import type { Note, NoteTarget, PlacedNote, Route } from '../notes';
   import type { Finding } from '../ai-review';
@@ -150,6 +151,8 @@
     dialog.showModal();
     dialog.querySelector<HTMLButtonElement>('.primary')?.focus();
   }
+
+  useActions(() => [{ id: 'review.copyNotes', label, keywords: 'prompt feedback agent', enabled: notes.length > 0 && !sending && !saving, run: () => onSend() }]);
 
   async function sendFromPrompt() {
     dialog.close();

@@ -7,10 +7,15 @@
   let { actions }: { actions: Actions } = $props();
 
   let dialog: HTMLDialogElement;
+  const all = $derived(actions.list.filter((action) => action.shortcuts?.length).map(({ id, label, shortcuts = [] }) => ({ id, label, shortcuts })));
+  // Reviewing first: those are the keys used all day.
   const rows = $derived([
-    ...actions.list.filter((action) => action.shortcuts?.length).map(({ id, label, shortcuts = [] }) => ({ id, label, shortcuts })),
-    // The diff itself owns this one.
+    ...all.filter(({ id }) => id.startsWith('file.')),
+    // The diff, the history and the commit form own these.
+    { id: 'diff.note', label: t('diff.mark.add'), shortcuts: ['↑', '↓', 'Enter'] },
     { id: 'diff.find', label: t('diff.find'), shortcuts: ['Ctrl+F'] },
+    { id: 'history.find', label: t('history.search'), shortcuts: ['Ctrl+F'] },
+    ...all.filter(({ id }) => !id.startsWith('file.')),
   ]);
 
   export function show() {

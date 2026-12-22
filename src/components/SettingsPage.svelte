@@ -1,8 +1,10 @@
 <script lang="ts">
   import { ArrowLeft, FolderPlus } from '../icons';
+  import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
   import { getChoice, getLocales, localeName, resetLocale, setLocale, t } from 'whisper-i18n/svelte';
   import type { Catalog } from '../catalog.svelte';
+  import type { RootFolder } from '../client';
 
   type Theme = 'system' | 'dark' | 'light';
 
@@ -26,6 +28,15 @@
 
   const hidden = $derived(catalog.repositories.filter((repository) => repository.hidden));
 
+  let addButton: HTMLButtonElement | undefined = $state();
+
+  /** The row goes with its button, so the keyboard goes on from the section's own. */
+  async function removeFolder(root: RootFolder) {
+    await catalog.removeFolder(root);
+    await tick();
+    if (document.activeElement === document.body) addButton?.focus();
+  }
+
   async function chooseLanguage(select: HTMLSelectElement) {
     const id = select.value;
     if (!id) {
@@ -48,7 +59,7 @@
     <section class="settings-section" aria-labelledby="folder-heading">
       <div class="section-heading">
         <h2 id="folder-heading">{t('settings.repositoryFolders')}</h2>
-        <button class="button bordered" onclick={() => catalog.chooseFolder()} disabled={catalog.choosing}><FolderPlus /> {t('settings.addFolder')}</button>
+        <button class="button bordered" bind:this={addButton} onclick={() => catalog.chooseFolder()} disabled={catalog.choosing}><FolderPlus /> {t('settings.addFolder')}</button>
       </div>
       {#each catalog.roots as root (root.id)}
         {@const state = catalog.scans.get(root.id)}
@@ -62,7 +73,7 @@
           {#if state?.warning && !state.running}
             <button class="button" onclick={() => catalog.scan(root.id)}>{t('settings.retryScan')}</button>
           {/if}
-          <button class="button" disabled={state?.running || catalog.removing !== undefined} aria-label={t('settings.removeFolderLabel', { path: root.path })} onclick={() => catalog.removeFolder(root)}>{t('settings.removeFolder')}</button>
+          <button class="button" disabled={state?.running || catalog.removing !== undefined} aria-label={t('settings.removeFolderLabel', { path: root.path })} onclick={() => removeFolder(root)}>{t('settings.removeFolder')}</button>
         </div>
       {:else}
         <p class="muted">{t('settings.noFolders')}</p>
