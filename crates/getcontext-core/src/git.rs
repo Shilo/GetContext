@@ -8,6 +8,7 @@ pub mod clone;
 pub mod commit;
 pub mod history_actions;
 mod ignored;
+pub mod integrate;
 mod isolation;
 mod review;
 mod runner;

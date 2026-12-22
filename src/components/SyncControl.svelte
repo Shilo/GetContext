@@ -21,15 +21,16 @@
   // A new pull request shows its own progress beside the files.
   const words: Partial<Record<WriteKind, WhisperKey>> = {
     push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing',
+    switch: 'sync.switching', files: 'sync.updatingFiles', stash: 'sync.updatingFiles',
     revert: 'sync.reverting', undoCommit: 'sync.undoing',
   };
-  /** Local steps run to their end: stopping one half way would leave the folder in between. */
-  const local = $derived(running?.kind === 'revert' || running?.kind === 'undoCommit');
+  /** Work on this PC ends soon and is never cut short. It is only named when it takes a while. */
+  const local = $derived(['switch', 'files', 'stash', 'revert', 'undoCommit'].includes(running?.kind ?? ''));
   const word = $derived(running && words[running.kind]);
 </script>
 
 {#if running && word}
-  <span class="sync-status">
+  <span class={['sync-status', { local }]}>
     <i class="pulse"></i><span role="status">{running.stopping ? t('sync.stopping') : t(word)}</span>
     {#if running.percent !== undefined && !running.stopping}<span class="percent" aria-hidden="true">{formatNumber(running.percent / 100, { style: 'percent' })}</span>{/if}
   </span>

@@ -328,6 +328,7 @@
     { id: 'file.previous', label: t('commands.previousFile'), shortcuts: ['K'], enabled: order.length > 0, keyOnly: true, run: () => step(-1) },
     { id: 'file.unread', label: t('commands.nextUnread'), shortcuts: ['N'], enabled: Boolean(destination), run: goUnread },
     { id: 'file.mark', label: t('commands.markReviewed'), shortcuts: ['M'], once: true, enabled: unreadNow.length > 0, run: markAndAdvance },
+    { id: 'file.menu', label: t('commands.fileMenu', { name: current?.name ?? '' }), keywords: 'open editor explorer copy path ignore discard', enabled: Boolean(current && fileActions), run: showCurrentMenu },
     { id: 'ai.review', label: t('commands.aiReview', { who: reviewer }), enabled: Boolean(aiTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('review') },
     { id: 'ai.walk', label: t('commands.aiWalk', { who: reviewer }), enabled: Boolean(walkTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('walk') },
   ]);
@@ -335,6 +336,15 @@
   function showFileMenu(item: Entry, at: HTMLElement | MouseEvent) {
     menuItem = item;
     fileMenu.show(at);
+  }
+
+  /** From the palette: the menu opens under the file it is about. */
+  async function showCurrentMenu() {
+    const item = current;
+    if (!item) return;
+    await jump(item.key);
+    const header = blocks[item.key]?.element().querySelector<HTMLElement>('.fold');
+    if (header) showFileMenu(item, header);
   }
 
   /** The file at the top of the page is the one the file menu names. */

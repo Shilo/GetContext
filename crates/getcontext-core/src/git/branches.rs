@@ -942,7 +942,7 @@ fn elsewhere(name: &str, path: &str) -> String {
 }
 
 /// A path from Git as Windows shows it.
-fn folder(path: &str) -> String {
+pub(super) fn folder(path: &str) -> String {
     let known = canonicalize(Path::new(path)).ok();
     match known.as_deref() {
         Some(path) => super::write::shown_path(path),

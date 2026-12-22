@@ -31,6 +31,7 @@ export { default as Link2 } from '@lucide/svelte/icons/link-2';
 export { default as MessageSquareText } from '@lucide/svelte/icons/message-square-text';
 export { default as Minus } from '@lucide/svelte/icons/minus';
 export { default as PanelLeft } from '@lucide/svelte/icons/panel-left';
+export { default as Plus } from '@lucide/svelte/icons/plus';
 export { default as RefreshCw } from '@lucide/svelte/icons/refresh-cw';
 export { default as Search } from '@lucide/svelte/icons/search';
 export { default as Settings2 } from '@lucide/svelte/icons/settings-2';

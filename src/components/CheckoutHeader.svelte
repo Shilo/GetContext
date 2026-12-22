@@ -16,7 +16,7 @@
   import WindowControls from './WindowControls.svelte';
 
   let { target, qualifier, branch, name, where, status, sync, running, client, notify, theme, integrated, firstRun,
-    web, branches, onSwitch, onFetch, onCompare, onSync, onStop, onSettings, onCommands }: {
+    web, branchList, onSwitch, onFetch, onCompare, onSync, onStop, onSettings, onCommands }: {
     /** The open checkout. Undefined on first run and in an empty workspace. */
     target: CheckoutChoice | undefined;
     /** The parent folder, when another repository has the same name. */
@@ -37,7 +37,7 @@
     /** The website entry of "Open in" (see OpenIn). */
     web?: { label: string; url: string; open: () => void };
     /** The branch menu's list (see BranchMenu). */
-    branches?: Snippet<[{ status: CheckoutStatus; close: () => void }]>;
+    branchList?: Snippet<[{ status: CheckoutStatus; close: () => void }]>;
     onSwitch: () => void;
     onFetch: () => void;
     onCompare: () => void;
@@ -49,9 +49,14 @@
 
   let trigger: HTMLButtonElement | undefined = $state();
   let handoff: ReturnType<typeof OpenIn> | undefined = $state();
+  let branchMenu: ReturnType<typeof BranchMenu> | undefined = $state();
 
   export function focus() {
     trigger?.focus();
+  }
+
+  export function branches() {
+    branchMenu?.show();
   }
 
   export function openIn() {
@@ -68,7 +73,7 @@
         <b class="repo-name">{target.repository.name}{#if qualifier}{' '}<span class="qual">{t('app.inQualifier', { qualifier })}</span>{/if}</b>
         <ChevronDown />
       </button>
-      <BranchMenu {branch} {name} {status} busy={Boolean(running)} {branches} {onFetch} {onCompare} />
+      <BranchMenu bind:this={branchMenu} {branch} {name} {status} busy={Boolean(running)} branches={branchList} {onFetch} {onCompare} />
       {#if target.checkout.tool}<span class="where">{toolNames[target.checkout.tool]}</span>{/if}
       {#if where}<span class="where">{where}</span>{/if}
     </div>

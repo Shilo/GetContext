@@ -4,6 +4,7 @@ import type { AgentTool, Checkout } from '../src/client';
 import type { GhState } from '../src/next-step-client';
 import type { Finding, Step } from '../src/ai-review';
 import type { NoteSide } from '../src/notes';
+import type { Stash } from '../src/worktree-client';
 
 export const NOW = Math.floor(Date.now() / 1000);
 export const minutesAgo = (minutes: number) => NOW - Math.round(minutes * 60);
@@ -178,6 +179,9 @@ export interface DemoCheckout {
   ai?: AiScript;
 }
 
+/** A branch no folder has checked out, with what a folder needs to show it. */
+export type DemoBranch = { name: string } & Pick<DemoCheckout, 'head' | 'fork' | 'base' | 'upstream' | 'ahead' | 'behind' | 'gh' | 'made'>;
+
 export interface DemoRepository {
   id: string;
   name: string;
@@ -188,6 +192,10 @@ export interface DemoRepository {
   commits: Map<string, Commit>;
   trees: Map<string, Map<string, string>>;
   checkouts: DemoCheckout[];
+  branches: DemoBranch[];
+  remotes: DemoBranch[];
+  /** Changes set aside, newest first. */
+  stashes: { entry: Stash; working: Map<string, string | null>; untracked: string[] }[];
 }
 
 export function createCommit(repository: DemoRepository, parent: string | null, input: CommitInput): Commit {
@@ -296,7 +304,11 @@ export function addCheckout(repository: DemoRepository, input: CheckoutInput): D
 }
 
 export function newRepository(id: string, name: string, path: string, remote: string): DemoRepository {
-  return { id, name, path, rootIds: [1], hidden: false, remote, commits: new Map(), trees: new Map(), checkouts: [] };
+  return { id, name, path, rootIds: [1], hidden: false, remote, commits: new Map(), trees: new Map(), checkouts: [], branches: [], remotes: [], stashes: [] };
+}
+
+export function demoBranch(name: string, head: string, fork: string, upstream: string | null = `origin/${name}`): DemoBranch {
+  return { name, head, fork, base: 'main', upstream, ahead: 0, behind: 0, gh: { gh: 'ready', pullRequest: null }, made: [] };
 }
 
 /** The file as the folder has it now: working edits over the checkout's HEAD. */

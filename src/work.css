@@ -49,6 +49,8 @@
 .crumb .where + .where { padding-inline-start: 0; border: 0; }
 .toolbar .button { min-height: 30px; gap: 8px; padding: 4px 12px; }
 .sync-status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); white-space: nowrap; }
+.sync-status.local { animation: sync-late 0s .5s both; }
+@keyframes sync-late { from { visibility: hidden; } }
 .sync-status .percent { font-variant-numeric: tabular-nums; }
 .toolbar .button.outlined { border-color: transparent; }
 .toolbar kbd { font: 11px var(--code); color: var(--ink2); border-color: var(--rule); padding: 1px 5px; }
@@ -142,7 +144,7 @@
 .folder-filter input::placeholder { color: var(--muted); }
 
 .dense .work { min-height: 34px; padding-block: 5px; }
-.work .sub:not(.folder), .work .when:not(.now), .work .tool-name {
+.visually-hidden, .work .sub:not(.folder), .work .when:not(.now), .work .tool-name {
   position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap;
 }
 .dense .work-group { margin-top: 7px; }
@@ -172,6 +174,7 @@
 .work-pop .work-list .work-group:first-child { margin-top: 4px; }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
 button.menu-item:hover:enabled { background: var(--row-hover); }
+.menu-rule { width: calc(100% - 20px); margin: 6px 10px; border: 0; border-top: 1px solid var(--rule); }
 .menu-item:disabled { color: var(--ink2); opacity: .6; cursor: default; }
 .menu-item > svg { color: var(--ink2); }
 .menu-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
