@@ -21,7 +21,7 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--visible] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
@@ -29,6 +29,7 @@ function options(args) {
   let review = false;
   let cleanupOnly = false;
   let everyday = false;
+  let visible = false;
   let readOnlyRoot;
   let screenshots;
   let liveRepo;
@@ -39,6 +40,8 @@ function options(args) {
       executable = path.resolve(args.shift());
     } else if (option === '--cleanup' && !cleanupOnly) {
       cleanupOnly = true;
+    } else if (option === '--visible' && !visible) {
+      visible = true;
     } else if (option === '--everyday' && !everyday) {
       everyday = true;
     } else if (option === '--review' && !review) {
@@ -58,7 +61,9 @@ function options(args) {
     }
   }
   if ([ui, review, everyday, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
+  // Moving, minimizing and restoring the window needs the real desktop.
+  if (ui || liveHandoff) visible = true;
+  return { executable, visible, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -927,7 +932,7 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
+  const { executable, visible, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
@@ -939,6 +944,7 @@ async function run(args) {
   let app;
   let appExit;
   let browser;
+  let shown;
   let failure;
   let stage = 'prepare test inputs';
   const summary = { repositories: 0, linkedWorktrees: 0, scanWarnings: 0, consoleErrors: 0, pageErrors: 0 };
@@ -966,7 +972,14 @@ async function run(args) {
 
     stage = 'launch Windows app and attach to WebView2';
     const gh = github ? undefined : await fakeGh(appData);
-    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port, gh?.dir), windowsHide: true, stdio: 'ignore' });
+    const env = appEnvironment(fixture, appData, profile, port, gh?.dir);
+    app = visible ? spawn(exe, [], { cwd: appData, env, windowsHide: true, stdio: 'ignore' }) : spawn('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'hidden-desktop.ps1'), exe, appData,
+    ], {
+      cwd: appData, windowsHide: true, stdio: 'ignore',
+      // Edge stops drawing a window that nobody can see.
+      env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding` },
+    });
     appExit = exitOf(app);
     const exited = appExit.then((code) => { throw new Error(`App exited before the IPC test completed (${code ?? 'terminated'})`); });
     // It can exit between phases. Mark the failure handled until the next race observes it.
@@ -978,6 +991,7 @@ async function run(args) {
     browser = await chromium.connectOverCDP(endpoint, { timeout: timeout.launch, noDefaults: true });
     const page = await until(async () => browser.contexts().flatMap((context) => context.pages())
       .find((candidate) => /^https?:\/\/tauri\.localhost\//.test(candidate.url())), timeout.launch, 'Packaged Tauri WebView page');
+    shown = page;
     page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
     page.on('pageerror', () => { summary.pageErrors += 1; });
     await expect(page).toHaveTitle('GetContext', { timeout: timeout.launch });
@@ -1072,6 +1086,8 @@ async function run(args) {
       }
     }
   } catch (error) {
+    // Set IGC_TEST_FAILURE_SHOT to a .png path to see what the app showed.
+    if (process.env.IGC_TEST_FAILURE_SHOT) await shown?.screenshot({ path: process.env.IGC_TEST_FAILURE_SHOT, timeout: 5000 }).catch(() => {});
     failure = new Error(`${stage}: ${String(error?.message ?? error).split('\n').slice(0, 12).join('\n')}`);
   } finally {
     const cleanup = async (action) => {
