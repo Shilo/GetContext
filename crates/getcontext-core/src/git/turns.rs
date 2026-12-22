@@ -14,13 +14,14 @@ use std::time::{Duration, Instant};
 
 /// How long a write waits for reads that already run.
 const FOR_READS: Duration = Duration::from_secs(4);
-/// How long after its start a write keeps new reads back.
+/// How long a write that is under way keeps new reads back.
 const FOR_WRITE: Duration = Duration::from_secs(4);
 
 #[derive(Default)]
 struct Turn {
     reads: usize,
-    /// When the write began. The app runs one at a time in each repository.
+    /// When the write began to wait, and then to work. The app runs one at a
+    /// time in each repository.
     write: Option<Instant>,
 }
 
@@ -68,16 +69,26 @@ impl Drop for Reading {
 }
 
 /// Call before a read of files in a checkout, with its common directory.
-pub fn reading(common_dir: &Path) -> Reading {
+/// `slot` takes the place among all reads, which other repositories need as
+/// well: it is never held while this one waits for a write.
+pub fn reading<S>(common_dir: &Path, slot: impl Fn() -> S) -> (Reading, S) {
     let Ok(key) = canonicalize(common_dir) else {
-        return Reading(None);
+        return (Reading(None), slot());
     };
-    let mut turns = wait(turns(), |turns| {
+    let held_back = |turns: &HashMap<PathBuf, Turn>| {
         let write = turns.get(&key)?.write?;
-        Some(FOR_WRITE.saturating_sub(write.elapsed()))
-    });
-    turns.entry(key.clone()).or_default().reads += 1;
-    Reading(Some(key))
+        Some(FOR_WRITE.saturating_sub(write.elapsed())).filter(|left| !left.is_zero())
+    };
+    loop {
+        drop(wait(turns(), held_back));
+        let slot = slot();
+        let mut turns = turns();
+        // A write may have begun while this waited for its slot.
+        if held_back(&turns).is_none() {
+            turns.entry(key.clone()).or_default().reads += 1;
+            return (Reading(Some(key.clone())), slot);
+        }
+    }
 }
 
 /// Held while a write may replace files.
@@ -95,9 +106,12 @@ pub(super) fn writing(key: &Path) -> Writing {
     let started = Instant::now();
     let mut turns = turns();
     turns.entry(key.to_owned()).or_default().write = Some(started);
-    drop(wait(turns, |turns| {
+    let mut turns = wait(turns, |turns| {
         (turns.get(key)?.reads > 0).then(|| FOR_READS.saturating_sub(started.elapsed()))
-    }));
+    });
+    // The work begins now, so the time that keeps reads back does too.
+    turns.entry(key.to_owned()).or_default().write = Some(Instant::now());
+    drop(turns);
     Writing(key.to_owned())
 }
 
@@ -112,9 +126,10 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
         let key = canonicalize(folder.path()).unwrap();
-        let first = reading(folder.path());
+        let slot = || ();
+        let first = reading(folder.path(), slot);
         // Reads do not wait for each other.
-        drop(reading(folder.path()));
+        drop(reading(folder.path(), slot));
         let (said, events) = mpsc::channel();
         thread::scope(|scope| {
             let writer = said.clone();
@@ -129,11 +144,11 @@ mod tests {
             thread::sleep(Duration::from_millis(200));
             assert!(events.try_recv().is_err());
             scope.spawn(move || {
-                let _turn = reading(folder.path());
+                let _turn = reading(folder.path(), slot);
                 said.send("read").unwrap();
             });
             thread::sleep(Duration::from_millis(100));
-            drop(reading(other.path()));
+            drop(reading(other.path(), slot));
             assert!(events.try_recv().is_err());
             drop(first);
         });
@@ -142,5 +157,38 @@ mod tests {
             ["write", "written", "read"]
         );
         assert!(!turns().contains_key(&key));
+    }
+
+    #[test]
+    fn a_read_that_waits_for_a_write_holds_no_slot() {
+        let folder = tempfile::tempdir().unwrap();
+        let key = canonicalize(folder.path()).unwrap();
+        let taken = std::sync::atomic::AtomicUsize::new(0);
+        let slot = || taken.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let write = writing(&key);
+        thread::scope(|scope| {
+            let read = scope.spawn(|| drop(reading(folder.path(), slot)));
+            thread::sleep(Duration::from_millis(100));
+            assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 0);
+            drop(write);
+            read.join().unwrap();
+        });
+        assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_write_keeps_reads_back_from_when_its_work_begins() {
+        let folder = tempfile::tempdir().unwrap();
+        let key = canonicalize(folder.path()).unwrap();
+        let read = reading(folder.path(), || ());
+        thread::scope(|scope| {
+            let write = scope.spawn(|| writing(&key));
+            thread::sleep(Duration::from_millis(400));
+            drop(read);
+            let turn = write.join().unwrap();
+            let began = turns().get(&key).unwrap().write.unwrap();
+            assert!(began.elapsed() < Duration::from_millis(300));
+            drop(turn);
+        });
     }
 }

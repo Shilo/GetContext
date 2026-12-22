@@ -132,7 +132,7 @@ export class Merging {
     const turn = ++this.#turn;
     await this.host.writes.settled(checkoutId);
     const status = this.host.status(checkoutId);
-    if (!status?.branch || confirm && turn !== this.#turn || this.checking(checkoutId)) return;
+    if (!status?.branch || confirm && !this.#asks(checkoutId, turn) || this.checking(checkoutId)) return;
     const ask: MergeAsk = { checkoutId, branch: status.branch, source, chosen: confirm, status };
     if (confirm) this.ask = ask;
     else this.#checking.set(checkoutId, true);
@@ -170,6 +170,11 @@ export class Merging {
     await this.start(ask.checkoutId, ask.source, { confirm: ask.chosen });
   }
 
+  /** Whether a question from this turn may still open: never over another checkout. */
+  #asks(checkoutId: string, turn: number): boolean {
+    return turn === this.#turn && this.host.current() === checkoutId;
+  }
+
   close() {
     this.#turn += 1;
     this.ask = undefined;
@@ -201,7 +206,7 @@ export class Merging {
     const turn = ++this.#turn;
     await this.host.writes.settled(checkoutId);
     const status = this.host.status(checkoutId);
-    if (!status?.branch || turn !== this.#turn) return;
+    if (!status?.branch || !this.#asks(checkoutId, turn)) return;
     const ask: MergeIntoAsk = { checkoutId, branch: status.branch, target, status, error };
     this.into = ask;
     try {
@@ -228,8 +233,9 @@ export class Merging {
     if (!result.ok) {
       const error = result.busy ? t('app.writeBusy') : result.error;
       // The other branch may have moved: show the merge as it is now, with what went wrong.
-      if (this.into === ask) await this.openInto(checkoutId, target, error);
-      else this.host.say(checkoutId, error);
+      if (this.into !== ask) return void this.host.say(checkoutId, error);
+      this.into = { ...ask, error };
+      await this.openInto(checkoutId, target, error);
       return;
     }
     if (this.into === ask) this.close();

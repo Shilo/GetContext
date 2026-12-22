@@ -997,10 +997,30 @@ pub fn for_checkout<T>(
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
     let catalog = app.state::<Catalog>();
-    let _slot = catalog.foreground_slots.take();
+    read_checkout(app, checkout_id, &catalog.foreground_slots, action)
+}
+
+/// Finding the checkout and reading it each take a slot. Waiting for a write
+/// in the same repository takes none, so other repositories keep loading.
+fn read_checkout<T>(
+    app: &AppHandle,
+    checkout_id: &str,
+    slots: &Slots,
+    action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
+) -> Result<T, String> {
+    let (git, checkout) = find_checkout(app, checkout_id, slots)?;
+    let _turn = reading(&checkout.common_dir, || slots.take());
+    action(&git, &checkout)
+}
+
+fn find_checkout(
+    app: &AppHandle,
+    checkout_id: &str,
+    slots: &Slots,
+) -> Result<(Git, repositories::CheckoutIdentity), String> {
+    let _slot = slots.take();
     with_checkout(app, checkout_id, |git, checkout| {
-        let _turn = reading(&checkout.common_dir);
-        action(git, checkout)
+        Ok((git.clone(), checkout.clone()))
     })
 }
 
@@ -1012,13 +1032,8 @@ pub fn for_checkout_write<T>(
     checkout_id: &str,
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
-    let (git, checkout) = {
-        let catalog = app.state::<Catalog>();
-        let _slot = catalog.foreground_slots.take();
-        with_checkout(app, checkout_id, |git, checkout| {
-            Ok((git.clone(), checkout.clone()))
-        })?
-    };
+    let catalog = app.state::<Catalog>();
+    let (git, checkout) = find_checkout(app, checkout_id, &catalog.foreground_slots)?;
     action(&git, &checkout)
 }
 
@@ -1030,11 +1045,7 @@ pub fn for_background_checkout<T>(
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
     let catalog = app.state::<Catalog>();
-    let _slot = catalog.background_slots.take();
-    with_checkout(app, checkout_id, |git, checkout| {
-        let _turn = reading(&checkout.common_dir);
-        action(git, checkout)
-    })
+    read_checkout(app, checkout_id, &catalog.background_slots, action)
 }
 
 fn with_checkout<T>(

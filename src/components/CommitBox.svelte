@@ -242,7 +242,8 @@
     // Selection is opt-in. Keep the single-file and all-files message paths quick.
     const offered = options.staged ? files.filter((file) => file.staged) : files;
     included = options.choose && files.length > 1 ? [] : offered.map((file) => file.path);
-    whole = included.length === files.length;
+    // What is staged is a choice, even when it is everything.
+    whole = !options.staged && included.length === files.length;
     workingFiles = [];
     secrets = [];
     ticked = new Set();
@@ -370,6 +371,7 @@
   function leaveOut() {
     const out = new Set(problems.map(({ path }) => path));
     const renamedFrom = new Map(frozenFiles.map((file) => [file.path, file.staged?.previousPath]));
+    whole = false;
     included = included.filter((path) => !out.has(path) && !out.has(renamedFrom.get(path) ?? ''));
     void prepare();
   }
@@ -398,6 +400,8 @@
   async function finish(target: CommitPreview, text: string, base: CheckoutStatus, wrote: string, undoable: boolean): Promise<CommitReceipt | 'uncertain' | undefined> {
     const { id: confirmation } = target;
     if (confirmation === null) return;
+    // From here on it is these files. After a refusal the form stays with them.
+    whole = false;
     const report = (memory: CommitMemory) => {
       if (gone) updateWork(origin.id, { finished: memory });
       else last = memory;

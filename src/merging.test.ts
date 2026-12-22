@@ -68,6 +68,29 @@ describe('updating from the base branch', () => {
     expect(merging.ask?.preview).toMatchObject(over);
   });
 
+  it('opens no dialog over another checkout after waiting for the last write', async () => {
+    const { host, merging, writes } = setup();
+    vi.spyOn(writes, 'settled').mockImplementation(async () => { host.current.mockReturnValue('b'); });
+    await merging.start('a', { kind: 'branch', name: 'other' }, { confirm: true });
+    host.current.mockReturnValue('a');
+    await merging.openInto('a', 'main');
+    expect(merging.ask).toBeUndefined();
+    expect(merging.into).toBeUndefined();
+  });
+
+  it('keeps a failed merge’s reason on screen while the folder is read again', async () => {
+    const { client, merging, writes } = setup();
+    await merging.openInto('a', 'main');
+    client.mergeInto.mockRejectedValueOnce(new Error('A hook said no.'));
+    let go = () => {};
+    vi.spyOn(writes, 'settled').mockReturnValue(new Promise((resolve) => { go = resolve; }));
+    const confirmed = merging.confirmInto('merge');
+    await vi.waitFor(() => expect(merging.into?.error).toBe('A hook said no.'));
+    go();
+    await confirmed;
+    expect(merging.into).toMatchObject({ error: 'A hook said no.', preview: { targetOid: 'm1' } });
+  });
+
   it('opens no dialog about a checkout that is no longer on screen', async () => {
     const { client, host, merging, said } = setup();
     client.mergePreview.mockResolvedValueOnce(preview({ conflicts: ['a.ts'] }));

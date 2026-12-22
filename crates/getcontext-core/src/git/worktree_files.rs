@@ -1020,8 +1020,13 @@ impl Git {
             args.push(oid);
             write.run(args)
         };
-        let mut kept = false;
-        let mut output = apply(!staged.is_empty())?;
+        // To put the staged part back, Git first empties the index, and leaves
+        // it empty when it then stops. Other staged work stops it every time.
+        let mut kept = !staged.is_empty()
+            && !write
+                .run(["diff-index", "--cached", "--quiet", head])?
+                .success();
+        let mut output = apply(!staged.is_empty() && !kept)?;
         if !output.success() && output.output.contains("without --index") {
             // Only the staged state does not fit. Git stopped before it
             // touched a file.
@@ -1246,12 +1251,25 @@ pub(super) fn deletable(path: &Path) -> io::Result<()> {
 /// that it leaves empty, as Git does.
 pub(super) fn remove_file(root: &Path, path: &str, stamp: &Stamp) -> io::Result<()> {
     let full = native(root, path);
-    match Stamp::at(&full)? {
-        Some(now) if now == *stamp => {}
-        _ => return Err(io::Error::other("the file changed")),
-    }
+    let unchanged = |readonly| match Stamp::at(&full)? {
+        Some(now)
+            if now
+                == (Stamp {
+                    readonly,
+                    ..stamp.clone()
+                }) =>
+        {
+            Ok(())
+        }
+        _ => Err(io::Error::other("the file changed")),
+    };
+    unchanged(stamp.readonly)?;
     writable(&full)?;
-    patient(|| fs::remove_file(&full))?;
+    // A program that has the file open may be writing it. Look every time.
+    patient(|| {
+        unchanged(stamp.readonly && !cfg!(windows))?;
+        fs::remove_file(&full)
+    })?;
     for (at, _) in path.rmatch_indices('/') {
         // Fails on a folder with anything in it, which ends the climb.
         if fs::remove_dir(native(root, &path[..at])).is_err() {
@@ -1645,6 +1663,33 @@ fn recycled_from(info: &[u8]) -> Option<String> {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_is_written_during_the_wait_stays() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.txt");
+        fs::write(&path, "looked at\n").unwrap();
+        let stamp = Stamp::at(&path).unwrap().unwrap();
+        // Open for writing, and nobody may delete it meanwhile.
+        let mut writer = fs::OpenOptions::new()
+            .append(true)
+            .share_mode(3)
+            .open(&path)
+            .unwrap();
+        std::thread::scope(|scope| {
+            let removed = scope.spawn(|| remove_file(folder.path(), "a.txt", &stamp));
+            std::thread::sleep(Duration::from_millis(300));
+            writer.write_all(b"written meanwhile\n").unwrap();
+            drop(writer);
+            assert!(removed.join().unwrap().is_err());
+        });
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "looked at\nwritten meanwhile\n"
+        );
+    }
 
     #[test]
     fn rejects_paths_that_leave_the_checkout_or_reach_into_git() {

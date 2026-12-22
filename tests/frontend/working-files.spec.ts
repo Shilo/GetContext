@@ -111,6 +111,27 @@ test('a commit form opened before the restored files show takes those too', asyn
   await expect(last).toHaveCount(0);
 });
 
+test('a refused commit keeps its reason and its files when an agent adds one meanwhile', async ({ page }) => {
+  await openFlow(page, { agent: { files: edited('src/nav.ts') } });
+  await page.evaluate(() => {
+    window.flow.hold.commit = true;
+    window.flow.answers.commit = { state: 'hookRefused', reason: 'The pre-commit hook refused the commit.\nlint: 1 error', hook: 'pre-commit', output: 'lint: 1 error', code: 1 };
+  });
+  await page.getByRole('button', { name: 'Commit 1 file' }).click();
+  const form = page.getByRole('dialog', { name: 'Commit changes' });
+  await form.getByLabel('Summary').fill('Finish the menu');
+  await form.getByRole('button', { name: 'Commit 1 file' }).click();
+  await page.evaluate(() => {
+    const { files } = window.flow.checkouts.agent.status;
+    window.flow.change('agent', { files: [...files, { ...files[0], path: 'src/agent.ts' }] });
+    window.flow.release('commit');
+  });
+  await expect(form).toContainText('lint: 1 error');
+  await expect(block(page, 'src/agent.ts')).toBeVisible();
+  await expect(form).toContainText('lint: 1 error');
+  await expect(form.getByRole('button', { name: 'Commit 1 file' })).toBeEnabled();
+});
+
 test('one quiet line for this branch, the rest in a list, read once', async ({ page }) => {
   await openFlow(page, { stashes: [setAside(), setAside({ oid: '7'.repeat(40), branch: 'main', message: 'From main', files: 1 })] });
   const line = page.locator('.set-aside');

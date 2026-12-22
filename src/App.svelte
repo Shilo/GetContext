@@ -278,6 +278,7 @@
   let workMenu: ReturnType<typeof WorkMenu>;
   /** What shows a repository. It loads with the first one. */
   let workspace = $state.raw<typeof import('./workspace')>();
+  let workspaceError = $state<string>();
   let nextStepBox: ReturnType<typeof NextStep> | undefined = $state();
   let cleanupButton: HTMLButtonElement | undefined = $state();
   let workButton: HTMLButtonElement | undefined = $state();
@@ -327,10 +328,12 @@
 
   const opensWorkspace = $derived(Boolean(target));
   $effect(() => {
-    if (!opensWorkspace) return;
-    import('./workspace').then((parts) => { workspace = parts; })
-      .catch((error) => { if (!disposed) report(t('app.workspaceLoadFailed', { error: errorText(error) })); });
+    if (opensWorkspace) loadWorkspace();
   });
+  function loadWorkspace() {
+    workspaceError = undefined;
+    import('./workspace').then((parts) => { workspace = parts; }).catch((error) => { workspaceError = errorText(error); });
+  }
 
   // ── recent work ──────────────────────────────────────────────────────
   /** The open row stays listed after its last file is reviewed, until another checkout opens. */
@@ -1138,10 +1141,10 @@
           {:else}
             <div class="page-bar">{@render tabBar()}</div>
             <div class="review-placeholder">
-              {#if readError}
+              {#if readError || workspaceError}
                 <h2>{t('app.changesFailed')}</h2>
-                <p>{readError}</p>
-                <button class="button bordered" onclick={showNewest}>{t('app.tryAgain')}</button>
+                <p>{readError || workspaceError}</p>
+                <button class="button bordered" onclick={readError ? showNewest : loadWorkspace}>{t('app.tryAgain')}</button>
               {:else}
                 <h2 role="status">{t('app.readingChanges')}</h2>
               {/if}

@@ -644,6 +644,26 @@ fn sets_changes_aside_and_restores_them_with_their_staged_state() {
 }
 
 #[test]
+fn restoring_leaves_other_staged_work_as_it_is() {
+    let fixture = Fixture::with(&[("mine.txt", "old\n"), ("other.txt", "old\n")]);
+    fixture.write("mine.txt", "staged\n");
+    fixture.write("added.txt", "added\n");
+    fixture.run(&["add", "mine.txt", "added.txt"]);
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+
+    fixture.write("other.txt", "staged by an agent\n");
+    fixture.run(&["add", "other.txt"]);
+    fixture.write("other.txt", "newest\n");
+    // The files come back. The entry stays, because its staged part does not.
+    assert_eq!(fixture.git.apply_stash(&fixture.state(), &oid), Ok(true));
+    assert_eq!(fixture.run(&["show", ":other.txt"]), "staged by an agent");
+    assert_eq!(fixture.read("other.txt"), "newest\n");
+    assert_eq!(fixture.read("mine.txt"), "staged\n");
+    assert_eq!(fixture.read("added.txt"), "added\n");
+    assert_eq!(fixture.git.stash_list(&fixture.root).unwrap().len(), 1);
+}
+
+#[test]
 fn a_stash_that_does_not_fit_changes_nothing() {
     let fixture = Fixture::with(&[("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n"), ("b.txt", "old\n")]);
     fixture.write("a.txt", "mine\n2\n3\n4\n5\n6\n7\n8\n9\n");
