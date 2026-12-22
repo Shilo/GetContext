@@ -606,7 +606,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await page.keyboard.press('Escape');
   await step.getByRole('button', { name: 'Publish branch' }).click(wait);
   const upstream = page.getByRole('dialog', { name: 'Publish claude/feature?' });
-  await expect(upstream).toContainText('local Git config', wait);
+  await expect(upstream).toContainText('Git settings', wait);
   await upstream.getByRole('button', { name: 'Cancel', exact: true }).click(wait);
   const localConfig = () => spawnSync('git', ['-C', folder, 'config', '--local', '--get', 'branch.claude/feature.remote'], { encoding: 'utf8' });
   assert.equal(localConfig().status, 1, 'Cancel must leave the branch without an upstream');

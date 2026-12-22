@@ -466,7 +466,8 @@
     const result = await writes.run(folder, 'pullRequest', () => client.createPullRequest(folder, head, branch, base, title, body, setUpstream, asDraft), { quiet: true });
     busy = '';
     if (!result.ok) return refuse(result.busy ? t('next.busy') : divergedText(result.error) ?? result.error);
-    if (last?.receipt) last = { ...last, pushed: true };
+    // The pull request's own message says the rest: nothing is left to do about the commit.
+    if (last?.receipt) last = { ...last, pushed: true, dismissed: true };
     if ('complete' in result.value) {
       // GitHub's page has the rest. A description too long for the link stays here to copy.
       onPullRequest();

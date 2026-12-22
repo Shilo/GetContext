@@ -1406,6 +1406,8 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await page.getByRole('button', { name: 'Publish branch' }).click();
   const opened = page.getByRole('region', { name: 'Pull request' });
   await expect(opened).toContainText('Opened PR #42 “Navigation polish”.');
+  // One message is enough: the commit it is about has nothing left to do.
+  await expect(page.getByRole('region', { name: 'Last commit' })).toHaveCount(0);
   expect((await calls(page)).filter((call) => call[0] !== 'read' && call[0] !== 'commit'))
     .toEqual([['push', 't3/nav-polish', 'c'.repeat(39) + '7'], ['create', 'main', 'Navigation polish', 'A calmer header.']]);
 
@@ -2140,6 +2142,15 @@ test('messages at the foot of the window stack instead of overlapping', async ({
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByRole('button', { name: 'Open pull request' }).click();
   await page.getByRole('button', { name: 'Publish branch' }).click();
+  // The agent goes on after the pull request, and that work is committed too.
+  await expect(page.getByRole('region', { name: 'Pull request' })).toBeVisible();
+  await page.evaluate(() => window.mock.updateStatus([{ path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' }]));
+  await page.locator('.refresh-button').click();
+  await expect(area.locator('.go-main')).toHaveText('Commit 1 file');
+  await area.locator('.go-main').click();
+  await commit.getByLabel('Summary').fill('Add the header');
+  await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click();
+  await expect(commit).toHaveCount(0);
   // The commit, the pull request and a notice, all at once.
   await page.getByRole('button', { name: 'Open in' }).click();
   await page.getByRole('button', { name: /^Copy checkout path/ }).click();
