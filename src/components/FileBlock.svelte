@@ -11,6 +11,7 @@
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import type { Notify } from '../notices.svelte';
   import { lineText } from '../notes';
+  import { turnedLines, turnsDirection } from '../direction';
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
     onFold, onMark, onMenu, onReading, notify, onLine, marks }: {
@@ -80,6 +81,7 @@
     }
     return { add, del };
   });
+  const turned = $derived(turnedLines(patch));
   const viewState = $derived(file.source === 'conflict' ? 'empty' : error ? 'error' : !result ? 'loading'
     : result.metadata.too_large ? 'large'
     : result.metadata.binary || result.metadata.after?.lfs || result.metadata.before?.lfs ? 'binary'
@@ -314,6 +316,8 @@
   </div>
   {#if open}
     <div class="body">
+      {#if turnsDirection(item.path)}<p class="only-new">{t('review.file.turnedName')}</p>{/if}
+      {#if turned.length}<p class="only-new">{t('review.file.turned', { n: turned.length, line: turned[0] })}</p>{/if}
       {#if onlyNew && compare}
         <p class="only-new" role="status">{t('review.file.onlyNewNote')}</p>
         <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />

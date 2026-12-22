@@ -8,7 +8,7 @@
 
 /// Names a review tool must not read, as globs on the file name. Broader than
 /// [`looks_secret`] where a glob can't say more: templates are denied too.
-pub const GLOBS: [&str; 35] = [
+pub const GLOBS: [&str; 43] = [
     ".env",
     ".env.*",
     ".envrc",
@@ -17,6 +17,7 @@ pub const GLOBS: [&str; 35] = [
     "*.key",
     "*.pfx",
     "*.p12",
+    "*.p8",
     "*.jks",
     "*.keystore",
     "*.ppk",
@@ -44,6 +45,13 @@ pub const GLOBS: [&str; 35] = [
     "secrets.yml",
     "secrets.yaml",
     "secrets.toml",
+    "*.tfvars",
+    "*.tfvars.json",
+    "*.tfstate",
+    "*.tfstate.backup",
+    "service-account.json",
+    "service_account.json",
+    "serviceaccount.json",
 ];
 
 /// Whether the file at `path` usually holds a secret. Only the file name
@@ -101,6 +109,10 @@ mod tests {
             "deploy\\credentials.json",
             "credentials",
             "config/secrets.yml",
+            "AuthKey_AB12.p8",
+            "infra/prod.tfvars",
+            "infra/terraform.tfstate",
+            "service-account.json",
         ] {
             assert!(looks_secret(path.as_bytes()), "{path}");
         }

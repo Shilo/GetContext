@@ -527,6 +527,11 @@
       "onlyNewNote": "Only what changed since you reviewed this file.",
       "conflict": "This file has a merge conflict.",
       "conflictHelp": "Choose a version at the top of this page, or edit the file.",
+      "turned": {
+        "one": "Line {line} has hidden characters that change the reading direction. The code may not do what it seems to say.",
+        "other": "{n} lines, the first at {line}, have hidden characters that change the reading direction. The code may not do what it seems to say."
+      },
+      "turnedName": "This file’s name has hidden characters that change the reading direction. Its real name differs from what you see.",
       "diffFailed": "Couldn’t open the diff.",
       "retry": "Retry",
       "reading": "Reading diff…",
