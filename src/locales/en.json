@@ -68,7 +68,9 @@
       "cloneHelp": "Download a project from a Git URL."
     },
     "aiStopped": "The AI review stopped because the changes were refreshed.",
-    "staleChanges": "Couldn’t read the newest changes, so this may be out of date. {error}"
+    "staleChanges": "Couldn’t read the newest changes, so this may be out of date. {error}",
+    "undo": "Undo",
+    "writeBusy": "Another action is still running in this checkout. Try again when it’s done."
   },
   "settings": {
     "storage": "Storage",
@@ -127,7 +129,14 @@
     "pull": "Pull",
     "showReview": "Show the review",
     "showHistory": "Show history",
-    "showFiles": "Browse repository files"
+    "showFiles": "Browse repository files",
+    "switchBranch": "Switch or create branch…",
+    "createBranch": "Create branch…",
+    "renameBranch": "Rename branch…",
+    "discard": "Discard changes…",
+    "setAside": "Set changes aside…",
+    "setAsideList": "Set-aside changes…",
+    "fileMenu": "Actions for {name}…"
   },
   "handoff": {
     "copyPath": "Copy checkout path",
@@ -1413,7 +1422,86 @@
     "menu": "Branch",
     "menuTitle": "Branch · {branch}",
     "compare": "Compare branches…",
-    "noRemote": "This repository has no remote to fetch from."
+    "noRemote": "This repository has no remote to fetch from.",
+    "find": "Find or create a branch",
+    "found": {
+      "one": "{n} branch",
+      "other": "{n} branches"
+    },
+    "reading": "Reading branches…",
+    "openIn": "Open in {folder}",
+    "openInMain": "Open in the main folder",
+    "opensFolder": "Opens the folder that has this branch · {path}",
+    "unlistedFolder": "Checked out in {path}, a folder the app doesn’t show. A branch can be in one folder at a time.",
+    "inUse": "Checked out in {path}. Do this from there.",
+    "toPull": {
+      "one": "{n} to pull",
+      "other": "{n} to pull"
+    },
+    "remoteTitle": "Remote branches",
+    "checkOutHint": "Creates {branch} here and links it to {remote}",
+    "createNamed": "Create branch “{branch}”",
+    "createHint": "Starts at the current commit. Your changed files come along.",
+    "showRemote": {
+      "one": "Show {n} remote branch",
+      "other": "Show {n} remote branches"
+    },
+    "moreHidden": {
+      "one": "{n} more. Type to find it.",
+      "other": "{n} more. Type to find them."
+    },
+    "truncated": "Only the 1,000 newest branches are listed.",
+    "actions": "Branch actions",
+    "actionsFor": "Actions for {branch}",
+    "newFrom": "New branch from here…",
+    "copyName": "Copy name",
+    "nameCopied": "Branch name copied.",
+    "rename": "Rename…",
+    "delete": "Delete…",
+    "deleteCurrent": "You’re on this branch. Switch to another one to delete it.",
+    "switched": "Switched to {branch}.",
+    "created": "Created {branch}.",
+    "cameAlong": {
+      "one": "{n} changed file came along.",
+      "other": "{n} changed files came along."
+    },
+    "renamed": "Renamed {old} to {branch}.",
+    "deleted": "Deleted {branch}.",
+    "restored": "{branch} is back.",
+    "aside": "Your changes are set aside.",
+    "asideOn": "Your changes on {branch} are set aside.",
+    "createHeading": "Create a branch",
+    "startsHere": "Starts at the current commit.",
+    "startsAt": "Starts at the newest commit of {branch}.",
+    "willCome": {
+      "one": "Your {n} changed file comes along.",
+      "other": "Your {n} changed files come along."
+    },
+    "name": "Name",
+    "savedAs": "Will be named {branch}",
+    "nameFirst": "Enter a name first",
+    "createButton": "Create branch",
+    "renameHeading": "Rename {branch}",
+    "renameRemote": "Only the branch on this PC is renamed. {upstream} keeps its name.",
+    "renameButton": "Rename",
+    "deleteHeading": "Delete {branch}?",
+    "unmerged": {
+      "one": "This commit is on no other branch and on no remote:",
+      "other": "These {n} commits are on no other branch and on no remote:"
+    },
+    "deleteUndo": "You can undo this from the message that follows.",
+    "deleteButton": "Delete branch",
+    "blockedHeading": "Your changes are in the way",
+    "blocked": {
+      "one": "Switching to {branch} would overwrite this changed file, so nothing happened yet:",
+      "other": "Switching to {branch} would overwrite these {n} changed files, so nothing happened yet:"
+    },
+    "asideHelp": {
+      "one": "Setting aside puts your changed file away.",
+      "other": "Setting aside puts all {n} changed files away."
+    },
+    "asideHelpOn": "You can restore this work when you’re back on {branch}.",
+    "asideAndSwitch": "Set aside and switch"
   },
   "sync": {
     "pushing": "Pushing…",
@@ -1421,7 +1509,9 @@
     "fetching": "Fetching…",
     "stopping": "Stopping…",
     "stop": "Stop",
-    "stopped": "Stopped."
+    "stopped": "Stopped.",
+    "switching": "Switching…",
+    "updatingFiles": "Updating files…"
   },
   "diverged": {
     "heading": "Your branch and the remote have both changed",
@@ -1438,5 +1528,96 @@
     "more": "There are more commits than listed here.",
     "confirm": "Remove them from the remote. This app can’t undo it.",
     "replaceNow": "Force push"
+  },
+  "working": {
+    "open": "Open in editor",
+    "openAtLine": "Open in editor at line {line}",
+    "reveal": "Show in Explorer",
+    "copyPath": "Copy path",
+    "copyRelativePath": "Copy relative path",
+    "pathCopied": "Path copied.",
+    "ignoreFile": "Ignore this file",
+    "ignoreExtension": "Ignore {pattern}",
+    "ignoreFolder": "Ignore this folder",
+    "ignoreHint": "Adds {what} to .gitignore",
+    "ignored": "Added to .gitignore.",
+    "discardChanges": "Discard changes",
+    "discardHint": "Goes back to the last commit. Your version goes to the Recycle Bin.",
+    "discardedOne": "Discarded {file}.",
+    "discarded": {
+      "one": "Discarded {n} file.",
+      "other": "Discarded {n} files."
+    },
+    "inBin": {
+      "one": "Your version is in the Recycle Bin.",
+      "other": "Your versions are in the Recycle Bin."
+    },
+    "notesGone": {
+      "one": "{n} note was removed too.",
+      "other": "{n} notes were removed too."
+    },
+    "notesKept": "Couldn’t remove the notes of the discarded files. {error}",
+    "undone": {
+      "one": "{n} file is back.",
+      "other": "{n} files are back."
+    },
+    "discardHeading": "Discard changes",
+    "discardHelp": "The files you choose go back to the last commit, and new files are removed. Your versions go to the Recycle Bin.",
+    "chooseFiles": "Files to discard",
+    "allFiles": {
+      "one": "{n} file",
+      "other": "All {n} files"
+    },
+    "nothingToDiscard": "There are no changes here that the app can discard.",
+    "chooseFirst": "Choose files first",
+    "discardFiles": {
+      "one": "Discard {n} file",
+      "other": "Discard {n} files"
+    }
+  },
+  "aside": {
+    "heading": "Set changes aside",
+    "help": {
+      "one": "Puts your changed file away and goes back to the last commit. You can restore it here later. Git calls this a stash.",
+      "other": "Puts all {n} changed files away and goes back to the last commit. You can restore them here later. Git calls this a stash."
+    },
+    "name": "Name (optional)",
+    "namePlaceholder": "What is it?",
+    "button": "Set aside",
+    "done": {
+      "one": "Set {n} file aside.",
+      "other": "Set {n} files aside."
+    },
+    "line": {
+      "one": "Set aside {when}: {n} file",
+      "other": "Set aside {when}: {n} files"
+    },
+    "lineNamed": {
+      "one": "Set aside {when}: {name}, {n} file",
+      "other": "Set aside {when}: {name}, {n} files"
+    },
+    "more": {
+      "one": "{n} more…",
+      "other": "{n} more…"
+    },
+    "restore": "Restore",
+    "delete": "Delete",
+    "restored": {
+      "one": "Restored {n} file.",
+      "other": "Restored {n} files."
+    },
+    "kept": "The files are restored, but what was staged isn’t. The copy you set aside is still there.",
+    "deleted": {
+      "one": "Deleted {n} file that was set aside.",
+      "other": "Deleted {n} files that were set aside."
+    },
+    "back": "The changes are set aside again.",
+    "listHeading": "Set-aside changes",
+    "listHelp": "All folders of this repository share this list. Restoring brings the files into this folder.",
+    "reading": "Reading the list…",
+    "none": "Nothing is set aside in this repository.",
+    "unnamed": "No name",
+    "otherTool": "made by another tool",
+    "close": "Close"
   }
 }
