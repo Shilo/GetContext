@@ -111,7 +111,7 @@ pub struct Gh<'a> {
 }
 
 /// What the remotes said, and the repository `gh` named for them.
-type Known = (Vec<HostedRepository>, bool, Target);
+type Known = (Hosting, Target);
 /// Where each checkout's pull requests go, so opening a checkout again asks
 /// GitHub once. Different remotes ask again, and so does opening a request.
 static TARGETS: LazyLock<Mutex<HashMap<PathBuf, Known>>> = LazyLock::new(Mutex::default);
@@ -169,8 +169,9 @@ impl Gh<'_> {
     }
 
     /// Asks GitHub which repository this is, and where its pull requests go:
-    /// the one it was forked from, unless the user picked another with
-    /// `gh repo set-default`.
+    /// the one the user's fork came from, unless they picked another with
+    /// `gh repo set-default`. With an `upstream` remote `gh` already names that
+    /// one, which can be a fork of yet another project.
     fn read_target(&self) -> Result<(Target, GhRepository), Trouble> {
         if self.hosting.remotes.is_empty() {
             return Err(Trouble::NoGitHub);
@@ -182,8 +183,12 @@ impl Gh<'_> {
             .and_then(|rest| rest.split('/').next())
             .unwrap_or("github.com")
             .to_owned();
+        let pushed_to = self.hosting.push.as_ref().is_none_or(|push| {
+            push.owner.eq_ignore_ascii_case(&found.owner.login)
+                && push.name.eq_ignore_ascii_case(&found.name)
+        });
         let (owner, name) = match &found.parent {
-            Some(parent) if found.is_fork && !self.hosting.chosen => {
+            Some(parent) if found.is_fork && pushed_to && !self.hosting.chosen => {
                 (parent.owner.login.clone(), parent.name.clone())
             }
             _ => (found.owner.login.clone(), found.name.clone()),
@@ -192,14 +197,7 @@ impl Gh<'_> {
         TARGETS
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
-            .insert(
-                self.cwd.to_owned(),
-                (
-                    self.hosting.remotes.clone(),
-                    self.hosting.chosen,
-                    target.clone(),
-                ),
-            );
+            .insert(self.cwd.to_owned(), (self.hosting.clone(), target.clone()));
         Ok((target, found))
     }
 
@@ -208,10 +206,8 @@ impl Gh<'_> {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .get(self.cwd)
-            .filter(|(remotes, chosen, _)| {
-                *remotes == self.hosting.remotes && *chosen == self.hosting.chosen
-            })
-            .map(|(_, _, target)| target.clone());
+            .filter(|(hosting, _)| hosting == self.hosting)
+            .map(|(_, target)| target.clone());
         match known {
             Some(target) => Ok(target),
             None => Ok(self.read_target()?.0),
@@ -791,5 +787,25 @@ mod tests {
         github.chosen = true;
         assert_eq!(fake.state("feat", "a", &github)["gh"], "ready");
         assert!(fake.log().contains("-R github.com/me/shop"));
+    }
+
+    #[test]
+    fn a_project_that_is_a_fork_itself_stays_the_target_of_its_forks() {
+        // With an `upstream` remote, the real gh names that one, not `origin`.
+        let fake = Fake::new();
+        fake.answer("repo-view", &fork("acme", false))
+            .answer("pr-list", "[]")
+            .answer("pr-create", "https://github.com/acme/shop/pull/12\n")
+            .answer("pr-view", &listed(12, "OPEN", "me", "a"));
+        let github = hosting(&["https://github.com/me/shop", "https://github.com/acme/shop"]);
+        assert_eq!(fake.state("feat", "a", &github)["gh"], "ready");
+        let (created, _, _) = create(&fake, &github, &new_pull_request("", false));
+        assert!(matches!(created, Ok(Created::Opened(_))));
+        let log = fake.log();
+        assert!(log.contains("pr list -R github.com/acme/shop"), "{log}");
+        assert!(
+            log.contains("pr create -R github.com/acme/shop --head me:feat"),
+            "{log}"
+        );
     }
 }

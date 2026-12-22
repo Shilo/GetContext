@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tempfile::TempDir;
 use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows_sys::Win32::System::WindowsProgramming::DRIVE_FIXED;
@@ -123,6 +123,22 @@ impl Sandbox {
             Ok(())
         } else {
             Err(NotStarted)
+        }
+    }
+}
+
+impl Drop for Sandbox {
+    /// The programs of a stopped run hold their working folder for a moment
+    /// after they were ended. `TempDir` tries only once and would leave it.
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        for folder in [&self.cwd, &self.scratch] {
+            while std::fs::remove_dir_all(folder.path()).is_err()
+                && !absent(folder.path())
+                && Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
         }
     }
 }
