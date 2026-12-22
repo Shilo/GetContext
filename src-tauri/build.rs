@@ -111,7 +111,6 @@ fn main() {
             "untrusted_folders",
             "trust_folder",
             "forget_repository",
-            "index_lock",
             "app_info",
             "diagnostics_text",
             "report_ui_error",

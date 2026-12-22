@@ -302,6 +302,29 @@ fn discards_every_kind_of_change_and_brings_it_back() {
 }
 
 #[test]
+fn a_repository_may_use_the_name_of_the_folder_for_staged_versions() {
+    let fixture = Fixture::with(&[("both.txt", "old\n"), ("Staged Versions/both.txt", "old\n")]);
+    for path in ["both.txt", "Staged Versions/both.txt"] {
+        fixture.write(path, format!("staged {path}\n"));
+        fixture.run(&["add", path]);
+        fixture.write(path, "newest\n");
+    }
+    let paths = ["both.txt", "Staged Versions/both.txt"];
+    let before = fixture.picture(&paths);
+    let done = fixture.discard(&paths).unwrap();
+    let bin = done.undo.recycled_folder().unwrap();
+    let saved = |path: &str| fs::read_to_string(bin.join(path)).unwrap();
+    assert_eq!(saved("Staged Versions/both.txt"), "newest\n");
+    assert_eq!(saved("Staged versions 2/both.txt"), "staged both.txt\n");
+    assert_eq!(
+        saved("Staged versions 2/Staged Versions/both.txt"),
+        "staged Staged Versions/both.txt\n"
+    );
+    assert_eq!(fixture.undo(&done.undo), Ok(2));
+    assert_eq!(fixture.picture(&paths), before);
+}
+
+#[test]
 fn undo_refuses_after_any_change() {
     let fixture = Fixture::with(&[("a.txt", "old\n"), ("b.txt", "old\n")]);
     fixture.write("a.txt", "mine\n");

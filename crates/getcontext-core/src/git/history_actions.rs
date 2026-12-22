@@ -597,10 +597,19 @@ impl Git {
                 head,
             });
         }
+        let silent = output.output.is_empty();
         let failure = output
             .checked("revert this commit")
             .err()
             .unwrap_or(WriteError::CheckoutChanged);
+        let failure = match failure {
+            // Git always gives a reason of its own. A hook may not.
+            WriteError::GitFailed { .. } if silent => WriteError::GitFailed {
+                step: "commit the revert, because a hook stopped it without saying why",
+                output: String::new(),
+            },
+            failure => failure,
+        };
         take_back(&mut write, &head, failure)
     }
 }

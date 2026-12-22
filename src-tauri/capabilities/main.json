@@ -98,7 +98,6 @@
     "allow-untrusted-folders",
     "allow-trust-folder",
     "allow-forget-repository",
-    "allow-index-lock",
     "allow-app-info",
     "allow-diagnostics-text",
     "allow-report-ui-error",

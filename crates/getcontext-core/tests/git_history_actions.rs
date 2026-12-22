@@ -539,6 +539,15 @@ fn a_failing_hook_leaves_everything_as_it_was() {
     fs::remove_file(fixture.root.join("notes.txt")).unwrap();
     assert!(fixture.clean());
 
+    fixture.hook("pre-commit", "exit 1");
+    let shown = message(fixture.revert(&second));
+    assert!(
+        shown.contains("a hook stopped it without saying why"),
+        "{shown}"
+    );
+    assert_eq!(fixture.head(), second);
+    assert!(fixture.clean());
+
     // A commit without a signature is no way around signing.
     fs::remove_file(fixture.root.join(".git/hooks/pre-commit")).unwrap();
     fixture.run(&["config", "commit.gpgsign", "true"]);

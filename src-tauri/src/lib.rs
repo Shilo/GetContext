@@ -381,7 +381,6 @@ pub fn run() {
             shell::untrusted_folders,
             shell::trust_folder,
             shell::forget_repository,
-            shell::index_lock,
             shell::app_info,
             shell::diagnostics_text,
             shell::report_ui_error,

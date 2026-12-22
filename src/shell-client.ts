@@ -16,12 +16,6 @@ export interface UntrustedFolder {
   directory: string;
 }
 
-export interface IndexLock {
-  path: string;
-  /** Seconds since it was written. */
-  age: number;
-}
-
 export interface AppInfo {
   version: string;
   commit: string | null;
@@ -38,8 +32,6 @@ export interface ShellClient {
   trustFolder(directory: string): Promise<void>;
   /** Drops a missing repository with its marks and notes. Returns the folder entries that went with it. */
   forgetRepository(repositoryId: string): Promise<number[]>;
-  /** The lock that keeps Git from writing in a checkout, if there is one. */
-  indexLock(checkoutId: string): Promise<IndexLock | null>;
   appInfo(): Promise<AppInfo>;
   diagnostics(): Promise<string>;
   reportError(kind: string, place: string): Promise<void>;
@@ -58,7 +50,6 @@ export function createShellClient(): ShellClient {
     untrustedFolders: () => invoke('untrusted_folders'),
     trustFolder: (directory) => invoke('trust_folder', { directory }),
     forgetRepository: (repositoryId) => invoke('forget_repository', { repositoryId }),
-    indexLock: (checkoutId) => invoke('index_lock', { checkoutId }),
     appInfo: () => invoke('app_info'),
     diagnostics: () => invoke('diagnostics_text'),
     reportError: (kind, place) => invoke('report_ui_error', { kind, place }),
@@ -72,7 +63,6 @@ const browserShell: ShellClient = {
   untrustedFolders: async () => [],
   trustFolder: async () => {},
   forgetRepository: async () => [],
-  indexLock: async () => null,
   appInfo: async () => ({ version: '', commit: null }),
   diagnostics: async () => '',
   reportError: async () => {},

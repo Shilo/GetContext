@@ -97,7 +97,7 @@
       <div>
         <h2 id="operation-heading">{operationTitle(open)}</h2>
         {#if left.length}
-          <p class="muted">{t('operation.left', { count: left.length, n: formatNumber(left.length) })}. {t('operation.help')}</p>
+          <p class="muted">{t('operation.left', { count: left.length, n: formatNumber(left.length) })} · {t('operation.help')}</p>
         {:else if open.canContinue}
           <p class="muted">{open.files.length ? t('operation.readyHelp') : t('operation.noneLeft')}</p>
         {/if}

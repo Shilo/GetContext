@@ -665,6 +665,13 @@
   function refresh(id: string) {
     sessions.refresh(id);
     workQueue.add([id], 300);
+    void sessions.settled(id).then(tick).then(keepKeyboard);
+  }
+
+  /** An action often takes its own button away. The keyboard then goes on in the review, not at the top of the window. */
+  function keepKeyboard() {
+    if (page !== 'review' || document.activeElement !== document.body || document.querySelector('dialog[open]')) return;
+    document.getElementById('review-panel')?.focus({ preventScroll: true });
   }
 
   /** Shows the newer read, or reads again when there is none. */

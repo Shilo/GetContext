@@ -5,7 +5,6 @@
 use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
-use std::time::SystemTime;
 
 use getcontext_core::discovery;
 use getcontext_core::git::{self, Git, GitError};
@@ -13,7 +12,7 @@ use getcontext_core::store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use super::catalog::{Catalog, for_checkout, shown_path};
+use super::catalog::{Catalog, shown_path};
 use super::review::{blocking, string_error};
 use super::{diagnostics, live};
 
@@ -182,42 +181,6 @@ fn forget(store: &mut Store, repository_id: &str) -> Result<Vec<i64>, String> {
         .filter(|root| !after.contains(root))
         .map(|root| root.id)
         .collect())
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndexLock {
-    path: String,
-    /// Seconds since the lock was written. A crashed tool leaves an old one.
-    age: u64,
-}
-
-/// The lock that keeps Git from writing in this checkout, if there is one.
-/// The app never deletes it.
-#[tauri::command]
-pub async fn index_lock(app: AppHandle, checkout_id: String) -> Result<Option<IndexLock>, String> {
-    blocking(move || {
-        for_checkout(&app, &checkout_id, |_, checkout| {
-            read_lock(&checkout.git_dir)
-        })
-    })
-    .await
-}
-
-fn read_lock(git_dir: &Path) -> Result<Option<IndexLock>, String> {
-    let path = git_dir.join("index.lock");
-    match std::fs::symlink_metadata(&path) {
-        Ok(file) => Ok(Some(IndexLock {
-            path: shown_path(&path),
-            age: file
-                .modified()
-                .ok()
-                .and_then(|time| SystemTime::now().duration_since(time).ok())
-                .map_or(0, |age| age.as_secs()),
-        })),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("Cannot check {}: {error}", shown_path(&path))),
-    }
 }
 
 #[derive(Serialize)]
@@ -418,25 +381,6 @@ mod tests {
         assert!(forget(&mut store, &key).is_err());
 
         drop(store);
-        std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn a_leftover_lock_is_named_and_dated() {
-        let folder = std::env::temp_dir().join(format!(
-            "igc-lock-{}-{}",
-            std::process::id(),
-            diagnostics::stamp()
-        ));
-        std::fs::create_dir(&folder).unwrap();
-        assert!(read_lock(&folder).unwrap().is_none());
-        let file = std::fs::File::create(folder.join("index.lock")).unwrap();
-        file.set_modified(SystemTime::now() - std::time::Duration::from_secs(7_200))
-            .unwrap();
-        drop(file);
-        let lock = read_lock(&folder).unwrap().unwrap();
-        assert!(lock.path.ends_with("index.lock"));
-        assert!((7_200..7_260).contains(&lock.age));
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

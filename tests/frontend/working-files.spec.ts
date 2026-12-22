@@ -81,9 +81,12 @@ test('sets changes aside from the commit menu and offers them on this branch', a
   await page.keyboard.press('Enter');
   const line = page.locator('.set-aside');
   await expect(line).toContainText('Set aside just now: Half a menu, 2 files');
-  await line.getByRole('button', { name: 'Restore' }).click();
+  await line.getByRole('button', { name: 'Restore' }).focus();
+  await page.keyboard.press('Enter');
   await expect(notices(page).last()).toContainText('Restored 2 files.');
   await expect(line).toHaveCount(0);
+  // The button that had the keyboard is gone.
+  await expect(page.locator('#review-panel')).toBeFocused();
 });
 
 test('a commit form opened before the restored files show takes those too', async ({ page }) => {
@@ -98,6 +101,7 @@ test('a commit form opened before the restored files show takes those too', asyn
   await page.evaluate(() => window.flow.release('status'));
   await form.getByRole('button', { name: 'Commit 3 files' }).click();
   await expect(form).toBeHidden();
+  await expect(page.locator('#review-panel')).toBeFocused();
   expect(await callsTo(page, 'commit')).toEqual([['commit', 'agent', 'Finish the menu']]);
   // Its message goes once an agent commits on top.
   const last = page.getByRole('region', { name: 'Last commit' });

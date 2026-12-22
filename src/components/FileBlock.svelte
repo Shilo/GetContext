@@ -323,7 +323,7 @@
   {#if open}
     <div class="body">
       {#if turnsDirection(item.path)}<p class="only-new">{t('review.file.turnedName')}</p>{/if}
-      {#if turned.length}<p class="only-new">{t('review.file.turned', { n: turned.length, line: turned[0] })}</p>{/if}
+      {#if turned.length}<p class="only-new">{t('review.file.turned', { count: turned.length, n: formatNumber(turned.length), line: turned[0] })}</p>{/if}
       {#if onlyNew && compare}
         <p class="only-new" role="status">{t('review.file.onlyNewNote')}</p>
         <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />

@@ -46,7 +46,6 @@ const client: ShellClient = {
   untrustedFolders: async () => scene.folders ?? [],
   trustFolder: async (directory) => record('trust', directory),
   forgetRepository: async (id) => { record('forget', id); return [7]; },
-  indexLock: async () => null,
   appInfo: async () => ({ version: '0.1.0', commit: '0123456789' }),
   diagnostics: async () => 'GetContext 0.1.0\nGit: 2.52',
   reportError: async () => {},

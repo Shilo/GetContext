@@ -780,7 +780,6 @@ export function installDemo(params: URLSearchParams) {
       if (index >= 0) repositories.splice(index, 1);
       return [];
     },
-    indexLock: async () => null,
     appInfo: async () => ({ version: '0.1.0', commit: null }),
     diagnostics: async () => 'GetContext live demo',
     reportError: async () => {},

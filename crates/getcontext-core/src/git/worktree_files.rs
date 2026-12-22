@@ -214,6 +214,7 @@ impl Git {
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "repository".into());
+        let staged_folder = staged_folder(&copies);
         let mut label = String::new();
         let mut recycled = None;
         if !copies.is_empty() || !plan.staged.is_empty() {
@@ -236,7 +237,7 @@ impl Git {
                 }
             }
             if !plan.staged.is_empty() {
-                let staged = folder.path().join(STAGED_FOLDER);
+                let staged = folder.path().join(&staged_folder);
                 let mut prefix = std::ffi::OsString::from("--prefix=");
                 prefix.push(shown_path(&staged).replace('\\', "/"));
                 prefix.push("/");
@@ -262,7 +263,7 @@ impl Git {
             // after a failure, it is our copy and goes away.
             let folder = folder.keep();
             recycled = recycle(&folder).filter(|bin| {
-                let staged = bin.join(STAGED_FOLDER);
+                let staged = bin.join(&staged_folder);
                 copies.iter().all(|path| native(bin, path).is_file())
                     && plan
                         .staged
@@ -1027,10 +1028,15 @@ impl Git {
             kept = true;
             output = apply(false)?;
         }
-        if let Err(error) = output.checked("restore the changes") {
-            return refused(format!(
-                "The changes were not restored completely. They are still in the list of changes set aside.\n\n{error}"
-            ));
+        match output.checked("restore the changes") {
+            Ok(_) => {}
+            // Git looked first and left every file alone, and says so.
+            Err(error @ WriteError::LocalChanges) => return Err(error.into()),
+            Err(error) => {
+                return refused(format!(
+                    "The changes were not restored completely. They are still in the list of changes set aside.\n\n{error}"
+                ));
+            }
         }
         if !kept {
             drop_entry(&write, oid, &subject)?;
@@ -1284,6 +1290,24 @@ pub(super) fn absent(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
     )
+}
+
+/// A folder for the staged versions that no discarded file is in.
+fn staged_folder(copies: &[&String]) -> String {
+    let taken = |name: &str| {
+        copies.iter().any(|path| {
+            path.split('/')
+                .next()
+                .is_some_and(|first| first.to_lowercase() == name.to_lowercase())
+        })
+    };
+    let mut name = STAGED_FOLDER.to_owned();
+    let mut number = 2;
+    while taken(&name) {
+        name = format!("{STAGED_FOLDER} {number}");
+        number += 1;
+    }
+    name
 }
 
 pub(super) fn cannot(what: &str, error: &io::Error) -> FileError {
