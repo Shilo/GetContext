@@ -18,6 +18,7 @@ mod clone;
 mod commit;
 mod diagnostics;
 mod history;
+mod integrate;
 mod live;
 mod next_step;
 mod notes;
@@ -361,6 +362,16 @@ pub fn run() {
             worktree_files::apply_stash,
             worktree_files::drop_stash,
             worktree_files::restore_stash,
+            integrate::merge_preview,
+            integrate::merge,
+            integrate::merge_into_preview,
+            integrate::merge_into,
+            integrate::undo_merge,
+            integrate::operation_state,
+            integrate::resolve_conflict,
+            integrate::continue_operation,
+            integrate::skip_operation,
+            integrate::abort_operation,
             shell::git_status,
             shell::untrusted_folders,
             shell::trust_folder,

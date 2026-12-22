@@ -118,7 +118,7 @@ type Index = BTreeMap<String, String>;
 
 /// Tells whether a file changed. Every write moves the time of the last one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Stamp {
+pub(super) struct Stamp {
     size: u64,
     modified: Option<std::time::SystemTime>,
     created: Option<std::time::SystemTime>,
@@ -135,7 +135,7 @@ impl Stamp {
         }
     }
 
-    fn at(path: &Path) -> io::Result<Option<Self>> {
+    pub(super) fn at(path: &Path) -> io::Result<Option<Self>> {
         match fs::symlink_metadata(path) {
             Ok(metadata) => Ok(Some(Self::of(&metadata))),
             Err(error) if absent(&error) => Ok(None),
@@ -1030,7 +1030,7 @@ pub fn checkout_file(root: &Path, path: &str) -> Result<PathBuf> {
 }
 
 /// A repository path that stays inside the checkout on any system.
-fn check_path(path: &str) -> Result<()> {
+pub(super) fn check_path(path: &str) -> Result<()> {
     let bad = path.is_empty()
         || path.contains(['\0', '\u{fffd}'])
         || path.split('/').any(|part| {
@@ -1055,7 +1055,7 @@ fn check_path(path: &str) -> Result<()> {
 }
 
 /// Refuses a path that passes through a junction or symbolic link.
-fn links_in(root: &Path, path: &str) -> Result<()> {
+pub(super) fn links_in(root: &Path, path: &str) -> Result<()> {
     for (at, _) in path.match_indices('/').chain([(path.len(), "")]) {
         match fs::symlink_metadata(native(root, &path[..at])) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
@@ -1127,7 +1127,7 @@ fn look(root: &Path, path: &str, chosen: &BTreeSet<&str>) -> Result<Option<Stamp
 
 /// Finds out now whether a file can be read and replaced later. The handle
 /// closes at once and keeps nobody else out.
-fn deletable(path: &Path) -> io::Result<()> {
+pub(super) fn deletable(path: &Path) -> io::Result<()> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -1144,7 +1144,7 @@ fn deletable(path: &Path) -> io::Result<()> {
 
 /// Removes a file that is still the one that was looked at, then the folders
 /// that it leaves empty, as Git does.
-fn remove_file(root: &Path, path: &str, stamp: &Stamp) -> io::Result<()> {
+pub(super) fn remove_file(root: &Path, path: &str, stamp: &Stamp) -> io::Result<()> {
     let full = native(root, path);
     match Stamp::at(&full)? {
         Some(now) if now == *stamp => {}
@@ -1175,7 +1175,7 @@ fn writable(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn native(root: &Path, path: &str) -> PathBuf {
+pub(super) fn native(root: &Path, path: &str) -> PathBuf {
     // A verbatim Windows path takes only backslashes.
     if cfg!(windows) {
         root.join(path.replace('/', "\\"))
@@ -1185,14 +1185,14 @@ fn native(root: &Path, path: &str) -> PathBuf {
 }
 
 /// Also true below a file that was expected to be a folder.
-fn absent(error: &io::Error) -> bool {
+pub(super) fn absent(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
     )
 }
 
-fn cannot(what: &str, error: &io::Error) -> FileError {
+pub(super) fn cannot(what: &str, error: &io::Error) -> FileError {
     FileError::Refused(format!(
         "The app could not {what} ({}), so nothing changed.",
         reason(error)
@@ -1433,7 +1433,7 @@ fn drop_at(write: &CheckoutWrite, position: usize, oid: &str) -> Result<bool> {
 /// bin keeps it. None when it did not arrive there: Windows deletes for good
 /// where there is no bin, and does not say so.
 #[cfg(windows)]
-fn recycle(folder: &Path) -> Option<PathBuf> {
+pub(super) fn recycle(folder: &Path) -> Option<PathBuf> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::{
         FO_DELETE, FOF_ALLOWUNDO, FOF_NO_UI, SHFILEOPSTRUCTW, SHFileOperationW,
@@ -1462,7 +1462,7 @@ fn recycle(folder: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(not(windows))]
-fn recycle(_: &Path) -> Option<PathBuf> {
+pub(super) fn recycle(_: &Path) -> Option<PathBuf> {
     None
 }
 
