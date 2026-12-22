@@ -1007,6 +1007,7 @@
     "authorEmail": "Email",
     "saveAuthor": "Simpan untuk repositori ini",
     "unchanged": {
+      "1": "{path} tidak punya perubahan yang akan disimpan Git, misalnya hanya akhir baris.",
       "other": "{n} file tidak punya perubahan yang akan disimpan Git, misalnya hanya akhir baris."
     },
     "binary": "Biner",

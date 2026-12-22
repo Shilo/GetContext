@@ -1007,6 +1007,7 @@
     "authorEmail": "邮箱",
     "saveAuthor": "为此仓库保存",
     "unchanged": {
+      "1": "{path} 没有 Git 会存储的改动，例如只有换行符不同。",
       "other": "{n} 个文件没有 Git 会存储的改动，例如只有换行符不同。"
     },
     "binary": "二进制",
