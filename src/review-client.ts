@@ -1,10 +1,29 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { t } from 'whisper-i18n/svelte';
-import type { CheckoutStatus, FileChange } from './client';
+import type { CheckoutStatus } from './client';
 import type { WorkSummary } from './recent-work';
 
 export type LocalDiff = 'staged' | 'unstaged' | 'untracked';
-export type SyncAction = 'fetch' | 'pull_fast_forward' | 'push';
+export type SyncAction = 'pull_fast_forward' | 'push' | 'force_push';
+export interface SyncProgress {
+  stage: 'connecting' | 'transferring' | 'updating' | 'hook';
+  percent: number | null;
+}
+
+/** Why a push was refused because the remote has other commits, without the marker that says so; else undefined. */
+export const divergedText = (error: string): string | undefined =>
+  error.startsWith('diverged:') ? error.slice('diverged:'.length).trim() : undefined;
+
+/** What a force push would drop from the remote branch. */
+export interface ReplacedCommits {
+  upstream: string;
+  /** The remote branch as this app last saw it. */
+  oid: string;
+  commits: { oid: string; subject: string; authorName: string; authoredAt: number }[];
+  /** There are more than the list shows. */
+  more: boolean;
+}
+
 export type HandoffTool = 'explorer' | 'terminal' | 'vs_code' | 'cursor' | 't3_code' | 'codex';
 export type ReviewRange = { before: string | null; after: string };
 export type PatchScope = { kind: 'local'; source: LocalDiff } | { kind: 'range'; range: ReviewRange }
@@ -17,6 +36,8 @@ export interface CommitRow {
   author_email: string;
   authored_at: number;
   subject: string;
+  /** The message after the subject. History shows it when the core sends it. */
+  body?: string;
 }
 
 export interface HistoryPage {
@@ -101,8 +122,15 @@ export interface ReviewClient {
   tree(checkoutId: string, revision: number[], directory: number[]): Promise<ReviewTree>;
   file(checkoutId: string, path: number[], revision?: number[]): Promise<BinaryResponse<FileMetadata>>;
   patch(checkoutId: string, scope: PatchScope, path: number[], oldPath?: number[]): Promise<BinaryResponse<PatchMetadata>>;
-  reviewSyncTarget?(checkoutId: string, status: CheckoutStatus): Promise<string>;
-  sync(checkoutId: string, action: SyncAction, reviewedTarget: string): Promise<void>;
+  /** Updates every branch of the checkout's remote. Needs no upstream and no branch. */
+  fetch(checkoutId: string, onProgress: (progress: SyncProgress) => void): Promise<void>;
+  /** A token for the remote state on screen: a sync refuses when the remote moved since. */
+  reviewSyncTarget(checkoutId: string, status: CheckoutStatus): Promise<string>;
+  /** A push refused because both sides have new commits rejects with a message starting with "diverged:". */
+  sync(checkoutId: string, action: SyncAction, reviewedTarget: string, onProgress: (progress: SyncProgress) => void): Promise<void>;
+  /** Stops a transfer. Resolves once it has stopped; local steps are never interrupted. */
+  cancelSync(checkoutId: string): Promise<void>;
+  replacedCommits(checkoutId: string): Promise<ReplacedCommits>;
   open(checkoutId: string, tool: HandoffTool): Promise<void>;
   setViewed?(checkoutId: string, identity: ReviewIdentity, viewed: boolean): Promise<ViewedState>;
   /**
@@ -133,7 +161,12 @@ export function createReviewClient(): ReviewClient {
     reviewSyncTarget: (checkoutId, status) => invoke('review_sync_target', {
       checkoutId, expectedBranch: status.branch, expectedHead: status.head, expectedUpstream: status.upstream,
     }),
-    sync: (checkoutId, action, reviewedTarget) => invoke('sync_checkout', { checkoutId, action, reviewedTarget }),
+    fetch: (checkoutId, onProgress) => invoke('fetch_checkout', { checkoutId, progress: new Channel(onProgress) }),
+    sync: (checkoutId, action, reviewedTarget, onProgress) => invoke('sync_checkout', {
+      checkoutId, action, reviewedTarget, progress: new Channel(onProgress),
+    }),
+    cancelSync: (checkoutId) => invoke('cancel_sync', { checkoutId }),
+    replacedCommits: (checkoutId) => invoke('replaced_commits', { checkoutId }),
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
     setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
     recentWork: (checkoutIds, update) => invoke('recent_work', { checkoutIds, updates: new Channel(update) }),
@@ -158,14 +191,6 @@ export function decodePayload<T>(response: ArrayBuffer): BinaryResponse<T> {
 export const bytesOf = (name: string): number[] => Array.from(new TextEncoder().encode(name));
 export const textOf = (bytes: ArrayLike<number>): string => new TextDecoder().decode(Uint8Array.from(bytes));
 
-export function localScopes(file: FileChange): LocalDiff[] {
-  if (file.kind === 'untracked') return ['untracked'];
-  if (file.kind === 'conflict') return [];
-  const sources: LocalDiff[] = [];
-  if (file.index) sources.push('staged');
-  if (file.worktree) sources.push('unstaged');
-  return sources;
-}
 
 export type PageSource = 'base' | 'untracked' | 'committed' | 'conflict';
 export type PageStatus = 'added' | 'modified' | 'deleted' | 'renamed' | 'copied' | 'conflict';

@@ -10,6 +10,8 @@ export interface PullRequest {
   draft: boolean;
   /** "Checks passing", "Checks failing", "Checks running" or "No checks". */
   checks: string;
+  /** The commit the pull request ends at, when the core sends it (gh's headRefOid). */
+  head?: string;
 }
 
 /** What the last pull request action did in a folder, kept like the last commit. */

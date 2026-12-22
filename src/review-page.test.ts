@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageFile, PageSection, ReviewPage, ViewedState } from './review-client';
 import {
-  chipText, changedFiles, doneMessage, nextUnread, readingOrder, scopeOf, sectionDone, sections, step, unreadCount, withState,
+  chipText, changedFiles, doneMessage, nextUnread, readingOrder, scopeOf, sectionDone, sections, unreadCount, withState,
 } from './review-page';
 
 const bytes = (text: string) => [...new TextEncoder().encode(text)];
@@ -79,15 +79,6 @@ describe('the one-page review', () => {
     expect(marked.toReview).toBe(0);
   });
 
-  it('J and K step through files and stop at either end', () => {
-    const order = readingOrder(sections(sample(), NOW));
-    expect(step(order, undefined, 1)?.name).toBe('base.ts');
-    expect(step(order, undefined, -1)?.name).toBe('coupon.ts');
-    expect(step(order, order[0].key, 1)?.name).toBe('notes.md');
-    expect(step(order, order[0].key, -1)?.name).toBe('base.ts');
-    expect(step(order, order[3].key, 1)?.name).toBe('coupon.ts');
-    expect(step([], undefined, 1)).toBeUndefined();
-  });
 
   it('says what is left once everything is reviewed', () => {
     const allSeen = (target: ReviewPage) => ({

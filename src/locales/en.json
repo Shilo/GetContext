@@ -17,7 +17,7 @@
     "pathCopied": "Checkout path copied.",
     "elsewhere": "{destination} — {message}",
     "pushed": "Commits pushed.",
-    "fetched": "Upstream fetched.",
+    "fetched": "Fetched the newest branches.",
     "updated": "Checkout updated.",
     "cleanupTitle": "Free up space across projects",
     "cleanup": "Cleanup",
@@ -66,7 +66,9 @@
       "addFolderHelp": "Find local projects and linked worktrees in a parent folder.",
       "clone": "Clone repository",
       "cloneHelp": "Download a project from a Git URL."
-    }
+    },
+    "aiStopped": "The AI review stopped because the changes were refreshed.",
+    "staleChanges": "Couldn’t read the newest changes, so this may be out of date. {error}"
   },
   "settings": {
     "storage": "Storage",
@@ -96,7 +98,6 @@
     "label": "Commands",
     "title": "Commands (Ctrl+K)",
     "search": "Search commands",
-    "none": "No commands available.",
     "switchCheckout": "Switch checkout",
     "previousCheckout": "Previous checkout",
     "nextReview": "Next folder to review",
@@ -110,7 +111,23 @@
     "hideSidebar": "Hide sidebar",
     "showSidebar": "Show sidebar",
     "settings": "Settings",
-    "freeUpSpace": "Free up space"
+    "freeUpSpace": "Free up space",
+    "nextFile": "Next file",
+    "previousFile": "Previous file",
+    "nextUnread": "Next unread file",
+    "markReviewed": "Mark reviewed and go to the next file",
+    "aiReview": "Ask {who} to review the changes",
+    "aiWalk": "Ask {who} for a reading order",
+    "commitAll": "Commit all files",
+    "push": "Push",
+    "viewPullRequest": "Open pull request on GitHub",
+    "noMatch": "No matching commands.",
+    "shortcuts": "Keyboard shortcuts",
+    "closeShortcuts": "Close keyboard shortcuts",
+    "pull": "Pull",
+    "showReview": "Show the review",
+    "showHistory": "Show history",
+    "showFiles": "Browse repository files"
   },
   "handoff": {
     "copyPath": "Copy checkout path",
@@ -220,6 +237,10 @@
     "more": {
       "one": "+{n} more",
       "other": "+{n} more"
+    },
+    "unpushedCount": {
+      "one": "{n} to push",
+      "other": "{n} to push"
     }
   },
   "checkouts": {
@@ -481,7 +502,6 @@
       "unfold": "Unfold this file",
       "changedShort": "Changed",
       "copyPrompt": "Copy as prompt",
-      "copyPromptFor": "Copy {name} as prompt",
       "onlyNewTitle": "Hide the lines you already read",
       "showWhole": "Show the whole change",
       "showOnlyNew": "Show only what is new",
@@ -507,7 +527,9 @@
       "cantCompare": "This file can’t be compared line by line.",
       "reviewedUnreadable": "Couldn’t read the version you reviewed.",
       "contextCopied": "Review context copied.",
-      "clipboardFailed": "Couldn’t access the clipboard."
+      "clipboardFailed": "Couldn’t access the clipboard.",
+      "actions": "File actions",
+      "actionsFor": "Actions for {name}"
     }
   },
   "history": {
@@ -548,8 +570,12 @@
     "patchFailed": "Could not load the patch.",
     "filesFailed": "Could not load changed files.",
     "failed": "Could not load commit history.",
-    "viewed": "Viewed",
-    "viewedFailed": "Couldn’t save the viewed state."
+    "actions": "Commit actions",
+    "copyId": "Copy commit ID",
+    "idCopied": "Commit ID copied.",
+    "idCopyFailed": "Couldn’t access the clipboard.",
+    "showMore": "Show the whole message",
+    "showLess": "Show less"
   },
   "files": {
     "tab": "Browse repo",
@@ -600,7 +626,9 @@
     "binary": "Binary file · {size}",
     "empty": "Empty file.",
     "failed": "Could not load the file.",
-    "select": "Select a file to preview it."
+    "select": "Select a file to preview it.",
+    "onDisk": "Files on disk",
+    "noFilesOnDisk": "This folder has no files yet."
   },
   "notes": {
     "send": {
@@ -680,7 +708,11 @@
     "promptTitle": "Prompt to copy for {tool}",
     "promptTitleAgent": "Prompt to copy for your agent",
     "promptText": "Paste this into the right conversation. The app won’t send it for you.",
-    "close": "Close"
+    "close": "Close",
+    "edit": "Change this note",
+    "editLabel": "{text}. Change this note",
+    "save": "Save note",
+    "restore": "Restore notes"
   },
   "diff": {
     "state": {
@@ -712,7 +744,6 @@
   },
   "next": {
     "enablePullRequests": "To open pull requests from here, install GitHub CLI and run “gh auth login” once.",
-    "finishOperation": "Finish the {operation} in your agent or a terminal first",
     "resolveConflicts": "Resolve the conflicts first",
     "noBranchCommit": "This folder is on no branch, so it can’t commit here",
     "noBranch": "This folder is on no branch.",
@@ -726,10 +757,6 @@
     "saving": "Saving…",
     "stoppedCommit": "Stopped. Nothing was committed.",
     "failedCommit": "{error} Nothing was committed.",
-    "pushed": {
-      "one": "Pushed {n} commit.",
-      "other": "Pushed {n} commits."
-    },
     "stoppedPublish": "Stopped. Nothing was published.",
     "branchChangedCheck": "The branch changed while the text was written. Check it before opening the pull request.",
     "failedPublish": "{error} Nothing was published.",
@@ -806,7 +833,33 @@
     "titleLabel": "Title",
     "descriptionLabel": "Description",
     "generatePullRequest": "Generate title and description",
-    "save": "Save"
+    "save": "Save",
+    "finish": {
+      "merge": "Finish the merge in your agent or a terminal first",
+      "rebase": "Finish the rebase in your agent or a terminal first",
+      "cherryPick": "Finish the cherry-pick in your agent or a terminal first",
+      "revert": "Finish the revert in your agent or a terminal first",
+      "bisect": "Finish the bisect in your agent or a terminal first",
+      "patch": "Finish applying patches in your agent or a terminal first",
+      "other": "Finish the Git operation in your agent or a terminal first"
+    },
+    "noBranchCommits": {
+      "one": "{n} commit is on no branch",
+      "other": "{n} commits are on no branch"
+    },
+    "createBranch": "Create branch…",
+    "showFirst": "Show new changes",
+    "showFirstHint": "Files changed since you opened this page. See them before you commit.",
+    "diverged": "{ahead} to push, {behind} to pull",
+    "chooseSync": "Choose how to sync…",
+    "publishBranch": "Publish branch",
+    "publishHint": "Pushes {branch} to a remote branch of the same name",
+    "publishOnly": "Publish only",
+    "published": "Published {branch}.",
+    "busy": "Another sync is running in this checkout. Try again when it’s done.",
+    "merged": "PR #{number} merged",
+    "cleanUp": "Clean up…",
+    "publishRelink": "This branch is linked to {upstream} now. Publishing links it to its own remote branch instead."
   },
   "commit": {
     "indexNeedsReview": "Commit {oid} created locally. Check staged changes before committing again.",
@@ -1262,5 +1315,35 @@
       "restoring": "Restoring…",
       "recreateBranch": "Recreate branch"
     }
+  },
+  "branch": {
+    "menu": "Branch",
+    "menuTitle": "Branch · {branch}",
+    "compare": "Compare branches…",
+    "noRemote": "This repository has no remote to fetch from."
+  },
+  "sync": {
+    "pushing": "Pushing…",
+    "pulling": "Pulling…",
+    "fetching": "Fetching…",
+    "stopping": "Stopping…",
+    "stop": "Stop",
+    "stopped": "Stopped."
+  },
+  "diverged": {
+    "heading": "Your branch and the remote have both changed",
+    "counts": "Only here: {ahead}. Only on {upstream}: {behind}.",
+    "help": "Merge the remote’s commits into your branch, or replace the remote branch with yours.",
+    "helpNoMerge": "To keep both, merge or rebase in your agent or a terminal. Or replace the remote branch with yours.",
+    "merge": "Merge remote changes",
+    "replace": "Replace the remote…",
+    "reading": "Reading the remote’s commits…",
+    "lost": {
+      "one": "Force pushing removes this commit from {upstream}:",
+      "other": "Force pushing removes these {n} commits from {upstream}:"
+    },
+    "more": "There are more commits than listed here.",
+    "confirm": "Remove them from the remote. This app can’t undo it.",
+    "replaceNow": "Force push"
   }
 }

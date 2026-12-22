@@ -103,13 +103,6 @@ export function nextUnread(order: Entry[], key: string | undefined): Entry | und
   return after.find((item) => toRead(item.file));
 }
 
-/** J and K: the neighbour of `key` in page order, staying at either end. */
-export function step(order: Entry[], key: string | undefined, direction: 1 | -1): Entry | undefined {
-  if (!order.length) return undefined;
-  const index = order.findIndex((item) => item.key === key);
-  if (index < 0) return direction > 0 ? order[0] : order.at(-1);
-  return order[Math.max(0, Math.min(order.length - 1, index + direction))];
-}
 
 /** The page bar's file menu: "Overview · cart.ts". */
 export function chipText(order: Entry[], at: string | undefined): string {

@@ -40,7 +40,7 @@ export interface ScanResult {
   count: number;
 }
 
-export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent' | 'aiNotice' | 'aiDrafts' | 'aiReviewNotice' | 'aiDraftRoute' | 'aiReviewRoute';
+export type Preference = 'theme' | 'colorblindDiff' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent' | 'aiNotice' | 'aiDrafts' | 'aiReviewNotice' | 'aiDraftRoute' | 'aiReviewRoute';
 
 export type CloneProblem = 'remote' | 'parent' | 'name' | 'destination_exists' | 'destination_unavailable'
   | 'authentication' | 'host_key' | 'connection' | 'timed_out' | 'git_failed' | 'move_failed' | 'path_too_long';
@@ -58,9 +58,8 @@ export interface FileChange {
   kind: 'ordinary' | 'rename' | 'conflict' | 'untracked';
 }
 
-export function fileChangeKey(file: FileChange): string {
-  return `${file.kind === 'untracked' ? 'untracked' : 'tracked'}\0${file.path}`;
-}
+/** What Git is in the middle of here, as a code. The UI has the words for it. */
+export type GitOperation = 'merge' | 'rebase' | 'patch' | 'cherryPick' | 'revert' | 'bisect' | 'other';
 
 export interface CheckoutStatus {
   branch: string | null;
@@ -69,7 +68,15 @@ export interface CheckoutStatus {
   ahead: number;
   behind: number;
   hasRemote: boolean;
-  operation: string | null;
+  operation: GitOperation | null;
+  /** Another Git process held the index just now. The page reads again by itself. */
+  locked: boolean;
+  /** An upstream is configured, but its remote-tracking branch no longer exists. */
+  upstreamGone: boolean;
+  /** A push must create or set a remote branch of the same name: no upstream, a gone one, or one with another name. */
+  publish: boolean;
+  /** Entries on the repository's stash. */
+  stashCount: number;
   files: FileChange[];
 }
 

@@ -119,6 +119,22 @@ describe('recent work', () => {
     expect(recentWork([many], all, NOW, 'mono-main').groups[0].rows).toHaveLength(REPOSITORY_ROW_LIMIT);
   });
 
+  test('keeps the open checkout listed after its last file, and reviewed work until it is pushed', () => {
+    const all = summaries(
+      summary('redesign', 60, 0, 0, { branch: 't3/checkout-redesign' }),
+      summary('errors', 120, 0, 0, { branch: 'claude/error-pages', unpushed: 1 }),
+      summary('idle', 180, 2, 0, { branch: 'codex/idle' }),
+    );
+    const work = recentWork([store], all, NOW, 'redesign', undefined, undefined, 'redesign');
+    expect(work.groups[0].rows.map((row) => [row.id, row.detail])).toEqual([
+      ['redesign', 'Nothing to review'], ['errors', '1 to push'], ['idle', '2 to review'],
+    ]);
+    // Only work to review is counted, and only that comes next.
+    expect(work.count).toBe(1);
+    expect(workOrder(work)).toEqual(['idle']);
+    expect(recentWork([store], all, NOW, 'idle').groups[0].rows.map((row) => row.id)).toEqual(['errors', 'idle']);
+  });
+
   test('names a checkout with no branch by its work', () => {
     const detached = checkout('detached', null, 'codex');
     expect(workName(detached, summary('detached', 0, 2, 2, { firstUncommitted: 'src/lib/cart/coupon.ts' })))
