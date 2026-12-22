@@ -4,15 +4,21 @@ fn main() {
     // About names the commit of a release. Debug builds skip it, since a new
     // commit would rebuild the whole app.
     if std::env::var("PROFILE").as_deref() == Ok("release") {
-        println!("cargo:rerun-if-changed=../.git");
-        let commit = Command::new("git")
-            .args(["rev-parse", "--short=10", "HEAD"])
-            .output()
-            .ok()
-            .filter(|output| output.status.success())
-            .and_then(|output| String::from_utf8(output.stdout).ok())
-            .unwrap_or_default();
-        println!("cargo:rustc-env=GETCONTEXT_COMMIT={}", commit.trim());
+        let git = |args: &[&str]| {
+            Command::new("git")
+                .args(args)
+                .output()
+                .ok()
+                .filter(|output| output.status.success())
+                .and_then(|output| String::from_utf8(output.stdout).ok())
+                .map(|text| text.trim().to_owned())
+                .unwrap_or_default()
+        };
+        // In a linked worktree `.git` is a file that no commit changes.
+        let log = git(&["rev-parse", "--git-path", "logs/HEAD"]);
+        println!("cargo:rerun-if-changed={log}");
+        let commit = git(&["rev-parse", "--short=10", "HEAD"]);
+        println!("cargo:rustc-env=GETCONTEXT_COMMIT={commit}");
     }
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
