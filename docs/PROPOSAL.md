@@ -452,6 +452,8 @@ The owner asked for a production-ready app that also works as an intuitive Git c
 | Conflicts get a list, whole-file choices and a prompt for the agent, but no merge editor. | The agent that wrote the code resolves them best. The app shows what is left and finishes the operation. |
 | Merges are predicted with `git merge-tree` before they start. | A preview that touches nothing beats cleaning up afterwards. |
 | Every write goes through one checked context: expected branch and commit, one write per repository, lock retries, no time limit, no `--force`. | Agents write in the same repositories at the same moment. A timer that kills Git mid-checkout destroys work. |
+| The app's own background reads and the writes that change files take turns, each waiting at most four seconds. | Windows does not let Git replace a file that is being read. The app's own status reads could make its Discard or Set aside fail halfway. |
+| The interface says "folder", not "checkout". The code and these documents keep "checkout". | A reader knows folders. "Checkout" names a Git command, a branch switch and a working copy at once. |
 | Left out: partial-file staging, amend, blame, graph, tags, rebase and cherry-pick UI, merge editor, LFS and submodule management. | An agent does these on request. Each would add screens that reviewing does not need. |
 
 [Feature list](FEATURES.md#4-git-actions)

@@ -204,7 +204,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Tabs: **Review · History · Files** | v1 · redesign | Review replaces Changes ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)) |
 | Diff viewer | v1 | **Unified is always the default** (user decision); split is opt-in via the diff menu or `S` and remembered once chosen. Word-level changes; syntax highlighting; find; copy |
 | Multi-file diff | v1 | One page for the whole piece of work, with sticky file headers |
-| Large or awkward files | v1 | Binary placeholder; image preview; big-file guardrail; "line endings only" notice; generated/lock files collapsed |
+| Large or awkward files | v1 | Binary placeholder; image preview; a diff over 20,000 lines is drawn only on a click; "line endings only" notice; generated/lock files collapsed |
 | Diff scope | v1 · redesign | One scope: everything against the base branch, grouped as Uncommitted and then each commit. The `Uncommitted · Branch vs base` switch goes |
 | History | v1 | Virtualized, unreviewed commits marked. Search, one file’s history and commit actions in [§4](#4-git-actions) |
 | Files | v1 | Lazy tree plus read-only viewer at any ref; changed files marked; Ctrl+P go-to-file |
@@ -222,10 +222,10 @@ What accepting, rejecting and shipping agents' work needs, and nothing more. Eac
 | **✦ Pull request** | v1 · redesign | One click pushes the branch and runs `gh pr create` with an AI-written title and description. Status for the open checkout (see §1.5) |
 | Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes, with "Select reviewed" |
 | Any file, any hook | v1 | Binary, large, LFS and non-UTF-8 files, renames and links commit like in Git. Hooks and signing run without a time limit and can be stopped. A hook that reformats files gives a version to review first |
-| Fetch / Pull / Push / Publish | v1 | Shown when relevant. Fetch gets every branch and forgets deleted ones. A branch without its own remote branch is published under its own name, never onto another one |
+| Fetch / Pull / Push / Publish | v1 | Shown when relevant. Fetch gets every branch and forgets deleted ones. A branch without its own remote branch is published under its own name, never onto another one. The main button shows how far a push is, and it can be stopped |
 | Diverged branch | v1 | A choice: merge the remote's commits, or replace the remote after its commits are listed (force with lease) |
 | Branches | v1 | From the branch name: switch, create, check out a remote branch, rename, delete with undo. Local changes come along; when Git would overwrite some, they can be set aside first. A branch open in another folder opens that folder |
-| Update from the base, merge into the base | v1 | Conflicts are predicted before anything starts. "Merge into main" accepts work without a pull request, with its commits kept or as one commit |
+| Update from the base, merge into the base | v1 | Conflicts are predicted before anything starts. "Merge into main" accepts work without a pull request, with its commits kept or as one commit. In the branch menu, beside Pull request and Push, and in the palette |
 | Conflicts and unfinished operations | v1 | The files in conflict, each with "use this side", open in the editor, or one prompt for the agent. Continue or abort a merge, rebase, cherry-pick or revert, whoever started it. No merge editor |
 | Discard | v1 | The current version goes to the Recycle Bin first. Undo in the message |
 | Set aside (Git stash) | v1 | Per branch, with untracked files. Restored exactly, or not at all |

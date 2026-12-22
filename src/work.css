@@ -20,7 +20,8 @@
   --side: 276px;
   font-family: var(--ui);
 }
-.shell.side-collapsed { --side: 64px; }
+/* The labels under the icons are longer in some languages. */
+.shell.side-collapsed { --side: 64px; grid-template-columns: minmax(var(--side), max-content) minmax(0, 1fr); }
 
 /* The parts built so far read the redesign's palette through the names the
    existing controls inside them already use. */
