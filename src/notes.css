@@ -33,6 +33,7 @@
 .note-heading .remove-note svg { width: 15px; height: 15px; }
 .note p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .note .note-text { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; cursor: text; }
+.note .line-changed { margin-top: 6px; color: var(--ink2); font-size: 13px; }
 .note .row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .note .button.small { min-height: 28px; padding: 3px 10px; font-size: 13px; }
 .note .button.plain { margin-left: -6px; color: var(--ink2); }

@@ -24,8 +24,8 @@
   import type { AgentTool } from '../client';
   import { lineKey } from '../diff/line';
   import type { LineMark, ViewerLine } from '../diff/viewer';
-  import { fromClaude, lineText, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
-  import type { Note, NoteTarget, PromptContext } from '../notes';
+  import { fileLines, findLine, fromClaude, lineHash, patchLines, promptText, routeFor, sameTarget, sentMessage, targetKey } from '../notes';
+  import type { Note, NoteTarget, PlacedNote, PromptContext } from '../notes';
   import type { NotesClient } from '../notes-client';
   import {
     chipText, doneMessage, nextUnread, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
@@ -145,7 +145,12 @@
   let pageElement: HTMLElement | undefined = $state();
   const noMarks: ReadonlyMap<string, LineMark> = new Map();
   const route = $derived(routeFor(agent));
-  const shownNotes = $derived(notes ?? []);
+  /** Where each note's line is now, by note ID. Until it is read, a note stays at its stored line. */
+  let placed = $state.raw<ReadonlyMap<number, PlacedNote>>(new Map());
+  const shownNotes = $derived((notes ?? []).map((note): PlacedNote => {
+    const at = placed.get(note.id);
+    return at ? { ...note, line: at.line, changed: at.changed, oldPath: at.oldPath } : note;
+  }));
   const marks = $derived.by(() => {
     const byPath = new Map<string, Map<string, LineMark>>();
     const put = (target: NoteTarget, mark: LineMark) => {
@@ -184,7 +189,7 @@
     .map((item) => [item.path, versionOf(item.file)] as const)));
   const deletedPaths = $derived(new Set(list.flatMap((section) => section.files)
     .filter((item) => item.file.status === 'deleted').map((item) => item.path)));
-  const findings = $derived(openFindings(aiState, shownNotes, versions)
+  const findings = $derived(openFindings(aiState, notes ?? [], versions)
     .map((finding) => ({ finding, target: findingTarget(finding, deletedPaths.has(finding.path)) })));
   const unreadNow = $derived(order.filter((item) => toRead(item.file)));
   let findingAt = -1;
@@ -374,7 +379,7 @@
     }
     composeByKeys = keyboard;
     if (sameTarget(compose, target)) drafts.delete(originId);
-    else drafts.set(originId, { target, text: '', revision });
+    else drafts.set(originId, { target: { ...target, hash: lineHash(blockOf(path)?.lineTextAt(target)) }, text: '', revision });
   }
 
   /** A saved note opens in place, as text that can be changed. */
@@ -384,8 +389,8 @@
       return;
     }
     composeByKeys = false;
-    const { path, side, line, id, text } = note;
-    drafts.set(originId, { target: { path, side, line }, text, revision, replaces: { id, text } });
+    const { path, side, line, id, text, hash } = note;
+    drafts.set(originId, { target: { path, side, line, hash }, text, revision, replaces: { id, text } });
     void tick().then(() => margin?.focusField());
   }
 
@@ -451,23 +456,61 @@
     }
   }
 
-  /** The prompt as it will be copied, with each line of code read from the diff now. */
-  async function prompt(sent: readonly Note[] = shownNotes): Promise<string> {
+  /**
+   * Finds each note's line as the code is now: in the file's diff, else in the
+   * file itself, because a line can leave the diff without changing.
+   */
+  async function locate(all: readonly Note[]): Promise<{ notes: PlacedNote[]; quotes: Map<string, string | undefined> }> {
+    const found = new Map<number, PlacedNote>();
     const quotes = new Map<string, string | undefined>();
-    for (const path of new Set(sent.map((note) => note.path))) {
+    for (const path of new Set(all.map((note) => note.path))) {
       const item = order.find((entry) => entry.path === path)
         ?? list.flatMap((section) => section.generated).find((entry) => entry.path === path);
       const scope = item ? scopeOf(page, item.file) : undefined;
       if (!item || !scope) continue;
+      const oldPath = item.file.oldPath ? textOf(item.file.oldPath) : undefined;
+      let whole: Map<number, string> | undefined;
       try {
-        const response = await client.patch(checkoutId, scope, bytesOf(path), item.file.oldPath ?? undefined);
-        const patch = textOf(response.bytes);
-        for (const note of sent) if (note.path === path) quotes.set(targetKey(note), lineText(patch, note.side, note.line));
+        const patch = textOf((await client.patch(checkoutId, scope, bytesOf(path), item.file.oldPath ?? undefined)).bytes);
+        for (const note of all.filter((entry) => entry.path === path)) {
+          let lines = patchLines(patch, note.side);
+          let line = findLine(note, lines);
+          if (note.hash && line === undefined && note.side === 'additions') {
+            const file = whole ? undefined : await client.file(checkoutId, bytesOf(path));
+            if (file && (file.metadata.too_large || file.metadata.binary)) continue;
+            whole ??= fileLines(textOf(file!.bytes));
+            line = findLine(note, whole);
+            if (line !== undefined) lines = whole;
+          }
+          const at = { ...note, line: line ?? note.line, changed: Boolean(note.hash) && line === undefined, oldPath };
+          found.set(note.id, at);
+          quotes.set(targetKey(at), lines.get(at.line));
+        }
       } catch {
-        // The note still goes, without its line of code.
+        // The note keeps its place, and is sent without its line of code.
       }
     }
-    return promptText(about, sent, quotes, order.map((entry) => entry.path));
+    return { notes: all.map((note) => found.get(note.id) ?? note), quotes };
+  }
+
+  // A newer read of the page, or another note: find the lines again.
+  let locating = 0;
+  $effect(() => {
+    void revision;
+    const all = notes ?? [];
+    const turn = ++locating;
+    if (!all.some((note) => note.hash)) return;
+    untrack(() => {
+      void locate(all).then((result) => {
+        if (turn === locating && !gone) placed = new Map(result.notes.map((note) => [note.id, note]));
+      });
+    });
+  });
+
+  /** The prompt as it will be copied, with each line of code read from the diff now. */
+  async function prompt(sent: readonly Note[] = shownNotes): Promise<string> {
+    const now = await locate(sent);
+    return promptText(about, now.notes, now.quotes, order.map((entry) => entry.path));
   }
 
   /** Copies the notes as one prompt, opens the tool where the app can, and clears them. */
@@ -566,7 +609,8 @@
         const patch = async () => {
           if (!scope) return '';
           try {
-            return textOf((await source.patch(origin, scope, bytesOf(item.path), item.file.oldPath ?? undefined)).bytes);
+            const { metadata, bytes } = await source.patch(origin, scope, bytesOf(item.path), item.file.oldPath ?? undefined);
+            return metadata.withheld ? null : textOf(bytes);
           } catch {
             // Listed without its patch. The reviewer can read it in the folder.
             return '';
@@ -672,7 +716,8 @@
     const apply = onNotes;
     try {
       const target = findingTarget(finding, deletedPaths.has(finding.path));
-      const note = await notesClient.add(origin, target, finding.text, 'claude');
+      const hash = lineHash(blockOf(target.path)?.lineTextAt(target));
+      const note = await notesClient.add(origin, { ...target, hash }, finding.text, 'claude');
       apply(origin, current => [...current, note]);
       if (lit && sameTarget(lit, target)) lit = undefined;
     } catch (error) {

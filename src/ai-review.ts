@@ -51,8 +51,11 @@ export interface FileForReview {
   path: string;
   /** "new file", "deleted", "renamed from …", or nothing. */
   note?: string;
-  patch: () => Promise<string>;
+  /** Null when the contents are withheld: the file usually holds secrets. */
+  patch: () => Promise<string | null>;
 }
+
+const WITHHELD = 'Contents withheld, because this file usually holds secrets. Do not read it: ';
 
 /**
  * The text on the CLI's stdin: the list of unread files, then as many whole
@@ -75,7 +78,7 @@ export async function reviewInput(files: readonly FileForReview[], cap = MAX_INP
   let body = '';
   let next = 0;
   while (next < files.length && !stopped()) {
-    const batch = await Promise.all(files.slice(next, next + 4).map(file => file.patch()));
+    const batch = await Promise.all(files.slice(next, next + 4).map(async (file) => await file.patch() ?? `${WITHHELD}${file.path}\n`));
     for (const text of batch) {
       const patch = '\n' + text + (text.endsWith('\n') ? '' : '\n');
       const length = size(patch);

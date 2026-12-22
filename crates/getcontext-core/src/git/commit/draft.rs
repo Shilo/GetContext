@@ -1,9 +1,11 @@
 //! What a commit message writer gets: the patch, or as much of it as fits,
-//! with the names and sizes of everything it can't read.
+//! with the names and sizes of everything it can't read. A file whose name
+//! says it holds secrets is named, and its contents are never sent.
 
 use super::*;
 use crate::git::is_generated;
 use crate::git::review::ReviewChangeKind;
+use crate::secrets::looks_secret;
 
 const STYLE_COMMITS: usize = 10;
 const STYLE_SUBJECT: usize = 120;
@@ -60,7 +62,7 @@ fn draft_input(files: &[CommitPatch], subjects: &[String], limit: usize) -> Stri
         input.push('\n');
     }
     let text = |file: &CommitPatch| match &file.content {
-        PatchContent::Text(text) => Some(text.len()),
+        PatchContent::Text(text) if !withheld(file) => Some(text.len()),
         _ => None,
     };
     let whole = files.iter().filter_map(text).sum::<usize>();
@@ -87,7 +89,7 @@ fn draft_input(files: &[CommitPatch], subjects: &[String], limit: usize) -> Stri
         let included = chosen.iter().filter(|chosen| **chosen).count();
         if included < files.len() {
             input.push_str(&format!(
-                "\nThe patch below is partial. It has {included} of {} files, because the others are too large or not text. The list above names the change in every file, so describe the whole change and do not guess at contents you can't see.\n",
+                "\nThe patch below is partial. It has {included} of {} files, because the others are too large, not text, or withheld. The list above names the change in every file, so describe the whole change and do not guess at contents you can't see.\n",
                 files.len()
             ));
         }
@@ -100,6 +102,11 @@ fn draft_input(files: &[CommitPatch], subjects: &[String], limit: usize) -> Stri
         }
     }
     input
+}
+
+/// A renamed secret file counts by either name.
+fn withheld(file: &CommitPatch) -> bool {
+    looks_secret(&file.path) || file.old_path.as_deref().is_some_and(looks_secret)
 }
 
 fn file_list(files: &[CommitPatch], limit: usize) -> String {
@@ -123,6 +130,7 @@ fn file_list(files: &[CommitPatch], limit: usize) -> String {
             format!("{bytes} bytes")
         };
         let amount = match &file.content {
+            _ if withheld(file) => "contents withheld".into(),
             PatchContent::Text(text) => {
                 let (added, removed) = line_counts(text);
                 format!("+{added} -{removed}")
@@ -196,6 +204,24 @@ mod tests {
         assert!(input.contains("- changed big.txt (+5000 -1)"));
         assert!(input.contains("It has 2 of 4 files"));
         assert!(input.contains("+small\n") && !input.contains("+big\n"));
+    }
+
+    #[test]
+    fn a_secret_files_contents_never_leave_only_its_name_does() {
+        let mut moved = file("settings.txt", patch("moved", 1));
+        moved.old_path = Some(b"server/.env".to_vec());
+        let files = [
+            file("app.ts", patch("app", 1)),
+            file("server/.Env.local", patch("token", 1)),
+            file(".env.example", patch("template", 1)),
+            moved,
+        ];
+        let input = draft_input(&files, &[], 64 * 1024);
+        assert!(input.contains("- changed server/.Env.local (contents withheld)\n"));
+        assert!(input.contains("- changed settings.txt from server/.env (contents withheld)\n"));
+        assert!(!input.contains("+token") && !input.contains("+moved"));
+        assert!(input.contains("+app\n") && input.contains("+template\n"));
+        assert!(input.contains("It has 2 of 4 files"));
     }
 
     #[test]

@@ -17,6 +17,7 @@ mod cleanup_view;
 mod clone;
 mod commit;
 mod diagnostics;
+mod github;
 mod history;
 mod integrate;
 mod live;
@@ -252,6 +253,8 @@ pub fn run() {
             let Some(store) = startup::open_store(&app_data_dir) else {
                 std::process::exit(0);
             };
+            #[cfg(windows)]
+            getcontext_core::ai::remember_sessions_in(app_data_dir.join("opencode-sessions.txt"));
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(cleanup_view::actions::Plans::default());
@@ -333,6 +336,8 @@ pub fn run() {
             next_step::push_branch,
             next_step::pull_request_state,
             next_step::create_pull_request,
+            next_step::read_pull_request,
+            next_step::pull_request_template,
             next_step::edit_pull_request,
             next_step::open_pull_request,
             ai_review::ai_review,

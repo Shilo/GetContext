@@ -1,5 +1,6 @@
 //! Notes on lines for the agent, kept per checkout in the app's own store
-//! until they are sent. Only the file, line, side and note are stored.
+//! until they are sent. Only the file, line, side and note are stored, and a
+//! hash of the line, so the note can follow it.
 
 use std::sync::Mutex;
 
@@ -37,6 +38,20 @@ fn checked_note(path: &str, line: i64, text: &str) -> Result<String, String> {
     Ok(text.to_owned())
 }
 
+/// The interface's hash of a line: hexadecimal, and too short to hold code.
+fn checked_hash(hash: Option<String>) -> Result<Option<String>, String> {
+    match hash {
+        Some(hash)
+            if hash.is_empty()
+                || hash.len() > 32
+                || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+        {
+            Err("This line can’t take a note.".into())
+        }
+        hash => Ok(hash),
+    }
+}
+
 #[tauri::command]
 pub async fn review_notes(
     store: State<'_, Mutex<Store>>,
@@ -48,6 +63,7 @@ pub async fn review_notes(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn add_review_note(
     store: State<'_, Mutex<Store>>,
     checkout_id: String,
@@ -57,12 +73,22 @@ pub async fn add_review_note(
     text: String,
     // Set when the reader keeps a finding from Claude's review.
     from: Option<NoteFrom>,
+    hash: Option<String>,
 ) -> Result<ReviewNote, String> {
     checked_checkout(&checkout_id)?;
     let text = checked_note(&path, line, &text)?;
+    let hash = checked_hash(hash)?;
     let store = store.lock().map_err(|_| "App state is unavailable")?;
     store
-        .add_note_from(&checkout_id, &path, side, line, &text, from)
+        .add_note_from(
+            &checkout_id,
+            &path,
+            side,
+            line,
+            &text,
+            from,
+            hash.as_deref(),
+        )
         .map_err(string_error)
 }
 
@@ -110,5 +136,13 @@ mod tests {
         assert!(checked_note("src/a.ts", 3, " \n ").is_err());
         assert!(checked_note("src/a.ts", 3, &"x".repeat(MAX_TEXT + 1)).is_err());
         assert!(checked_note("src/a.ts", 3, &"é".repeat(MAX_TEXT)).is_ok());
+    }
+
+    #[test]
+    fn a_line_hash_can_not_carry_code() {
+        assert_eq!(checked_hash(None), Ok(None));
+        assert_eq!(checked_hash(Some("1f00a".into())), Ok(Some("1f00a".into())));
+        assert!(checked_hash(Some("let x = 1".into())).is_err());
+        assert!(checked_hash(Some("a".repeat(33))).is_err());
     }
 }

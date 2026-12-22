@@ -23,8 +23,19 @@ export interface HookChange {
   preview: CommitPreview | null;
 }
 
+/** A hook refused the commit. Nothing was committed. */
+export interface HookRefusal {
+  state: 'hookRefused';
+  /** The message for the user. */
+  reason: string;
+  /** For the text an agent gets: which hook, its redacted output and its exit code. */
+  hook: string;
+  output: string;
+  code: number | null;
+}
+
 type Unsettled = { state: 'indexNeedsReview' | 'publicationUncertain'; oid: string };
-export type CommitOutcome = { state: 'complete'; receipt: CommitReceipt } | HookChange | Unsettled;
+export type CommitOutcome = { state: 'complete'; receipt: CommitReceipt } | HookChange | HookRefusal | Unsettled;
 
 export function commitRecovery(outcome: Unsettled): string {
   const oid = outcome.oid.slice(0, 8);
@@ -53,6 +64,8 @@ interface ReviewedFile<Patch> {
   path: number[];
   oldPath?: number[] | null;
   staged: boolean;
+  /** A new file that usually holds secrets: committed only when the user ticks it. */
+  secretAdded?: boolean;
   /** Text when missing. Other files are committed too, but have no patch to show. */
   content?: 'text' | 'binary' | 'tooLarge' | 'notUtf8';
   size?: number | null;

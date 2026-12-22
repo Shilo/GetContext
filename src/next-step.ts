@@ -20,6 +20,8 @@ export type Step =
   | { kind: 'publish'; branch: string; enable?: WhisperKey }
   | { kind: 'pullRequest'; commits: number; unread: number; push: boolean }
   | { kind: 'push'; commits: number; enable?: WhisperKey }
+  /** gh could not say whether there is a pull request. */
+  | { kind: 'unavailable'; reason: string }
   | { kind: 'open'; pullRequest: PullRequest }
   /** The pull request took in everything this branch has. */
   | { kind: 'merged'; pullRequest: PullRequest };
@@ -83,6 +85,9 @@ export function nextStep(input: StepInput): Step {
   if (pullRequest && tookEverything(pullRequest, status)) return { kind: 'merged', pullRequest };
   // A branch that added nothing yet has nothing to publish.
   if (!input.branchCommits) return status.publish ? { kind: 'none' } : push ?? { kind: 'none' };
+  // Without GitHub there is only the push. Nothing suggests a pull request.
+  if (gh.gh === 'noGitHub') return push ?? { kind: 'none' };
+  if (gh.gh === 'unavailable') return { kind: 'unavailable', reason: gh.reason };
   if (gh.gh === 'missing' || gh.gh === 'signedOut') return push ? { ...push, enable: ENABLE_PULL_REQUESTS } : { kind: 'none' };
   return { kind: 'pullRequest', commits: input.branchCommits, unread: input.unread, push: Boolean(push) };
 }
@@ -95,7 +100,8 @@ export function headerSync(status: CheckoutStatus, step: Step | undefined, gh: G
   if (isDivergedStatus(status)) return step.kind === 'diverged' ? undefined : 'diverged';
   if (!status.publish && status.behind > 0) return 'pull';
   // An open pull request whose branch is not linked here still takes new commits.
-  if (status.publish) return step.kind === 'open' && step.pullRequest.head !== status.head ? 'publish' : undefined;
+  // When gh fails, pushing must not wait for it.
+  if (status.publish) return step.kind === 'unavailable' || (step.kind === 'open' && step.pullRequest.head !== status.head) ? 'publish' : undefined;
   // Until gh answers, the next step may still become this same push.
   if (status.ahead > 0 && step.kind !== 'push' && !(step.kind === 'none' && !gh)) return 'push';
   return undefined;

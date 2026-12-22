@@ -4,7 +4,7 @@ import { PullRequests } from './pull-requests.svelte';
 
 const none: GhState = { gh: 'ready', pullRequest: null };
 const open = (number: number): GhState => ({ gh: 'ready', pullRequest: {
-  number, title: '', body: '', url: '', state: 'OPEN', draft: false, checks: 'No checks',
+  number, title: '', body: '', url: '', state: 'OPEN', draft: false, checkState: 'none',
 } });
 
 function held() {

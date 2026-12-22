@@ -13,6 +13,9 @@
 pub use super::runner::{SyncProgress, SyncStage, Transfer};
 pub use super::write::{RepoWriteGuard, WriteError as SyncError, try_lock_repo_write};
 
+mod hosting;
+pub use hosting::{HostedRepository, Hosting};
+
 use super::runner::{Finished, run_local, run_transfer};
 use super::text::shown_output;
 use super::write::{

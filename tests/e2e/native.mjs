@@ -150,10 +150,15 @@ state.calls.push(args);
 const save = () => writeFileSync(file, JSON.stringify(state));
 const option = (name) => args[args.indexOf(name) + 1];
 const input = () => readFileSync(0, 'utf8');
-const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [] });
+const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [], isCrossRepository: false });
 save();
-if (args[0] === 'auth') {
-  if (!state.signedIn) { process.stderr.write('You are not logged into any GitHub hosts.\n'); process.exit(1); }
+// gh exits with 4 when it needs a sign-in.
+if (!state.signedIn) { process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\n'); process.exit(4); }
+if (args[0] === 'repo' && args[1] === 'view') {
+  process.stdout.write(JSON.stringify({ name: 'shop', owner: { login: 'fixture' }, url: 'https://github.invalid/fixture/shop',
+    isFork: false, parent: null, isInOrganization: false }));
+} else if (args[0] === 'pr' && args[1] === 'list') {
+  process.stdout.write(JSON.stringify(state.pullRequest?.head === option('--head') ? [json()] : []));
 } else if (args[0] === 'pr' && args[1] === 'view' && args.includes('--web')) {
   // Records the call; nothing opens.
 } else if (args[0] === 'pr' && args[1] === 'view') {
@@ -575,6 +580,9 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
   };
   const folder = fixture.sync.feature;
+  // The fixture pushes to a local folder. A second remote makes it a GitHub repository, and nothing fetches from it.
+  const added = spawnSync('git', ['-C', folder, 'remote', 'add', 'github', 'https://github.invalid/fixture/shop.git'], { encoding: 'utf8' });
+  assert.equal(added.status, 0, added.stderr);
   await openSearch(page, wait);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(folder, wait);
