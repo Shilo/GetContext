@@ -5,13 +5,16 @@
   import { bytesOf, textOf } from '../review-client';
   import type { BinaryResponse, PatchMetadata, PatchScope, ReviewClient, ReviewIdentity } from '../review-client';
   import type { Entry } from '../review-page';
-  import { t } from 'whisper-i18n/svelte';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import type { PageStatus } from '../review-client';
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import type { Notify } from '../notices.svelte';
   import { lineText } from '../notes';
   import { turnedLines, turnsDirection } from '../direction';
+
+  /** Changed lines past which the page asks before it draws a diff. */
+  const LONG_DIFF = 20_000;
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
     onFold, onMark, onMenu, onReading, notify, onLine, marks }: {
@@ -58,6 +61,8 @@
   let onlyNew = $state(false);
   let compare = $state.raw<{ oldText: string; newText: string }>();
   let comparing = $state(false);
+  /** The reader asked for a diff that would hold up the page. */
+  let showLong = $state(false);
   let conflictTexts = $state.raw<{ oldText: string; newText: string }>();
   let conflictRead = 0;
   let viewer: ReturnType<typeof DiffViewer> | undefined = $state();
@@ -85,7 +90,8 @@
   const viewState = $derived(file.source === 'conflict' ? 'empty' : error ? 'error' : !result ? 'loading'
     : result.metadata.too_large ? 'large'
     : result.metadata.binary || result.metadata.after?.lfs || result.metadata.before?.lfs ? 'binary'
-    : result.metadata.line_endings_only || !patch ? 'empty' : 'text');
+    : result.metadata.line_endings_only || !patch ? 'empty'
+    : stat.add + stat.del > LONG_DIFF && !showLong ? 'long' : 'text');
 
   // Read the patch once the file is open and near the screen. A long page
   // mounts its file bodies only as they come close.
@@ -343,6 +349,9 @@
                 {result?.metadata.after?.lfs || result?.metadata.before?.lfs ? t('review.file.lfs') : t('review.file.binary')}
               {:else if state === 'large'}
                 {t('review.file.large')}
+              {:else if state === 'long'}
+                {t('review.file.long', { count: stat.add + stat.del, n: formatNumber(stat.add + stat.del) })}
+                <button class="button small" onclick={() => { showLong = true; }}>{t('review.file.showLong')}</button>
               {:else if result?.metadata.line_endings_only}
                 {t('review.file.lineEndings')}
               {:else}

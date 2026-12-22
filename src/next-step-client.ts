@@ -1,4 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import type { SyncProgress } from './review-client';
 
 /** The pull request's checks together, as a code. */
 export type CheckState = 'passing' | 'failing' | 'pending' | 'none';
@@ -126,7 +127,7 @@ export interface NextStepClient {
   draftCommit(checkoutId: string, confirmation: number, route: string, request: number): Promise<Draft>;
   draftPullRequest(checkoutId: string, route: string, request: number, head: string): Promise<Draft>;
   cancelDraft(request: number): Promise<void>;
-  push(checkoutId: string, head: string, branch: string, setUpstream: boolean): Promise<void>;
+  push(checkoutId: string, head: string, branch: string, setUpstream: boolean, onProgress?: (now: SyncProgress) => void): Promise<void>;
   pullRequest(checkoutId: string, branch: string | null): Promise<GhState>;
   /** The repository's pull request template at `head`, if it has one. */
   pullRequestTemplate(checkoutId: string, head: string): Promise<string | null>;
@@ -148,7 +149,9 @@ export function createNextStepClient(): NextStepClient {
     draftCommit: (checkoutId, confirmation, route, request) => invoke('draft_commit_message', { checkoutId, confirmation, route, request }),
     draftPullRequest: (checkoutId, route, request, head) => invoke('draft_pull_request', { checkoutId, route, request, expectedHead: head }),
     cancelDraft: (request) => invoke('cancel_draft', { request }),
-    push: (checkoutId, head, branch, setUpstream) => invoke('push_branch', { checkoutId, expectedHead: head, expectedBranch: branch, setUpstream }),
+    push: (checkoutId, head, branch, setUpstream, onProgress = () => {}) => invoke('push_branch', {
+      checkoutId, expectedHead: head, expectedBranch: branch, setUpstream, progress: new Channel(onProgress),
+    }),
     pullRequest: (checkoutId, branch) => invoke('pull_request_state', { checkoutId, branch }),
     pullRequestTemplate: (checkoutId, head) => invoke('pull_request_template', { checkoutId, expectedHead: head }),
     createPullRequest: (checkoutId, head, branch, base, title, body, setUpstream, draft) => invoke('create_pull_request', {

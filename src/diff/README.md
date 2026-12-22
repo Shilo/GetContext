@@ -11,8 +11,8 @@ Import `DiffViewer` from `src/components/DiffViewer.svelte` and give its contain
 | `theme` | `'system' \| 'light' \| 'dark'` | Defaults to `'system'`. |
 | `colorblind` | `boolean` | Defaults to `false`. `true` selects teal and orange change colors. |
 | `split` | `boolean` | Defaults to `false` (unified) at every width. |
-| `state` | `'text' \| 'loading' \| 'empty' \| 'binary' \| 'large' \| 'error'` | Defaults to `'text'`. The parent classifies the response and supplies the other states. An empty patch in text mode renders the empty state. |
-| `placeholder` | `Snippet<['loading' \| 'empty' \| 'binary' \| 'large' \| 'error']>` | Optional parent-supplied content for the selected state, such as a retry, external open action, or image preview. |
+| `state` | `'text' \| 'loading' \| 'empty' \| 'binary' \| 'large' \| 'long' \| 'error'` | Defaults to `'text'`. The parent classifies the response and supplies the other states. An empty patch in text mode renders the empty state. |
+| `placeholder` | `Snippet<['loading' \| 'empty' \| 'binary' \| 'large' \| 'long' \| 'error']>` | Optional parent-supplied content for the selected state, such as a retry, external open action, or image preview. |
 
 ```svelte
 <DiffViewer {patch} {path} {theme} bind:this={viewer}>

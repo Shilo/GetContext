@@ -540,6 +540,11 @@
       "lfs": "Git LFS file.",
       "binary": "Binary file changed.",
       "large": "This diff is past the preview limit. Open the folder in an editor for the whole file.",
+      "long": {
+        "one": "{n} line changed. Drawing them all takes a few seconds.",
+        "other": "{n} lines changed. Drawing them all takes a few seconds."
+      },
+      "showLong": "Show the diff",
       "lineEndings": "Only line endings changed.",
       "noText": "No text changes to show.",
       "cantCompare": "This file can’t be compared line by line.",

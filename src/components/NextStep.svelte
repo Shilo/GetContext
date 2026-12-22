@@ -189,7 +189,7 @@
     const folder = checkoutId;
     const setUpstream = needsUpstream;
     if (setUpstream && !(status.branch === branch && await approveUpstream(status))) return t('next.publishCanceled');
-    const result = await writes.run(folder, 'push', () => client.push(folder, head, branch, setUpstream), { quiet: true });
+    const result = await writes.run(folder, 'push', (progress) => client.push(folder, head, branch, setUpstream, (now) => progress(now.percent)), { quiet: true });
     if (result.ok) return undefined;
     return result.busy ? t('next.busy') : divergedText(result.error) ?? result.error;
   }
@@ -262,7 +262,7 @@
     const folder = checkoutId;
     const setUpstream = needsUpstream;
     if (setUpstream && !await approveUpstream(status)) return;
-    const result = await writes.run(folder, 'push', () => client.push(folder, head, branch, setUpstream), { quiet: true });
+    const result = await writes.run(folder, 'push', (progress) => client.push(folder, head, branch, setUpstream, (now) => progress(now.percent)), { quiet: true });
     if (result.ok) {
       if (last?.receipt?.oid === head) {
         last = { ...last, pushed: true };

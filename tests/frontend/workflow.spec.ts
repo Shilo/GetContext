@@ -452,6 +452,15 @@ test.describe('what the reader had stays', () => {
   });
 });
 
+test('a diff of many thousand lines is drawn only when asked for', async ({ page }) => {
+  const patch = `@@ -0,0 +1,20001 @@\n${'+one\n'.repeat(20_001)}`;
+  await openFlow(page, { agent: { files: edited('src/menu.ts') }, commits: [], answers: { patch } });
+  await expect(block(page, 'src/menu.ts')).toContainText('20,001 lines changed. Drawing them all takes a few seconds.');
+  await block(page, 'src/menu.ts').getByRole('button', { name: 'Show the diff' }).click();
+  await expect(block(page, 'src/menu.ts')).not.toContainText('Drawing them all');
+  await expect(block(page, 'src/menu.ts').locator('diffs-container')).toBeVisible();
+});
+
 test.describe('menus', () => {
   test('a file has one menu, from its button and a right-click', async ({ page }) => {
     await openFlow(page);

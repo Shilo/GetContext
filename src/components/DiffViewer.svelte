@@ -8,7 +8,7 @@
   import type { DiffInput } from '../diff/patch';
   import type { LineMark, LineNotes, ViewerControls, ViewerLine, ViewerOptions } from '../diff/viewer';
 
-  type State = 'text' | 'loading' | 'empty' | 'binary' | 'large' | 'error';
+  type State = 'text' | 'loading' | 'empty' | 'binary' | 'large' | 'long' | 'error';
   type UnavailableState = Exclude<State, 'text'>;
   interface Props extends DiffInput {
     theme?: ViewerOptions['theme'];
@@ -33,7 +33,7 @@
     loading: 'diff.state.loading',
     empty: 'diff.state.empty',
     binary: 'diff.state.binary',
-    large: 'diff.state.large',
+    large: 'diff.state.large', long: 'diff.state.large',
     error: 'diff.state.error',
   };
 
