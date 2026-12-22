@@ -1371,7 +1371,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   // Commit and push is one click from the menu.
   await area.getByRole('button', { name: 'Commit options', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Other ways to do this' });
-  await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push', 'Set changes aside…', 'Discard changes…']);
+  await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push', 'Set changes aside…', 'Discard changes…', 'Update from main', 'Merge into main…']);
   await expect(menu.getByRole('button', { name: 'Choose which files to commit…' })).toBeFocused();
   await page.keyboard.press('Enter');
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
@@ -1383,7 +1383,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await expect(main).toHaveText('Open pull request');
   await expect(area.locator('.status.warn')).toHaveText('2 files not reviewed');
   await area.getByRole('button', { name: 'Other ways to do this' }).click();
-  await expect(menu.getByRole('button')).toHaveText(['Publish only', 'Write the title and description myself…']);
+  await expect(menu.getByRole('button')).toHaveText(['Publish only', 'Write the title and description myself…', 'Update from main', 'Merge into main…']);
   await page.keyboard.press('Escape');
   await main.click();
   const form = page.getByRole('dialog', { name: 'Open a pull request on main' });

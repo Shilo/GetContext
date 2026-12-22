@@ -147,7 +147,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const commitRow = (subject: string, index: number) => ({
       oid: oidOf(subject), parents: ['5'.repeat(40)], author_name: 'Sam', author_email: '', authored_at: now - (index + 1) * 7200, subject,
     });
-    const file = (path: string, source: 'base' | 'committed') => ({
+    const file = (path: string, source: 'base' | 'committed' | 'conflict') => ({
       path: encode(path), oldPath: null, status: 'modified' as const, source, identity: source === 'committed' ? identity(path) : null,
       state: marks[path] ?? ('unseen' as const), generated: false, beforeBaseline: false, reviewedBlob: null,
     });
@@ -155,7 +155,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       page: async (id) => {
         const { status, base, commits } = checkouts[id];
         const sections = [
-          ...status.files.length ? [{ kind: 'uncommitted' as const, files: status.files.map((change) => file(change.path, 'base')) }] : [],
+          ...status.files.length ? [{ kind: 'uncommitted' as const, files: status.files.map((change) => file(change.path, change.kind === 'conflict' ? 'conflict' : 'base')) }] : [],
           ...commits.map((subject, index) => ({ kind: 'commit' as const, commit: commitRow(subject, index), files: [file(index ? `src/older-${index}.ts` : 'src/nav.ts', 'committed')] })),
         ];
         const toReview = sections.flatMap((section) => section.files).filter((entry) => entry.state !== 'seen').length;
