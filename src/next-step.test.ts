@@ -43,6 +43,12 @@ describe('the next step', () => {
       .toEqual({ kind: 'pullRequest', commits: 2, unread: 0, push: false });
   });
 
+  it('pulls before it opens a pull request, because the push would be refused', () => {
+    const behind = input({ status: status({ upstream: 'origin/t3/cart', behind: 2 }) });
+    expect(nextStep(behind)).toEqual({ kind: 'none' });
+    expect(headerSync(behind.status, nextStep(behind), behind.gh)).toBe('pull');
+  });
+
   it('shows an open pull request with its number and checks', () => {
     expect(nextStep(input({ gh: { gh: 'ready', pullRequest } }))).toEqual({ kind: 'open', pullRequest });
   });
