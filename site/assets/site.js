@@ -26,8 +26,6 @@
     'demo.starting': 'Starting the demo…',
     'demo.frame': 'GetContext live demo with sample data',
     'download.for': 'Download for {platform}',
-    'download.latest': 'See GitHub for the latest build',
-    'download.releases': 'Releases on GitHub',
   };
   for (const element of document.querySelectorAll('[data-i18n]')) english[element.dataset.i18n] = element.textContent;
   for (const element of document.querySelectorAll('[data-i18n-attr]')) {
@@ -328,7 +326,6 @@
   };
   const RELEASE_CACHE_KEY = 'getcontext-release';
   const RELEASE_CACHE_MS = 10 * 60 * 1000;
-  const RELEASES_URL = `https://github.com/${REPOSITORY}/releases`;
   const DOWNLOAD_PATH = `/${REPOSITORY}/releases/download/`.toLowerCase();
 
   // Only this repository's own release files are ever linked.
@@ -417,22 +414,6 @@
     return null;
   }
 
-  // The slot's words now come from this script, so the language module leaves them alone.
-  // An installer downloads in place. Any other link is a page on GitHub, which opens in its own tab.
-  function setSlotLink(link, label, words, href, primary, icon) {
-    delete label.dataset.i18n;
-    label.textContent = words;
-    link.href = href;
-    for (const [name, value] of [['target', '_blank'], ['rel', 'noopener'], ['aria-describedby', 'new-tab']]) {
-      if (primary) link.removeAttribute(name);
-      else link.setAttribute(name, value);
-    }
-    link.classList.toggle('primary', primary);
-    link.classList.toggle('bordered', !primary);
-    link.querySelector('use')?.setAttribute('href', icon);
-    link.hidden = false;
-  }
-
   function showDownloads(release) {
     const installers = {};
     for (const [platform, details] of Object.entries(PLATFORMS)) {
@@ -445,11 +426,21 @@
       installers[platform] = installer;
       if (installer) {
         slot.dataset.state = 'available';
+        // The slot's words now come from this script, so the language module leaves them alone.
         delete status.dataset.i18n;
+        delete label.dataset.i18n;
         status.textContent = [release.version, formatSize(installer.size), details.requirement].filter(Boolean).join(' · ');
-        setSlotLink(link, label, text('download.button'), installer.url, true, '#i-download');
+        label.textContent = text('download.button');
+        // An installer downloads in place, unlike the page on GitHub that the markup links to.
+        link.href = installer.url;
+        for (const name of ['target', 'rel', 'aria-describedby']) link.removeAttribute(name);
+        link.classList.add('primary');
+        link.classList.remove('bordered');
+        link.querySelector('use')?.setAttribute('href', '#i-download');
+        link.hidden = false;
       }
-      // Without an installer the slot keeps what the markup says: coming soon, or planned.
+      // Without an installer, or an answer from GitHub, the slot keeps what the markup says: a link to the
+      // releases page, or planned.
     }
 
     const help = document.querySelector('[data-unsigned-help]');
@@ -487,23 +478,11 @@
     top.classList.toggle('joined', Boolean(platform));
   }
 
-  // GitHub could not be asked (offline, blocked or rate limited), so the page cannot tell whether an
-  // installer exists. Point at the releases page instead of claiming either way.
-  function showReleasesLink() {
-    const slot = document.querySelector('[data-platform="windows"]');
-    const status = slot?.querySelector('[data-platform-status]');
-    const link = slot?.querySelector('[data-platform-link]');
-    const label = slot?.querySelector('[data-platform-label]');
-    if (!status || !link || !label) return;
-    slot.dataset.state = 'unknown';
-    delete status.dataset.i18n;
-    status.textContent = text('download.latest');
-    setSlotLink(link, label, text('download.releases'), RELEASES_URL, false, '#i-external');
-  }
-
   applyTheme();
   latestRelease()
-    .then((release) => { renderDownloads = () => showDownloads(release); })
-    .catch(() => { renderDownloads = showReleasesLink; })
-    .then(() => renderDownloads());
+    .catch(() => null) // Offline, blocked or rate limited.
+    .then((release) => {
+      renderDownloads = () => showDownloads(release);
+      renderDownloads();
+    });
 })();

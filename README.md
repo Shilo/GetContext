@@ -9,7 +9,7 @@
 
 **Know what your AI agents changed.** A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.
 
-**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Run on Windows](#run-on-windows) · [Brand assets](docs/brand.md)
+**[Get started](#get-started)** · [Website](https://shilo.github.io/GetContext/) · [Live demo](https://shilo.github.io/GetContext/demo/) · [Download](https://github.com/Shilo/GetContext/releases/latest) · [Brand assets](docs/brand.md)
 
 ## Get started
 
@@ -66,14 +66,16 @@ Choose **Commands** in the folder switcher or press **Ctrl+K** for Fetch and oth
 
 ## Run on Windows
 
-Use Windows 11 with WebView2 and Git for Windows 2.47 or later. To build from source, install Node.js 24 or later, Rust with the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
+You need Windows 11 and Git for Windows 2.47 or later. Download the installer from the [latest release](https://github.com/Shilo/GetContext/releases/latest) and run it. It is not code signed yet, so if Windows says it protected your PC, choose **More info**, then **Run anyway**.
+
+To build from source, install Node.js 24 or later, Rust with the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
 
 ```powershell
 npm ci
 npm run tauri dev
 ```
 
-Build a local NSIS installer with `npm run tauri build -- --bundles nsis`. Cargo puts the bundle under `src-tauri/target/release/bundle/nsis`.
+Build a local installer with `npm run tauri build -- --bundles nsis`. Cargo puts the bundle under `src-tauri/target/release/bundle/nsis`.
 
 See [current design and screenshots](docs/design/PARALLEL-REVIEW.md) and [Windows verification and release gates](docs/STATUS.md).
 

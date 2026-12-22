@@ -87,8 +87,6 @@
   "download": {
     "title": "GetContext 다운로드",
     "note": "Windows 11+ 및 Git 필요.",
-    "soon": "설치 프로그램 출시 예정",
-    "build": "소스에서 빌드",
     "planned": "예정",
     "button": "다운로드",
     "for": "{platform}용 다운로드",

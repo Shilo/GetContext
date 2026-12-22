@@ -87,8 +87,6 @@
   "download": {
     "title": "Télécharger GetContext",
     "note": "Nécessite Windows 11+ et Git.",
-    "soon": "Installateur bientôt disponible",
-    "build": "Compiler depuis les sources",
     "planned": "Prévu",
     "button": "Télécharger",
     "for": "Télécharger pour {platform}",

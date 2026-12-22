@@ -87,8 +87,6 @@
   "download": {
     "title": "GetContext herunterladen",
     "note": "Benötigt Windows 11+ und Git.",
-    "soon": "Installer kommt bald",
-    "build": "Aus dem Quellcode bauen",
     "planned": "Geplant",
     "button": "Download",
     "for": "Download für {platform}",

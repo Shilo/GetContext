@@ -87,8 +87,6 @@
   "download": {
     "title": "GetContext'i indir",
     "note": "Windows 11+ ve Git gerekir.",
-    "soon": "Yükleyici yakında",
-    "build": "Kaynak koddan derle",
     "planned": "Planlanıyor",
     "button": "İndir",
     "for": "{platform} için indir",

@@ -87,8 +87,6 @@
   "download": {
     "title": "下载 GetContext",
     "note": "需要 Windows 11+ 和 Git。",
-    "soon": "安装程序即将推出",
-    "build": "从源代码构建",
     "planned": "计划中",
     "button": "下载",
     "for": "下载 {platform} 版",

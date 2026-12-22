@@ -9,7 +9,7 @@ Updated 2026-12-22. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] **OpenCode in the app ignores your global OpenCode settings**, apart from what they turn off. Since 2026-12-11 the app runs OpenCode with its own empty config folder, so your plugins (the GitKraken hook), agents, MCP servers, instructions and custom providers don't load. Your provider denies and disabled models are still honoured. A provider connected only through an environment variable or a custom provider entry won't work in the app until you connect it with `opencode auth login`. Say if you'd rather have it work differently.
 - [ ] Decide whether a pull request gets a one-line preview before it is published ([CONCERNS §2b](docs/CONCERNS.md)).
 - [ ] Decide light-mode word-diff contrast (the 1.25:1 separation is the weakest token; research 05 §5.3).
-- [ ] **Publish the first release.** The [website](docs/WEBSITE.md#downloads) turns on its Windows download button when the newest GitHub release carries a `*-setup.exe`. Until then the button leads to "Installer coming soon" and the build instructions. Nothing was published for you.
+- [x] **Publish the first release.** [GetContext 0.1.0](https://github.com/Shilo/GetContext/releases/tag/v0.1.0), December 22, 2026. [RELEASING](docs/RELEASING.md) describes the next one.
 
 ## AI routes: follow-ups and residual risks
 
@@ -55,7 +55,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 
 - [ ] Rerun `npm run site:shots` after a visible UI change, so the [page](docs/WEBSITE.md) shows what people will install.
 - [ ] Remove the SmartScreen note from the page once the installer is code signed.
-- [ ] After the first release, update the page's own HTML, which still describes the time before it. [Downloads](docs/WEBSITE.md#downloads) lists the places.
+- [x] After the first release, update the page's own HTML, which described the time before it.
 - [ ] Open the live demo in Firefox and Safari. It has been run in Edge only.
 - [ ] Have a native speaker read each of the page's nine translations. They were written and cross-checked by AI. [Languages](docs/WEBSITE.md#languages) says how to change them.
 - [ ] Have a native speaker read each of the app's nine translations (`src/locales`). They were written by AI in one pass; [TRANSLATING](src/locales/TRANSLATING.md) has the terms.

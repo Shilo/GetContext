@@ -87,8 +87,6 @@
   "download": {
     "title": "GetContextをダウンロード",
     "note": "Windows 11+とGitが必要です。",
-    "soon": "インストーラーは近日公開",
-    "build": "ソースからビルド",
     "planned": "予定",
     "button": "ダウンロード",
     "for": "{platform}版をダウンロード",

@@ -1,5 +1,22 @@
 # Project status
 
+## First release, 0.1.0, December 22, 2026
+
+[Release](https://github.com/Shilo/GetContext/releases/tag/v0.1.0) · [How to release](RELEASING.md)
+
+The [release workflow](../.github/workflows/release.yml) built it from commit 25614bc on a clean Windows Server 2025 machine, after every test passed there: 465 core and 71 app tests, 268 unit and 215 browser tests, and an install, start and uninstall.
+
+The first attempt stopped at four core tests and published nothing. The app was right each time; the tests depended on the machine:
+
+| Test | Why it failed there |
+| --- | --- |
+| Clone into a long path | The path was only long enough with a long temporary folder. |
+| Index refresh between preview and commit | Git compares file times in whole seconds, and a faster machine rewrote the file within one. |
+| Set aside without permission to save | The attempt before it, within the same second, had already saved identical objects. |
+| Discard every kind of change | The temporary folder was on a drive without a Recycle Bin. The app refused and changed nothing, as intended. |
+
+The published installer was then downloaded and tested on this PC: 6.03 MB, the hash in `SHA256SUMS.txt` matches, and it installs, opens and uninstalls without leaving anything. It is not code signed, and the app does not update itself.
+
 ## Everyday Git and a full review of the app, December 22, 2026
 
 [Decision](PROPOSAL.md#everyday-git-2026-12-22) · [Features](FEATURES.md#4-git-actions)

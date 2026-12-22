@@ -87,8 +87,6 @@
   "download": {
     "title": "Unduh GetContext",
     "note": "Butuh Windows 11+ dan Git.",
-    "soon": "Installer segera hadir",
-    "build": "Build dari kode sumber",
     "planned": "Direncanakan",
     "button": "Unduh",
     "for": "Unduh untuk {platform}",
