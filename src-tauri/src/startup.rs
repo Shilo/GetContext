@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use getcontext_core::store::{OpenProblem, Store, set_aside};
 use tauri::webview::PageLoadEvent;
-use tauri::{App, WebviewWindowBuilder};
+use tauri::{App, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder};
 
 use super::catalog::shown_path;
 use super::diagnostics;
@@ -126,7 +126,79 @@ pub fn open_window(app: &App) -> tauri::Result<()> {
             })
             .on_navigation(move |_| !loaded.load(Relaxed));
     }
-    window.build().map(|_| ())
+    let window = window.build()?;
+    if let Err(error) = keep_in_reach(&window) {
+        diagnostics::note("window", &error.to_string());
+    }
+    Ok(())
+}
+
+/// The window comes back where it was closed, but that monitor can be gone.
+fn keep_in_reach(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_maximized()? {
+        return Ok(());
+    }
+    let area = |at: PhysicalPosition<i32>, size: PhysicalSize<u32>| Area {
+        x: at.x,
+        y: at.y,
+        width: size.width as i32,
+        height: size.height as i32,
+    };
+    let (outer, inner) = (window.outer_size()?, window.inner_size()?);
+    let mut monitors = window.available_monitors()?;
+    monitors.splice(0..0, window.primary_monitor()?);
+    let screens: Vec<Area> = monitors
+        .iter()
+        .map(|monitor| area(monitor.work_area().position, monitor.work_area().size))
+        .collect();
+    if let Some(to) = back_in_reach(area(window.outer_position()?, outer), &screens) {
+        window.set_size(PhysicalSize::new(
+            to.width - (outer.width - inner.width) as i32,
+            to.height - (outer.height - inner.height) as i32,
+        ))?;
+        window.set_position(PhysicalPosition::new(to.x, to.y))?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Area {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+/// Where a window goes that is larger than all screens together, or shows too
+/// little of its title bar to drag it back: to the middle of the first screen.
+/// None leaves it where the user put it.
+fn back_in_reach(window: Area, screens: &[Area]) -> Option<Area> {
+    /// Windows' invisible frame lies past the edge of a snapped window.
+    const FRAME: i32 = 16;
+    const GRIP: i32 = 100;
+    let main = screens.first()?;
+    let grip = screens.iter().any(|screen| {
+        let shown = (window.x + window.width).min(screen.x + screen.width) - window.x.max(screen.x);
+        shown >= GRIP
+            && window.y >= screen.y - FRAME
+            && window.y <= screen.y + screen.height - GRIP / 2
+    });
+    let span = |start: fn(&Area) -> i32, length: fn(&Area) -> i32| {
+        let end = screens.iter().map(|screen| start(screen) + length(screen));
+        end.max().unwrap_or_default() - screens.iter().map(start).min().unwrap_or_default()
+    };
+    let fits = window.width <= span(|screen| screen.x, |screen| screen.width) + 2 * FRAME
+        && window.height <= span(|screen| screen.y, |screen| screen.height) + 2 * FRAME;
+    if grip && fits {
+        return None;
+    }
+    let (width, height) = (window.width.min(main.width), window.height.min(main.height));
+    Some(Area {
+        x: main.x + (main.width - width) / 2,
+        y: main.y + (main.height - height) / 2,
+        width,
+        height,
+    })
 }
 
 fn keeps_page() -> bool {
@@ -216,6 +288,49 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_window_saved_on_a_monitor_that_is_gone_comes_back_in_reach() {
+        let area = |x, y, width, height| Area {
+            x,
+            y,
+            width,
+            height,
+        };
+        let main = area(0, 0, 1920, 1032);
+        let left = area(-2560, 0, 2560, 1400);
+        let one = |window| back_in_reach(window, &[main]);
+
+        // Snapped to the left half of a right monitor, only its invisible
+        // frame still touches the main one.
+        assert_eq!(one(area(1912, 0, 976, 1049)), Some(area(472, 0, 976, 1032)));
+        assert_eq!(
+            one(area(300, 1072, 1111, 777)),
+            Some(area(404, 127, 1111, 777))
+        );
+        assert_eq!(
+            one(area(300, -760, 1111, 777)),
+            Some(area(404, 127, 1111, 777))
+        );
+        // Sized for a larger monitor, its buttons would be out of view.
+        assert_eq!(one(area(78, 78, 3000, 1800)), Some(main));
+
+        // These places are the user's choice.
+        for kept in [
+            area(211, 133, 1111, 777),
+            area(-8, 0, 976, 1040),
+            area(-8, -8, 1936, 1048),
+            area(1500, 200, 1111, 777),
+            area(-900, 500, 1111, 777),
+        ] {
+            assert_eq!(one(kept), None, "{kept:?}");
+        }
+        for kept in [area(-2400, 120, 1111, 777), area(-1500, 40, 2800, 900)] {
+            assert_eq!(back_in_reach(kept, &[main, left]), None, "{kept:?}");
+            assert!(one(kept).is_some(), "{kept:?}");
+        }
+        assert_eq!(back_in_reach(main, &[]), None);
     }
 
     #[test]
