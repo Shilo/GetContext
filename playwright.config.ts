@@ -1,13 +1,15 @@
 import { defineConfig } from '@playwright/test';
 
-const url = 'http://localhost:1420';
+// The app's port, unless another dev server has it: IGC_TEST_PORT=1430 npm run test:e2e
+const port = process.env.IGC_TEST_PORT ?? '1420';
+const url = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: './tests/frontend',
   workers: process.env.CI ? undefined : 4,
   use: { baseURL: url, channel: 'msedge' },
   webServer: {
-    command: 'npm run dev',
+    command: `npx vite --host localhost --port ${port} --strictPort`,
     url,
     reuseExistingServer: false,
   },

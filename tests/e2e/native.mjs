@@ -377,7 +377,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await row.click(wait);
   const folderOf = page.locator('.checkout-trigger');
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  await expect(folderOf.locator('.branch')).toHaveText('t3/dirty', wait);
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/dirty', wait);
   await expect(page.locator('.toolbar .where').first()).toHaveText('T3 Code', wait);
   await expect(row).toHaveAttribute('aria-current', 'true', wait);
   // Review is one page: the sidebar and the page, with no file-list column.
@@ -552,7 +552,7 @@ async function checkSync(page, fixture) {
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
-    [fixture.sync.ahead, /^Push 1 commit$/, 'Pushed 1 commit.'],
+    [fixture.sync.ahead, /^Push 1 commit$/, 'Commits pushed.'],
     [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
   ]) {
     await openSearch(page, wait);
@@ -568,7 +568,7 @@ async function checkSync(page, fixture) {
   }
 }
 
-/** The next step on an agent's branch: commit, Push while gh is signed out, then a pull request once it is signed in. */
+/** The next step on an agent's branch: commit, Publish branch while gh is signed out, then a pull request once it is signed in. */
 async function checkNextStep(page, fixture, gh, screenshotDir) {
   const wait = { timeout: timeout.ipc };
   const capture = async (name) => {
@@ -587,18 +587,18 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await commit.getByLabel('Summary').fill('Add the feature', wait);
   await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('“Add the feature”', wait);
-  // Signed out of gh, the step after a commit is Push, and its menu says how to enable pull requests.
-  await expect(step.getByRole('button', { name: 'Push 1 commit' })).toBeVisible(wait);
+  // Signed out of gh, the step after a commit is Publish branch, and its menu says how to enable pull requests.
+  await expect(step.getByRole('button', { name: 'Publish branch' })).toBeVisible(wait);
   await step.getByRole('button', { name: 'About pull requests' }).click(wait);
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('gh auth login', wait);
   await page.keyboard.press('Escape');
-  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
+  await step.getByRole('button', { name: 'Publish branch' }).click(wait);
   const upstream = page.getByRole('dialog', { name: 'Publish claude/feature and set its upstream?' });
   await expect(upstream).toContainText('local Git config', wait);
   await upstream.getByRole('button', { name: 'Cancel', exact: true }).click(wait);
   const localConfig = () => spawnSync('git', ['-C', folder, 'config', '--local', '--get', 'branch.claude/feature.remote'], { encoding: 'utf8' });
   assert.equal(localConfig().status, 1, 'Cancel must leave the branch without an upstream');
-  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
+  await step.getByRole('button', { name: 'Publish branch' }).click(wait);
   await upstream.getByRole('button', { name: 'Publish and set upstream' }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.', wait);
   assert.equal(localConfig().stdout.trim(), 'origin');
