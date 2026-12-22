@@ -409,6 +409,9 @@ impl Git {
         if base.as_ref() != Some(&target.head) {
             return Err(SyncError::Diverged);
         }
+        let changed = self.changed(write.state(), &target.head, &commit)?;
+        self.paths_fit(write.state(), &changed.added)?;
+        self.replaceable(write.state(), &changed.all)?;
         let mut merge_options = OsString::from("branch.");
         merge_options.push(os_string(target.name()).ok_or(SyncError::CheckoutChanged)?);
         merge_options.push(".mergeOptions");
