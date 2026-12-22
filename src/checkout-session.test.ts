@@ -10,11 +10,12 @@ const status = (change: Partial<CheckoutStatus> = {}): CheckoutStatus => ({
   locked: false, upstreamGone: false, publish: true, stashCount: 0, files: [], ...change,
 });
 const edited = (...paths: string[]) => status({ files: paths.map((path) => ({ path, index: '', worktree: 'M', kind: 'ordinary' as const })) });
-const page = (...paths: string[]): ReviewPage => ({
+const page = (...paths: string[]): ReviewPage => written('1@1', ...paths);
+const written = (stamp: string | null, ...paths: string[]): ReviewPage => ({
   head: 'a', base: 'main', before: 'b', toReview: paths.length, truncated: false,
   sections: paths.length ? [{ kind: 'uncommitted', files: paths.map((path) => ({
     path: bytesOf(path), oldPath: null, status: 'modified', source: 'base', identity: null, state: 'unseen',
-    generated: false, beforeBaseline: false, reviewedBlob: null,
+    generated: false, beforeBaseline: false, reviewedBlob: null, stamp,
   })) }] : [],
 });
 
@@ -48,6 +49,34 @@ describe('a checkout on screen', () => {
     expect(all.updated('a')).toBeUndefined();
     expect(replaced.mock.calls).toEqual([['a']]);
     expect(all.apply('a')).toBe(false);
+  });
+
+  it('offers a refresh for a second edit to a changed file, and not when nothing differs', async () => {
+    let answer: readonly [CheckoutStatus, ReviewPage] = [edited('a.ts'), page('a.ts')];
+    const { all, replaced } = sessions(async () => answer);
+    all.ensure('a');
+    await settle();
+    // Another process ran a Git command that changed only Git's own files.
+    answer = [{ ...edited('a.ts'), ahead: 1 }, page('a.ts')];
+    all.invalidate('a');
+    await settle();
+    expect(all.updated('a')).toBeUndefined();
+    expect(all.status('a')?.ahead).toBe(1);
+    answer = [edited('a.ts'), written('1@2', 'a.ts')];
+    all.invalidate('a');
+    await settle();
+    expect(all.updated('a')).toBe(1);
+    // The edit was taken back before the reader looked.
+    answer = [edited('a.ts'), page('a.ts')];
+    all.invalidate('a');
+    await settle();
+    expect(all.updated('a')).toBeUndefined();
+    // Not known to be the same: say so rather than hide an edit.
+    answer = [edited('a.ts'), written(null, 'a.ts')];
+    all.invalidate('a');
+    await settle();
+    expect(all.updated('a')).toBeDefined();
+    expect(replaced).not.toHaveBeenCalled();
   });
 
   it('says a refresh failed while the older page stays', async () => {

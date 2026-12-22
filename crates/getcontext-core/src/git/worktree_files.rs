@@ -24,9 +24,11 @@ use std::fmt;
 use std::fs::{self, Metadata};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const DISCARD_LIMIT: usize = 20_000;
+/// How long to wait for a program that is only reading a file.
+const READER_PATIENCE: Duration = Duration::from_millis(1500);
 /// Where staged versions go that differ from the file in the folder.
 const STAGED_FOLDER: &str = "Staged versions";
 const STASH_MARK: &str = "GetContext: ";
@@ -1197,6 +1199,26 @@ fn look(root: &Path, path: &str, chosen: &BTreeSet<&str>) -> Result<Option<Stamp
     Ok(Some(Stamp::of(&metadata)))
 }
 
+/// Tries again while another program has the file open, for as long as a
+/// status, a virus scan or an indexer takes to read it. Git for Windows opens
+/// files in a way that keeps others from replacing them until it is done.
+fn patient<T>(mut attempt: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let started = Instant::now();
+    loop {
+        match attempt() {
+            // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+            Err(error)
+                if cfg!(windows)
+                    && matches!(error.raw_os_error(), Some(32 | 33))
+                    && started.elapsed() < READER_PATIENCE =>
+            {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Finds out now whether a file can be read and replaced later. The handle
 /// closes at once and keeps nobody else out.
 pub(super) fn deletable(path: &Path) -> io::Result<()> {
@@ -1211,7 +1233,7 @@ pub(super) fn deletable(path: &Path) -> io::Result<()> {
             .access_mode(GENERIC_READ | DELETE)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    options.open(path).map(|_| ())
+    patient(|| options.open(path)).map(|_| ())
 }
 
 /// Removes a file that is still the one that was looked at, then the folders
@@ -1223,7 +1245,7 @@ pub(super) fn remove_file(root: &Path, path: &str, stamp: &Stamp) -> io::Result<
         _ => return Err(io::Error::other("the file changed")),
     }
     writable(&full)?;
-    fs::remove_file(&full)?;
+    patient(|| fs::remove_file(&full))?;
     for (at, _) in path.rmatch_indices('/') {
         // Fails on a folder with anything in it, which ends the climb.
         if fs::remove_dir(native(root, &path[..at])).is_err() {

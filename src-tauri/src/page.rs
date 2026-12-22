@@ -4,7 +4,10 @@
 //! to a repository.
 
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 
 use getcontext_core::git::{
     ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status,
@@ -104,6 +107,10 @@ pub struct PageFile {
     /// For a file changed since it was reviewed: the reviewed version, when
     /// Git still has it, so the page can show only what is new.
     pub reviewed_blob: Option<String>,
+    /// The size and write time of an uncommitted file, so a second edit to a
+    /// file Git already lists as changed can be told from no edit at all.
+    /// None when that is unknown.
+    pub stamp: Option<String>,
 }
 
 /// Resolve the checkout once. The action and the reader share one Git status.
@@ -173,6 +180,19 @@ pub async fn review_blob(
 /// repository starts.
 pub(super) fn is_nested_repository(entry: &StatusEntry) -> bool {
     matches!(entry, StatusEntry::Untracked { .. }) && entry.path().ends_with(b"/")
+}
+
+/// A folder (a submodule) has no stamp: what changed inside does not show on it.
+fn stamp(root: &Path, path: &[u8]) -> Option<String> {
+    let path = std::str::from_utf8(path).ok()?;
+    match std::fs::symlink_metadata(root.join(path)) {
+        Ok(found) if !found.is_dir() => {
+            let written = found.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            Some(format!("{}@{}", found.len(), written.as_nanos()))
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Some("gone".into()),
+        _ => None,
+    }
 }
 
 pub(super) fn build_page(
@@ -251,6 +271,7 @@ pub(super) fn build_page(
         };
         uncommitted.push(PageFile {
             generated: is_generated(&path),
+            stamp: stamp(root, &path),
             path,
             old_path,
             status: status_name,
@@ -330,6 +351,7 @@ pub(super) fn build_page(
                 state,
                 before_baseline,
                 reviewed_blob: None,
+                stamp: None,
             };
             match commit {
                 Some(index) => grouped[index].push(file),

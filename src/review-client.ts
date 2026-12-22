@@ -210,6 +210,8 @@ export interface PageFile {
   beforeBaseline: boolean;
   /** The reviewed version of a file that changed since, when Git still has it. */
   reviewedBlob: string | null;
+  /** Differs once an uncommitted file is written again. Absent when that is unknown. */
+  stamp?: string | null;
 }
 
 export type PageSection =

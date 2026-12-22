@@ -415,6 +415,22 @@ fn refuses_to_discard_what_it_cannot_keep_or_undo() {
         drop(held);
         unchanged();
     }
+    // A status or a virus scan reads the file and lets go of it soon.
+    let reader = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(3)
+        .open(fixture.path("b.txt"))
+        .unwrap();
+    let done = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(reader);
+        });
+        fixture.discard(&["b.txt"]).unwrap()
+    });
+    assert_eq!(fixture.read("b.txt"), "old\n");
+    fixture.undo(&done.undo).unwrap();
+    unchanged();
     // No place to put the copy together.
     let files = [DiscardFile {
         path: "a.txt".into(),

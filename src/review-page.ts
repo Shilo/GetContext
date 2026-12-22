@@ -159,7 +159,7 @@ export function withState(page: ReviewPage, section: string, path: number[], sta
 /** How many files differ between the page on screen and a newer read. */
 export function changedFiles(shown: ReviewPage, next: ReviewPage): number {
   const describe = (page: ReviewPage) => new Map(page.sections.flatMap((section) => section.files.map((file) =>
-    [textOf(file.path), `${sectionKey(section)}|${file.status}|${file.source}|${file.state}|${file.identity?.after?.oid ?? ''}`] as const)));
+    [textOf(file.path), `${sectionKey(section)}|${file.status}|${file.source}|${file.state}|${file.identity?.after?.oid ?? ''}|${file.stamp ?? ''}`] as const)));
   const before = describe(shown);
   let changed = 0;
   for (const [path, value] of describe(next)) {
@@ -167,6 +167,14 @@ export function changedFiles(shown: ReviewPage, next: ReviewPage): number {
     before.delete(path);
   }
   return changed + before.size;
+}
+
+/** Whether a newer read certainly shows the same thing. A second edit to a changed file shows only in its stamp. */
+export function samePage(shown: ReviewPage, next: ReviewPage): boolean {
+  return shown.head === next.head && shown.base === next.base && shown.before === next.before
+    && shown.truncated === next.truncated && !changedFiles(shown, next)
+    && JSON.stringify(shown.nestedRepositories ?? []) === JSON.stringify(next.nestedRepositories ?? [])
+    && next.sections.every((section) => section.kind !== 'uncommitted' || section.files.every((file) => file.stamp));
 }
 
 /** What the page says once every file is reviewed: what is left to do here. */

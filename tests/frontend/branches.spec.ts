@@ -66,6 +66,15 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(menu(page)).toBeHidden();
 });
 
+test('takes an Enter that comes before the branches are read', async ({ page }) => {
+  await openMenu(page, { hold: ['branches'] });
+  await field(page).fill('fix the cart');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toContainText('Reading branches');
+  await page.evaluate(() => window.flow.release('branches'));
+  await expect(page.locator('.branch-trigger')).toContainText('fix-the-cart');
+});
+
 test('opens the folder that has a branch instead of switching', async ({ page }) => {
   await openMenu(page);
   await expect(row(page, 'claude/forms')).toContainText('Open in forms');

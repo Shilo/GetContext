@@ -1,7 +1,7 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CheckoutStatus } from './client';
 import type { ReviewPage } from './review-client';
-import { changedFiles, unreadCount } from './review-page';
+import { changedFiles, samePage, unreadCount } from './review-page';
 import type { ReadingPlace } from './review-page';
 import { errorText } from './write-runner.svelte';
 
@@ -152,7 +152,7 @@ export class CheckoutSessions {
     for (const { timer } of this.#locks.values()) clearTimeout(timer);
   }
 
-  async #load(id: string, afterLock = false) {
+  async #load(id: string) {
     if (this.#reading.has(id)) {
       this.#queued.add(id);
       return;
@@ -168,12 +168,11 @@ export class CheckoutSessions {
         try {
           const [next, page] = await this.host.read(id);
           if (this.#disposed || (this.#queued.has(id) && id !== this.host.current())) break;
-          this.#receive(id, next, page, afterLock);
+          this.#receive(id, next, page);
           this.#watchLock(id, next);
         } catch (error) {
           if (!this.#disposed && !this.#queued.has(id)) this.#updates.set(id, { ...this.#updates.get(id), error: errorText(error) });
         }
-        afterLock = false;
       } while (!this.#disposed && id === this.host.current() && this.#queued.has(id));
     } finally {
       this.#reading.delete(id);
@@ -182,18 +181,17 @@ export class CheckoutSessions {
     }
   }
 
-  #receive(id: string, next: CheckoutStatus, page: ReviewPage | undefined, afterLock: boolean) {
+  #receive(id: string, next: CheckoutStatus, page: ReviewPage | undefined) {
     const previous = this.#statuses.get(id);
     const shown = this.#pages.get(id);
     const applying = this.#applying.has(id);
-    // The lock went away and nothing else is new: no reason to offer a refresh.
-    if (afterLock && !applying && previous && shown && page && !this.#updates.has(id)
-      && sameStatus(previous, next) && !changedFiles(shown, page)) {
+    // Git's own files change for many reasons. When the page would show the same, there is no reason to offer a refresh.
+    if (!applying && previous && shown && page && sameWork(previous, next) && samePage(shown, page)) {
       this.#statuses.set(id, next);
+      this.#updates.delete(id);
       return;
     }
     // An event during the first read requests a follow-up, without starving first paint.
-    // Status cannot detect a second edit to an already-modified path.
     if (!applying && previous && (previous.files.length || next.files.length || previous.head !== next.head)) {
       this.#updates.set(id, { pending: next, page });
       return;
@@ -232,13 +230,14 @@ export class CheckoutSessions {
     const delay = LOCK_RETRIES_MS[tries];
     if (delay === undefined) return;
     this.#locks.set(id, { tries: tries + 1, timer: setTimeout(() => {
-      if (id === this.host.current()) void this.#load(id, true);
+      if (id === this.host.current()) void this.#load(id);
       else this.#locks.delete(id);
     }, delay) });
   }
 }
 
-/** Whether two reads differ only in the lock. */
-function sameStatus(a: CheckoutStatus, b: CheckoutStatus): boolean {
-  return JSON.stringify({ ...a, locked: false }) === JSON.stringify({ ...b, locked: false });
+/** Whether two reads have the same work: they differ at most in the lock, the stash and what a remote has. */
+function sameWork(a: CheckoutStatus, b: CheckoutStatus): boolean {
+  const work = ({ branch, head, operation, files }: CheckoutStatus) => JSON.stringify([branch, head, operation, files]);
+  return work(a) === work(b);
 }

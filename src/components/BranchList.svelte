@@ -36,6 +36,8 @@
   let error = $state('');
   let rowMenu: ReturnType<typeof ActionMenu>;
   let chosen = $state.raw<LocalBranch>();
+  /** What was typed when Enter came before the list. */
+  let entered = '';
   const list = $derived(branches.list(checkoutId));
   const rows = $derived(list && branchRows(list, query, showRemote));
   const found = $derived(rows ? rows.local.length + rows.remote.length : 0);
@@ -48,10 +50,17 @@
     try {
       await branches.read(checkoutId);
     } catch (failure) {
+      entered = '';
       error = errorText(failure);
     }
   }
   onMount(() => void read());
+  const best = () => rowsElement.querySelector<HTMLButtonElement>('button')?.click();
+  $effect(() => {
+    if (!rows || !entered) return;
+    if (entered === query) best();
+    entered = '';
+  });
 
   const isCurrent = (branch: LocalBranch) => branch.name === status.branch;
   /** The branch is checked out in another folder, where the app opens it instead. */
@@ -89,7 +98,8 @@
       // What Enter does is the marked row: the best match, or the new branch.
       if (event.key === 'Enter' && query.trim()) {
         event.preventDefault();
-        rowsElement.querySelector<HTMLButtonElement>('button')?.click();
+        if (rows || error) best();
+        else entered = query;
       }
       return;
     }

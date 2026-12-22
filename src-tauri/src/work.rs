@@ -465,6 +465,15 @@ mod tests {
         assert!(file(&work_page, "package-lock.json").generated);
         assert_eq!(file(&work_page, "notes.md").source, PageSource::Untracked);
         assert_eq!(work_page.to_review, 4);
+        // A second edit to a file that Git already lists as changed shows.
+        let stamp = file(&work_page, "notes.md").stamp.clone();
+        assert!(stamp.is_some() && file(&work_page, "cart.ts").stamp.is_none());
+        assert_eq!(file(&page(&linked_checkout), "notes.md").stamp, stamp);
+        let notes = linked_checkout.root.join("notes.md");
+        let text = fs::read(&notes).unwrap();
+        fs::write(&notes, "other text").unwrap();
+        assert_ne!(file(&page(&linked_checkout), "notes.md").stamp, stamp);
+        fs::write(&notes, text).unwrap();
         let work = summarize(&linked_checkout, "linked");
         assert_eq!(work.branch.as_deref(), Some("t3/coupons"));
         assert_eq!(work.uncommitted, 2);
