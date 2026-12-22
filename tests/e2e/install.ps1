@@ -88,31 +88,29 @@ function Invoke-Nsis($File, $Arguments) {
     }
 }
 
-function Test-InstalledApp($File, $StateFile) {
+# Leaves the app open, so the uninstaller has to close it.
+function Start-InstalledApp($File, $StateFile, $WebViewFolder) {
     $info = [Diagnostics.ProcessStartInfo]::new($File)
     $info.WorkingDirectory = $runRoot
     foreach ($key in @($info.Environment.Keys)) {
         if ($key -match '^(WEBVIEW2_|GETCONTEXT_TEST_)') { [void]$info.Environment.Remove($key) }
     }
-    $info.Environment['WEBVIEW2_USER_DATA_FOLDER'] = Join-Path $runRoot 'webview2'
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($info)
+    $ready = $false
     try {
         do {
             if ($process.HasExited -or $timer.Elapsed.TotalSeconds -ge 30) { throw 'The installed app did not open' }
             $process.Refresh()
             $ready = $process.MainWindowHandle -ne 0 -and (Test-Path -LiteralPath $StateFile -PathType Leaf) -and
-                (Test-Path -LiteralPath $info.Environment['WEBVIEW2_USER_DATA_FOLDER'] -PathType Container)
+                (Test-Path -LiteralPath $WebViewFolder -PathType Container)
             if (-not $ready) { Start-Sleep -Milliseconds 100 }
         } until ($ready)
         $timer.ElapsedMilliseconds
     } finally {
-        if (-not $process.HasExited) {
-            [void]$process.CloseMainWindow()
-            if (-not $process.WaitForExit(5000)) {
-                $process.Kill($true)
-                [void]$process.WaitForExit(5000)
-            }
+        if (-not $ready -and -not $process.HasExited) {
+            $process.Kill($true)
+            [void]$process.WaitForExit(5000)
         }
         $process.Dispose()
     }
@@ -177,7 +175,8 @@ try {
     if (-not $runtime) { throw 'Preinstall WebView2 Runtime to keep the NSIS smoke limited to this product' }
     $roamingData = Join-Path ([Environment]::GetFolderPath('ApplicationData')) $identifier
     $localData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $identifier
-    if (-not $InstallOnly -and ((Test-Path -LiteralPath $roamingData) -or (Test-Path -LiteralPath $localData))) {
+    # The debug app leaves both folders behind empty.
+    if (-not $InstallOnly -and (Get-ChildItem -LiteralPath $roamingData, $localData -Force -ErrorAction SilentlyContinue)) {
         throw 'The installed app needs a fresh Windows profile. Use -InstallOnly for installer checks without an app launch.'
     }
     $runRoot = [IO.Directory]::CreateTempSubdirectory('getcontext-install-').FullName
@@ -193,7 +192,9 @@ try {
         }).Count) { throw 'Expected the matching version registered only in HKCU under the temp install directory' }
         $installed = Get-Item -LiteralPath $installedExe
         $installedSha256 = (Get-FileHash -LiteralPath $installed.FullName -Algorithm SHA256).Hash
-        $windowReadyMs = if (-not $InstallOnly) { Test-InstalledApp $installedExe (Join-Path $roamingData 'state.db') }
+        $windowReadyMs = if (-not $InstallOnly) {
+            Start-InstalledApp $installedExe (Join-Path $roamingData 'state.db') (Join-Path $localData 'EBWebView')
+        }
     } finally {
         if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
             if (@(Find-Registration | Where-Object { $_.Hive -ne $cu -or $_.Directory -ne $destination }).Count) {
