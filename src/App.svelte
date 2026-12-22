@@ -205,6 +205,7 @@
       notices.add({ checkoutId: id, text: said, tone: 'success' });
       if (message) notices.about(id)(message);
     },
+    stopped: (id, text) => { if (id !== targetId) notices.about(id)(text); },
   });
   const merging = new Merging({
     client: integrate, writes,

@@ -4,7 +4,7 @@ import type { Seen } from './branch-client';
 import { seenIn } from './branches.svelte';
 import type { CheckoutStatus } from './client';
 import type { ConflictFile, ConflictSide, IntegrateClient, OperationState, Progress } from './integrate-client';
-import { isUnfinished } from './operation';
+import { isUnfinished, operationTitle } from './operation';
 import { errorText } from './write-runner.svelte';
 import type { WriteRunner } from './write-runner.svelte';
 
@@ -24,6 +24,8 @@ export interface OperationsHost {
   status(checkoutId: string): CheckoutStatus | undefined;
   /** It ended, by finishing it or by aborting. `message` is something the user should know. */
   ended(checkoutId: string, how: 'finished' | 'aborted', was: OperationState, message: string | null): void;
+  /** A step did not finish it, and the panel says why. `text` is for a user who opened another checkout meanwhile. */
+  stopped(checkoutId: string, text: string): void;
 }
 
 /**
@@ -73,7 +75,7 @@ export class Operations {
     const result = await this.#act(checkoutId, (seen) =>
       this.host.client.resolveConflict(checkoutId, file.path, side, file.identity, seen));
     if (result.ok) this.#answer(checkoutId, result.value);
-    else this.say(checkoutId, result.error);
+    else this.#stopped(checkoutId, result.error);
   }
 
   async finish(checkoutId: string, how: 'continue' | 'skip') {
@@ -81,7 +83,7 @@ export class Operations {
     const { client } = this.host;
     const result = await this.#act(checkoutId, (seen) =>
       how === 'skip' ? client.skipOperation(checkoutId, seen) : client.continueOperation(checkoutId, seen));
-    if (!result.ok) this.say(checkoutId, result.error);
+    if (!result.ok) this.#stopped(checkoutId, result.error);
     else this.#progress(checkoutId, result.value, 'finished', was);
   }
 
@@ -98,7 +100,13 @@ export class Operations {
     this.#answer(checkoutId, operation);
     if (state === 'done') {
       if (was) this.host.ended(checkoutId, how, was, message);
-    } else this.say(checkoutId, message);
+    } else this.#stopped(checkoutId, message, operation);
+  }
+
+  #stopped(checkoutId: string, message: string | null, state?: OperationState | null) {
+    this.say(checkoutId, message);
+    const text = message ?? (state && operationTitle(state));
+    if (text) this.host.stopped(checkoutId, text);
   }
 
   /** `null` is over: until the status says so too, it is still being read. */

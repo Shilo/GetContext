@@ -25,8 +25,9 @@ function setup() {
     abortOperation: vi.fn<IntegrateClient['abortOperation']>(async () => ({ state: 'done', head: 'a0', message: null, operation: null })),
   };
   const ended = vi.fn();
+  const stopped = vi.fn();
   const writes = new WriteRunner({ refresh: vi.fn(), failed: vi.fn(), stopped: vi.fn() });
-  return { shown, client, ended, writes, operations: new Operations({ client, writes, status: () => shown, ended }) };
+  return { shown, client, ended, stopped, writes, operations: new Operations({ client, writes, status: () => shown, ended, stopped }) };
 }
 
 describe('an unfinished operation', () => {
@@ -54,6 +55,16 @@ describe('an unfinished operation', () => {
     client.resolveConflict.mockRejectedValueOnce(new Error('a.ts changed.'));
     await operations.resolve('a', conflict, 'this');
     expect(operations.get('a')).toMatchObject({ said: 'a.ts changed.', state: { canContinue: true } });
+  });
+
+  it('reports a step that did not finish it, for a user who is elsewhere', async () => {
+    const { shown, client, stopped, operations } = setup();
+    operations.follow('a', shown);
+    await settle();
+    await operations.finish('a', 'skip');
+    client.continueOperation.mockRejectedValueOnce(new Error('A hook stopped it.'));
+    await operations.finish('a', 'continue');
+    expect(stopped.mock.calls).toEqual([['a', expect.stringContaining('main')], ['a', 'A hook stopped it.']]);
   });
 
   it('keeps what a hook said until the next step, and says when it is over', async () => {
