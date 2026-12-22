@@ -1406,6 +1406,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::zombie_processes, reason = "the hook ends before its program")]
     fn left_program_fixture() {
         let Some(role) = env::var_os("IGC_LEFT_PROGRAM") else {
             return;

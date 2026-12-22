@@ -198,8 +198,8 @@ impl Git {
     /// this one. It never changes an existing remote.
     pub fn add_origin(&self, expected: &CheckoutState, url: &str) -> Result<()> {
         let write = self.begin_write(expected, None)?;
-        if self.has_origin(&expected.root)? {
-            return refused("This repository already has a remote named origin.");
+        if self.has_remotes(&expected.root)? {
+            return refused("This repository already has a remote.");
         }
         write
             .run(["remote", "add", "--", "origin", url])?
@@ -207,11 +207,13 @@ impl Git {
         Ok(())
     }
 
-    pub fn has_origin(&self, cwd: &Path) -> Result<bool> {
+    /// Only in the repository's own settings. Global ones can hold options for
+    /// a remote of any name, such as `remote.origin.prune`.
+    pub fn has_remotes(&self, cwd: &Path) -> Result<bool> {
         Ok(self
             .write_query(
                 cwd,
-                ["config", "--get-regexp", r"^remote\.origin\."],
+                ["config", "--local", "--get-regexp", r"^remote\..+\."],
                 Instant::now(),
             )?
             .is_some())

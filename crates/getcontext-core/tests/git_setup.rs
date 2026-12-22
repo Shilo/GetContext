@@ -162,7 +162,7 @@ fn origin_is_added_once() {
     let fixture = Fixture::new();
     let root = fixture.create(&fixture.folder, None);
     let state = fixture.git.checkout_state(&root).unwrap();
-    assert!(!fixture.git.has_origin(&root).unwrap());
+    assert!(!fixture.git.has_remotes(&root).unwrap());
     let url = "https://github.com/owner/repo.git";
     fixture.git.add_origin(&state, url).unwrap();
     assert_eq!(fixture.git.origin_url(&root).unwrap().as_deref(), Some(url));
