@@ -129,8 +129,8 @@ impl fmt::Display for StatusParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "Invalid Git status at byte {}: {}",
-            self.offset, self.reason
+            "Git described this folder in a form the app does not know ({}, at byte {}).",
+            self.reason, self.offset
         )
     }
 }

@@ -1,6 +1,7 @@
 //! Explicit, checkout-scoped commit confirmations and in-process ownership receipts.
 
 use super::text::shown_lines;
+use super::write::shown_path;
 use super::{
     Afterwards, BranchOid, Git, GitError, GitVersion, RenameKind, StatusEntry, background_command,
     hook_command, os_string, pipe_reader, run, run_bounded, run_unlimited, run_with_stdin,
@@ -232,7 +233,9 @@ impl fmt::Display for CommitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Git { error } => error.fmt(f),
-            Self::Io { path, message } => write!(f, "{}: {message}", path.display()),
+            Self::Io { path, message } => {
+                write!(f, "The app could not use {}: {message}", shown_path(path))
+            }
             Self::Unsupported { reason } => f.write_str(reason),
             Self::Files { problems } => {
                 f.write_str("Some files can’t be committed here:")?;
@@ -268,7 +271,7 @@ impl fmt::Display for CommitError {
                 name_list(changed.iter().map(Vec::as_slice))
             ),
             Self::InvalidMessage => {
-                f.write_str("Enter a nonempty UTF-8 commit message up to 64 KiB")
+                f.write_str("Enter a commit message. It can be up to 64 KB long.")
             }
             Self::NothingToCommit => {
                 f.write_str("The selected files have nothing to commit. Git sees only differences it would not store, such as line endings.")
@@ -278,7 +281,7 @@ impl fmt::Display for CommitError {
             Self::Busy { lock } if lock.extension() == Some(OsStr::new("lock")) => write!(
                 f,
                 "Another tool is using Git here. Try again in a moment. If no Git program is running, delete this file: {}",
-                lock.display()
+                shown_path(lock)
             ),
             Self::Busy { .. } => {
                 f.write_str("Another program is reading this folder’s Git index. Try again in a moment.")
@@ -289,13 +292,13 @@ impl fmt::Display for CommitError {
             Self::PublicationUncertain { oid, error } => {
                 write!(
                     f,
-                    "Check whether commit {oid} was published before retrying: {error}"
+                    "The app could not tell whether commit {oid} was made. Look at the history before you try again. {error}"
                 )
             }
             Self::IndexAfterCommit { oid, message, .. } => {
                 write!(
                     f,
-                    "Commit {oid} was published but the index could not be updated: {message}"
+                    "Commit {oid} was made, but the staging area could not be updated: {message}"
                 )
             }
         }

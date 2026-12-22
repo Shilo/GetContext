@@ -20,6 +20,7 @@ pub use isolation::started_processes;
 pub use review::*;
 
 pub use text::shown_output;
+use write::shown_path;
 
 pub use status::{
     Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
@@ -139,12 +140,13 @@ pub enum GitError {
 impl fmt::Display for GitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotFound => write!(f, "Git executable not found"),
+            Self::NotFound => f.write_str("Git was not found. Install Git, then try again."),
             Self::InvalidVersion { executable, output } => {
                 write!(
                     f,
-                    "Unrecognized Git version from {}: {output}",
-                    executable.display()
+                    "{} does not answer like Git: {}",
+                    shown_path(executable),
+                    shown_output(output)
                 )
             }
             Self::UnsupportedVersion {
@@ -152,52 +154,61 @@ impl fmt::Display for GitError {
                 version,
             } => write!(
                 f,
-                "Git {version} at {} is older than the required Git {MINIMUM}",
-                executable.display()
+                "Git {version} at {} is too old. Update it to Git {MINIMUM} or later.",
+                shown_path(executable)
             ),
-            Self::UnsupportedRead { command } => write!(f, "Unsupported Git read: {command}"),
+            Self::UnsupportedRead { command } => {
+                write!(f, "The app does not allow this Git command here: {command}.")
+            }
             Self::PartialCloneRequiresNewerGit { .. } => {
                 write!(
                     f,
-                    "Reading partial clones without fetching requires Git 2.45 or later"
+                    "This is a partial clone. Update Git to version 2.45 or later to open it."
                 )
             }
-            Self::InvalidConfigKey => write!(f, "Could not safely read Git filter configuration"),
-            Self::OutputLimit { command, bytes } => {
-                write!(f, "Git {command} exceeded the {bytes}-byte output limit")
+            Self::InvalidConfigKey => f.write_str(
+                "The app could not read the filter settings in this repository's Git configuration.",
+            ),
+            Self::OutputLimit { command, .. } => {
+                write!(f, "There is too much here for the app to read (git {command}).")
             }
             Self::Io {
                 command,
                 stage,
                 message,
-            } => write!(f, "Git {command}: {stage}: {message}"),
+            } => write!(f, "Git could not be run here ({stage}, git {command}): {message}"),
             Self::Timeout { command, millis } => {
                 let seconds = millis.div_ceil(1000);
                 write!(
                     f,
-                    "Git {command} took longer than {seconds} {} and was stopped",
+                    "Git took longer than {seconds} {} and was stopped (git {command}). Try again in a moment.",
                     if seconds == 1 { "second" } else { "seconds" }
                 )
             }
-            Self::Stopped { command } => write!(f, "You stopped {command}"),
+            Self::Stopped { command } => write!(f, "You stopped {command}."),
             Self::NotRepository { cwd } => {
-                write!(f, "{} is not in a Git repository", cwd.display())
+                write!(f, "{} is not in a Git repository.", shown_path(cwd))
             }
             Self::DubiousOwnership { cwd, stderr } => {
                 write!(
                     f,
-                    "Git reported dubious ownership at {}: {stderr}",
-                    cwd.display()
+                    "Git does not trust {}, because another account owns it.\n\n{}",
+                    shown_path(cwd),
+                    shown_output(stderr)
                 )
             }
             Self::Failed {
                 command, stderr, ..
             } if stderr.is_empty() => {
-                write!(f, "Git {command} failed without saying why")
+                write!(f, "Git stopped without saying why (git {command}).")
             }
             Self::Failed {
                 command, stderr, ..
-            } => write!(f, "Git {command} failed: {stderr}"),
+            } => write!(
+                f,
+                "Git could not finish (git {command}).\n\n{}",
+                shown_output(stderr)
+            ),
             Self::InvalidStatus { error } => error.fmt(f),
         }
     }
@@ -987,12 +998,9 @@ const TRAILING_OUTPUT: Duration = Duration::from_millis(500);
 enum Afterwards {
     EndTree,
     /// Native Git leaves a hook's formatter daemon, a signing agent or a
-    /// background job running. So does the app, until it exits.
+    /// background job running. So does the app, also after it exits.
     LeaveRunning,
 }
-
-/// Closing the Windows job of a step would end the programs it left behind.
-static LEFT_RUNNING: Mutex<Vec<isolation::Process>> = Mutex::new(Vec::new());
 
 /// Runs a step of a write the user clicked: a hook, a signature or a clean
 /// filter. These take as long as they need, so nothing but `stop` ends one
@@ -1065,10 +1073,9 @@ fn run_unlimited(
         thread::sleep(Duration::from_millis(5));
     }
     if afterwards == Afterwards::LeaveRunning {
-        LEFT_RUNNING
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push(process);
+        process
+            .release()
+            .map_err(|error| io_error("finish this step", error))?;
     }
     Ok(Output {
         status,
@@ -1366,6 +1373,65 @@ mod tests {
             Err(GitError::Timeout { millis: 250, .. })
         ));
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    /// This test binary in one of the roles of `left_program_fixture`.
+    fn left_program(role: &str, marker: &Path) -> Command {
+        let mut command = Command::new(env::current_exe().unwrap());
+        command
+            .args(["--exact", "git::tests::left_program_fixture"])
+            .env("IGC_LEFT_PROGRAM", role)
+            .env("IGC_LEFT_MARKER", marker);
+        command
+    }
+
+    #[test]
+    fn a_program_a_hook_leaves_running_survives_the_app() {
+        let temp = tempfile::tempdir().unwrap();
+        let marker = temp.path().join("marker");
+        let status = left_program("app", &marker)
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(!marker.exists(), "the program ended before the app did");
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(started.elapsed() < Duration::from_secs(20));
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn left_program_fixture() {
+        let Some(role) = env::var_os("IGC_LEFT_PROGRAM") else {
+            return;
+        };
+        let marker = PathBuf::from(env::var_os("IGC_LEFT_MARKER").unwrap());
+        match role.to_str().unwrap() {
+            "app" => {
+                let output = run_unlimited(
+                    &mut left_program("hook", &marker),
+                    "commit",
+                    None,
+                    &AtomicBool::new(false),
+                    Afterwards::LeaveRunning,
+                );
+                assert!(output.unwrap().status.success());
+            }
+            "hook" => {
+                left_program("daemon", &marker)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap();
+            }
+            _ => {
+                thread::sleep(Duration::from_secs(4));
+                fs::write(marker, "").unwrap();
+            }
+        }
     }
 
     #[test]
