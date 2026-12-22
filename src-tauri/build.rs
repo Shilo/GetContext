@@ -68,6 +68,8 @@ fn main() {
             "push_branch",
             "pull_request_state",
             "create_pull_request",
+            "read_pull_request",
+            "pull_request_template",
             "edit_pull_request",
             "open_pull_request",
             "scan_cleanup",

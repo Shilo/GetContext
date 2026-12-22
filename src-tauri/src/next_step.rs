@@ -16,7 +16,9 @@ use std::process::{Command, Output, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use getcontext_core::ai::{DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft};
+use getcontext_core::ai::{
+    DraftCheck, DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft,
+};
 use getcontext_core::git::Git;
 use getcontext_core::git::sync::{SyncAction, SyncProgress, Transfer};
 use getcontext_core::repositories::CheckoutIdentity;
@@ -28,10 +30,11 @@ use super::actions::{sync_error, with_transfer};
 use super::ai;
 use super::catalog::{for_checkout, for_checkout_write};
 use super::commit::pending_patch;
+use super::github::{self, Created, Gh, NewPullRequest, Trouble};
 use super::review::blocking;
 
-const GH_READ_TIMEOUT: Duration = Duration::from_secs(20);
-const GH_WRITE_TIMEOUT: Duration = Duration::from_secs(90);
+pub(super) const GH_READ_TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const GH_WRITE_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_TITLE: usize = 256;
 const MAX_BODY: usize = 64 * 1024;
 
@@ -55,6 +58,9 @@ pub(super) fn reviewed_digest() -> Option<[u8; 32]> {
 pub struct Draft {
     text: Option<String>,
     fallback: Option<String>,
+    /// What to look at before using the text. With one, the text goes into
+    /// the form and nothing happens on its own.
+    check: Option<DraftCheck>,
 }
 
 impl Draft {
@@ -62,6 +68,7 @@ impl Draft {
         Self {
             text: None,
             fallback: Some(text.into()),
+            check: None,
         }
     }
 }
@@ -106,9 +113,10 @@ fn draft_with(
                 Draft::fallback(ai::SETTINGS_CHANGED)
             }
             Ok(_) if !still_current() => Draft::fallback(STALE),
-            Ok(text) => Draft {
-                text: Some(text),
+            Ok(drafted) => Draft {
+                text: Some(drafted.text),
                 fallback: None,
+                check: drafted.check,
             },
             Err(reason) => Draft::fallback(ai::fallback_text(&route, reason)),
         }
@@ -177,17 +185,11 @@ pub async fn draft_pull_request(
             return Ok(Draft::fallback(STALE));
         }
         let (root, input) = for_checkout(&app, &checkout_id, |git, checkout| {
-            let work = git
-                .work_base(&checkout.root, 0)
-                .map_err(super::review::string_error)?;
-            let mut input = String::from("Commits on this branch, newest first:\n");
-            for commit in &work.commits {
-                let line = format!("- {}\n", commit.subject);
-                if input.len() + line.len() > MAX_DIFF_BYTES {
-                    break;
-                }
-                input.push_str(&line);
-            }
+            let string_error = super::review::string_error;
+            let work = git.work_base(&checkout.root, 0).map_err(string_error)?;
+            let input = git
+                .pull_request_input(&checkout.root, &work, MAX_DIFF_BYTES)
+                .map_err(string_error)?;
             Ok((checkout.root.clone(), input.into_bytes()))
         })?;
         let current = || head(&app).is_ok_and(|now| now.as_ref() == Some(&expected_head));
@@ -200,6 +202,23 @@ pub async fn draft_pull_request(
             DraftKind::PullRequest,
             current,
         ))
+    })
+    .await
+}
+
+/// The repository's pull request template at `expected_head`, for the user to
+/// fill in. It never goes to an AI.
+#[tauri::command]
+pub async fn pull_request_template(
+    app: AppHandle,
+    checkout_id: String,
+    expected_head: String,
+) -> Result<Option<String>, String> {
+    blocking(move || {
+        for_checkout(&app, &checkout_id, |git, checkout| {
+            git.pull_request_template(&checkout.root, &expected_head)
+                .map_err(super::review::string_error)
+        })
     })
     .await
 }
@@ -276,6 +295,8 @@ pub async fn push_branch(
 #[derive(Serialize)]
 #[serde(tag = "gh", rename_all = "camelCase")]
 pub enum PullRequestState {
+    /// No remote of this repository is on GitHub.
+    NoGitHub,
     Missing,
     SignedOut,
     Ready {
@@ -290,20 +311,18 @@ pub enum PullRequestState {
 #[derive(Serialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PullRequest {
-    number: u64,
+    pub(super) number: u64,
     title: String,
     body: String,
     url: String,
     /// OPEN, CLOSED or MERGED.
-    state: String,
+    pub(super) state: String,
     draft: bool,
-    /// "Checks passing", "Checks failing", "Checks running" or "No checks".
-    checks: String,
-    /// The same as `checks`, for the UI to act on.
+    /// A code: the interface words it.
     check_state: CheckState,
     /// The last commit of the pull request. On a merged or closed one, a
     /// branch at another commit has work the pull request never had.
-    head: Option<String>,
+    pub(super) head: Option<String>,
 }
 
 #[derive(Clone, Copy, Serialize, Debug, PartialEq, Eq)]
@@ -315,20 +334,9 @@ enum CheckState {
     None,
 }
 
-impl CheckState {
-    fn text(self) -> &'static str {
-        match self {
-            Self::Passing => "Checks passing",
-            Self::Failing => "Checks failing",
-            Self::Pending => "Checks running",
-            Self::None => "No checks",
-        }
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct GhPullRequest {
+pub(super) struct GhPullRequest {
     number: u64,
     title: String,
     #[serde(default)]
@@ -353,7 +361,8 @@ struct GhCheck {
     state: Option<String>,
 }
 
-const PR_FIELDS: &str = "number,title,body,url,state,isDraft,headRefOid,statusCheckRollup";
+pub(super) const PR_FIELDS: &str =
+    "number,title,body,url,state,isDraft,headRefOid,statusCheckRollup";
 
 fn check_state(checks: &[GhCheck]) -> CheckState {
     let upper = |value: &Option<String>| value.as_deref().unwrap_or_default().to_ascii_uppercase();
@@ -381,21 +390,27 @@ fn check_state(checks: &[GhCheck]) -> CheckState {
     }
 }
 
-fn parse_pull_request(stdout: &[u8]) -> Result<PullRequest, String> {
-    let found: GhPullRequest = serde_json::from_slice(stdout)
-        .map_err(|_| "gh answered in a form the app doesn’t know.")?;
-    let check_state = check_state(&found.status_check_rollup);
-    Ok(PullRequest {
-        number: found.number,
-        title: found.title,
-        body: found.body,
-        url: found.url,
-        state: found.state.to_ascii_uppercase(),
-        draft: found.is_draft,
-        checks: check_state.text().into(),
-        check_state,
-        head: found.head_ref_oid.filter(|oid| !oid.is_empty()),
-    })
+pub(super) fn parse_pull_request(stdout: &[u8]) -> Result<PullRequest, String> {
+    serde_json::from_slice::<GhPullRequest>(stdout)
+        .map(PullRequest::from)
+        .map_err(|_| {
+            "gh answered in a form the app doesn’t know. Update GitHub CLI and try again.".into()
+        })
+}
+
+impl From<GhPullRequest> for PullRequest {
+    fn from(found: GhPullRequest) -> Self {
+        Self {
+            number: found.number,
+            title: found.title,
+            body: found.body,
+            url: found.url,
+            state: found.state.to_ascii_uppercase(),
+            draft: found.is_draft,
+            check_state: check_state(&found.status_check_rollup),
+            head: found.head_ref_oid.filter(|oid| !oid.is_empty()),
+        }
+    }
 }
 
 /// Finds `gh` on PATH: `gh.exe`, or a `gh.cmd` shim.
@@ -427,7 +442,13 @@ fn gh_command(gh: &Path, cwd: &Path) -> Command {
             command.env_remove(name);
         }
     }
+    // It would silently point every command at another repository.
+    command.env_remove("GH_REPO");
     command.envs([
+        // gh runs Git too. A repository's own file watcher must not start.
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", "core.fsmonitor"),
+        ("GIT_CONFIG_VALUE_0", "false"),
         ("GH_PROMPT_DISABLED", "1"),
         ("GH_NO_UPDATE_NOTIFIER", "1"),
         ("GH_NO_EXTENSION_UPDATE_NOTIFIER", "1"),
@@ -448,7 +469,7 @@ fn gh_command(gh: &Path, cwd: &Path) -> Command {
 
 /// Runs `gh` with a deadline. Its output is read on threads so a full pipe
 /// cannot stall it, and it is stopped when the deadline passes.
-fn run_gh(
+pub(super) fn run_gh(
     gh: &Path,
     cwd: &Path,
     args: &[&OsStr],
@@ -465,9 +486,9 @@ fn run_gh(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command
-        .spawn()
-        .map_err(|_| "The app couldn’t start gh.".to_string())?;
+    let mut child = command.spawn().map_err(|_| {
+        "The app couldn’t start gh. Reinstall GitHub CLI and try again.".to_string()
+    })?;
     if let Some(bytes) = input
         && let Some(mut stdin) = child.stdin.take()
     {
@@ -502,7 +523,7 @@ fn run_gh(
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("gh took too long to answer.".into());
+                return Err("gh took too long to answer. Try again.".into());
             }
         }
     };
@@ -513,44 +534,7 @@ fn run_gh(
     })
 }
 
-fn signed_in(gh: &Path, cwd: &Path) -> Result<bool, String> {
-    let output = run_gh(
-        gh,
-        cwd,
-        &[OsStr::new("auth"), OsStr::new("status")],
-        None,
-        GH_READ_TIMEOUT,
-    )?;
-    Ok(output.status.success())
-}
-
-fn view(gh: &Path, cwd: &Path, selector: &OsStr) -> Result<Option<PullRequest>, String> {
-    let output = run_gh(
-        gh,
-        cwd,
-        &[
-            OsStr::new("pr"),
-            OsStr::new("view"),
-            selector,
-            OsStr::new("--json"),
-            OsStr::new(PR_FIELDS),
-        ],
-        None,
-        GH_READ_TIMEOUT,
-    )?;
-    if output.status.success() {
-        return parse_pull_request(&output.stdout).map(Some);
-    }
-    if String::from_utf8_lossy(&output.stderr)
-        .to_ascii_lowercase()
-        .contains("no pull requests found")
-    {
-        return Ok(None);
-    }
-    Err(gh_failure(&output, "read the pull request"))
-}
-
-fn gh_failure(output: &Output, doing: &str) -> String {
+pub(super) fn gh_failure(output: &Output, doing: &str) -> String {
     let detail = String::from_utf8_lossy(&output.stderr);
     let line = detail
         .lines()
@@ -569,26 +553,24 @@ fn gh_failure(output: &Output, doing: &str) -> String {
     }
 }
 
-fn state_for(gh: Option<PathBuf>, cwd: &Path, branch: Option<&str>) -> PullRequestState {
-    let Some(gh) = gh else {
-        return PullRequestState::Missing;
-    };
-    match signed_in(&gh, cwd) {
-        Ok(false) => return PullRequestState::SignedOut,
-        Err(reason) => return PullRequestState::Unavailable { reason },
-        Ok(true) => {}
-    }
-    let Some(branch) = branch else {
-        return PullRequestState::Ready { pull_request: None };
-    };
-    match view(&gh, cwd, OsStr::new(branch)) {
-        Ok(pull_request) => PullRequestState::Ready { pull_request },
-        Err(reason) => PullRequestState::Unavailable { reason },
-    }
-}
-
-fn checkout_root(app: &AppHandle, checkout_id: &str) -> Result<PathBuf, String> {
-    for_checkout(app, checkout_id, |_, checkout| Ok(checkout.root.clone()))
+/// Runs `task` with the user's `gh` in the checkout, naming where `branch` is
+/// pushed. The error is the user's message.
+fn with_gh<T>(
+    app: &AppHandle,
+    checkout_id: &str,
+    branch: Option<&str>,
+    task: impl FnOnce(&Gh<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    let path = find_gh(std::env::var_os("PATH")).ok_or(github::INSTALL)?;
+    let (root, hosting) = for_checkout(app, checkout_id, |git, checkout| {
+        let hosting = git.hosting(&checkout.root, branch).map_err(sync_error)?;
+        Ok((checkout.root.clone(), hosting))
+    })?;
+    task(&Gh {
+        path: &path,
+        cwd: &root,
+        hosting: &hosting,
+    })
 }
 
 /// Read when a checkout is opened or fetched, and after the app's own
@@ -600,11 +582,20 @@ pub async fn pull_request_state(
     branch: Option<String>,
 ) -> Result<PullRequestState, String> {
     blocking(move || {
-        let root = checkout_root(&app, &checkout_id)?;
-        Ok(state_for(
-            find_gh(std::env::var_os("PATH")),
+        let (root, head, hosting) = for_checkout(&app, &checkout_id, |git, checkout| {
+            let state = git.checkout_state(&checkout.root).map_err(sync_error)?;
+            let hosting = git
+                .hosting(&checkout.root, branch.as_deref())
+                .map_err(sync_error)?;
+            let head = state.head.oid().map(str::to_owned);
+            Ok((checkout.root.clone(), head, hosting))
+        })?;
+        Ok(github::state(
+            find_gh(std::env::var_os("PATH")).as_deref(),
             &root,
             branch.as_deref(),
+            head.as_deref(),
+            &hosting,
         ))
     })
     .await
@@ -614,22 +605,16 @@ fn checked_text(title: &str, body: &str) -> Result<(), String> {
     if title.trim().is_empty() {
         return Err("A pull request needs a title.".into());
     }
-    if title.len() > MAX_TITLE || title.contains(['\n', '\r']) || body.len() > MAX_BODY {
-        return Err("The title or description is too long.".into());
-    }
-    Ok(())
-}
-
-fn ready_gh(cwd: &Path) -> Result<PathBuf, String> {
-    let gh = find_gh(std::env::var_os("PATH")).ok_or(
-        "Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.",
-    )?;
-    if !signed_in(&gh, cwd)? {
+    // GitHub counts characters, not bytes.
+    if title.trim().chars().count() > MAX_TITLE || title.contains(['\n', '\r']) {
         return Err(
-            "Sign in to GitHub CLI with “gh auth login” to open pull requests from here.".into(),
+            "A title is one line of at most 256 characters. Shorten it and try again.".into(),
         );
     }
-    Ok(gh)
+    if body.len() > MAX_BODY {
+        return Err("The description is too long for GitHub. Shorten it and try again.".into());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -643,58 +628,38 @@ pub async fn create_pull_request(
     title: String,
     body: String,
     set_upstream: bool,
-) -> Result<PullRequest, String> {
+    draft: bool,
+) -> Result<Created, String> {
     blocking(move || {
         checked_text(&title, &body)?;
         if base.is_empty() || base.starts_with('-') || base == expected_branch {
             return Err("This branch has no base branch to open a pull request against.".into());
         }
-        let root = checkout_root(&app, &checkout_id)?;
-        let gh = ready_gh(&root)?;
-        for_checkout_write(&app, &checkout_id, |git, checkout| {
-            with_transfer(&checkout_id, None, |transfer| {
-                push(
-                    git,
-                    checkout,
-                    &expected_head,
-                    &expected_branch,
-                    set_upstream,
-                    transfer,
-                )
+        // GitHub answers which repository this is before anything is pushed.
+        let push_branch = || {
+            for_checkout_write(&app, &checkout_id, |git, checkout| {
+                with_transfer(&checkout_id, None, |transfer| {
+                    push(
+                        git,
+                        checkout,
+                        &expected_head,
+                        &expected_branch,
+                        set_upstream,
+                        transfer,
+                    )
+                })
             })
-        })?;
-        let output = run_gh(
-            &gh,
-            &root,
-            &[
-                OsStr::new("pr"),
-                OsStr::new("create"),
-                OsStr::new("--head"),
-                OsStr::new(&expected_branch),
-                OsStr::new("--base"),
-                OsStr::new(&base),
-                OsStr::new("--title"),
-                OsStr::new(title.trim()),
-                OsStr::new("--body-file"),
-                OsStr::new("-"),
-            ],
-            Some(body.as_bytes()),
-            GH_WRITE_TIMEOUT,
-        )?;
-        if !output.status.success() {
-            return Err(format!(
-                "The branch was pushed. {}",
-                gh_failure(&output, "open the pull request")
-            ));
-        }
-        let url = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .map(str::trim)
-            .rfind(|line| line.starts_with("https://"))
-            .map(str::to_owned)
-            .ok_or("The branch was pushed, but gh didn’t say which pull request it opened.")?;
-        view(&gh, &root, OsStr::new(&url))?
-            .ok_or_else(|| "The pull request was opened, but gh couldn’t read it back.".into())
+        };
+        let new = NewPullRequest {
+            branch: &expected_branch,
+            base: &base,
+            title: &title,
+            body: &body,
+            draft,
+        };
+        with_gh(&app, &checkout_id, Some(&expected_branch), |gh| {
+            gh.create(&new, push_branch, super::shell::open_with_windows)
+        })
     })
     .await
 }
@@ -709,28 +674,25 @@ pub async fn edit_pull_request(
 ) -> Result<PullRequest, String> {
     blocking(move || {
         checked_text(&title, &body)?;
-        let root = checkout_root(&app, &checkout_id)?;
-        let gh = ready_gh(&root)?;
-        let number = OsString::from(number.to_string());
-        let output = run_gh(
-            &gh,
-            &root,
-            &[
-                OsStr::new("pr"),
-                OsStr::new("edit"),
-                &number,
-                OsStr::new("--title"),
-                OsStr::new(title.trim()),
-                OsStr::new("--body-file"),
-                OsStr::new("-"),
-            ],
-            Some(body.as_bytes()),
-            GH_WRITE_TIMEOUT,
-        )?;
-        if !output.status.success() {
-            return Err(gh_failure(&output, "change the pull request"));
-        }
-        view(&gh, &root, &number)?.ok_or_else(|| "gh couldn’t read the pull request back.".into())
+        with_gh(&app, &checkout_id, None, |gh| {
+            gh.edit(number, &title, &body).map_err(Trouble::text)
+        })
+    })
+    .await
+}
+
+/// The pull request as GitHub has it now, read before it is edited and again
+/// before it is changed.
+#[tauri::command]
+pub async fn read_pull_request(
+    app: AppHandle,
+    checkout_id: String,
+    number: u64,
+) -> Result<PullRequest, String> {
+    blocking(move || {
+        with_gh(&app, &checkout_id, None, |gh| {
+            gh.read(number).map_err(Trouble::text)
+        })
     })
     .await
 }
@@ -743,26 +705,9 @@ pub async fn open_pull_request(
     number: u64,
 ) -> Result<(), String> {
     blocking(move || {
-        let root = checkout_root(&app, &checkout_id)?;
-        let gh = find_gh(std::env::var_os("PATH")).ok_or("GitHub CLI (gh) isn’t installed.")?;
-        let number = OsString::from(number.to_string());
-        let output = run_gh(
-            &gh,
-            &root,
-            &[
-                OsStr::new("pr"),
-                OsStr::new("view"),
-                &number,
-                OsStr::new("--web"),
-            ],
-            None,
-            GH_READ_TIMEOUT,
-        )?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(gh_failure(&output, "open the pull request"))
-        }
+        with_gh(&app, &checkout_id, None, |gh| {
+            gh.open_in_browser(number).map_err(Trouble::text)
+        })
     })
     .await
 }
@@ -806,7 +751,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parsed.number, 7);
-        assert_eq!(parsed.checks, "No checks");
         assert_eq!(parsed.head, None);
         // A finished pull request keeps its state and its last commit.
         let merged = parse_pull_request(
@@ -817,7 +761,7 @@ mod tests {
         assert_eq!(json["state"], "MERGED");
         assert_eq!(json["head"], "abc");
         assert_eq!(json["checkState"], "passing");
-        assert_eq!(json["checks"], "Checks passing");
+        assert_eq!(json.get("checks"), None, "the interface words it");
         assert!(parse_pull_request(b"not json").is_err());
     }
 
@@ -904,5 +848,8 @@ mod tests {
         assert!(checked_text("", "").is_err());
         assert!(checked_text("Two\nlines", "").is_err());
         assert!(checked_text("Fine", "Body\nwith lines").is_ok());
+        // 256 characters, which is more bytes than that.
+        assert!(checked_text(&"é".repeat(256), "").is_ok());
+        assert!(checked_text(&"é".repeat(257), "").is_err());
     }
 }
