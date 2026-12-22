@@ -127,12 +127,15 @@ interface MockOptions {
   /** The commit draft waits until Stop, then answers anyway, as a late CLI might. */
   fleet?: boolean;
   interruptRead?: boolean;
+  /** The repository is on a network share, where nothing reports a change. */
+  network?: boolean;
   draftHold?: boolean;
 }
 
 async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}, options: MockOptions = {}) {
   await page.addInitScript(({ root, firstRepo, duplicateRepo, status, cached, saved, options }) => {
     if (options.tool !== undefined) firstRepo.checkouts[1].tool = options.tool;
+    if (options.network) firstRepo.network = true;
     let roots = cached ? [root] : [];
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
     if (options.parallel) {
@@ -504,7 +507,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         else repositories[index] = repo;
         emit({ kind: 'repository', repository: repo });
       },
-      updateStatus: (next) => { files = next; invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
+      updateStatus: (next) => { files = next; if (!options.network) invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
       statusReads,
       workReads,
       get patchReads() { return patchReads; },
@@ -676,6 +679,14 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await expect(page.locator('.comparison-body')).toBeVisible();
   await page.getByLabel('Comparison base').selectOption('');
   await expect(page.locator('.comparison-body')).toHaveCount(0);
+});
+
+test('reads a network folder again on R, though nothing told of a change there', async ({ page }) => {
+  await mockTransport(page, true, {}, { network: true });
+  await expect(page.locator('[data-wrap$="src/layout.ts"] .fold')).toBeVisible();
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  await page.keyboard.press('r');
+  await expect(page.locator('[data-wrap$="src/header.ts"] .fold')).toBeVisible();
 });
 
 test('chooses a root and streams an actionable checkout before discovery completes', async ({ page }) => {

@@ -887,7 +887,7 @@
       { id: 'view.files', label: t('commands.showFiles'), keywords: 'tree explorer', enabled: has && !(page === 'review' && tab === 'Files'), run: () => showTab('Files') },
       // A reload would drop drafts, so its keys read the changes again instead.
       { id: 'changes.refresh', label: t('commands.refreshChanges'), keywords: 'reload', shortcuts: ['R', ...(nativeWindow ? ['F5', 'Ctrl+R'] : [])],
-        armed: page === 'review' && (updated !== undefined || Boolean(readError)), enabled: Boolean(target?.checkout.available), run: showNewest },
+        armed: page === 'review' && (updated !== undefined || Boolean(readError) || Boolean(target?.repository.network)), enabled: Boolean(target?.checkout.available), run: showNewest },
       { id: 'git.pull', label: t('commands.pull'), keywords: 'sync', enabled: linked && !diverged && Boolean(status?.behind), run: () => runSync('pull') },
       { id: 'git.push', label: t('commands.push'), keywords: 'sync', enabled: linked && (headerAction === 'push' || (!reviewing && step?.kind === 'push')), run: () => runSync('push') },
       { id: 'git.diverged', label: t('next.chooseSync'), keywords: 'pull push merge rebase force', enabled: linked && diverged, run: () => runSync('diverged') },
