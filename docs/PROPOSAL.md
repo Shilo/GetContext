@@ -46,10 +46,10 @@
 |---|---|---|
 | 1 | **Root folders + live discovery** | Add 1..n folders. Pass 1 stops at each repo root and streams results. Worktrees are read from `.git/worktrees`, submodules from `.gitmodules`. Root folders are watched for new or removed repos. Ignored nested repos are hidden; "Scan inside repos" is a manual action. |
 | 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
-| 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. Branch switching remains pending. Tabs **Review · History · Files**. |
+| 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. The branch name has its own menu. Tabs **Review · History · Files**. |
 | 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
 | 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Skip wait". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
-| 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
+| 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`; a diverged branch offers a choice between merging the remote and replacing it. Credentials come from Git Credential Manager or the SSH agent. Nothing is fetched in the background. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
 | 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. **Unified by default at every width** (user decision, simplicity: one view to learn); split is opt-in and remembered. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
@@ -61,16 +61,16 @@
 | 15 | **Free up space** | Sidebar, rail, Settings and palette access to scoped local scans, agent hints, ignored build file compression, verified ordinary worktree removal, merged local branch deletion and branch name recovery. Confirm an exact selection and recheck each item. [Design](design/CLEANUP.md) · [FEATURES §1.8](FEATURES.md#18-free-up-space-on-windows) |
 | 16 | **Clone repository** | Clone from a URL into an explicit Windows destination. Save the checkout directly into the catalog. [Clone design](design/CLONE.md) |
 | 17 | **AI help with reading, on a click** (redesign) | Ask → Review changes runs the user's agent CLI over the unread changes and puts findings beside the lines, to add to the notes or dismiss. "Walk me through it" has the CLI order the files, with a sentence on each. Nothing runs without the click. See [FEATURES §1.3](FEATURES.md). |
-| 18 | **Branch switch** (redesign, was v1.1) | From the branch name in the header, which says which folder will change. Refused while an agent is writing there. |
+| 18 | **Everyday Git** (redesign, was v1.1) | Branches, set aside, update from the base, merge into the base, conflicts and unfinished operations, revert, ignore. [Decision](#everyday-git-2026-12-22) · [FEATURES §4](FEATURES.md#4-git-actions) |
 
 ### v1.1
-Branch creation. Overlap warning when two active worktrees touch the same file. Cross-repo search of commit subjects and file names. Opt-in notification when an agent stops writing.
+Overlap warning when two active worktrees touch the same file. Cross-repo search of commit subjects and file names. Opt-in notification when an agent stops writing.
 
 ### v1.2
 `getcontext` CLI and `getcontext://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
 
 ### Explicitly out (or much later)
-Launching or orchestrating agents · embedded terminal · API keys outside Windows Credential Manager · AI fallback between routes · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
+Launching or orchestrating agents · embedded terminal · API keys outside Windows Credential Manager · AI fallback between routes · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase or cherry-pick UI · hunk/line staging · blame · tags · merge editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
 
 ---
 
@@ -438,3 +438,20 @@ The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow 
 | Cleanup discovery | One Cleanup shortcut in the workspace footer and rail. Keep Settings and palette access. | The owner found the feature hard to locate. Its scope crosses checkouts, and [one footer button](design/CLEANUP.md#workspace-shortcut) keeps the diff and commit controls unchanged. |
 
 [Interaction design](design/CLEANUP.md) · [Sources](research/14-agent-cleanup.md) · [Safety limits](CONCERNS.md#4b-free-up-space)
+
+### Everyday Git (2026-12-22)
+
+The owner asked for a production-ready app that also works as an intuitive Git client, and left the choice of features open. The measure was the loop an AI-assisted developer repeats all day: see what an agent did, accept it, reject it, or send it back, across several folders at once.
+
+| Decision | Reason |
+| --- | --- |
+| Accepting work without a pull request is part of the app: merge into the base, keeping the commits or as one. | Many projects have no pull requests. Without it, reviewed work could only be finished in a terminal. |
+| Rejecting is as easy as accepting: discard to the Recycle Bin with Undo, revert, undo the last commit. | Half of reviewing agents' work is saying no. Nothing may be lost on the way. |
+| Branches get a menu on the branch name, the one new always-visible control. A branch open elsewhere opens that folder. | Git refuses to check out a branch twice, and with agent worktrees that is the normal case, not an error. |
+| Stash is called "set aside", belongs to its branch in the UI and is found by commit ID. | The stash list is shared by all worktrees, so positions move while agents work. |
+| Conflicts get a list, whole-file choices and a prompt for the agent, but no merge editor. | The agent that wrote the code resolves them best. The app shows what is left and finishes the operation. |
+| Merges are predicted with `git merge-tree` before they start. | A preview that touches nothing beats cleaning up afterwards. |
+| Every write goes through one checked context: expected branch and commit, one write per repository, lock retries, no time limit, no `--force`. | Agents write in the same repositories at the same moment. A timer that kills Git mid-checkout destroys work. |
+| Left out: partial-file staging, amend, blame, graph, tags, rebase and cherry-pick UI, merge editor, LFS and submodule management. | An agent does these on request. Each would add screens that reviewing does not need. |
+
+[Feature list](FEATURES.md#4-git-actions)

@@ -189,7 +189,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
 | Sidebar: **Recent work** | v1 · redesign | Every piece of work with unread files that changed in the last 3 days, grouped by repository. The repository heading opens the main folder. **Uncommitted** lists every available folder with local edits regardless of age or review state. Both filter counts refer to folders. **Open on first run, then as the user left it.** Collapsed, it is a rail with Work (and its count) and Settings. [Redesign](design/REDESIGN.md) |
-| Fast repo and worktree switching | v1 · redesign | The `repo · branch ▾` switcher identifies the folder and offers other checkouts. Branch switching is pending. Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Existing rows keep their relative order during pointer and keyboard interaction. |
+| Fast repo and worktree switching | v1 · redesign | The repository name opens the switcher, which identifies the folder and offers other checkouts. The branch name has its own menu (§4). Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Existing rows keep their relative order during pointer and keyboard interaction. |
 | What a row says | v1 · redesign | The tool's letter, the branch or the work's name, when it last changed, files to review, and uncommitted files. No separate badges. Two rows that would read the same get the folder name |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
@@ -206,23 +206,32 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Diff scope | v1 · redesign | One scope: everything against the base branch, grouped as Uncommitted and then each commit. The `Uncommitted · Branch vs base` switch goes |
 | History | v1 | Virtualized, unreviewed commits bold, ✦ agent badges |
 | Files | v1 | Lazy tree plus read-only viewer at any ref; changed files marked; Ctrl+P go-to-file |
-| Blame | later | — |
+| Blame | out | Ask the agent |
 | Single-lane graph gutter | later | — |
 | Show only what is new | v1 · redesign | On a file that changed after it was reviewed ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)). Replaces the v1.2 "since you looked" interdiff. How the earlier version is found without copying file contents is open ([CONCERNS §2b](CONCERNS.md)) |
 
-## 4. Git actions (optional, but always visible)
+## 4. Git actions
+
+What accepting, rejecting and shipping agents' work needs, and nothing more. Each action appears where its situation does: the next-step button, a file's or commit's ⋯ menu (also on right-click), the branch menu or the palette. The branch name is the only always-visible control the everyday Git work added. [Why these](PROPOSAL.md#everyday-git-2026-12-22)
 
 | Feature | Status | Notes |
 |---|---|---|
 | **✦ AI-first commit** | v1 | The next-step button generates the message via the user's agent CLI and commits. Edit or undo afterwards. Manual fields are progressive disclosure (see §1.5) |
 | **✦ Pull request** | v1 · redesign | One click pushes the branch and runs `gh pr create` with an AI-written title and description. Status for the open checkout (see §1.5) |
-| Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes |
-| Push / Pull / Fetch | v1 | Push and Pull appear when relevant. Fetch is in Commands. Pull is fast-forward only. Credentials via Git Credential Manager plus SSH askpass |
-| Discard | v1 | Goes to the Recycle Bin |
-| Undo last commit | v1 | Offered for eligible app commits, with HEAD, reflog and local remote-tracking checks. External publications can escape those checks |
-| Branch switch | v1 · planned | The switcher navigates existing checkouts. Creating or switching branches is pending. |
-| Branch create | v1.1 | — |
-| Hunk staging, stash, cherry-pick, interactive rebase, conflict editor, LFS/submodule/remote management UI | out / later | — |
+| Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes, with "Select reviewed" |
+| Any file, any hook | v1 | Binary, large, LFS and non-UTF-8 files, renames and links commit like in Git. Hooks and signing run without a time limit and can be stopped. A hook that reformats files gives a version to review first |
+| Fetch / Pull / Push / Publish | v1 | Shown when relevant. Fetch gets every branch and forgets deleted ones. A branch without its own remote branch is published under its own name, never onto another one |
+| Diverged branch | v1 | A choice: merge the remote's commits, or replace the remote after its commits are listed (force with lease) |
+| Branches | v1 | From the branch name: switch, create, check out a remote branch, rename, delete with undo. Local changes come along; when Git would overwrite some, they can be set aside first. A branch open in another folder opens that folder |
+| Update from the base, merge into the base | v1 | Conflicts are predicted before anything starts. "Merge into main" accepts work without a pull request, with its commits kept or as one commit |
+| Conflicts and unfinished operations | v1 | The files in conflict, each with "use this side", open in the editor, or one prompt for the agent. Continue or abort a merge, rebase, cherry-pick or revert, whoever started it. No merge editor |
+| Discard | v1 | The current version goes to the Recycle Bin first. Undo in the message |
+| Set aside (Git stash) | v1 | Per branch, with untracked files. Restored exactly, or not at all |
+| Ignore a file, its type or folder | v1 | Adds one line to `.gitignore` |
+| Undo last commit, revert a commit | v1 | Undo while it is unpushed; the message goes back into the form. Revert adds a commit |
+| History | v1 | Search by text, author or ID; one file's history; the full message; copy the ID; view on GitHub |
+| Create a repository, publish it to GitHub | v1 | In a folder that has none. Private unless changed |
+| Amend, partial-file commits, blame, graph, tags, interactive rebase, cherry-pick UI, merge editor, LFS, submodule and remote management | out | An agent or a terminal does these on request. Undo and commit again covers amend |
 
 ## 5. Shell and experience
 
@@ -233,7 +242,8 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Themes | v1 | Dark / light / match Windows. A teal/orange colorblind diff mode is available in Settings |
 | Responsive | v1 | The sidebar collapses to a rail on narrow windows. The diff stays unified at every width unless the user chose split. The work list folds to a rail at 900 px. Notes move below the diff at 810 px and narrower |
 | Settings access | v1 | A settings button in both sidebar states, plus the command palette |
-| Settings and onboarding | v1 | Settings view; "Git not installed" onboarding; clear error states |
+| Settings and onboarding | v1 | Settings view; a screen when Git is missing or too old; folders Git won't read because of their owner; missing repositories; About with diagnostics to copy |
+| Startup problems | v1 | Damaged or locked app data is explained in a dialog and set aside only on a click. A second launch focuses the first window |
 | Mica / vibrancy window materials | later | — |
 | macOS and Linux | later | — |
 
