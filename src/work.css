@@ -90,6 +90,12 @@
 .group[aria-current="true"], .work[aria-current="true"] { background: var(--row-selected); color: var(--selected-label); }
 .work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 9px 10px; }
 .work:hover:enabled:not([aria-current]) { background: var(--row-hover); }
+.work .name-line { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; height: 20px; overflow: hidden; min-width: 0; }
+.work:focus-visible .name-line { height: auto; }
+.work .name-line .name { max-width: 100%; }
+.work .unpushed { color: var(--ink2); font-size: 12px; }
+.work .file-count.finished { font-size: 12px; font-weight: 400; }
+.work[aria-current] .unpushed { color: var(--selected-label); }
 .work .name { display: flex; font-size: 14px; white-space: nowrap; min-width: 0; }
 .work .name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .work .name .qual { flex: none; }

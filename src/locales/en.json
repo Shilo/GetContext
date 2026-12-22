@@ -127,7 +127,9 @@
     "pull": "Pull",
     "showReview": "Show the review",
     "showHistory": "Show history",
-    "showFiles": "Browse repository files"
+    "showFiles": "Browse repository files",
+    "viewBranchOn": "View this branch on {site}",
+    "viewRepositoryOn": "View the repository on {site}"
   },
   "handoff": {
     "copyPath": "Copy checkout path",
@@ -241,7 +243,8 @@
     "unpushedCount": {
       "one": "{n} to push",
       "other": "{n} to push"
-    }
+    },
+    "toPush": "To push"
   },
   "checkouts": {
     "detached": "Detached · {head}",
@@ -530,6 +533,16 @@
       "clipboardFailed": "Couldn’t access the clipboard.",
       "actions": "File actions",
       "actionsFor": "Actions for {name}"
+    },
+    "nested": {
+      "text": {
+        "one": "{n} nested repository is not part of this one: {names}",
+        "other": "{n} nested repositories are not part of this one: {names}"
+      },
+      "more": {
+        "one": "and {n} more",
+        "other": "and {n} more"
+      }
     }
   },
   "history": {
@@ -575,7 +588,61 @@
     "idCopied": "Commit ID copied.",
     "idCopyFailed": "Couldn’t access the clipboard.",
     "showMore": "Show the whole message",
-    "showLess": "Show less"
+    "showLess": "Show less",
+    "search": "Search commits",
+    "searchHint": "Search messages, authors and commit IDs (Ctrl+F)",
+    "searching": "Searching…",
+    "searchFailed": "Could not search the commits.",
+    "matches": {
+      "one": "{n} commit found",
+      "other": "{n} commits found"
+    },
+    "matchesSoFar": {
+      "one": "{n} commit found so far",
+      "other": "{n} commits found so far"
+    },
+    "noMatches": "No commits match.",
+    "searched": {
+      "one": "Searched the newest commit.",
+      "other": "Searched the newest {n} commits."
+    },
+    "keepSearching": "Keep searching",
+    "moreMatches": "Show more",
+    "file": {
+      "entry": "File history",
+      "chip": "History of {name}",
+      "clear": "Show all commits",
+      "none": "No commit has this file yet."
+    },
+    "copyMessage": "Copy message",
+    "messageCopied": "Commit message copied.",
+    "messageCopyFailed": "Couldn’t copy the message.",
+    "viewOn": "View on {site}",
+    "createBranch": "Create branch from here…",
+    "undoLast": "Undo last commit",
+    "revert": "Revert this commit",
+    "why": {
+      "busy": "Another action is running",
+      "noBranch": "On no branch",
+      "operation": "Git is in the middle of something",
+      "merge": "It is a merge",
+      "first": "It is the first commit",
+      "pushed": "Already pushed",
+      "notThere": "Not pushed yet"
+    },
+    "undone": "Undid “{subject}”. Its changes are uncommitted again, and its message is in the commit form.",
+    "undoneOwnText": "Undid “{subject}”. Its changes are uncommitted again. The commit form keeps the text you wrote there.",
+    "reverted": "Reverted “{subject}” with a new commit.",
+    "revertUndone": "The revert commit is gone. The changes it made are now uncommitted.",
+    "revertConflicts": "Reverting “{subject}” stopped at conflicts. Resolve them, then finish the revert.",
+    "revertHeading": "Revert “{subject}”?",
+    "revertWillConflict": "Later commits changed the same lines in these files. If you go on, you have to resolve the conflicts before the revert is finished.",
+    "revertAnyway": "Revert and resolve conflicts",
+    "close": "Close",
+    "moreFiles": {
+      "one": "and {n} more file",
+      "other": "and {n} more files"
+    }
   },
   "files": {
     "tab": "Browse repo",
@@ -1421,7 +1488,9 @@
     "fetching": "Fetching…",
     "stopping": "Stopping…",
     "stop": "Stop",
-    "stopped": "Stopped."
+    "stopped": "Stopped.",
+    "reverting": "Reverting…",
+    "undoing": "Undoing…"
   },
   "diverged": {
     "heading": "Your branch and the remote have both changed",
@@ -1438,5 +1507,53 @@
     "more": "There are more commits than listed here.",
     "confirm": "Remove them from the remote. This app can’t undo it.",
     "replaceNow": "Force push"
+  },
+  "setup": {
+    "optional": "(optional)",
+    "create": {
+      "command": "Create repository…",
+      "heading": "Create a repository",
+      "folder": "Folder",
+      "folderMissing": "Choose a folder first.",
+      "name": "New folder inside it",
+      "inFolder": "The repository will be in",
+      "keepsFiles": "The files in this folder stay as they are and show up as new. The repository will be in",
+      "submit": "Create repository",
+      "busy": "Creating…",
+      "here": "Create a repository here",
+      "hereHelp": "Start tracking this folder with Git.",
+      "noneFound": "There is no repository in {path}.",
+      "insideOther": "{path} is part of the repository {inside}. Add that folder instead."
+    },
+    "publish": {
+      "command": "Publish to GitHub…",
+      "stepHint": "This repository is only on this PC",
+      "heading": "Publish this repository to GitHub",
+      "checking": "Checking your GitHub account…",
+      "checkAgain": "Check again",
+      "account": "For the account {account} on {host}.",
+      "name": "Repository name",
+      "nameMissing": "Enter a name for the repository.",
+      "nameLong": "The name is too long. GitHub allows 100 characters.",
+      "nameCharacters": "Use only letters without accents, digits, dashes, dots and underscores.",
+      "nameReserved": "GitHub does not allow this name. Choose another one.",
+      "visibility": "Who can see it",
+      "private": "Private",
+      "privateHint": "Only you and people you invite",
+      "public": "Public",
+      "publicHint": "Anyone on the internet",
+      "description": "Description",
+      "pushes": "Pushes the branch {branch} with all its commits. Other branches stay on this PC.",
+      "left": {
+        "one": "{n} uncommitted file is not included.",
+        "other": "{n} uncommitted files are not included."
+      },
+      "defaultBranch": "GitHub makes the first pushed branch the default one, so {branch} will be it. Switch to your main branch first if that is not what you want.",
+      "submit": "Publish as private",
+      "submitPublic": "Publish as public",
+      "busy": "Publishing…",
+      "pushAgain": "Push again",
+      "done": "Published to {url}."
+    }
   }
 }

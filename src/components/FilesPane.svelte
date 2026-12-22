@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '../icons';
+  import { ChevronDown, ChevronRight, Ellipsis, File, Folder, GitBranch, Link2 } from '../icons';
+  import ActionMenu from './ActionMenu.svelte';
   import CodeFile from './CodeFile.svelte';
+  import FileHistoryEntry from './FileHistoryEntry.svelte';
   import type { ViewerOptions } from '../diff/viewer';
   import { onDisk, onlyOnDisk } from './disk-tree';
   import { navigateRows, childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
@@ -12,7 +14,7 @@
   import type { WhisperKey } from 'whisper-i18n';
   import './review-pane.css';
 
-  let { checkoutId, client, revision, files, theme }: {
+  let { checkoutId, client, revision, files, theme, site, onFileHistory, onOpenWeb }: {
     checkoutId: string;
     client: ReviewClient;
     /** Changes when a newer read of the checkout is shown. Open folders and the open file stay. */
@@ -20,6 +22,10 @@
     /** The checkout's uncommitted changes, which make HEAD's tree the files on disk. */
     files: readonly FileChange[];
     theme: ViewerOptions['theme'];
+    /** What the remote's website is called, when there is one to open a file on. */
+    site?: string;
+    onFileHistory?: (path: number[]) => void;
+    onOpenWeb?: (path: string) => void;
   } = $props();
 
   interface Directory {
@@ -62,6 +68,17 @@
     }
     return commit ? client.file(checkoutId, selected.path, bytesOf(commit)) : undefined;
   });
+
+  let menu: ReturnType<typeof ActionMenu>;
+  /** The file the menu was opened for: the open one, or a right-clicked row. */
+  let menuFile = $state.raw<{ path: number[]; name: string }>();
+  /** A file that no commit has yet has no history and no page on the website. */
+  const known = (entry: TreeEntry) => entry.kind !== 'submodule' && !onlyOnDisk(entry) && Boolean(onFileHistory);
+
+  function showMenu(path: number[], entry: TreeEntry, at: HTMLElement | MouseEvent) {
+    menuFile = { path, name: textOf(entry.name) };
+    menu.show(at);
+  }
 
   let request = 0;
   onDestroy(() => { request += 1; });
@@ -194,6 +211,7 @@
         {:else}
           <button type="button" class="review-pane-row tree-row tree-file" title={name}
             aria-current={selected && pathKey(selected.path) === key ? 'true' : undefined}
+            oncontextmenu={known(entry) ? (event) => showMenu(path, entry, event) : undefined}
             onclick={() => { if (!selected || pathKey(selected.path) !== key) selected = { path, parents, entry }; }}>
             {#if entry.kind === 'symlink'}<Link2 size={15} aria-hidden="true" />
             {:else if entry.kind === 'submodule'}<GitBranch size={15} aria-hidden="true" />
@@ -257,6 +275,10 @@
             {#if !disk && commit}<code title={commit}>{commit.slice(0, 8)}</code>{/if}
             {#if current.entry.kind === 'symlink'}<span>{t('files.symlink')}</span>{/if}
           </div>
+          {#if known(current.entry)}
+            <button type="button" class="button file-actions" aria-haspopup="dialog" title={t('review.file.actions')}
+              aria-label={t('review.file.actionsFor', { name })} onclick={(event) => showMenu(current.path, current.entry, event.currentTarget)}><Ellipsis /></button>
+          {/if}
         </header>
         <div class="review-pane-scroll">
           {#if !content}
@@ -293,6 +315,18 @@
     {/if}
   </section>
 </div>
+
+<ActionMenu bind:this={menu} label={menuFile ? t('review.file.actionsFor', { name: menuFile.name }) : t('review.file.actions')} width={240}>
+  {#snippet children(close)}
+    {#if menuFile}
+      {@const file = menuFile}
+      {#if onFileHistory}<FileHistoryEntry path={file.path} {close} {onFileHistory} />{/if}
+      {#if site && onOpenWeb}
+        <button class="menu-item" onclick={() => { close(); onOpenWeb(textOf(file.path)); }}><span>{t('history.viewOn', { site })}</span></button>
+      {/if}
+    {/if}
+  {/snippet}
+</ActionMenu>
 
 <style>
   .ref-header {
@@ -367,6 +401,12 @@
   }
   .file-meta {
     margin-inline-start: auto;
+  }
+  .file-actions {
+    align-self: center;
+    min-height: 24px;
+    padding: 2px 6px;
+    margin-block: -2px;
   }
   .file-image {
     display: block;

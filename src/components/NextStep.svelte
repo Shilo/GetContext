@@ -24,7 +24,7 @@
   let {
     checkoutId, repository, folder, status, page, step, gh, assist, aiNotice, commitClient, client,
     drafts, writes, updated, onRefresh, onAnyway, onComplete, onPullRequest, onNotice, notify,
-    approveUpstream, onDiverged, onCreateBranch, onCleanup, operation, folderMenu,
+    approveUpstream, onDiverged, onCreateBranch, onPublishRepository, onCleanup, operation, folderMenu,
     last = $bindable(), opened = $bindable(),
   }: {
     checkoutId: string;
@@ -61,6 +61,8 @@
     onDiverged: () => void;
     /** Opens "Create branch…" for work on no branch. Without it, the step only says what is wrong. */
     onCreateBranch?: () => void;
+    /** Opens "Publish to GitHub…" for a repository without a remote. */
+    onPublishRepository?: () => void;
     /** Opens cleanup, for a linked folder whose pull request is merged. */
     onCleanup?: () => void;
     /** Replaces the plain sentence while Git is mid-merge or files are in conflict. */
@@ -513,6 +515,13 @@
   </span>
 {/snippet}
 
+{#snippet publishRepositoryStep()}
+  <!-- Quieter than the other steps: a repository may well stay on this PC. -->
+  {#if onPublishRepository}
+    <button class="button bordered" disabled={Boolean(running)} title={t('setup.publish.stepHint')} onclick={onPublishRepository}><ArrowUp /> {t('setup.publish.command')}</button>
+  {/if}
+{/snippet}
+
 {#snippet pullRequestStep(at: Of<'pullRequest'>)}
   {@const commits = { count: at.commits, n: formatNumber(at.commits) }}
   {#if at.unread}<span class="status warn">{t('next.notReviewed', { count: at.unread, n: formatNumber(at.unread) })}</span>{/if}
@@ -551,6 +560,7 @@
   {:else if step.kind === 'diverged'}{@render divergedStep(step)}
   {:else if step.kind === 'publish'}{@render pushButton(t('next.publishBranch'), t('next.publishHint', { branch: step.branch }), step.enable)}
   {:else if step.kind === 'push'}{@render pushButton(t('next.pushCommits', { count: step.commits, n: formatNumber(step.commits) }), t('next.pushHint'), step.enable)}
+  {:else if step.kind === 'publishRepository'}{@render publishRepositoryStep()}
   {:else if step.kind === 'pullRequest'}{@render pullRequestStep(step)}
   {:else if step.kind === 'open'}{@render openStep(step)}
   {:else if step.kind === 'merged'}{@render mergedStep(step)}
