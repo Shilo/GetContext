@@ -85,11 +85,11 @@ mod windows {
         IO::DeviceIoControl, Ioctl::FSCTL_SET_COMPRESSION, SystemServices::FILE_FILE_COMPRESSION,
     };
 
-    const CHANGED: &str = "The checkout changed or is in use. Scan again when it is idle.";
+    const CHANGED: &str = "The folder changed or is in use. Scan again when it is idle.";
     const UNSAFE: &str = "This folder could not be verified for NTFS compression.";
     const GIT: &str =
         "Git could not confirm a clean, unlocked linked worktree and an ignored folder.";
-    const LIMIT: &str = "This checkout exceeds the compression scan limit.";
+    const LIMIT: &str = "This folder exceeds the compression scan limit.";
     const UNSUPPORTED: u32 = FILE_ATTRIBUTE_REPARSE_POINT
         | FILE_ATTRIBUTE_OFFLINE
         | FILE_ATTRIBUTE_RECALL_ON_OPEN

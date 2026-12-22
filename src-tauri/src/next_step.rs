@@ -244,7 +244,9 @@ pub(super) fn push(
         || target.branch.strip_prefix(b"refs/heads/") != Some(expected_branch.as_bytes())
         || target.common_dir != checkout.common_dir
     {
-        return Err("The checkout changed. Refresh the review and try again.".into());
+        return Err(
+            "This folder changed since you looked. Refresh the review and try again.".into(),
+        );
     }
     if !target.needs_publish() {
         git.sync(&target, SyncAction::Push, transfer)

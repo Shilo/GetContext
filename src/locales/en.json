@@ -11,19 +11,19 @@
     "addFolderFailed": "Couldn’t add the folder. {error}",
     "removeFolderFailed": "Couldn’t remove the folder from the client. {error}",
     "reviewMarksFailed": "Couldn’t update review marks. Refresh changes to try again.",
-    "checkoutRemoved": "This checkout has been removed. Choose another checkout.",
+    "checkoutRemoved": "This folder has been removed. Choose another folder.",
     "checkoutGone": "{folder} is no longer in your list, so another folder is open now.",
     "titleBarFailed": "Couldn’t change the title bar.",
     "visibilityFailed": "Couldn’t update repository visibility. {error}",
-    "pathCopied": "Checkout path copied.",
+    "pathCopied": "Folder path copied.",
     "elsewhere": "{destination} — {message}",
     "pushed": "Commits pushed.",
     "fetched": "Fetched the newest branches.",
-    "updated": "Checkout updated.",
+    "updated": "Pulled the newest commits.",
     "cleanupTitle": "Free up space across projects",
     "cleanup": "Cleanup",
     "settings": "Settings",
-    "switchCheckoutTitle": "Switch checkout · {path}",
+    "switchCheckoutTitle": "Switch folder · {path}",
     "inQualifier": "(in {qualifier})",
     "noBranch": "No branch",
     "push": "Push {n}",
@@ -59,7 +59,7 @@
       "failedTitle": "Couldn’t open your workspace",
       "findingTitle": "Finding repositories",
       "findingText": "Repositories will appear as they’re found.",
-      "noneTitle": "No Git checkouts found",
+      "noneTitle": "No Git repositories found",
       "startTitle": "Find your repositories",
       "noneText": "Choose another folder or review your scan folders in Settings.",
       "openingPicker": "Opening picker…",
@@ -71,7 +71,7 @@
     "aiStopped": "The AI review stopped because the changes were refreshed.",
     "staleChanges": "Couldn’t read the newest changes, so this may be out of date. {error}",
     "undo": "Undo",
-    "writeBusy": "Another action is still running in this checkout. Try again when it’s done."
+    "writeBusy": "Another action is still running in this folder. Try again when it’s done."
   },
   "settings": {
     "storage": "Storage",
@@ -101,8 +101,8 @@
     "label": "Commands",
     "title": "Commands (Ctrl+K)",
     "search": "Search commands",
-    "switchCheckout": "Switch checkout…",
-    "previousCheckout": "Previous checkout",
+    "switchCheckout": "Switch folder…",
+    "previousCheckout": "Previous folder",
     "nextReview": "Next folder to review",
     "addFolder": "Add folder…",
     "cloneRepository": "Clone repository…",
@@ -142,11 +142,11 @@
     "fileMenu": "Actions for {name}…"
   },
   "handoff": {
-    "copyPath": "Copy checkout path",
-    "copyPathFor": "Copy checkout path for {tool}",
+    "copyPath": "Copy folder path",
+    "copyPathFor": "Copy folder path for {tool}",
     "explorer": "File Explorer",
     "terminal": "Terminal",
-    "pathLabel": "Checkout path"
+    "pathLabel": "Folder path"
   },
   "work": {
     "title": "Recent work",
@@ -261,21 +261,21 @@
     "noCommits": "No commits"
   },
   "picker": {
-    "title": "Switch checkout",
-    "back": "Back to checkouts",
+    "title": "Switch folder",
+    "back": "Back to folders",
     "browse": "Browse repositories",
     "commands": "Commands",
-    "search": "Search all checkouts",
+    "search": "Search all folders",
     "searchHint": "Open a folder without changing its Git branch",
     "repositories": "Repositories",
-    "matching": "Matching checkouts",
-    "checkouts": "Checkouts",
+    "matching": "Matching folders",
+    "checkouts": "Folders",
     "unavailable": "Unavailable",
     "noRepositories": "No repositories to browse.",
     "filesChanged": "Files changed just now",
-    "mainCheckout": "Main checkout",
+    "mainCheckout": "Main folder",
     "help": "Open a folder to review it. Its Git branch stays unchanged.",
-    "noMatches": "No matching checkouts."
+    "noMatches": "No matching folders."
   },
   "clone": {
     "title": "Clone repository",
@@ -289,10 +289,10 @@
     "cancel": "Cancel",
     "submit": "Clone",
     "cloning": "Cloning repository…",
-    "finishing": "Preparing checkout…",
+    "finishing": "Preparing folder…",
     "cloned": "Repository cloned",
-    "unlisted": "The clone is on disk. Use Add folder to open this checkout in the app.",
-    "downloadedAt": "Downloaded checkout saved at {path}\\checkout. Use Add folder to open it there.",
+    "unlisted": "The clone is on disk. Use Add folder to open it in the app.",
+    "downloadedAt": "The download is in {path}\\checkout. Use Add folder to open it from there.",
     "incompleteAt": "An incomplete clone may remain at {path}. Check it in File Explorer before removing it.",
     "interrupted": "The clone was interrupted. Check the destination folder before retrying.",
     "pickerFailed": "Couldn’t open the folder picker. Enter the parent folder path here.",
@@ -359,8 +359,8 @@
     },
     "refreshChanges": "Refresh changes",
     "unavailable": {
-      "title": "Checkout unavailable",
-      "text": "Reconnect the folder or choose another checkout."
+      "title": "Folder unavailable",
+      "text": "Reconnect the folder or choose another folder."
     },
     "responseIncomplete": "The review response is incomplete.",
     "metadataIncomplete": "The review metadata is incomplete.",
@@ -423,8 +423,8 @@
       "stopped": "Stopped. Nothing was changed.",
       "unfinished": "{tool} couldn’t finish the review.",
       "omitted": {
-        "one": "{n} patch omitted for size. {reviewer} could read those files in the checkout.",
-        "other": "{n} patches omitted for size. {reviewer} could read those files in the checkout."
+        "one": "{n} patch omitted for size. {reviewer} could read those files in the folder.",
+        "other": "{n} patches omitted for size. {reviewer} could read those files in the folder."
       },
       "failed": "{tool} couldn’t answer. {error}"
     },
@@ -831,7 +831,7 @@
     "noBranchCommit": "This folder is on no branch, so it can’t commit here",
     "noBranch": "This folder is on no branch.",
     "publishCanceled": "Publishing was canceled.",
-    "writerChanged": "The checkout or writer changed. Check your files before committing.",
+    "writerChanged": "The folder or the writer changed. Check your files before committing.",
     "writingMessage": "Writing message…",
     "committing": "Committing…",
     "pushing": "Pushing…",
@@ -861,7 +861,7 @@
     "targetChanged": "The branch or base changed before publishing. Nothing was published.",
     "stop": "Stop",
     "filesChanged": "Files changed just now",
-    "skipWaitHint": "Show commit options until the next save or checkout switch",
+    "skipWaitHint": "Show commit options until the next save or until you open another folder",
     "skipWait": "Skip wait",
     "chooseVersions": "Choose between staged and working versions before committing.",
     "commitToolWrites": "{tool} writes the message. You can edit or undo it afterwards.",
@@ -960,7 +960,7 @@
     "publishHint": "Pushes {branch} to a remote branch of the same name",
     "publishOnly": "Publish only",
     "published": "Published {branch}.",
-    "busy": "Another sync is running in this checkout. Try again when it’s done.",
+    "busy": "Another sync is running in this folder. Try again when it’s done.",
     "merged": "PR #{number} merged",
     "cleanUp": "Clean up…",
     "publishRelink": "This branch is linked to {upstream} now. Publishing links it to its own remote branch instead."
@@ -1112,10 +1112,10 @@
     "walkAgain": "Walk me through it again",
     "walk": "Walk me through it",
     "walkHint": "{who} puts the files in a reading order and says what each one does",
-    "canRead": "{tool} can read this checkout during review and reading order.",
+    "canRead": "{tool} can read this folder during review and reading order.",
     "readsThis": "{tool} reads this",
-    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient}. It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient} ({model}). It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
+    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this folder, read-only, and sends what it reads to {recipient}. It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this folder, read-only, and sends what it reads to {recipient} ({model}). It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
     "noticeSettings": "Choose another reviewer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",
@@ -1138,7 +1138,7 @@
     "openAiModel": "OpenAI model",
     "use": "Use",
     "reviewer": "Reviewer",
-    "scope": "The writer receives the selected patch, or the branch’s commit messages and the names of the changed files. Review may read other files in the checkout, read-only. Files that usually hold secrets, such as .env, are left out. Each runs only on request. If the chosen route fails, the app stops.",
+    "scope": "The writer receives the selected patch, or the branch’s commit messages and the names of the changed files. Review may read other files in the folder, read-only. Files that usually hold secrets, such as .env, are left out. Each runs only on request. If the chosen route fails, the app stops.",
     "apiKeys": "API keys",
     "keysKept": "Kept in Windows Credential Manager, never in the app’s files. Subscriptions use the sign-in of the tool itself.",
     "keySaved": "Saved.",
@@ -1160,7 +1160,7 @@
     "stopScan": "Stop scan",
     "scanAgain": "Scan again",
     "addFolder": "Add folder",
-    "checkoutChanged": "The open checkout changed. Scan again before selecting anything.",
+    "checkoutChanged": "The open folder changed. Scan again before selecting anything.",
     "skippedChecks": {
       "one": "{n} check skipped",
       "other": "{n} checks skipped"
@@ -1346,7 +1346,7 @@
       "worktree": {
         "title": "Remove worktrees",
         "note": "Keep the branches",
-        "consequence": "These working folders and their Git registrations will be permanently removed. The branches stay. Close any sessions using these folders. An interruption can leave a partially removed checkout."
+        "consequence": "These working folders and their Git registrations will be permanently removed. The branches stay. Close any sessions using these folders. An interruption can leave a partially removed folder."
       },
       "branch": {
         "title": "Delete local branches",
@@ -1396,7 +1396,7 @@
       "unknownBranch": "Source unknown. Git doesn’t record which app created this branch.",
       "unknownFolder": "Source unknown. Git doesn’t record which app created this folder.",
       "copyPath": "Copy path",
-      "reviewCheckout": "Review checkout",
+      "reviewCheckout": "Review folder",
       "showMore": {
         "one": "Show {n} more",
         "other": "Show {n} more"
@@ -1435,7 +1435,7 @@
       },
       "errors": {
         "outcome": "Couldn’t confirm the outcome. Check the project and scan again.",
-        "checkoutChanged": "The active checkout changed. Scan again.",
+        "checkoutChanged": "The active folder changed. Scan again.",
         "stop": "Couldn’t stop the batch. Wait for the current action to finish."
       },
       "overview": "{title} ({n})",
@@ -1464,7 +1464,7 @@
       "mergedInto": "Merged into {base}",
       "outcomeUnknown": "Outcome unknown",
       "skipped": "Skipped",
-      "checkoutChanged": "The open checkout changed. Cancel and scan again.",
+      "checkoutChanged": "The open folder changed. Cancel and scan again.",
       "stopAfterCurrent": "Stop after current item",
       "editSelection": "Edit selection",
       "cancel": "Cancel",
@@ -1950,6 +1950,6 @@
     },
     "aborted": "Aborted. The branch is back where it was.",
     "searchEnded": "The search has ended.",
-    "changed": "The checkout changed. Refresh and try again."
+    "changed": "This folder changed since you looked. Refresh and try again."
   }
 }

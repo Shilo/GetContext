@@ -69,7 +69,7 @@ export async function checkParallel(page, fleet, summary, start) {
   for (const i of [8, 10, 20, 32, 3, 16, 24, 28]) {
     const tree = fleet.trees[i];
     await page.keyboard.press('Control+p');
-    const input = page.getByRole('combobox', { name: 'Search all checkouts' });
+    const input = page.getByRole('combobox', { name: 'Search all folders' });
     await input.fill(tree.folder, wait);
     await expect(page.getByRole('option')).toHaveCount(1, wait);
     // Measure in the document. Playwright locator retries quantize the result.

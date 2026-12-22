@@ -15,10 +15,10 @@ const pr = (state: string, over: Partial<PullRequest> = {}): GhState => ({ gh: '
 
 async function openCheckout(page: Page, search: string) {
   await page.keyboard.press('Control+p');
-  const field = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const field = page.getByRole('combobox', { name: 'Search all folders' });
   await field.fill(search);
   await field.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Switch checkout' })).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Switch folder' })).toBeHidden();
 }
 
 test.describe('the next step', () => {
@@ -166,7 +166,7 @@ test.describe('the header', () => {
     await expect(header(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
     await page.evaluate(() => window.flow.release('sync'));
     // It ends in the checkout it began in, by name.
-    await expect(notices(page)).toHaveText(/web · t3\/nav · C:\\Agents\\agent — Checkout updated\./);
+    await expect(notices(page)).toHaveText(/web · t3\/nav · C:\\Agents\\agent — Pulled the newest commits\./);
   });
 
   test('Stop ends a fetch without calling it a failure', async ({ page }) => {
@@ -237,7 +237,7 @@ test.describe('shortcuts', () => {
     const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     await expect(sheet.locator('div', { hasText: 'Next unread file' })).toContainText('N');
     await expect(sheet.locator('div', { hasText: 'Mark reviewed and go to the next file' })).toContainText('M');
-    await expect(sheet.locator('div', { hasText: 'Switch checkout' })).toContainText('Ctrl+P');
+    await expect(sheet.locator('div', { hasText: 'Switch folder' })).toContainText('Ctrl+P');
     await expect(sheet.locator('div', { hasText: 'Add note' })).toContainText('Enter');
     await expect(sheet.locator('dt').first()).toHaveText('Next file');
     // Ctrl+P would open the print dialog; with a dialog open it does nothing at all.
@@ -247,7 +247,7 @@ test.describe('shortcuts', () => {
       return event.defaultPrevented;
     });
     expect(prevented).toBe(true);
-    await expect(page.getByRole('dialog', { name: 'Switch checkout' })).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'Switch folder' })).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
   });

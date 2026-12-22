@@ -1043,13 +1043,13 @@ fn with_checkout<T>(
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
     let (common, _, _): (String, String, Option<String>) = serde_json::from_str(checkout_id)
-        .map_err(|_| "Refresh the repository list and choose this checkout again.")?;
+        .map_err(|_| "Refresh the repository list and choose this folder again.")?;
     let catalog = app.state::<Catalog>();
     let store = app.state::<Mutex<Store>>();
     let (source, tree) = {
         let store = store.lock().map_err(|_| "App state is unavailable")?;
         let unavailable =
-            "This checkout is unavailable. Refresh the repository list and choose it again.";
+            "This folder is unavailable. Refresh the repository list and choose it again.";
         let mut sources = merge_sources(
             store
                 .cached_repository(&common)

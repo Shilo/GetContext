@@ -3,12 +3,12 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
-const EXTRA: &str = "There are ignored, untracked, nested or unexpected files. Keep this checkout.";
+const EXTRA: &str = "There are ignored, untracked, nested or unexpected files. Keep this folder.";
 const DIRTY: &str = "Files or staging differ from the commit, or the index hides changes.";
 const ADMIN: &str =
     "Git has a lock, an unfinished operation or extra worktree metadata. Check it before cleanup.";
-const LIMIT: &str = "The checkout exceeds the cleanup verification limit.";
-const RECENT: &str = "This checkout has changed within the last 24 hours.";
+const LIMIT: &str = "The folder exceeds the cleanup verification limit.";
+const RECENT: &str = "This folder has changed within the last 24 hours.";
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,12 +205,12 @@ impl Scan<'_> {
                 .ok_or(DIRTY)?;
             let (mode, oid) = info
                 .split_once(" blob ")
-                .ok_or("This checkout contains a submodule.")?;
+                .ok_or("This folder contains a submodule.")?;
             if !matches!(mode, "100644" | "100755")
                 || oid.len() != head.len()
                 || !oid.bytes().all(|b| b.is_ascii_hexdigit())
             {
-                return Err("This checkout contains a link or unsupported file.".into());
+                return Err("This folder contains a link or unsupported file.".into());
             }
             let relative = PathBuf::from(name.replace('/', "\\"));
             let valid = relative.components().all(|part| {
@@ -240,7 +240,7 @@ impl Scan<'_> {
             .query(path, &["ls-files", "--resolve-undo", "-z"], None)?
             .is_empty()
         {
-            return Err("Git has saved conflict recovery data in this checkout.".into());
+            return Err("Git has saved conflict recovery data in this folder.".into());
         }
         let data = self.query(path, &["cat-file", "--batch"], Some(input))?;
         let mut rest = data.as_slice();

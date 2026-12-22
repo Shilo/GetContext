@@ -329,7 +329,7 @@ fn separate_histories_and_a_running_operation_block_the_merge() {
     fixture.commit(&[("later.txt", "l\n")]);
     refusal(
         fixture.git.merge(&stale, &tip, "feat", MERGE),
-        "The checkout changed",
+        "This folder changed",
     );
 }
 

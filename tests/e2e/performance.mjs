@@ -173,7 +173,7 @@ async function hotRefresh(page, checkoutId) {
 async function reviewScroll(page, fixture, files) {
   await page.locator('.checkout-trigger').click({ timeout });
 
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(fixture.content.path, { timeout });
   await search.press('Enter', { timeout });
   const viewport = page.locator('.review-page .page-scroll');

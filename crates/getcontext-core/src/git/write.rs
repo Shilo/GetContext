@@ -255,7 +255,7 @@ impl fmt::Display for WriteError {
         };
         match self {
             Self::NotCheckout => f.write_str(
-                "This folder is no longer a Git checkout. Refresh the repository list.",
+                "This folder is no longer a Git repository. Refresh the repository list.",
             ),
             Self::DubiousOwnership => f.write_str(
                 "Git does not trust this folder because another account owns it. Add it to Git's safe.directory setting in a terminal, then try again.",
@@ -267,7 +267,7 @@ impl fmt::Display for WriteError {
                 f.write_str("This branch has no commits yet. Commit something first.")
             }
             Self::CheckoutChanged => {
-                f.write_str("The checkout changed. Refresh the review and try again.")
+                f.write_str("This folder changed since you looked. Refresh the review and try again.")
             }
             Self::NoRemote => f.write_str(
                 "This repository has no remote. Publish the repository or add a remote first.",
@@ -369,7 +369,7 @@ impl fmt::Display for WriteError {
                 output,
             ),
             Self::PathTooLong => f.write_str(
-                "A path in this checkout is too long for Git on Windows. Turn on Git's core.longpaths setting or use a shorter folder.",
+                "A path in this folder is too long for Git on Windows. Turn on Git's core.longpaths setting or use a shorter folder.",
             ),
             Self::FileOpen { path } => write!(
                 f,
@@ -391,7 +391,7 @@ impl fmt::Display for WriteError {
                 "There was no progress for {minutes} minutes, so the push was stopped. It may already have reached the remote. Fetch to check, then try again.",
             ),
             Self::Timeout => f.write_str(
-                "Git took too long to read this checkout, so nothing changed. Try again in a moment.",
+                "Git took too long to read this folder, so nothing changed. Try again in a moment.",
             ),
             Self::Io { step } => write!(
                 f,
@@ -855,7 +855,7 @@ pub(super) fn canonicalize(path: &Path) -> Result<PathBuf, WriteError> {
     fs::canonicalize(path).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => WriteError::NotCheckout,
         _ => WriteError::Io {
-            step: "open this checkout",
+            step: "open this folder",
         },
     })
 }
@@ -900,13 +900,13 @@ pub(super) fn object_id(bytes: &[u8]) -> Result<String, WriteError> {
         return Ok(String::from_utf8_lossy(bytes).into_owned());
     }
     Err(WriteError::GitFailed {
-        step: "read a commit in this checkout",
+        step: "read a commit in this folder",
         output: String::new(),
     })
 }
 
 pub(super) fn read_error(error: GitError) -> WriteError {
-    const STEP: &str = "read this checkout";
+    const STEP: &str = "read this folder";
     match error {
         GitError::NotRepository { .. } => WriteError::NotCheckout,
         GitError::DubiousOwnership { .. } => WriteError::DubiousOwnership,
@@ -919,7 +919,7 @@ pub(super) fn read_error(error: GitError) -> WriteError {
         },
         GitError::Timeout { .. } => WriteError::Timeout,
         GitError::Io { .. } => WriteError::Io {
-            step: "start Git in this checkout",
+            step: "start Git in this folder",
         },
         other => WriteError::GitFailed {
             step: STEP,

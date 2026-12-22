@@ -18,15 +18,15 @@ const now = () => Math.floor(Date.now() / 1000);
 
 const REASONS = {
   main: 'Main project folder. Always kept.',
-  open: 'Open in this app. Switch to another checkout before cleaning it up.',
-  tool: 'Review this checkout in the original tool. A session may still use it.',
+  open: 'Open in this app. Switch to another folder before cleaning it up.',
+  tool: 'Review this folder in the original tool. A session may still use it.',
   recent: 'Files changed in the past 24 hours or their age is unknown.',
   merged: 'Clean, merged and quiet for 24 hours. The branch stays.',
   feedback: 'This worktree has pending feedback. Review its notes or draft before removing it.',
   inside: 'Included in the worktree above.',
   build: 'Ignored build files. Windows can compress them in place.',
   compressed: 'No eligible uncompressed files larger than 4 KiB.',
-  branch: 'Merged into main. No checkout uses this branch.',
+  branch: 'Merged into main. No folder uses this branch.',
   leftover: 'No matching Git registration in this scan. Check the original project or agent before moving anything.',
 };
 

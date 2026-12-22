@@ -100,7 +100,7 @@ describe('an unfinished operation', () => {
     expect(operations.get('a')?.said).toBeUndefined();
     let release!: () => void;
     const other = writes.run('a', 'fetch', () => new Promise<void>((resolve) => { release = resolve; }));
-    expect(await operations.abort('a')).toBe('Another action is still running in this checkout. Try again when it’s done.');
+    expect(await operations.abort('a')).toBe('Another action is still running in this folder. Try again when it’s done.');
     release();
     await other;
     expect(await operations.abort('a')).toBeUndefined();

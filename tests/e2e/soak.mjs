@@ -54,7 +54,7 @@ async function openReview({ page, ipc, fixture, installProbe }) {
   await installProbe();
   await page.locator('.checkout-trigger').click(wait);
 
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill('activity', wait);
   await search.press('Enter', wait);
   const reader = page.getByRole('button', { name: `Untracked ${readerFile}`, exact: true });

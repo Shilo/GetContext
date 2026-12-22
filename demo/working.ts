@@ -33,7 +33,7 @@ export function reach(repository: DemoRepository, head: string): Set<string> {
 /** Every write says what its button was about, and refuses when that moved on. */
 export function expectSeen(checkout: DemoCheckout, seen: Seen) {
   if (checkout.head !== seen.head || checkout.checkout.branch !== seen.branch) {
-    throw new Error('The checkout changed. Refresh the review and try again.');
+    throw new Error('This folder changed since you looked. Refresh the review and try again.');
   }
 }
 

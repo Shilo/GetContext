@@ -98,14 +98,14 @@ impl<E: fmt::Display> fmt::Display for RepositoryError<E> {
             Self::Filesystem(error) => write!(f, "{error}"),
             Self::Output(error) => write!(f, "{error}"),
             Self::NotCheckoutRoot => {
-                f.write_str("This folder is not the top folder of a Git checkout.")
+                f.write_str("This folder is not the top folder of a Git repository.")
             }
             Self::UnknownCheckout => {
-                f.write_str("Git no longer lists this checkout. Refresh the repository list.")
+                f.write_str("Git no longer lists this folder. Refresh the repository list.")
             }
-            Self::UnavailableCheckout => f.write_str(
-                "The folder of this checkout is not available. Refresh the repository list.",
-            ),
+            Self::UnavailableCheckout => {
+                f.write_str("This folder is not available. Refresh the repository list.")
+            }
             Self::RepositoryChanged => f.write_str(
                 "This folder now belongs to a different repository. Refresh the repository list.",
             ),

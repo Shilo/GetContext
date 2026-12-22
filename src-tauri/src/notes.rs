@@ -15,7 +15,7 @@ const MAX_CHECKOUT: usize = 8_192;
 
 fn checked_checkout(checkout_id: &str) -> Result<(), String> {
     if checkout_id.is_empty() || checkout_id.len() > MAX_CHECKOUT {
-        return Err("Refresh the repository list and choose this checkout again.".into());
+        return Err("Refresh the repository list and choose this folder again.".into());
     }
     Ok(())
 }

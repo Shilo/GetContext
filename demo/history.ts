@@ -71,7 +71,7 @@ export function createHistory({ find, rowOf, add, around }: DemoHost) {
       await wait(350);
       const checkout = find(checkoutId);
       if ((checkout.head || null) !== seen.head || checkout.checkout.branch !== seen.branch) {
-        throw new Error('The checkout changed. Refresh the review and try again.');
+        throw new Error('This folder changed since you looked. Refresh the review and try again.');
       }
       const { repository } = checkout;
       const commit = repository.commits.get(oid);

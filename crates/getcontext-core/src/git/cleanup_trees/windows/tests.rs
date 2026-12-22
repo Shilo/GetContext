@@ -583,7 +583,7 @@ fn late_admin_lock_keeps_the_registration_metadata_after_checkout_removal() {
     });
     let error = result.unwrap_err();
     assert!(
-        error.contains("Checkout gone: true") && error.contains("Metadata gone: false"),
+        error.contains("Folder gone: true") && error.contains("Metadata gone: false"),
         "{error}"
     );
     assert_eq!(fs::read(&lock).unwrap(), b"unique");

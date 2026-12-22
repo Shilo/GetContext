@@ -190,7 +190,7 @@ try {
     await until(async () => (await invoke('list_repositories')).length > 0, 60_000, 'Fixture listed');
     await page.locator('.checkout-trigger').click(wait);
 
-    const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+    const search = page.getByRole('combobox', { name: 'Search all folders' });
     await search.fill(repo, wait);
     await search.press('Enter', wait);
   }

@@ -11,7 +11,7 @@ export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 
       updated_secs: null, origin: null, checkout_id: 'agent', related: [], reason: 'Clean, merged and quiet for 24 hours. The branch stays.',
     };
     const managed: Item = { ...item, id: 'b', path: 'C:\\Users\\dev\\.codex\\worktrees\\abcd\\web-app',
-      branch: null, base: null, eligible: false, reason: 'Review this checkout in the original tool. A session may still use it.',
+      branch: null, base: null, eligible: false, reason: 'Review this folder in the original tool. A session may still use it.',
       origin: { tool: 'Codex', evidence: 'Folder layout suggests this tool', session: null },
       bytes: 1882505216 };
     const build: Item = { ...managed, id: 'c', path: managed.path + '\\node_modules', kind: 'build', eligible: true,
@@ -19,7 +19,7 @@ export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 
     const branches: Item[] = ['t3/remove-alert', 'claude/update-colors'].map((branch, index) => ({
       ...item, id: 'branch' + index, path: project, kind: 'branch', files: 0, bytes: null, branch, checkout_id: null,
       origin: { tool: index ? 'Claude' : 'T3 Code', evidence: 'Branch prefix suggests this tool', session: null },
-      updated_secs: 1794016800, reason: 'Merged into main. No checkout uses this branch.',
+      updated_secs: 1794016800, reason: 'Merged into main. No folder uses this branch.',
     }));
     if (hold === 'many') {
       for (let i = 0; i < 10; i++) branches.push({ ...branches[0], id: 'last' + i, branch: 'topic/last-' + i });
@@ -72,7 +72,7 @@ export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 
         window.mock.calls.push(['apply', token]);
         const results: ResultRow[] = hold === 'locked'
           ? [{ id: approved[0].id, ok: false, message: 'A build file is in use.' }]
-          : approved.slice(0, 2).map((row, i) => ({ id: row.id, ok: i === 0, message: i === 0 ? 'Completed' : 'The checkout changed.' }));
+          : approved.slice(0, 2).map((row, i) => ({ id: row.id, ok: i === 0, message: i === 0 ? 'Completed' : 'This folder changed.' }));
         if (results[0]?.ok) history.push({ ...approved[0], at: 1770205000, state: 'completed' });
         for (const result of results) emit(result);
         return { done: Promise.resolve(results), cancel: async () => {} };

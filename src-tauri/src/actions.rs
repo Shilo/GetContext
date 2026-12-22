@@ -155,12 +155,12 @@ pub async fn review_sync_target(
                 || upstream != Some(expected_upstream.as_bytes())
             {
                 return Err(
-                    "The checkout or its upstream changed. Refresh the review and try again."
+                    "This folder or its remote branch changed since you looked. Refresh the review and try again."
                         .into(),
                 );
             }
             if target.common_dir != checkout.common_dir {
-                return Err("This checkout now belongs to a different repository.".into());
+                return Err("This folder now belongs to a different repository.".into());
             }
             let mut reviews = SYNC_REVIEWS
                 .lock()
@@ -216,7 +216,10 @@ pub async fn sync_checkout(
         }
         for_checkout_write(&app, &checkout_id, |git, checkout| {
             if target.common_dir != checkout.common_dir || target.root != checkout.root {
-                return Err("This checkout changed. Refresh the review and try again.".into());
+                return Err(
+                    "This folder changed since you looked. Refresh the review and try again."
+                        .into(),
+                );
             }
             with_transfer(&checkout_id, Some(&progress), |transfer| {
                 git.sync(&target, action, transfer).map_err(sync_error)
@@ -332,7 +335,7 @@ fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
     command
         .spawn()
         .map(|_| ())
-        .map_err(|error| format!("Could not open the checkout: {error}"))
+        .map_err(|error| format!("Could not open the folder: {error}"))
 }
 
 /// Runs T3 Code's bundled CLI the way its own `~/.t3/bin/t3.cmd` does, but

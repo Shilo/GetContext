@@ -356,7 +356,7 @@ async function watchCheckout(ipc, fixture, checkout) {
 }
 
 /** The switcher title identifies the active folder. */
-const folderTitle = (folder) => `Switch checkout · ${folder}`;
+const folderTitle = (folder) => `Switch folder · ${folder}`;
 
 /** Open checkout search from the header. */
 async function openSearch(page, wait) {
@@ -414,7 +414,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(folderOf).toHaveAttribute('title', folderTitle(mainFolder), wait);
   await expect(page.locator('.where')).toHaveText('Main folder', wait);
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
@@ -522,7 +522,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(side).toBeHidden(wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
   await folderOf.click(wait);
-  const folderMenu = page.getByRole('dialog', { name: 'Switch checkout' });
+  const folderMenu = page.getByRole('dialog', { name: 'Switch folder' });
   await expect(folderMenu).toContainText(dirty, wait);
   await expect(folderMenu).toHaveAccessibleDescription(/Its Git branch stays unchanged/, wait);
   await capture('branch-menu-dark');
@@ -542,7 +542,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(writingRow).toHaveAttribute('title', /files changed recently/, wait);
   await expect(writingRow.locator('.when.now')).toHaveText('just changed', wait);
   await folderOf.click(wait);
-  await expect(page.getByRole('dialog', { name: 'Switch checkout' })).toContainText('Files changed just now', wait);
+  await expect(page.getByRole('dialog', { name: 'Switch folder' })).toContainText('Files changed just now', wait);
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
   await capture('settle-gate-dark');
@@ -563,11 +563,11 @@ async function checkShell(page, fixture, screenshotDir) {
 async function checkSync(page, fixture) {
   const wait = { timeout: timeout.ipc };
   const trigger = page.locator('.checkout-trigger');
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
     [fixture.sync.ahead, /^Push 1 commit$/, 'Commits pushed.'],
-    [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
+    [fixture.sync.behind, /^Pull \d+$/, 'Pulled the newest commits.'],
   ]) {
     await openSearch(page, wait);
     await search.fill(path, wait);
@@ -593,7 +593,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   const added = spawnSync('git', ['-C', folder, 'remote', 'add', 'github', 'https://github.invalid/fixture/shop.git'], { encoding: 'utf8' });
   assert.equal(added.status, 0, added.stderr);
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(folder, wait);
   await search.press('Enter', wait);
   await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
@@ -685,7 +685,7 @@ async function prepareLiveRepo(fixture, name) {
 async function selectFixtureCheckout(page, folder) {
   const wait = { timeout: timeout.ipc };
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(folder, wait);
   await search.press('Enter', wait);
   await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
@@ -849,7 +849,7 @@ async function checkClone(page, fixture) {
     const destination = path.join(parent, 'review copy');
     await expect(dialog.getByText(destination, { exact: true })).toBeVisible(wait);
     await name.press('Enter', wait);
-    await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing checkout…)$/, wait);
+    await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing folder…)$/, wait);
     await expect(page.locator('.clone-notice strong')).toHaveText('Repository cloned', wait);
     await expect(trigger).toHaveAttribute('title', folderTitle(destination), wait);
     await expect(page.getByRole('heading', { name: /^(Nothing new here|No changes against .+)$/ })).toBeVisible(wait);
@@ -864,7 +864,7 @@ async function checkClone(page, fixture) {
   await page.reload(wait);
   await expect(trigger).toHaveAttribute('title', folderTitle(path.join(fixture.roots[0], 'review copy')), wait);
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill('review copy', wait);
   await expect(page.getByRole('option')).toHaveCount(2, wait);
   await search.fill(path.join(external, 'review copy'), wait);

@@ -94,9 +94,9 @@ describe('updating from the base branch', () => {
   it('keeps a refusal in the dialog that caused it', async () => {
     const { client, merging, said } = setup();
     await merging.start('a', { kind: 'branch', name: 'other' }, { confirm: true });
-    client.merge.mockRejectedValueOnce(new Error('The checkout changed.'));
+    client.merge.mockRejectedValueOnce(new Error('This folder changed.'));
     await merging.confirm('merge');
-    expect(merging.ask?.error).toBe('The checkout changed.');
+    expect(merging.ask?.error).toBe('This folder changed.');
     expect(said()).toEqual([]);
   });
 });

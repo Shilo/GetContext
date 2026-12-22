@@ -277,7 +277,7 @@ impl fmt::Display for CommitError {
             Self::NothingToCommit => {
                 f.write_str("The selected files have nothing to commit. Git sees only differences it would not store, such as line endings.")
             }
-            Self::Drift => f.write_str("The checkout changed. Review the selection again."),
+            Self::Drift => f.write_str("This folder changed since you looked. Review the selection again."),
             // The index itself can be the file in use. Only a lock may go.
             Self::Busy { lock } if lock.extension() == Some(OsStr::new("lock")) => write!(
                 f,
@@ -1269,7 +1269,7 @@ fn canonical(path: &Path) -> Result<PathBuf> {
                     );
                 }
                 Prefix::VerbatimUNC(..) | Prefix::UNC(..) => {
-                    return Err(unsupported("Safe commits require a local checkout"));
+                    return Err(unsupported("Safe commits need a folder on a local drive"));
                 }
                 _ => {}
             }

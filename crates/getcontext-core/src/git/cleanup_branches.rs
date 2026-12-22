@@ -9,9 +9,9 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-const CHANGED: &str = "The branch or checkout changed. Scan again.";
+const CHANGED: &str = "The branch or folder changed. Scan again.";
 const UNKNOWN: &str = "Git could not verify the local branch history.";
-const BUSY: &str = "A checkout is unavailable or a Git operation is in progress.";
+const BUSY: &str = "A folder is unavailable or a Git operation is in progress.";
 const CONFIG: &str = "This branch has Git settings or another Git reference depends on it.";
 const LOCK: &str = "Git is using this branch. Try again later.";
 const LOG_REMAINS: &str = "Git removed the branch name but its reflog remains. Keep the log. Review the project before recreating the branch at the saved commit.";
@@ -766,7 +766,7 @@ fn items(
                     Ok(()) => {
                         item.eligible = true;
                         format!(
-                            "Merged into {}. No checkout uses this branch.",
+                            "Merged into {}. No folder uses this branch.",
                             item.base.as_deref().unwrap()
                         )
                     }

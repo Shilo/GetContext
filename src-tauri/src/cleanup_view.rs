@@ -334,16 +334,16 @@ fn registrations_for(
     let root = plain_directory(&selected.root)
         .map_err(|_| "The folder could not be read. Refresh the list and try again.")?;
     if root != selected.root {
-        return Err("The catalog checkout path changed.".into());
+        return Err("The path of this folder changed.".into());
     }
     if plain_directory(&selected.common_dir).ok().as_ref() != Some(&selected.common_dir) {
         return Err("The catalog Git directory could not be verified.".into());
     }
     if !selected.bare {
         let marker = fs::symlink_metadata(root.join(".git"))
-            .map_err(|error| format!("The checkout's Git marker could not be read: {error}"))?;
+            .map_err(|error| format!("The folder's Git marker could not be read: {error}"))?;
         if is_reparse(&marker) || !(marker.is_dir() || marker.is_file()) {
-            return Err("The checkout's Git marker is a link or an unexpected file type.".into());
+            return Err("The folder's Git marker is a link or an unexpected file type.".into());
         }
         if cleanup::preflight::checkout(&root)? != selected.common_dir {
             return Err("The Git directory changed. Scan the project again.".into());
@@ -374,7 +374,7 @@ fn registrations_for(
         .and_then(|path| path.strip_suffix('\n'))
         .and_then(|path| plain_directory(Path::new(path)).ok());
     if common.as_deref() != Some(selected.common_dir.as_path()) {
-        return Err("Git did not confirm the exact catalog checkout and common directory.".into());
+        return Err("Git did not confirm this folder and its common directory.".into());
     }
     let raw = read(
         &root,
@@ -382,9 +382,7 @@ fn registrations_for(
     )?;
     let mut trees = cleanup::parse_registrations(&raw).map_err(|error| error.to_string())?;
     if trees.iter().any(|tree| !cleanup::volume::local(&tree.path)) {
-        return Err(
-            "A checkout is outside the fixed local drives. The project was skipped.".into(),
-        );
+        return Err("A folder is outside the fixed local drives. The project was skipped.".into());
     }
     // For a separate Git directory Git can list the common directory as the
     // main checkout. Reuse the exact main root that the catalog already verified.
@@ -403,7 +401,7 @@ fn registrations_for(
             && !tree.prunable
             && plain_directory(&tree.path).is_ok_and(|path| path == root)
     }) {
-        return Err("Git no longer registers the catalog checkout.".into());
+        return Err("Git no longer registers this folder.".into());
     }
     Ok(trees)
 }

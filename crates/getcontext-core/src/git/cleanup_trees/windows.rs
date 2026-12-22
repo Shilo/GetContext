@@ -15,8 +15,8 @@ mod ntfs;
 mod tests;
 type Result<T> = std::result::Result<T, String>;
 
-const CHANGED: &str = "The checkout or its history changed. Scan again before removing it.";
-const PROTECTED: &str = "This checkout is missing, locked, bare or the primary checkout.";
+const CHANGED: &str = "The folder or its history changed. Scan again before removing it.";
+const PROTECTED: &str = "This folder is missing, locked, bare or the main folder.";
 const BASE: &str = "Could not verify a separate local base branch.";
 const BUSY: &str = "Git is busy or its state is uncertain. Check the repository first.";
 
@@ -78,7 +78,7 @@ fn lifecycle(root: &Path, path: &Path, reference: &str) -> Result<()> {
     let reference = reference.to_ascii_lowercase();
     if let Some(origin) = crate::cleanup::origin::identify(Some(path), Some(&reference)) {
         return Err(format!(
-            "Manage this checkout in {}. Its session state is unknown.",
+            "Manage this folder in {}. Its session state is unknown.",
             origin.tool
         ));
     }
@@ -101,7 +101,7 @@ fn lifecycle(root: &Path, path: &Path, reference: &str) -> Result<()> {
                     | "opencode"
             )
     }) {
-        return Err("This may be a managed checkout. Keep it in place.".into());
+        return Err("This may be a folder that another tool manages. Keep it in place.".into());
     }
     // Keep the permanent namespaces protected by branch cleanup as well.
     let namespace = reference
@@ -131,10 +131,10 @@ fn lifecycle(root: &Path, path: &Path, reference: &str) -> Result<()> {
             | "default"
             | "backup"
     ) {
-        return Err("Keep checkouts on permanent branches.".into());
+        return Err("Keep folders on permanent branches.".into());
     }
     if root.starts_with(path) || path.starts_with(root) {
-        return Err("Keep overlapping checkouts together.".into());
+        return Err("Keep overlapping folders together.".into());
     }
     Ok(())
 }
@@ -183,7 +183,7 @@ fn pin_refs(common: &Path, reference: &str, base: &str, held: &mut Vec<File>) ->
         ntfs::pin(path.parent().ok_or(CHANGED)?, held)?;
         held.push(
             ntfs::checked(&path, false)
-                .map_err(|_| "A branch is packed or in use. Keep this checkout.")?
+                .map_err(|_| "A branch is packed or in use. Keep this folder.")?
                 .0,
         );
     }
@@ -412,7 +412,7 @@ pub(super) fn remove_at(
         return Ok(());
     }
     Err(format!(
-        "Removal incomplete after {count} deletion requests. Checkout gone: {checkout_gone}. Metadata gone: {admin_gone}. Registration gone: {unregistered}. The branch was retained. Inspect {} and {} before retrying. {}",
+        "Removal incomplete after {count} deletion requests. Folder gone: {checkout_gone}. Metadata gone: {admin_gone}. Registration gone: {unregistered}. The branch was retained. Inspect {} and {} before retrying. {}",
         original.display(),
         proof.admin.display(),
         result.err().unwrap_or_else(|| CHANGED.into())

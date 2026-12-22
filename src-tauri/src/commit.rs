@@ -270,7 +270,10 @@ pub async fn prepare_commit(
                 || preview.snapshot.branch_ref().strip_prefix("refs/heads/")
                     != Some(&expected_branch)
             {
-                return Err("The checkout changed. Refresh the review before committing.".into());
+                return Err(
+                    "This folder changed since you looked. Refresh the review before committing."
+                        .into(),
+                );
             }
             let (response, bytes) = describe(id, &preview);
             let draft = draft_input(git, &preview);

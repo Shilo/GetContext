@@ -305,7 +305,7 @@ impl<'a> Planner<'a> {
                 .iter()
                 .any(|p| p == &row.path || p.starts_with(&row.path)) =>
             {
-                Some("Open in this app. Switch to another checkout before cleaning it up.")
+                Some("Open in this app. Switch to another folder before cleaning it up.")
             }
             _ if !row.size.complete => Some(
                 row.size
@@ -344,7 +344,7 @@ impl<'a> Planner<'a> {
                 Err(super::PENDING_FEEDBACK.to_owned())
             } else if item.origin.is_some() {
                 Err(
-                    "Review this checkout in the original tool. A session may still use it."
+                    "Review this folder in the original tool. A session may still use it."
                         .to_owned(),
                 )
             } else {
