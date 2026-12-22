@@ -199,7 +199,7 @@ fn ask(git: &Git, checkout: &Path, paths: &BTreeSet<PathBuf>) -> Result<Answer, 
         parts(path)
             .into_iter()
             .filter(|(_, name)| ignored.contains(name))
-            .last()
+            .next_back()
             .map(|(part, _)| part)
     };
     let candidates: BTreeSet<PathBuf> = paths
