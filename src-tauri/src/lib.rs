@@ -400,6 +400,7 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 live::stop(app);
+                getcontext_core::git::stop_starting_processes();
             }
         });
 }

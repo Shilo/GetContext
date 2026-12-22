@@ -4,8 +4,24 @@
 use std::io;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
 static STARTED: AtomicU64 = AtomicU64::new(0);
+
+/// Held by everything that is starting a process, until its job ends it
+/// together with the app. An app that quits before that leaves the process
+/// behind, suspended for good and with its folder in use.
+static STARTING: RwLock<()> = RwLock::new(());
+
+pub(crate) fn starting() -> RwLockReadGuard<'static, ()> {
+    STARTING.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// For an app that quits: waits until no process is half started, and lets no
+/// other start. A thread that still tries waits until the app is gone.
+pub fn stop_starting_processes() {
+    std::mem::forget(STARTING.write().unwrap_or_else(PoisonError::into_inner));
+}
 
 /// Git processes started since launch, for diagnostics and idle checks.
 pub fn started_processes() -> u64 {
@@ -66,6 +82,7 @@ pub(super) fn spawn(
     allow_children: bool,
 ) -> Result<Process, (&'static str, io::Error)> {
     STARTED.fetch_add(1, Ordering::Relaxed);
+    let _starting = starting();
     command
         .stdin(stdin)
         .stdout(Stdio::piped())
@@ -440,6 +457,29 @@ mod windows {
         }
 
         #[test]
+        fn quitting_leaves_no_half_started_process() {
+            let marker = tempfile::tempdir().unwrap().path().join("unused");
+            for _ in 0..5 {
+                // Whatever the fixture starts belongs to this job from its first moment.
+                let everything = new_job(None).unwrap();
+                let mut quitting = spawn_in_job(
+                    &mut fixture_command("quit", &marker),
+                    &everything,
+                    CREATE_NO_WINDOW,
+                )
+                .unwrap();
+                assert!(quitting.wait().unwrap().success());
+                let quit = Instant::now();
+                let mut left = member_handles(&everything).unwrap().len();
+                while left > 0 && quit.elapsed() < Duration::from_secs(2) {
+                    thread::sleep(Duration::from_millis(10));
+                    left = member_handles(&everything).unwrap().len();
+                }
+                assert_eq!(left, 0, "processes outlived the app that started them");
+            }
+        }
+
+        #[test]
         fn unsuccessful_assignment_does_not_run_the_child() {
             let temp = tempfile::tempdir().unwrap();
             let occupied_job = new_job(Some(1)).unwrap();
@@ -512,6 +552,21 @@ mod windows {
                 "sleep" => {
                     fs::write(marker, "").unwrap();
                     thread::sleep(Duration::from_secs(30));
+                }
+                "quit" => {
+                    let git = Git::detect().unwrap();
+                    for _ in 0..8 {
+                        let mut command = background_command(git.executable(), Path::new("."));
+                        command.arg("--version");
+                        thread::spawn(move || {
+                            while let Ok(process) = spawn_restricted(&mut command, false) {
+                                let _ = process.finish();
+                            }
+                        });
+                    }
+                    thread::sleep(Duration::from_millis(300));
+                    crate::git::stop_starting_processes();
+                    std::process::exit(0);
                 }
                 "allow" => assert!(fixture_command("mark", marker).status().unwrap().success()),
                 "deny" => assert!(fixture_command("mark", marker).status().is_err()),

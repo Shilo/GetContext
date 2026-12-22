@@ -22,7 +22,8 @@ pub mod web;
 pub mod worktree_files;
 pub mod write;
 
-pub use isolation::started_processes;
+pub(crate) use isolation::starting;
+pub use isolation::{started_processes, stop_starting_processes};
 pub use review::*;
 
 pub use text::shown_output;

@@ -35,6 +35,7 @@ pub(super) fn run(
 ) -> Result<CliOutput, ManualFallback> {
     budget.check()?;
     let job = kill_on_close_job()?;
+    let starting = crate::git::starting();
     let mut child = command
         .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
         .stdin(Stdio::piped())
@@ -48,6 +49,7 @@ pub(super) fn run(
         let _ = child.kill();
         return Err(NotStarted);
     }
+    drop(starting);
 
     let mut stdin = child.stdin.take().ok_or(CliFailed)?;
     let input = input.to_vec();
