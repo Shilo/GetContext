@@ -447,7 +447,7 @@ test.describe('menus', () => {
     const menu = page.getByRole('dialog', { name: 'Actions for nav.ts' });
     await block(page).hover();
     await block(page).getByRole('button', { name: 'Actions for nav.ts' }).click();
-    await expect(menu.getByRole('button')).toHaveText(['Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path']);
+    await expect(menu.getByRole('button')).toHaveText(['Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path', 'File history']);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await block(page).locator('.file').click({ button: 'right', position: { x: 200, y: 10 } });

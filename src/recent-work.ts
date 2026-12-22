@@ -48,6 +48,8 @@ export interface WorkRow {
   main: boolean;
   toReview: number;
   uncommitted: number;
+  /** Commits no remote has yet. */
+  unpushed: number;
   lastChanged: number | null;
 }
 
@@ -165,6 +167,7 @@ function rowsOf(repository: Repository, label: string, summaries: ReadonlyMap<st
       main: checkout.main,
       toReview: summary?.toReview ?? 0,
       uncommitted: summary?.uncommitted ?? 0,
+      unpushed: summary?.unpushed ?? 0,
       lastChanged: summary?.lastChanged ?? null,
     };
   });

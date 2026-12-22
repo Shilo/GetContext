@@ -21,11 +21,11 @@ const fileMenu = async (page: Page, path: string) => {
 test('a changed file’s menu opens, shows and copies it', async ({ page }) => {
   await openFlow(page, { agent: { files: edited('src/nav.ts') } });
   await expect(await fileMenu(page, 'src/nav.ts')).toHaveText([
-    'Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path', 'Discard changes']);
+    'Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path', 'File history', 'Discard changes']);
   await items(page).filter({ hasText: 'Open in editor' }).click();
   // The same file in a commit: there is nothing uncommitted to discard.
   await page.getByRole('region', { name: 'src/nav.ts', exact: true }).nth(1).locator('.file').click({ button: 'right', position: { x: 200, y: 10 } });
-  await expect(items(page).last()).toHaveText('Copy relative path');
+  await expect(items(page).last()).toHaveText('File history');
   await page.keyboard.press('Escape');
   await (await fileMenu(page, 'src/nav.ts')).filter({ hasText: 'Show in Explorer' }).click();
   await (await fileMenu(page, 'src/nav.ts')).filter({ hasText: /^Copy path$/ }).click();
@@ -115,5 +115,5 @@ test('the Files tab offers the same for any file', async ({ page }) => {
   await page.getByRole('tab', { name: 'Browse repo' }).click();
   await page.getByRole('button', { name: 'src', exact: true }).click();
   await page.getByRole('button', { name: /nav\.ts/ }).click({ button: 'right' });
-  await expect(items(page)).toHaveText(['Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path']);
+  await expect(items(page)).toHaveText(['Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path', 'File history']);
 });

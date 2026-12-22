@@ -2,7 +2,8 @@
 // every publish, and Vite does not type check or run it, so drift would ship a broken demo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blockedBy, createBranchClient, unmergedIn } from '../src/branch-client';
-import { createClient } from '../src/client';
+import { createClient, createSetupClient } from '../src/client';
+import { createHistoryClient } from '../src/history-client';
 import { createCommitClient, groupFiles, selectionOf } from '../src/commit-client';
 import { createAiSettingsClient, createNextStepClient } from '../src/next-step-client';
 import { createNotesClient } from '../src/notes-client';
@@ -101,6 +102,35 @@ describe('the live demo', () => {
     const first = await commitIds();
     await install(new Date('2027-03-02T07:05:43Z'));
     expect(await commitIds()).toEqual(first);
+  });
+
+  it('searches the history, and reverts a commit that Undo takes back', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const id = 'storefront-checkout-redesign';
+    const history = createHistoryClient();
+    const status = async () => (await answer(createReviewClient().snapshot!(id)))[0];
+    const find = async (text: string) => (await answer(history.search(id, { text, path: null }, null, null))).commits;
+    const [newest] = await find('order summary');
+    expect(newest.subject).toContain('order summary');
+    expect((await find(newest.oid.slice(0, 8))).map(({ oid }) => oid)).toEqual([newest.oid]);
+    const before = await status();
+    const { head } = await answer(history.revert(id, before, newest.oid));
+    expect(await status()).toMatchObject({ head, ahead: before.ahead + 1 });
+    expect(await answer(history.details(id, head))).toMatchObject({ published: false, webUrl: null, isHead: true });
+    await answer(createCommitClient().undoLast!(id, head));
+    expect((await status()).head).toBe(before.head);
+  });
+
+  it('creates an empty repository that opens like any other', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const { repository } = await answer(createSetupClient().createRepository('C:\\New', 'blog'));
+    expect(repository).toMatchObject({ name: 'blog', path: 'C:\\New\\blog' });
+    const [checkout] = repository.checkouts;
+    const [status, page] = await answer(createReviewClient().snapshot!(checkout.id));
+    expect(status).toMatchObject({ head: null, hasRemote: false });
+    expect(page.sections).toEqual([]);
+    expect((await answer(createReviewClient().history(checkout.id))).commits).toEqual([]);
+    expect(await answer(createSetupClient().folderKind('C:\\New\\blog\\posts'))).toMatchObject({ inside: 'C:\\New\\blog' });
   });
 
   it('takes back the last commit with its message, and only that one', async () => {

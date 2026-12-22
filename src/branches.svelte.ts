@@ -25,9 +25,12 @@ export interface BranchHost {
   setAside(checkoutId: string, seen: Seen): Promise<void>;
 }
 
+/** Where a new branch starts, when not at the current commit: at a branch's newest commit, or at one from History. */
+export type BranchStart = { oid: string } & ({ name: string } | { subject: string });
+
 /** What has to be answered first. One dialog shows whichever it is. */
 export type BranchQuestion = { checkoutId: string } & (
-  | { kind: 'create'; name: string; error: string; start?: LocalBranch }
+  | { kind: 'create'; name: string; error: string; start?: BranchStart }
   | { kind: 'rename'; branch: LocalBranch; error: string }
   | { kind: 'unmerged'; branch: LocalBranch; commits: CommitLine[]; more: boolean }
   /** `run` is the switch that Git refused, to do again once the changes are out of the way. */
@@ -72,7 +75,7 @@ export class Branches {
     else this.host.notify(checkoutId)(error);
   }
 
-  askCreate(checkoutId: string, { name = '', error = '', start }: { name?: string; error?: string; start?: LocalBranch } = {}) {
+  askCreate(checkoutId: string, { name = '', error = '', start }: { name?: string; error?: string; start?: BranchStart } = {}) {
     this.question = { kind: 'create', checkoutId, name, error, start };
   }
 
@@ -149,7 +152,7 @@ export class Branches {
     else notify(aside ? `${blockedBy(error)?.message ?? error}\n\n${where}` : error);
   }
 
-  #create(checkoutId: string, name: string, start?: LocalBranch): Promise<string | undefined> {
+  #create(checkoutId: string, name: string, start?: BranchStart): Promise<string | undefined> {
     return this.#move(checkoutId, name, 'branch.created', (seen) => this.host.client.create(checkoutId, seen, name, start?.oid ?? null, true));
   }
 

@@ -101,7 +101,7 @@ describe('the next step', () => {
     const onMain = (change: Partial<CheckoutStatus>) => nextStep(input({ base: null, branchCommits: 0, gh: undefined, status: status({ branch: 'main', ...change }) }));
     expect(onMain({})).toEqual({ kind: 'publish', branch: 'main' });
     expect(onMain({ upstream: 'origin/main', upstreamGone: true })).toEqual({ kind: 'publish', branch: 'main' });
-    expect(onMain({ hasRemote: false })).toEqual({ kind: 'none' });
+    expect(onMain({ hasRemote: false })).toEqual({ kind: 'publishRepository' });
     const other = status({ upstream: 'origin/main', ahead: 2 });
     expect(nextStep(input({ status: other, gh: { gh: 'missing' } })).kind).toBe('publish');
     // Opening the pull request publishes the branch on the way.
@@ -124,7 +124,18 @@ describe('the next step', () => {
     expect(nextStep(input({ status: status({ branch: null, operation: 'rebase' }) }))).toEqual({ kind: 'operation', operation: 'rebase', conflicts: 0 });
     expect(nextStep(input({ status: status({ operation: 'merge', files: [file('a'), file('b', 'conflict')] }) }))).toEqual({ kind: 'operation', operation: 'merge', conflicts: 1 });
     expect(nextStep(input({ status: status({ files: [file('b', 'conflict')] }) }))).toEqual({ kind: 'operation', operation: null, conflicts: 1 });
-    expect(nextStep(input({ status: status({ hasRemote: false }) }))).toEqual({ kind: 'none' });
+  });
+
+  it('offers to publish the repository when it has no remote and everything is committed', () => {
+    const local = (change: Partial<StepInput>, over: Partial<CheckoutStatus> = {}) =>
+      nextStep(input({ gh: undefined, status: status({ hasRemote: false, ...over }), ...change }));
+    expect(local({})).toEqual({ kind: 'publishRepository' });
+    expect(local({}, { files: [file('a')] }).kind).toBe('commit');
+    expect(local({}, { head: null })).toEqual({ kind: 'none' });
+    expect(local({ branchCommits: 0 })).toEqual({ kind: 'none' });
+    // A branch that follows a local one has nowhere to pull from or push to.
+    const following = status({ hasRemote: false, upstream: 'main', ahead: 2 });
+    expect(headerSync(following, nextStep(input({ status: following, gh: undefined })), undefined)).toBeUndefined();
   });
 
   it('is not held up by a lock', () => {

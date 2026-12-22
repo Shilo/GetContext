@@ -28,7 +28,7 @@
   import type { Note, NoteTarget, PlacedNote, PromptContext } from '../notes';
   import type { NotesClient } from '../notes-client';
   import {
-    chipText, doneMessage, nextUnread, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
+    chipText, doneMessage, nestedNote, nextUnread, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
   import type { Entry, Section, ReadingPlace, ReviewMenu } from '../review-page';
   import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
@@ -166,6 +166,7 @@
   });
 
   const list = $derived(sections(page));
+  const nested = $derived(nestedNote(page));
   // Choose once per visit. Incoming edits never switch the reading mode.
   let compact = $state(resume?.compact ?? untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
   const walk = $derived(aiState?.walk);
@@ -828,6 +829,10 @@
           {/if}
         {/if}
       {/snippet}
+      {#snippet nestedLine()}
+        {#if nested}<p class="page-note nested-note" title={nested.all}>{nested.text}</p>{/if}
+      {/snippet}
+      {#if walk || list[0]?.key !== 'uncommitted'}{@render nestedLine()}{/if}
       {#if walk}
         <div class="walk-head">
           <div>
@@ -853,6 +858,7 @@
       {:else}
         {#each list as section (section.key)}
           {@render sectionBlock(section)}
+          {#if section.key === 'uncommitted'}{@render nestedLine()}{/if}
         {/each}
       {/if}
       {#if page.truncated}

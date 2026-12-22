@@ -16,7 +16,7 @@
   import WindowControls from './WindowControls.svelte';
 
   let { target, qualifier, branch, name, where, status, sync, running, client, notify, theme, integrated, firstRun,
-    branchList, onSwitch, onFetch, onCompare, onSync, onStop, onSettings, onCommands }: {
+    web, branchList, onSwitch, onFetch, onCompare, onSync, onStop, onSettings, onCommands }: {
     /** The open checkout. Undefined on first run and in an empty workspace. */
     target: CheckoutChoice | undefined;
     /** The parent folder, when another repository has the same name. */
@@ -34,6 +34,8 @@
     /** The toolbar is also the window's title bar. */
     integrated: boolean;
     firstRun: boolean;
+    /** The website entry of "Open in" (see OpenIn). */
+    web?: { label: string; url: string; open: () => void };
     /** The branch menu's list (see BranchMenu). */
     branchList?: Snippet<[{ status: CheckoutStatus; close: () => void }]>;
     onSwitch: () => void;
@@ -89,7 +91,7 @@
   <div class="toolbar-actions">
     {#if target}
       <SyncControl {status} {sync} {running} {onSync} {onStop} />
-      <OpenIn bind:this={handoff} checkout={target.checkout} {client} {notify} />
+      <OpenIn bind:this={handoff} checkout={target.checkout} {client} {notify} {web} />
     {/if}
     {#if firstRun}<button class="button" onclick={onSettings}><Settings2 /> {t('app.settings')}</button>{/if}
     {#if !target}<button class="button commands-trigger" aria-label={t('commands.label')} aria-haspopup="dialog" title={t('commands.title')} onclick={onCommands}>
