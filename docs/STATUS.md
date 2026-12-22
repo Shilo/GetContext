@@ -14,7 +14,7 @@ The app gained the Git actions that accepting, rejecting and shipping agents' wo
 | Languages | The release check passes for all nine. 260 captures over 13 screens at 1280 and 900 px show no cut-off or overflowing text. |
 | Website | Built, smoke-tested and all captures retaken. |
 | Installer | 6.02 MB. It holds the app, the license and both third-party notice files. It was listed, not installed. |
-| Permanent ID | The identifier is `io.github.shilo.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. All suites above and the four native modes were run again and pass. Data and keys saved under the former ID are not carried over: no release used it. |
+| Permanent ID | The identifier is `dev.shilogic.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. All suites above and the four native modes were run again and pass. Data and keys saved under the former ID are not carried over: no release used it. |
 
 Optimized build, measured back to back with `main` on the same busy computer:
 
