@@ -8,13 +8,13 @@ The app gained the Git actions that accepting, rejecting and shipping agents' wo
 
 | Check | Result |
 | --- | --- |
-| Rust core and app, on the final code | 446 core tests and 69 app tests pass. Clippy has no warnings. |
-| Frontend | 268 unit tests and 214 browser tests in headless Edge pass. Svelte reports no errors or warnings. |
-| Native app in WebView2, on generated repositories | `--everyday`, `--review`, `--cleanup` and the default mode pass with no page errors. They now run on a desktop nobody sees. |
+| Rust core and app, on the final code | 462 core tests and 71 app tests pass. Clippy has no warnings. |
+| Frontend | 268 unit tests and 215 browser tests in headless Edge pass. Svelte reports no errors or warnings. |
+| Native app in WebView2, on generated repositories | `--everyday`, `--review`, `--cleanup` and the default mode pass with no page errors. They now run on a desktop nobody sees. `--ui` passes there too, last run just before the final merge. |
 | Languages | The release check passes for all nine. 260 captures over 13 screens at 1280 and 900 px show no cut-off or overflowing text. |
 | Website | Built, smoke-tested and all captures retaken. |
-| Installer | 6.02 MB. It holds the app, the license and both third-party notice files. It was listed, not installed. |
-| Permanent ID | The identifier is `dev.shilogic.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. All suites above and the four native modes were run again and pass. Data and keys saved under the former ID are not carried over: no release used it. |
+| Installer | 6.02 MB. It holds the app, the license and both third-party notice files. Installed, reinstalled and uninstalled on this PC, open and closed. |
+| Permanent ID | The identifier is `dev.shilogic.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. Data and keys saved under the former ID are not carried over: no release used it. |
 
 Optimized build, measured back to back with `main` on the same busy computer:
 
@@ -28,12 +28,29 @@ Optimized build, measured back to back with `main` on the same busy computer:
 
 The most useful finding came from running the real app: its own background status reads kept files open, which made Discard and Set aside fail halfway on Windows. Reads and file-changing writes now take turns.
 
+### Safety, signing and live tests, later the same day
+
+Before merging, three separate passes tried to break the branch. Each fix has a regression test, unless noted.
+
+| Area | Checked | Fixed |
+| --- | --- | --- |
+| No action may lose or half-finish work | Each action ran during constant reads, with files held open, denied or read-only, while an agent kept writing, and with Git or the app killed midway | Set aside no longer uses `git stash push`, which deleted files created meanwhile and stopped halfway on an open file. Discard, its undo and conflict choices look at each file once more before replacing it. A stopped undo or revert names the changed files. An abort can go on after it was cut off |
+| Signing and hooks | GPG and SSH signing for commit, merge, squash and revert; Husky, lint-staged and commitlint | A signing key with a passphrase nobody can enter fails at once with a plain reason |
+| Installer and shell | Install, reinstall, uninstall with and without data, second launch, window place, reload and print keys, held updates, data dialogs, links, a network share on this PC | Uninstalling an open app removes all its data. The window comes back when its monitor is gone. R, F5 and Ctrl+R read a network folder at once. A build from a linked worktree names its own commit (checked by building) |
+| AI, live | Commit and pull request drafts on the Claude, Codex and OpenCode logins and a DeepSeek key, two reviews, and stopping mid-answer | A stopped run removes its folder. Pull request text no longer mentions withheld files (a prompt change, checked live) |
+| GitHub, live | On a private test repository: publish, push, pull, pull requests with every check state, sign-in failures and stopping them; `native.mjs --ui` | A fork of a fork opens its pull request on the right project. Quitting leaves no frozen `git.exe` |
+
+Known limits:
+
+- An edit made in the last instant before Git replaces a file can still be lost in a discard: 1 in 42 tries with an agent writing without pause.
+- Set aside refuses while an agent keeps rewriting a changed file, and when a submodule change is staged. If a clean filter such as Git LFS fails while files are put back, the folder stays half cleared, but every edit is in the saved entry.
+- Merge and revert have no Stop while a GPG prompt waits. Cancel the prompt itself.
+- Ending the app from Task Manager can leave a frozen `git.exe` that keeps its folder in use.
+
 Not verified:
 
-- Anything against GitHub itself: publishing a repository, pull requests, organization forks and a push that needs a sign-in. Tests use local remotes and a fake `gh`.
-- Live AI answers after the changes to prompts and denied files. No model was called.
-- Real GPG or SSH signing, and Husky or lint-staged. Hooks and signing failures were tested with scripts.
-- `native.mjs --ui`, which needs the visible desktop, the native startup and shell checks in [TODO](../TODO.md), and installing the package.
+- API keys for Claude, Codex and OpenAI, Git Credential Manager's own window, and a real pull request from an organization fork.
+- A second monitor, a share on another PC, a full disk, a drive without a Recycle Bin, a real LFS server, and killing a pull.
 - The nine translations by a native speaker, and the site in Firefox and Safari.
 
 ## Website: Recent work, ten languages and demo guards, December 14, 2026

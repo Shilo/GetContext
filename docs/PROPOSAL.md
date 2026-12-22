@@ -449,6 +449,7 @@ The owner asked for a production-ready app that also works for everyday Git, and
 | Rejecting is as easy as accepting: discard to the Recycle Bin with Undo, revert, undo the last commit. | Half of reviewing agents' work is saying no. Nothing may be lost on the way. |
 | Branches get a menu on the branch name, the one new always-visible control. A branch open elsewhere opens that folder. | Git refuses to check out a branch twice, and with agent worktrees that is the normal case, not an error. |
 | Stash is called "set aside", belongs to its branch in the UI and is found by commit ID. | The stash list is shared by all worktrees, so positions move while agents work. |
+| Setting aside builds the stash entry itself, and Git then clears the folder only where every file is still the saved one. | `git stash push` stops halfway on an open file and deletes files that an agent creates while it runs. The entry stays an ordinary stash. |
 | Conflicts get a list, whole-file choices and a prompt for the agent, but no merge editor. | The agent that wrote the code resolves them best. The app shows what is left and finishes the operation. |
 | Merges are predicted with `git merge-tree` before they start. | A preview that touches nothing beats cleaning up afterwards. |
 | Every write goes through one checked context: expected branch and commit, one write per repository, lock retries, no time limit, no `--force`. | Agents write in the same repositories at the same moment. A timer that kills Git mid-checkout destroys work. |
