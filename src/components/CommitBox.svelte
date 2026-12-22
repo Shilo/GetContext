@@ -750,12 +750,12 @@
   .foot > .button { justify-self: start; }
   footer { justify-content: flex-end; flex-wrap: wrap; }
   label { display: grid; gap: 5px; }
-  input:not([type="checkbox"]), textarea { width: 100%; border: 1px solid var(--line); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
+  input:not([type="checkbox"]), textarea { width: 100%; border: 1px solid var(--field); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
   .file-options, .review-files { max-height: 32vh; overflow: auto; }
   .selection-tools { position: sticky; top: 0; background: var(--floating); }
   .file-options p { margin: 4px 0; color: var(--ink2); }
   .file-options { scroll-padding-top: 38px; }
-  .file-option select { font: inherit; background: var(--editor); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
+  .file-option select { font: inherit; background: var(--editor); color: var(--ink); border: 1px solid var(--field); border-radius: 5px; padding: 4px; }
   .file-option .file-choice { flex: 1; min-width: 0; }
   details { padding-block: 4px; }
   .commit-review { display: grid; gap: 4px; min-width: 0; }

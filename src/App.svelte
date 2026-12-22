@@ -960,6 +960,12 @@
                   {/if}
                   {#if status}<SetAsideLine checkoutId={id} branch={status.branch} files={workingFiles} busy={Boolean(running)} />{/if}
                 {/snippet}
+                {#snippet blankActions()}
+                  <div class="blank-actions">
+                    {#if status?.hasRemote}<button class="button bordered" disabled={Boolean(running)} onclick={() => sync.fetch(id)}>{t('commands.fetch')}</button>{/if}
+                    <button class="button bordered" onclick={() => showTab('History')}>{t('commands.showHistory')}</button>
+                  </div>
+                {/snippet}
                 {#snippet fileActions({ item, line, close })}
                   <FileActions checkoutId={id} folder={target.checkout.path} path={item.path} {line} deleted={item.file.status === 'deleted'}
                     change={item.section === 'uncommitted' ? status?.files.find((file) => file.path === item.path) : undefined} files={workingFiles} busy={Boolean(running)} {close}

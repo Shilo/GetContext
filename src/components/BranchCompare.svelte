@@ -95,9 +95,9 @@
 
 <style>
   .compare { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  header { min-height: 52px; padding: 6px 11px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  header { min-height: var(--page-bar); padding: 4px 11px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
   h1 { font-size: 16px; }
-  select { margin-left: auto; background: var(--editor); border: 1px solid var(--field); border-radius: 4px; padding: 5px; }
+  select { max-width: min(420px, 50vw); background: var(--editor); border: 1px solid var(--field); border-radius: 4px; padding: 5px; }
   .comparison-body { display: grid; grid-template-columns: minmax(180px, 28%) minmax(0, 1fr); min-height: 0; flex: 1; }
   nav { overflow: auto; padding: 6px; background: var(--surface); border-right: 1px solid var(--line); }
   nav p { padding: 10px; }
