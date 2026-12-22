@@ -51,7 +51,7 @@
 | 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Skip wait". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
 | 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`; a diverged branch offers a choice between merging the remote and replacing it. Credentials come from Git Credential Manager or the SSH agent. Nothing is fetched in the background. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
-| 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
+| 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are marked. No agent badge: trailers are too inconsistent to trust. |
 | 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. **Unified by default at every width** (user decision, simplicity: one view to learn); split is opt-in and remembered. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
 | 11 | **Review marks + Recent work** | Per-file review marks keyed by **git blob ID** (see §5), set by "Mark reviewed". A commit is reviewed when its files are, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as reviewed. Recent work replaces "What's new". |
@@ -85,7 +85,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Lists | **@tanstack/svelte-virtual** | Virtualizes history, file lists and the sidebar | — |
 | Diff viewer | **@pierre/diffs 1.7.2** as the integration candidate, lazy-loaded through an app adapter | Preserved Git hunks, found deleted and added text, and reached 60 FPS in the [headless Edge bake-off](spikes/diff-viewer/README.md). Measure plain-text-first launch, mixed-side copy and reduced syntax assets on WebView2. | CodeMirror with Git ranges remains the fallback, with deleted-line find to be addressed. |
 | Highlighting | Shiki core + JS regex engine in a worker, lazy languages (~53 KB gz), via whichever viewer wins | VS Code-quality grammars, light on weight | Shiki WASM, highlight.js |
-| Git engine | **git CLI only in v1**, behind a `GitRead`/`GitWrite` trait. One persistent `git cat-file --batch` per open repo for blobs. HEAD, branch and in-progress state come from plain file reads. **gix becomes a later optimization**, used only if measured latency misses budget. | Log is 28 ms p50 and status 31 ms p50. The real cost is the **23–30 ms Windows process spawn**, which the persistent process and file reads avoid. gix ships breaking releases monthly and risks diff and CRLF parity. ([04](research/04-git-engine-and-architecture.md)) | libgit2/git2 |
+| Git engine | **git CLI only in v1**, in one Rust module. HEAD, branch and in-progress state come from plain file reads; reads are coalesced and stop when idle. A persistent `git cat-file --batch` per open repo was planned and is not built: nothing measured needs it yet. **gix becomes a later optimization**, used only if measured latency misses budget. | Log is 28 ms p50 and status 31 ms p50. The real cost is the **23–30 ms Windows process spawn**, which file reads and coalescing avoid. gix ships breaking releases monthly and risks diff and CRLF parity. ([04](research/04-git-engine-and-architecture.md)) | libgit2/git2 |
 | Git install | **System Git for Windows ≥ 2.47**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
 | Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
@@ -109,8 +109,8 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 │ scheduler (priority: visible > user action > background; ~8 git slots;       │
 │            coalesce per repo; cancel stale)                                  │
 │      │                                                                       │
-│ git runner (real git.exe; lock-free env; -z porcelain; persistent            │
-│             cat-file --batch per open repo; askpass for user network ops)    │
+│ git runner (real git.exe; lock-free env for reads; -z porcelain;             │
+│             one process per read; the user’s credential helper for network)   │
 │      │                                                                       │
 │ ipc: commands (queries) · channels (scan stream, status, progress) ·         │
 │      raw bytes (blobs)                                                       │
@@ -231,7 +231,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | WebView2 RAM higher than hoped | Measure in Phase 0 and freeze the shell then. The user-facing goal is relative (≤ 25% of VS Code) |
 | Recursive watchers on ~230 worktrees are too costly | Phase 0 storm test. Fallback: hot repo watched, `.git` fingerprints elsewhere |
 | A bought diff viewer is a young API (@pierre/diffs 1.2 → 1.7 in 2026) | Wrap it behind our own component. CodeMirror 6 is the stable alternative |
-| Windows spawn cost (23–30 ms) | Persistent `cat-file --batch`, file reads for HEAD and refs, scheduler coalescing; gix later if needed |
+| Windows spawn cost (23–30 ms) | File reads for HEAD and refs, coalesced reads, none while idle; a persistent `cat-file --batch` or gix later if needed |
 | Convention churn (paths, prefixes, trailers) | Bundled signature table plus user overrides |
 | Discovery noise (two-thirds of repos found are nested; 271 inside ignored paths) | Pass 1 only, ignored nested repos hidden, Active/Dormant grouping, Hide repo |
 | GitButler or the Copilot app adds multi-repo review | Move fast on multi-repo + worktree-aware + unread; stay agent-agnostic |
