@@ -724,3 +724,90 @@ fn background_status_reads_do_not_disturb_a_merge() {
     });
     assert_eq!(fixture.status(), "");
 }
+
+/// `conf/` with a file on `main` is a file on `feat`.
+fn folder_becomes_file() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.commit(&[(".gitignore", "*.env\n"), ("conf/a.txt", "a\n")]);
+    fixture.run(&["switch", "-qc", "feat"]);
+    fixture.run(&["rm", "-qr", "conf"]);
+    fixture.commit(&[("conf", "file\n")]);
+    fixture.run(&["switch", "-q", "main"]);
+    fixture
+}
+
+#[test]
+fn ignored_files_in_a_folder_that_becomes_a_file_are_kept() {
+    for fast_forward in [true, false] {
+        let fixture = folder_becomes_file();
+        if !fast_forward {
+            fixture.commit(&[("other.txt", "main\n")]);
+        }
+        fixture.write("conf/x.env", "secret\n");
+        let head = fixture.head();
+        assert_eq!(fixture.preview("feat").dirty, ["conf/x.env"]);
+        fixture.merge("feat", MERGE).unwrap_err();
+        assert_eq!(fixture.read("conf/x.env"), "secret\n");
+        assert_eq!((fixture.head(), fixture.status()), (head, String::new()));
+    }
+
+    // The same on the way back.
+    let fixture = Fixture::new();
+    fixture.commit(&[(".gitignore", "*.env\n"), ("conf", "file\n")]);
+    fixture.run(&["switch", "-qc", "feat"]);
+    fixture.run(&["rm", "-q", "conf"]);
+    fixture.commit(&[("conf/a.txt", "a\n")]);
+    fixture.run(&["switch", "-q", "main"]);
+    let undo = fixture.merge("feat", MERGE).unwrap().undo.unwrap();
+    fixture.write("conf/x.env", "secret\n");
+    refusal(fixture.git.undo_merge(&undo), "conf/x.env");
+    assert_eq!(fixture.read("conf/x.env"), "secret\n");
+}
+
+#[test]
+fn a_merge_that_cannot_start_keeps_edits_git_was_told_to_overlook() {
+    let fixture = Fixture::new();
+    fixture.commit(&[("local.json", "shared\n")]);
+    fixture.branch("feat", &[("local.json", "feat\n")]);
+    fixture.commit(&[("other.txt", "main\n")]);
+    fixture.run(&["update-index", "--assume-unchanged", "local.json"]);
+    assert_eq!(fixture.preview("feat").blocked, None);
+    fixture.write("local.json", "mine\n");
+    let blocked = fixture.preview("feat").blocked.unwrap();
+    assert!(blocked.contains("local.json"), "{blocked}");
+    refusal(fixture.merge("feat", MERGE), "--no-assume-unchanged");
+    assert_eq!(fixture.read("local.json"), "mine\n");
+}
+
+/// Git for Windows would create the files before the long one and then stop.
+#[test]
+#[cfg(windows)]
+fn a_path_that_is_too_long_is_found_before_anything_changes() {
+    let fixture = Fixture::new();
+    let long = format!("{}/{}/x.txt", "d".repeat(120), "e".repeat(120));
+    let blob = fixture.run(&["rev-parse", "HEAD:other.txt"]);
+    let deep = fixture.branch("deep", &[("aa.txt", "1\n")]);
+    fixture.run(&["read-tree", &deep]);
+    fixture.run(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("100644,{blob},{long}"),
+    ]);
+    let tree = fixture.run(&["write-tree"]);
+    let commit = fixture.run(&["commit-tree", "-p", &deep, "-m", "long", &tree]);
+    fixture.run(&["update-ref", "refs/heads/deep", &commit]);
+    fixture.run(&["read-tree", "HEAD"]);
+    fixture.run(&["update-index", "-q", "--refresh"]);
+    fixture.run(&["config", "core.longpaths", "false"]);
+
+    fixture.merge("deep", MERGE).unwrap_err();
+    assert_eq!(fixture.status(), "");
+    fixture
+        .git
+        .switch_branch(&fixture.state(), "deep")
+        .unwrap_err();
+    assert_eq!(fixture.status(), "");
+    fixture.run(&["config", "core.longpaths", "true"]);
+    fixture.merge("deep", MERGE).unwrap();
+}

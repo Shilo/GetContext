@@ -7,16 +7,17 @@
 //! carry the name of their branch or commit.
 
 use super::markers::{SEARCH_LIMIT, binary, candidates, first_left};
-use super::{Changed, HEADS, IntegrateError, Result, edited, local, merged_tree, refused, short};
+use super::{HEADS, IntegrateError, Result, edited, local, merged_tree, refused, short};
 use super::{reread, shown_ref, stopped_message};
 use crate::git::branches::{counted, lossy, nul_list};
 use crate::git::review::BASE_NAMES;
+use crate::git::room::{Changed, hidden_message};
 use crate::git::worktree_files::{
     Stamp, cannot, check_path, deletable, links_in, native, recycle, remove_file,
 };
 use crate::git::write::{
     CheckoutState, CheckoutWrite, Operation, WriteError, WriteOutput, canonicalize, exists,
-    git_line, git_lines, shown_path,
+    git_line, git_lines, read_error, shown_path,
 };
 use crate::git::{ChangeCode, Git, StatusEntry};
 use serde::{Deserialize, Serialize};
@@ -207,12 +208,14 @@ impl Content {
 
 impl Git {
     /// The unfinished operation in this checkout with its conflicts, or None.
+    /// The app shows this without a click, so it runs none of the filters that
+    /// the repository configures.
     pub fn operation_state(&self, cwd: &Path) -> Result<Option<OperationState>> {
         let state = self.checkout_state(cwd)?;
-        self.operation_of(&state)
+        self.operation_of(&state, false)
     }
 
-    fn operation_of(&self, state: &CheckoutState) -> Result<Option<OperationState>> {
+    fn operation_of(&self, state: &CheckoutState, clicked: bool) -> Result<Option<OperationState>> {
         let operation = Operation::detect(&state.git_dir)?;
         let mut conflicts = self.conflicts(state)?;
         if operation.is_none() {
@@ -222,7 +225,12 @@ impl Git {
             }
         }
         let (entries, names) = thread::scope(|scope| {
-            let entries = scope.spawn(|| self.changes(state));
+            let entries = scope.spawn(|| -> Result<_> {
+                match clicked {
+                    true => self.changes(state),
+                    false => Ok(self.status(&state.root).map_err(read_error)?.entries),
+                }
+            });
             let names = self.names(state, operation);
             (entries.join().expect("Git reader panicked"), names)
         });
@@ -236,7 +244,10 @@ impl Git {
             _ => false,
         };
         let empty = conflicts.values().all(|stages| !stages.unmerged) && !tracked(&entries);
-        let can_skip = step_open && empty;
+        // `git am` stops like this on a patch that does not apply. One that is
+        // here already it leaves out itself.
+        let unfit = operation == Some(Operation::Patch) && empty && conflicts.is_empty();
+        let can_skip = step_open && empty && !unfit;
         let note = match operation {
             None => Some(
                 "These conflicts come from changes that were put back or squashed. Resolve each file, then commit as usual.".into(),
@@ -247,6 +258,9 @@ impl Git {
             )),
             Some(Operation::Other) => Some(
                 "The app does not know this operation. Finish it with Git in a terminal.".into(),
+            ),
+            Some(_) if unfit => Some(
+                "This patch does not fit here, so Git changed nothing. Abort, or apply it with Git in a terminal.".into(),
             ),
             Some(_) if can_skip => Some(
                 "Nothing is left of this commit, because its changes are here already. Skip it to go on.".into(),
@@ -267,7 +281,7 @@ impl Git {
             step: names.step,
             steps: names.steps,
             files,
-            can_continue: known && settled && !can_skip,
+            can_continue: known && settled && !can_skip && !unfit,
             can_skip,
             can_abort: known || operation == Some(Operation::Bisect),
             message: names.message,
@@ -318,7 +332,7 @@ impl Git {
                 self.take_side(&write, path, &stages, version, content, &before, staging)?;
             }
         }
-        self.operation_of(expected)
+        self.operation_of(expected, true)
     }
 
     /// Commits what was resolved and goes on, with hooks and signing.
@@ -345,7 +359,7 @@ impl Git {
                 file.path
             ));
         }
-        if now.can_skip {
+        if !now.can_continue {
             return refused(now.note.unwrap_or_default());
         }
         if matches!(operation, Operation::Rebase | Operation::Patch) {
@@ -392,11 +406,21 @@ impl Git {
         let operation = Operation::detect(&expected.git_dir)?.ok_or_else(over)?;
         let mut write = self.begin_write(expected, Some(operation))?;
         if operation == Operation::Bisect {
+            if let Some(start) = self.start(expected, operation)? {
+                let head = expected.head.oid().unwrap_or_default();
+                self.room_for(expected, &self.changed(expected, head, &start)?)?;
+            }
             let output = write.run(["bisect", "reset"])?;
             return self.progress(&mut write, operation, output, "end the search");
         }
         let name = command(operation)?;
         let conflicts = self.conflicts(expected)?;
+        if matches!(operation, Operation::Rebase | Operation::Patch) {
+            let hidden = self.hidden_edits(expected)?;
+            if !hidden.is_empty() {
+                return refused(hidden_message(&hidden, "aborting"));
+            }
+        }
         let entries = self.changes(expected)?;
         let lost = self.unrelated(expected, operation, &conflicts, &entries)?;
         if !lost.is_empty() {
@@ -442,7 +466,7 @@ impl Git {
         let operation = Operation::detect(&expected.git_dir)?.ok_or_else(over)?;
         let write = self.begin_write(expected, Some(operation))?;
         command(operation)?;
-        let now = self.operation_of(expected)?.ok_or_else(over)?;
+        let now = self.operation_of(expected, true)?.ok_or_else(over)?;
         Ok((write, operation, now))
     }
 
@@ -456,7 +480,7 @@ impl Git {
     ) -> Result<Progress> {
         let before = write.state().head.clone();
         let state = write.refresh()?.clone();
-        let now = self.operation_of(&state)?;
+        let now = self.operation_of(&state, true)?;
         let head = state.head.oid().map(str::to_owned);
         let text = output.output.to_ascii_lowercase();
         // Older versions of Git, then newer ones, which also leave conflicts.
@@ -1065,11 +1089,18 @@ impl Git {
         let files: &[&str] = match operation {
             Operation::Rebase => &["rebase-merge/orig-head", "rebase-apply/orig-head"],
             Operation::CherryPick | Operation::Revert => &["sequencer/head"],
+            Operation::Bisect => &["BISECT_START"],
             _ => &[],
         };
         for name in files {
             if let Ok(oid) = fs::read(state.git_dir.join(name)) {
-                return self.tip(state, lossy(&oid).trim());
+                let oid = lossy(&oid);
+                let oid = oid.trim();
+                // A bisect remembers the name of the branch it left.
+                return match self.tip(state, &format!("{HEADS}{oid}"))? {
+                    Some(tip) => Ok(Some(tip)),
+                    None => self.tip(state, oid),
+                };
             }
         }
         Ok(None)
