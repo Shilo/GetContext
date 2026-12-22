@@ -20,7 +20,7 @@ Developers who review what coding agents changed across several local projects a
 
 See the [brand guide](docs/brand.md#product-copy) for the approved GetContext catchphrase and description.
 
-Find projects from parent folders, switch to the relevant checkout, review the changes, and bring context back to the agent. The client also provides routine Git actions and helps identify disk space held by old agent worktrees.
+Find projects from parent folders, switch to the relevant checkout, review the changes, and bring context back to the agent. The client also covers the everyday Git that accepting, rejecting and shipping that work needs, and helps identify disk space held by old agent worktrees.
 
 ## Product Principles
 

@@ -13,6 +13,7 @@ import { build } from 'vite';
 import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
 import { checkReview, reviewFixture } from './native-review.mjs';
 import { checkCleanup, cleanupFixture } from './native-cleanup.mjs';
+import { checkEveryday, everydayFixture } from './native-everyday.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
@@ -20,13 +21,14 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
   let ui = false;
   let review = false;
   let cleanupOnly = false;
+  let everyday = false;
   let readOnlyRoot;
   let screenshots;
   let liveRepo;
@@ -37,6 +39,8 @@ function options(args) {
       executable = path.resolve(args.shift());
     } else if (option === '--cleanup' && !cleanupOnly) {
       cleanupOnly = true;
+    } else if (option === '--everyday' && !everyday) {
+      everyday = true;
     } else if (option === '--review' && !review) {
       review = true;
     } else if (option === '--ui' && !ui) {
@@ -53,8 +57,8 @@ function options(args) {
       throw new Error(usage);
     }
   }
-  if ([ui, review, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
+  if ([ui, review, everyday, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
+  return { executable, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -923,7 +927,7 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
+  const { executable, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
@@ -942,6 +946,7 @@ async function run(args) {
     const bundle = await deadline(probeBundle(), timeout.launch, 'Bundle the IPC probe');
     if (cleanupOnly) isolated = cleanupFixture();
     else if (review) isolated = reviewFixture();
+    else if (everyday) isolated = everydayFixture();
     else {
       manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
         label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
@@ -993,6 +998,11 @@ async function run(args) {
     } else if (review) {
       stage = 'verify review across actual local checkouts';
       await checkReview(page, ipc, fixture, summary);
+      assert.equal(summary.pageErrors, 0);
+      assert.equal(summary.consoleErrors, 0);
+    } else if (everyday) {
+      stage = 'verify everyday Git on a disposable repository';
+      await checkEveryday(page, ipc, fixture, summary);
       assert.equal(summary.pageErrors, 0);
       assert.equal(summary.consoleErrors, 0);
     } else if (github) {

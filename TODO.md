@@ -1,6 +1,6 @@
 # To do next, and open concerns
 
-Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
+Updated 2026-12-22. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
 
 ## Needs the owner
 
@@ -39,7 +39,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 - [ ] Notes hand-off: open Claude at a Claude worktree (its link opens the main checkout), and a prefilled message for any tool.
 - [ ] Validate cleanup with first-time users, Narrator, large generated roots, simulated low disk space, abrupt interruption and additional concurrent writers. Keep custom agent sessions, NTFS metadata races and new Git registrations during ref transactions in the [safety review](docs/CONCERNS.md#4b-free-up-space). All destructive tests stay in disposable projects.
 - [ ] Git sync credentials: SSH askpass stays off after the bundled helper corrupted a Unicode passphrase. Clone over HTTPS and SSH still needs a test account.
-- [ ] Branch switching and branch creation.
+- [x] Branches, discard, set aside, merging, conflicts, revert, publishing and repository setup. [Decision](docs/PROPOSAL.md#everyday-git-2026-12-22)
 - [x] Leave the Shiki grammars and theme under the GPL out of the app and the demo. [Details](docs/STATUS.md#release-gates)
 - [ ] Third-party notices: run `npm run notices` before the release and check the files in the installed app. [Details](docs/STATUS.md#release-gates)
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
@@ -77,12 +77,12 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 
 - [ ] T3 Code: whether `t3code://` or the exe can open a folder; what `T3-Head-Moved-At` means; T3's local session state.
 - [ ] Claude Desktop's default branch prefix, Cursor's local worktree folder, and whether Codex `/undo` still exists.
-- [ ] Four places where a code inventory found the docs ahead of the code: Discard to the Recycle Bin, permanent worktree removal, the persistent `cat-file --batch` process and agent detection from commit trailers ([research 18 §10](docs/research/18-web-version.md#10-side-findings-in-this-repository)). Confirm each and correct the doc or the code.
+- [x] Four places where a code inventory found the docs ahead of the code. Discard to the Recycle Bin and permanent worktree removal are built. The persistent `cat-file --batch` process and agent detection from commit trailers are not, and the docs now say so.
 - [ ] Which of the remaining Phase 0 spikes in [CONCERNS §6](docs/CONCERNS.md) are now covered by STATUS: the watcher storm test, streaming discovery and blob hashing under `core.autocrlf=true`.
-- [ ] `git::commit::tests::late_index_sharing_reports_published_commit_and_preserves_index` (unchanged since before the AI routes) waits at most 15 s for a Git hook. It passes alone in 13 s, but takes 60 to 65 s and fails under the full parallel suite on a busy machine. Make its wait robust to load, or run it serially.
+- [x] `git::commit::tests::late_index_sharing_reports_published_commit_and_preserves_index` waits for the hook as long as the commit runs, so a busy machine no longer fails it.
 
 ## Later (deferred by the owner)
 
-- [ ] v1.1 and v1.2: branch creation, expanded cleanup, cross-repo file search, CLI and deep links, session awareness, pull requests from cloud agents.
-- [ ] macOS and Linux.
+- [ ] v1.1 and v1.2: expanded cleanup, cross-repo file search, CLI and deep links, session awareness, pull requests from cloud agents.
+- [ ] macOS and Linux. [Pull request 1](https://github.com/Shilo/GetContext/pull/1) has a start; it predates everyday Git and needs a rebase.
 - [ ] Remote repositories over SSH or T3 environments: deferred indefinitely ([research 11 §9](docs/research/11-remote-environments.md) says how to revive it).

@@ -1,6 +1,6 @@
 # Feature overview
 
-*Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Updated 2026-12-12 for [parallel review](design/PARALLEL-REVIEW.md).*
+*Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Updated 2026-12-22 for [everyday Git](PROPOSAL.md#everyday-git-2026-12-22).*
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
@@ -141,11 +141,9 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Signals:**
   - **Worktree paths:** `<repo>/.claude/worktrees/*`, `~/.codex/worktrees/<hex>/<repo>`, `~/.t3/worktrees/*`.
   - **Branch prefixes:** `claude/`, `worktree-`, `codex/`, `cursor/`, `copilot/`, `t3/`.
-  - **Commit trailers:** `Co-Authored-By: Claude`, `Claude-Session`, `Made with Cursor`, …
 - **How it's used:**
-  - Commits get a ✦ badge, with a tooltip naming the signal.
-  - Signals are **display only** and never change behaviour. Agents almost always commit as the human, and trailers are inconsistent: a 26% median per repo here.
-  - The signature table ships with each release, plus a local override file for your own conventions.
+  - A folder shows the tool's letter and name. Signals are **display only** and never change behaviour.
+  - Commits carry no agent badge. Agents almost always commit as the human, and trailers are inconsistent: a 26% median per repo here. A badge that is right a quarter of the time misleads.
 
 - **First-class tools:** Claude (Code and Desktop), Codex, and **T3 Code**, the most-used tool on this machine (67 of 91 worktrees). Cursor and Copilot are recognized too.
 
@@ -153,7 +151,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - Background reads never take git locks (`--no-optional-locks`), so the app can't cause the "`index.lock` exists" failures agents hit with other tools.
 - Writes happen only on your click. They check for locks first, retry politely, and **never delete lock files**.
 - Worktrees an agent has locked (Claude locks running sessions) have destructive actions disabled.
-- An in-progress rebase or merge puts the repo in a read-only banner state ("Agent is rebasing").
+- An unfinished rebase or merge, whoever started it, replaces the next step with what is left: the files in conflict, continue, or abort ([§4](#4-git-actions)).
 - Nothing is written into your repos or global git config without an explained opt-in.
 
 ### 1.8 Free up space on Windows
@@ -208,7 +206,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Multi-file diff | v1 | One page for the whole piece of work, with sticky file headers |
 | Large or awkward files | v1 | Binary placeholder; image preview; big-file guardrail; "line endings only" notice; generated/lock files collapsed |
 | Diff scope | v1 · redesign | One scope: everything against the base branch, grouped as Uncommitted and then each commit. The `Uncommitted · Branch vs base` switch goes |
-| History | v1 | Virtualized, unreviewed commits bold, ✦ agent badges |
+| History | v1 | Virtualized, unreviewed commits marked. Search, one file’s history and commit actions in [§4](#4-git-actions) |
 | Files | v1 | Lazy tree plus read-only viewer at any ref; changed files marked; Ctrl+P go-to-file |
 | Blame | out | Ask the agent |
 | Single-lane graph gutter | later | — |
