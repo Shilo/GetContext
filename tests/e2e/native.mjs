@@ -399,11 +399,12 @@ async function checkShell(page, fixture, screenshotDir) {
   const probe = panel.getByRole('region', { name: watchFile, exact: true });
   await expect(probe, 'The Review page should show the file unique to the external T3 worktree').toBeVisible(wait);
   const commitButton = page.locator('.page-bar .commit-button');
-  const uncommitted = async () => Number(/Commit (?:all )?(\d+) file/.exec(await commitButton.innerText())?.[1] ?? 0);
+  const heading = panel.locator('h2.sec', { hasText: 'Uncommitted' });
+  const uncommitted = async () => Number(/(\d+) files?/.exec(await heading.innerText())?.[1] ?? 0);
   await expect.poll(uncommitted, wait).toBeGreaterThan(0);
   const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
-    { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
+    { ...wait, message: 'The row should count the uncommitted files the Review page lists' }).toBe(dirtyFiles);
   await expect.poll(async () => Number.parseInt(await page.locator('.file-chip .n').innerText(), 10) || 0,
     { ...wait, message: 'Review progress and the row should count the same files' }).toBe((await rowCounts(row)).review);
 
@@ -449,9 +450,11 @@ async function checkShell(page, fixture, screenshotDir) {
   }
   await capture('review-dark');
 
+  // README.md is staged and was edited again, so the button asks which version to commit and the form lists the files.
+  await expect(commitButton).toHaveText('Check versions…', wait);
   await commitButton.click(wait);
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
-  await commit.getByText('Choose files', { exact: false }).click(wait);
+  await expect(commit.getByLabel('Version of README.md')).toBeVisible(wait);
   await commit.getByLabel('README.md', { exact: true }).uncheck(wait);
   await commit.getByLabel('Summary').fill('Commit native acceptance marker', wait);
   await expect(commit.getByRole('region', { name: `Patch for ${watchFile}` })).toContainText('+Native watcher probe', wait);
@@ -482,7 +485,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
   await page.getByRole('button', { name: 'Free up space' }).click(wait);
   await expect(page.getByRole('heading', { name: 'Free up space' })).toBeVisible(wait);
-  await expect(page.getByText('Actual savings may be smaller.', { exact: false })).toBeVisible(wait);
+  await expect(page.getByText('Kept out of cleanup', { exact: true })).toBeVisible(wait);
   await expect(page.getByText('Build folders kept', { exact: false })).toBeVisible(wait);
   await capture('cleanup-dark');
 
@@ -547,7 +550,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await page.mouse.move(1, 1);
   await capture('settle-gate-dark');
   await pageBar.getByRole('button', { name: 'Skip wait' }).click(wait);
-  await expect(commitButton).toHaveText(/Commit (?:all )?\d+ files?/, wait);
+  await expect(commitButton).toHaveText('Check versions…', wait);
   if (screenshotDir) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('light', wait);
@@ -559,6 +562,9 @@ async function checkShell(page, fixture, screenshotDir) {
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
   }
 }
+
+/** Fetch in the command list. The page has a button with the same name when there is nothing to review. */
+const fetchCommand = (page) => page.getByRole('dialog', { name: 'Commands' }).getByRole('button', { name: 'Fetch', exact: true });
 
 async function checkSync(page, fixture) {
   const wait = { timeout: timeout.ipc };
@@ -577,7 +583,7 @@ async function checkSync(page, fixture) {
     await (path === fixture.sync.ahead ? step : toolbar).getByRole('button', { name: label }).click(wait);
     await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
     await page.keyboard.press('Control+k');
-    await expect(page.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
+    await expect(fetchCommand(page)).toBeEnabled(wait);
     await page.keyboard.press('Escape');
   }
 }
@@ -624,7 +630,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   // Signed in, a fetch reads gh again and the step becomes Open pull request.
   await gh.signIn();
   await page.keyboard.press('Control+k');
-  await page.getByRole('button', { name: 'Fetch', exact: true }).click(wait);
+  await fetchCommand(page).click(wait);
   await step.getByRole('button', { name: 'Open pull request' }).click(wait);
   const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
   await expect(form.getByLabel('Title')).toHaveValue('Add the feature', wait);
@@ -788,7 +794,7 @@ async function checkNotes(page, appData, screenshotDir) {
     const db = new DatabaseSync(path.join(appData, 'state.db'), { readOnly: true });
     try {
       return { columns: db.prepare("SELECT name FROM pragma_table_info('review_notes')").all().map((row) => row.name),
-        notes: db.prepare('SELECT path, side, line, text, source FROM review_notes').all().map((row) => ({ ...row })) };
+        notes: db.prepare('SELECT path, side, line, text, source, line_hash FROM review_notes').all().map((row) => ({ ...row })) };
     } finally {
       db.close();
     }
@@ -802,13 +808,14 @@ async function checkNotes(page, appData, screenshotDir) {
   const card = margin.getByRole('group', { name: /^Your note on / });
   await expect(card).toHaveCount(1, wait);
   await expect(line).toHaveAttribute('data-getcontext-note', 'note', wait);
-  // The app's SQLite store holds the file, line, side, note and who wrote it (you or a kept AI finding): no code.
+  // The app's SQLite store holds the file, line, side, note, who wrote it (you or a kept AI finding) and a hash of the line: no code.
   await expect.poll(() => rows().notes.length, wait).toBe(1);
   const stored = rows();
-  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text', 'source']);
+  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text', 'source', 'line_hash']);
   assert.equal(stored.notes[0].text, 'Say what the feature does.');
   assert.equal(stored.notes[0].side, 'additions');
   assert.equal(stored.notes[0].source, null, 'A handwritten note must have no Claude source');
+  assert.match(stored.notes[0].line_hash, /^[0-9a-f]{1,32}$/, 'The line itself must not be stored');
   // Notes outlive the window's page.
   await page.reload(wait);
   await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);

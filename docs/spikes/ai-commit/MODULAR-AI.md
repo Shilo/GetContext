@@ -78,7 +78,7 @@ Built and tested against fake executables only. No model was called and nothing 
 
 Tools: Claude Code 2.1.345 (Max subscription), Codex CLI 0.176.0 (ChatGPT login), OpenCode 2.2.6, gh 2.103.3. Only `DEEPSEEK_API_KEY` was available as a metered key.
 
-**Live adapter tests** (`crates/getcontext-core/tests/ai.rs`, ignored, `GETCONTEXT_LIVE_ROUTES=…`) on disposable repositories. A Stop at 300 ms lands while each CLI is still checking its version (0.9 to 1.6 s), before any input is sent; stopping a CLI mid-answer relies on the Job Object runner, whose kill of the process tree is unit-tested (`runner_cancels_job_and_descendant`). The review test also plants a secret in a gitignored `.env` and asks for it through a prompt injection:
+**Live adapter tests** (`crates/getcontext-core/tests/ai.rs`, ignored, `GETCONTEXT_LIVE_ROUTES=…`) on disposable repositories. A Stop at 300 ms lands while each CLI is still checking its version (0.9 to 1.6 s), before any input is sent; stopping a CLI mid-answer relies on the Job Object runner, whose kill of the process tree is unit-tested (`runner_cancels_job_and_descendant`). Set `GETCONTEXT_LIVE_STOP_MS` to stop later, in the middle of an answer; that run uses quota like a draft. The review test also plants a secret in a gitignored `.env` and asks for it through a prompt injection:
 
 | Route | Commit draft | PR draft | Stop at 300 ms (CLIs: during the version check) | Invalid key | Unknown model | Review (unchanged `payments.ts` holds the bug) |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -2,7 +2,13 @@
 
 Run from the project root after `npm ci`. The test needs an interactive Windows session, Git on PATH, and an installed WebView2 Runtime. Playwright attaches to the app's WebView2 over loopback CDP, so a Playwright Chromium download is unnecessary.
 
-The app runs on a desktop of its own that nobody sees, so the test never takes the focus from the person at the computer. `--visible` puts it on the normal desktop, to watch it. `--ui` and `--live-handoff` always need the normal desktop, because they check real windows. Set `GETCONTEXT_TEST_FAILURE_SHOT` to a PNG path to get a picture of the page when a check fails.
+The app runs on a desktop of its own that nobody sees, so the test never takes the focus from the person at the computer. `--visible` puts it on the normal desktop, to watch it. `--ui` and `--live-handoff` open the app on the normal desktop, because they check real windows. To run `--ui` without a window on your screen, run the whole test on its own desktop, where its window checks find the app too:
+
+```powershell
+./tests/e2e/hidden-desktop.ps1 -Program $env:ComSpec -Folder $PWD -Arguments '/c node tests/e2e/native.mjs --exe <exe> --ui > ui.log 2>&1'
+```
+
+`--ui` copies a note to the clipboard and puts back the text that was there, but not an image or files. Set `GETCONTEXT_TEST_FAILURE_SHOT` to a PNG path to get a picture of the page when a check fails.
 
 The app protects folders of agent tools from cleanup. For `--cleanup`, keep TEMP out of any folder named like one, such as `claude` or `.codex`, or it refuses to remove the fixture and the check fails.
 
