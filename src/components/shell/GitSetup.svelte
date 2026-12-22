@@ -55,7 +55,6 @@
     <h1>{title}</h1>
     <p>{text}</p>
     {#if report.path}<p class="path" title={report.path}>{report.path}</p>{/if}
-    {#if report.detail}<p class="warning-text">{report.detail}</p>{/if}
     <p>{t('shell.git.install')}</p>
     <div class="command"><code>{WINGET}</code><CopyButton text={WINGET} label={t('shell.copyCommand')} /></div>
     <div class="actions">

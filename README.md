@@ -54,7 +54,7 @@ Choose **Commands** in the checkout switcher or press **Ctrl+K** for Fetch and o
 
 ## Run on Windows
 
-Use Windows 11 with WebView2 and Git for Windows 2.37 or later. To build from source, install Node.js 24 or later, Rust with the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
+Use Windows 11 with WebView2 and Git for Windows 2.47 or later. To build from source, install Node.js 24 or later, Rust with the MSVC toolchain, and the Visual Studio C++ build tools and Windows SDK.
 
 ```powershell
 npm ci

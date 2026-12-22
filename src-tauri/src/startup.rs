@@ -2,10 +2,14 @@
 //! console, so a problem here has to be explained in a native dialog.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use getcontext_core::store::{OpenProblem, Store, set_aside};
+use tauri::webview::PageLoadEvent;
 use tauri::{App, WebviewWindowBuilder};
 
+use super::catalog::shown_path;
 use super::diagnostics;
 
 const RELEASES: &str = "https://github.com/Shilo/GetContext/releases";
@@ -32,7 +36,7 @@ fn open_with(
     get_newer: impl FnOnce(),
 ) -> Option<Store> {
     let path = app_data.join("state.db");
-    let shown = path.display().to_string();
+    let shown = shown_path(&path);
     loop {
         let (problem, reason) = match std::fs::create_dir_all(app_data) {
             Err(error) => (OpenProblem::Unavailable, error.to_string()),
@@ -41,8 +45,9 @@ fn open_with(
                 Err(error) => (error.problem(), error.to_string()),
             },
         };
+        // The technical reason is for the log. The dialog says what to do.
         diagnostics::note("state", &format!("{problem:?}: {reason}"));
-        let question = question(problem, &shown, &reason);
+        let question = question(problem, &shown);
         if !ask(&question) {
             return None;
         }
@@ -57,7 +62,7 @@ fn open_with(
                     let retry = Question {
                         title: "GetContext can’t replace its saved data",
                         text: format!(
-                            "The damaged file could not be renamed. Close programs that may use it, then try again.\n\n{shown}\n\n{error}"
+                            "The damaged file could not be renamed. Close programs that may use it, then try again.\n\n{shown}"
                         ),
                         accept: "Try again",
                     };
@@ -71,12 +76,12 @@ fn open_with(
     }
 }
 
-fn question(problem: OpenProblem, path: &str, reason: &str) -> Question {
+fn question(problem: OpenProblem, path: &str) -> Question {
     match problem {
         OpenProblem::Corrupt => Question {
             title: "GetContext can’t read its saved data",
             text: format!(
-                "The file with your folder list, review marks and notes is damaged. You can start fresh: the damaged file is kept beside the new one under another name. Your repositories are not affected.\n\n{path}\n\n{reason}"
+                "The file with your folder list, review marks and notes is damaged. You can start fresh: the damaged file is kept beside the new one under another name. Your repositories are not affected.\n\n{path}"
             ),
             accept: "Start fresh",
         },
@@ -97,7 +102,7 @@ fn question(problem: OpenProblem, path: &str, reason: &str) -> Question {
         OpenProblem::Unavailable => Question {
             title: "GetContext can’t open its saved data",
             text: format!(
-                "Check that you may write to this folder and that the drive has free space, then try again.\n\n{path}\n\n{reason}"
+                "Check that you may write to this folder and that the drive has free space, then try again.\n\n{path}"
             ),
             accept: "Try again",
         },
@@ -110,12 +115,16 @@ pub fn open_window(app: &App) -> tauri::Result<()> {
     let mut window = WebviewWindowBuilder::from_config(app.handle(), config)?;
     // A reload drops unsent drafts and AI results. Development needs it.
     if keeps_page() {
-        let loaded = std::sync::atomic::AtomicBool::new(false);
+        let loaded = Arc::new(AtomicBool::new(false));
+        let finished = loaded.clone();
         window = window
             .initialization_script(include_str!("browser-keys.js"))
-            .on_navigation(move |url| {
-                url.scheme() == "about" || !loaded.swap(true, std::sync::atomic::Ordering::AcqRel)
-            });
+            .on_page_load(move |_, page| {
+                if page.event() == PageLoadEvent::Finished && page.url().scheme() != "about" {
+                    finished.store(true, Relaxed);
+                }
+            })
+            .on_navigation(move |_| !loaded.load(Relaxed));
     }
     window.build().map(|_| ())
 }
@@ -131,18 +140,16 @@ pub fn explain_no_window(error: &tauri::Error) {
     diagnostics::note("window", &error.to_string());
     tell(
         "GetContext can’t open its window",
-        &format!(
-            "Install or repair the Microsoft Edge WebView2 Runtime, then start GetContext again.\n\n{error}"
-        ),
+        "Install or repair the Microsoft Edge WebView2 Runtime, then start GetContext again.",
     );
 }
 
-pub fn explain_crash(place: &str) {
+pub fn explain_crash() {
     let log = diagnostics::folder().map_or_else(String::new, |folder| {
-        format!("\n\nThe log is in {}", folder.display())
+        format!("\n\nThe log is in {}", shown_path(folder))
     });
     let text = format!(
-        "An internal error stopped GetContext ({place}). Your repositories and saved notes are not affected. Start it again to continue.{log}"
+        "Something went wrong and GetContext had to stop. Your repositories and saved notes are not affected. Start it again to continue.{log}"
     );
     // The dialog runs its own message loop. Keep that off the thread that is
     // in the middle of failing.
@@ -200,7 +207,8 @@ mod tests {
                 diagnostics::stamp()
             ));
             fs::create_dir(&folder).unwrap();
-            Self(folder)
+            // Spelled with the prefix that no text may show.
+            Self(folder.canonicalize().unwrap())
         }
     }
 
@@ -220,6 +228,12 @@ mod tests {
         let quit = open_with(
             &folder.0,
             |question| {
+                assert!(question.text.contains("state.db") && !question.text.contains(r"\\?\"));
+                assert!(
+                    !question.text.contains("not a database"),
+                    "{}",
+                    question.text
+                );
                 asked.push(question.accept);
                 false
             },
@@ -245,6 +259,29 @@ mod tests {
             })
             .unwrap();
         assert_eq!(fs::read_to_string(kept.path()).unwrap(), damaged);
+    }
+
+    #[test]
+    fn each_problem_offers_its_own_way_forward() {
+        for (problem, accept, says) in [
+            (
+                OpenProblem::Corrupt,
+                "Start fresh",
+                "the damaged file is kept",
+            ),
+            (
+                OpenProblem::Newer,
+                "Get the newer version",
+                "Nothing was changed",
+            ),
+            (OpenProblem::Locked, "Try again", "Another program is using"),
+            (OpenProblem::Unavailable, "Try again", "free space"),
+        ] {
+            let question = question(problem, r"C:\data\state.db");
+            assert_eq!(question.accept, accept);
+            assert!(question.text.contains(says));
+            assert!(question.text.ends_with(r"C:\data\state.db"));
+        }
     }
 
     #[test]

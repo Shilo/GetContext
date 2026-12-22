@@ -12,7 +12,7 @@ async function show(page: Page, scene: Scene) {
   await page.goto('/shell-scene');
 }
 
-const git = { version: null, path: null, problem: null, detail: null, minimum: '2.47' };
+const git = { version: null, path: null, problem: null, minimum: '2.47' };
 
 test('a missing Git names the command and continues once it is installed', async ({ page }) => {
   await show(page, { component: 'git', reports: [

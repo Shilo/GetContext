@@ -706,7 +706,7 @@ export function installDemo(params: URLSearchParams) {
 
   // A PC where everything is in order. Links stay in the demo.
   const shell: Required<ShellClient> = {
-    gitStatus: async () => ({ version: '2.52', path: 'C:\\Program Files\\Git\\cmd\\git.exe', problem: null, detail: null, minimum: '2.47' }),
+    gitStatus: async () => ({ version: '2.52', path: 'C:\\Program Files\\Git\\cmd\\git.exe', problem: null, minimum: '2.47' }),
     untrustedFolders: async () => [],
     trustFolder: async () => {},
     forgetRepository: async (id) => {

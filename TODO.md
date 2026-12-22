@@ -42,6 +42,8 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [x] Leave the Shiki grammars and theme under the GPL out of the app and the demo. [Details](docs/STATUS.md#release-gates)
 - [ ] Third-party notices: run `npm run notices` before the release and check the files in the installed app. [Details](docs/STATUS.md#release-gates)
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
+- [ ] Installer identity: the publisher is "Shilo". The identifier `local.igc.desktop` names the app-data folder; change it only together with a tested move of that folder and the saved API keys, before the first release.
+- [ ] Native pass for startup and shell: window size and place after a restart and with a monitor gone, second launch, blocked reload and print keys, held updates while minimized, a network share, the state-data dialogs and opening links.
 
 ## Website
 

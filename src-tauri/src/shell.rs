@@ -26,14 +26,22 @@ enum GitProblem {
     Broken,
 }
 
+impl GitProblem {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Missing => "not found",
+            Self::TooOld => "too old",
+            Self::Broken => "found, but it does not run",
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitReport {
     version: Option<String>,
     path: Option<String>,
     problem: Option<GitProblem>,
-    /// What went wrong, for a Git that does not run.
-    detail: Option<String>,
     minimum: String,
 }
 
@@ -43,7 +51,6 @@ impl GitReport {
             version: None,
             path: None,
             problem: None,
-            detail: None,
             minimum: git::MINIMUM.to_string(),
         };
         match found {
@@ -65,7 +72,7 @@ impl GitReport {
                 if let GitError::InvalidVersion { executable, .. } = &error {
                     report.path = Some(shown_path(executable));
                 }
-                report.detail = Some(error.to_string());
+                diagnostics::note("git", &error.to_string());
             }
         }
         report
@@ -80,8 +87,8 @@ pub async fn git_status(app: AppHandle) -> Result<GitReport, String> {
         diagnostics::note(
             "git",
             &format!(
-                "{:?} {} at {}",
-                report.problem,
+                "{} {} at {}",
+                report.problem.map_or("ready", GitProblem::name),
                 report.version.as_deref().unwrap_or("none"),
                 report.path.as_deref().unwrap_or("nowhere")
             ),
@@ -120,7 +127,11 @@ pub async fn trust_folder(app: AppHandle, directory: String) -> Result<(), Strin
         catalog
             .git()
             .and_then(|git| git.trust_directory(&directory))
-            .map_err(|error| format!("Git could not save the setting. {error}"))?;
+            .map_err(|error| {
+                diagnostics::note("trust", &error.to_string());
+                "Git couldn’t save the setting. Copy the command and run it in a terminal instead."
+                    .to_owned()
+            })?;
         catalog.trusted(&directory);
         Ok(())
     })
@@ -241,7 +252,11 @@ pub async fn diagnostics_text(app: AppHandle) -> Result<String, String> {
         };
         let git = match (git.problem, git.version, git.path) {
             (None, Some(version), Some(path)) => format!("{version} at {path}"),
-            (problem, version, _) => format!("{problem:?} {}", version.unwrap_or_default()),
+            (problem, version, _) => format!(
+                "{} {}",
+                version.unwrap_or_default(),
+                problem.unwrap_or(GitProblem::Missing).name()
+            ),
         };
         Ok([
             diagnostics::version(),

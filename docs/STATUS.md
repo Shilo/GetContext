@@ -296,6 +296,8 @@ The [user README](../README.md) has setup, launch, build and verification comman
 | Hot checkout status through IPC | 82.6 ms p50 |
 | Idle private working set, app and WebView2 | 87.1 MiB median |
 | Scroll through the large fixture diff | 59.5 fps |
+| Git processes at idle, 60 checkouts, debug build | 0 in 3 minutes (1,463 a minute before) |
+| Git processes at startup, same fixture | 816 (816 before) |
 
 The optimized benchmark build uses the temp-only `fixture-profile` feature. NSIS installed and uninstalled successfully in a temporary location with the feature disabled. A separate read-only scan of `C:\Programming_Files` saved 202 repositories and found 131 available linked worktrees in 6.2 seconds. It reported one discovery warning. The cleanup scan completed with 344 checkout entries after the time budget was raised. [Windows test and benchmark commands](../tests/e2e/README.md)
 

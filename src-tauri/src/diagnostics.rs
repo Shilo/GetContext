@@ -40,7 +40,7 @@ pub fn start(app_data: &Path) {
             .unwrap_or_default();
         note("panic", &format!("{place} {text}"));
         if cfg!(panic = "abort") {
-            super::startup::explain_crash(&place);
+            super::startup::explain_crash();
         }
         default(panic);
     }));

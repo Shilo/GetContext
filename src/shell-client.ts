@@ -6,8 +6,6 @@ export interface GitReport {
   version: string | null;
   path: string | null;
   problem: 'missing' | 'tooOld' | 'broken' | null;
-  /** What went wrong, for a Git that does not run. */
-  detail: string | null;
   minimum: string;
 }
 
@@ -70,7 +68,7 @@ export function createShellClient(): ShellClient {
 
 /** Outside the desktop app there is no PC to ask, so nothing has a problem. */
 const browserShell: ShellClient = {
-  gitStatus: async () => ({ version: null, path: null, problem: null, detail: null, minimum: '' }),
+  gitStatus: async () => ({ version: null, path: null, problem: null, minimum: '' }),
   untrustedFolders: async () => [],
   trustFolder: async () => {},
   forgetRepository: async () => [],
