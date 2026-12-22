@@ -153,6 +153,9 @@ pub struct ReviewNote {
     pub text: String,
     /// Set when the note is a kept finding; none for the reader's own.
     pub from: Option<NoteFrom>,
+    /// A hash of the line's text, to find the line again after edits. Notes
+    /// from before version 9, and notes on blank lines, have none.
+    pub hash: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -202,7 +205,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=8).contains(&version) {
+        if !(0..=9).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -313,6 +316,13 @@ impl Store {
                      metadata TEXT NOT NULL
                  );
                  PRAGMA user_version = 8;",
+            )?;
+        }
+        if version < 9 {
+            // A hash of the noted line, so the note can follow it. No code.
+            migration.execute_batch(
+                "ALTER TABLE review_notes ADD COLUMN line_hash TEXT;
+                 PRAGMA user_version = 9;",
             )?;
         }
         migration.commit()?;
@@ -666,7 +676,7 @@ impl Store {
     /// A checkout's notes, oldest first.
     pub fn notes(&self, checkout: &str) -> Result<Vec<ReviewNote>> {
         let mut stmt = self.db.prepare_cached(
-            "SELECT id, path, side, line, text, source FROM review_notes WHERE checkout = ?1 ORDER BY id",
+            "SELECT id, path, side, line, text, source, line_hash FROM review_notes WHERE checkout = ?1 ORDER BY id",
         )?;
         stmt.query_map([checkout], |row| {
             Ok(ReviewNote {
@@ -681,6 +691,7 @@ impl Store {
                 text: row.get(4)?,
                 from: (row.get::<_, Option<String>>(5)?.as_deref() == Some("claude"))
                     .then_some(NoteFrom::Claude),
+                hash: row.get(6)?,
             })
         })?
         .collect()
@@ -694,10 +705,12 @@ impl Store {
         line: i64,
         text: &str,
     ) -> Result<ReviewNote> {
-        self.add_note_from(checkout, path, side, line, text, None)
+        self.add_note_from(checkout, path, side, line, text, None, None)
     }
 
-    /// A note, or a finding the reader kept, which remembers it came from Claude.
+    /// A note, or a finding the reader kept, which remembers it came from
+    /// Claude. `hash` is of the noted line's text.
+    #[allow(clippy::too_many_arguments)]
     pub fn add_note_from(
         &self,
         checkout: &str,
@@ -706,10 +719,11 @@ impl Store {
         line: i64,
         text: &str,
         from: Option<NoteFrom>,
+        hash: Option<&str>,
     ) -> Result<ReviewNote> {
         self.db.execute(
-            "INSERT INTO review_notes (checkout, path, side, line, text, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![checkout, path, side.as_str(), line, text, from.map(|_| "claude")],
+            "INSERT INTO review_notes (checkout, path, side, line, text, source, line_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![checkout, path, side.as_str(), line, text, from.map(|_| "claude"), hash],
         )?;
         Ok(ReviewNote {
             id: self.db.last_insert_rowid(),
@@ -718,6 +732,7 @@ impl Store {
             line,
             text: text.into(),
             from,
+            hash: hash.map(str::to_owned),
         })
     }
 
@@ -864,7 +879,7 @@ mod tests {
         assert_eq!(store.note_count("one")?, 1);
         assert_eq!(store.notes("one")?, vec![late]);
         assert_eq!(store.notes("two")?, vec![other]);
-        // Only the file, line, side and note are stored.
+        // Only the file, line, side and note are stored, with a hash of the line.
         let columns: Vec<String> = store
             .db
             .prepare("SELECT name FROM pragma_table_info('review_notes')")?
@@ -872,7 +887,16 @@ mod tests {
             .collect::<Result<_>>()?;
         assert_eq!(
             columns,
-            ["id", "checkout", "path", "side", "line", "text", "source"]
+            [
+                "id",
+                "checkout",
+                "path",
+                "side",
+                "line",
+                "text",
+                "source",
+                "line_hash"
+            ]
         );
         // A kept finding says it came from Claude, and reads back that way.
         let kept = store.add_note_from(
@@ -882,9 +906,29 @@ mod tests {
             4,
             "Off by one",
             Some(NoteFrom::Claude),
+            Some("1a2b3c"),
         )?;
         assert_eq!(store.notes("one")?.last(), Some(&kept));
         assert_eq!(kept.from, Some(NoteFrom::Claude));
+        assert_eq!(kept.hash.as_deref(), Some("1a2b3c"));
+        Ok(())
+    }
+
+    #[test]
+    fn notes_from_before_line_hashes_keep_working() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("notes.db");
+        let store = Store::open(&path).unwrap();
+        store.add_note("one", "src/a.ts", NoteSide::Additions, 12, "Rename this")?;
+        // The table as version 8 left it.
+        store.db.execute_batch(
+            "ALTER TABLE review_notes DROP COLUMN line_hash; PRAGMA user_version = 8;",
+        )?;
+        drop(store);
+        let store = Store::open(&path).unwrap();
+        let notes = store.notes("one")?;
+        assert_eq!((notes.len(), notes[0].line), (1, 12));
+        assert_eq!(notes[0].hash, None);
         Ok(())
     }
 

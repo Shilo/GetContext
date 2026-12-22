@@ -660,6 +660,10 @@ i=0; while [ $i -lt 20000 ]; do echo 'a chatty test suite line' >&2; i=$((i+1));
         error.to_string(),
         "The pre-commit hook stopped this commit:\n\nlint failed at https://***@example.invalid/x"
     );
+    assert!(matches!(
+        error,
+        CommitError::HookFailed { code: Some(1), .. }
+    ));
 }
 
 #[test]

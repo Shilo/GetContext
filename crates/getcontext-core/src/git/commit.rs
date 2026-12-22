@@ -188,6 +188,7 @@ pub enum CommitError {
     HookFailed {
         hook: &'static str,
         output: String,
+        code: Option<i32>,
     },
     /// The user stopped a hook or the signature. `changed` names selected
     /// files that are different now.
@@ -244,11 +245,11 @@ impl fmt::Display for CommitError {
             Self::IdentityMissing => f.write_str(
                 "Git needs your name and email before it can commit. Set them, then commit again.",
             ),
-            Self::HookFailed { hook, output } if output.is_empty() => write!(
+            Self::HookFailed { hook, output, .. } if output.is_empty() => write!(
                 f,
                 "The {hook} hook stopped this commit without saying why. Nothing was committed."
             ),
-            Self::HookFailed { hook, output } => {
+            Self::HookFailed { hook, output, .. } => {
                 write!(f, "The {hook} hook stopped this commit:\n\n{output}")
             }
             Self::Stopped { step, changed } => {
@@ -431,10 +432,10 @@ impl Git {
             Err(MakeError::Tree { hooks }) => {
                 return Err(snapshot.hook_staged(self, &staged, &hooks)?);
             }
-            Err(MakeError::Commit(CommitError::HookFailed { hook, output })) => {
+            Err(MakeError::Commit(CommitError::HookFailed { hook, output, code })) => {
                 let changed = changed()?;
                 return Err(if changed.is_empty() {
-                    CommitError::HookFailed { hook, output }
+                    CommitError::HookFailed { hook, output, code }
                 } else {
                     CommitError::HookChanged {
                         hook,
@@ -1548,6 +1549,7 @@ impl Repo {
             return Err(CommitError::HookFailed {
                 hook,
                 output: hook_text(&[result]),
+                code: output.status.code(),
             });
         }
         Ok(result)
@@ -1567,7 +1569,7 @@ impl Repo {
             }
             Ok(_) => {}
             // The commit is done, so neither can say that nothing happened.
-            Err(CommitError::HookFailed { hook, output }) => {
+            Err(CommitError::HookFailed { hook, output, .. }) => {
                 result.post_hook_errors.push(unsupported(format!(
                     "Committed, but the {hook} hook failed. {output}"
                 )));

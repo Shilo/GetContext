@@ -10,7 +10,8 @@ use getcontext_core::git::commit::{
     CommitWatch, FileProblem, Identity, OwnedCommit, PatchContent, UndoneCommit,
 };
 use getcontext_core::git::sync::{SyncError, try_lock_repo_write};
-use getcontext_core::git::{Git, LocalDiff};
+use getcontext_core::git::{Git, LocalDiff, ReviewChangeKind};
+use getcontext_core::secrets::looks_secret;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, ipc::Channel, ipc::Response};
 
@@ -182,6 +183,8 @@ struct ReviewedFile {
     path: Vec<u8>,
     old_path: Option<Vec<u8>>,
     staged: bool,
+    /// A new file whose name says it holds secrets: committing it asks first.
+    secret_added: bool,
     content: &'static str,
     size: Option<u64>,
     patches: Vec<ReviewedPatch>,
@@ -216,6 +219,10 @@ fn describe(id: u64, preview: &CommitPreview) -> (PreviewResponse, Vec<u8>) {
                 path: file.path.clone(),
                 old_path: file.old_path.clone(),
                 staged: file.source == LocalDiff::Staged,
+                secret_added: matches!(
+                    file.kind,
+                    ReviewChangeKind::Added | ReviewChangeKind::Copied
+                ) && looks_secret(&file.path),
                 content,
                 size: file.after_size.or(file.before_size),
                 patches,
@@ -332,6 +339,14 @@ enum CommitOutcome {
         /// The version the hook staged. Without it, the files changed on disk.
         preview: Option<PreviewResponse>,
     },
+    /// A hook refused the commit. `reason` is the message; the rest is what
+    /// an agent needs to fix the cause.
+    HookRefused {
+        reason: String,
+        hook: &'static str,
+        output: String,
+        code: Option<i32>,
+    },
     IndexNeedsReview {
         oid: String,
     },
@@ -428,6 +443,18 @@ pub async fn confirm_commit(
                     },
                     bytes.unwrap_or_default(),
                 );
+            }
+            Err(error @ CommitError::HookFailed { .. }) => {
+                let reason = error.to_string();
+                let CommitError::HookFailed { hook, output, code } = error else {
+                    unreachable!()
+                };
+                CommitOutcome::HookRefused {
+                    reason,
+                    hook,
+                    output,
+                    code,
+                }
             }
             Err(CommitError::IndexAfterCommit { oid, .. }) => {
                 CommitOutcome::IndexNeedsReview { oid }
@@ -648,6 +675,24 @@ mod tests {
         assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
         assert_eq!(run(&["count-objects"]), objects);
         assert_eq!(run(&["rev-parse", "HEAD"]), head);
+
+        // A new secret file is flagged for the form, and never drafted from.
+        fs::write(root.join(".env"), b"TOKEN=hunter2\n").unwrap();
+        let selection = [b".env".to_vec(), path.clone()].map(|path| CommitSelection {
+            path,
+            source: CommitSource::Worktree,
+        });
+        let preview = git
+            .prepare_commit(root, &selection, &AtomicBool::new(false))
+            .unwrap();
+        let (response, _) = describe(1, &preview);
+        let flags: Vec<_> = response
+            .files
+            .iter()
+            .map(|file| (file.path == b".env", file.secret_added))
+            .collect();
+        assert_eq!(flags, [(true, true), (false, false)]);
+        assert!(!draft_input(&git, &preview).contains("hunter2"));
 
         fs::write(&disk, b"another version from the agent\r\n").unwrap();
         assert!(matches!(

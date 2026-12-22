@@ -523,7 +523,12 @@ mod tests {
             Some("Add the API key in Settings › AI.")
         );
         let missing = describe(&Route::ClaudeSubscription, false, true);
-        assert!(missing.blocked.unwrap().contains("found no Claude Code from"));
+        assert!(
+            missing
+                .blocked
+                .unwrap()
+                .contains("found no Claude Code from")
+        );
     }
 
     #[test]
