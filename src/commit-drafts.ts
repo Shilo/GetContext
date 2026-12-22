@@ -11,6 +11,8 @@ export interface CommitWork {
   drafted?: DraftedText;
   /** Text the app filled in, from a squash merge. */
   suggested?: string;
+  /** A new message for the last commit that was typed and not saved. */
+  rewrite?: { oid: string; text: string };
   /** A commit is running. The step appears once it takes noticeably long. */
   running?: { step?: CommitStep; stopping?: boolean };
   /** Why the last attempt failed, until the form shows it. */
@@ -38,6 +40,17 @@ export function clearText(checkoutId: string): void {
 
 export function hasText(work: CommitWork): boolean {
   return Boolean(work.subject.trim() || work.body.trim());
+}
+
+/** Whether the user wrote some of the text, so losing it would lose work. */
+function isTyped(work: CommitWork): boolean {
+  const { subject, body, drafted, suggested } = work;
+  return hasText(work) && !(drafted && subject === drafted.title && body === drafted.body) && messageOf(work) !== suggested;
+}
+
+/** Checkouts whose commit form holds text the user wrote. */
+export function typedCheckouts(): string[] {
+  return [...works].filter(([, work]) => isTyped(work)).map(([id]) => id);
 }
 
 /** The message as Git stores it. */

@@ -95,6 +95,8 @@ export function nextStep(input: StepInput): Step {
   if (gh.gh === 'noGitHub') return push ?? { kind: 'none' };
   if (gh.gh === 'unavailable') return { kind: 'unavailable', reason: gh.reason };
   if (gh.gh === 'missing' || gh.gh === 'signedOut') return push ? { ...push, enable: ENABLE_PULL_REQUESTS } : { kind: 'none' };
+  // GitHub would open it without the remote's newer commits, and the push it starts with is refused. The header pulls first.
+  if (!status.publish && status.behind > 0) return { kind: 'none' };
   return { kind: 'pullRequest', commits: input.branchCommits, unread: input.unread, push: Boolean(push) };
 }
 

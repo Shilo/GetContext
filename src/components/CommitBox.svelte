@@ -11,6 +11,7 @@
   } from '../commit-drafts';
   import { patchLines } from '../commit-patch';
   import { hookFailedText } from '../handoff';
+  import type { Notify } from '../notices.svelte';
   import { textOf } from '../review-client';
   import { formatSize } from './review-pane';
   import { formatNumber, t } from 'whisper-i18n/svelte';
@@ -36,7 +37,7 @@
     reviewed: readonly string[];
     authorize: (route: RouteInfo, run: () => void) => void;
     /** A notice that shows in whatever folder is open. */
-    notify: (message: string) => void;
+    notify: Notify;
     onComplete: () => void;
     /** Pushes after a commit; resolves to why it could not. */
     onPush: (head: string, branch: string | null) => Promise<string | undefined>;
@@ -256,7 +257,7 @@
     if (busy || !receipt || !canRewrite) return;
     editing = true;
     error = '';
-    draftMessage = receipt.message;
+    draftMessage = work.rewrite?.oid === receipt.oid ? work.rewrite.text : receipt.message;
     show();
   }
 
@@ -539,6 +540,7 @@
   function closeReview() {
     if (dialog?.open) return;
     open = false;
+    if (editing && receipt) updateWork(checkoutId, { rewrite: { oid: receipt.oid, text: draftMessage } });
     stopDraft();
     // A running commit keeps its place: the form can open again on the result.
     if (running) return;
@@ -553,8 +555,10 @@
     undoing = true;
     error = '';
     try {
+      const { subject, message: undone } = receipt;
       await client.rewrite(checkoutId, receipt.oid);
-      offerMessage(checkoutId, receipt.message);
+      if (hasText(work)) notify(t('history.undoneOwnText', { subject }), { tone: 'success' });
+      else offerMessage(checkoutId, undone);
       remember({ receipt: undefined, dismissed: true });
       onComplete();
     } catch (failure) {

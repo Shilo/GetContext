@@ -82,7 +82,7 @@
       </footer>
     </form>
   {:else if question?.kind === 'setAside'}
-    <form class="step-form" onsubmit={(event) => { event.preventDefault(); void files.setAside(question.checkoutId, name); }}>
+    <form class="step-form" onsubmit={(event) => { event.preventDefault(); void files.setAside(name); }}>
       <h2 id="files-dialog-heading">{t('aside.heading')}</h2>
       <p class="muted">{t('aside.help', { count: question.count, n: formatNumber(question.count) })}</p>
       <label>{t('aside.name')} <input bind:value={name} maxlength="200" autocomplete="off" placeholder={t('aside.namePlaceholder')} /></label>

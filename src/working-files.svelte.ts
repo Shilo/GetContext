@@ -7,7 +7,7 @@ import type { Drafts } from './drafts.svelte';
 import { baseName } from './notes';
 import type { Note } from './notes';
 import type { NotesClient } from './notes-client';
-import type { Notices, Notify } from './notices.svelte';
+import type { NoticeAction, Notices, Notify } from './notices.svelte';
 import { discardable, forBranch, fullPath } from './working-files';
 import type { IgnoreScope, Stash, WorktreeClient } from './worktree-client';
 import { errorText } from './write-runner.svelte';
@@ -25,9 +25,10 @@ export interface WorkingFilesHost {
   drafts: Drafts;
 }
 
+/** `seen` is the state the question describes: a read can replace the status under the open dialog. */
 export type FilesQuestion = { checkoutId: string } & (
-  | { kind: 'discard'; files: FileChange[] }
-  | { kind: 'setAside'; count: number }
+  | { kind: 'discard'; files: FileChange[]; seen: Seen }
+  | { kind: 'setAside'; count: number; seen: Seen }
   | { kind: 'list' }
 );
 
@@ -75,15 +76,18 @@ export class WorkingFiles {
   // ── discard ──────────────────────────────────────────────────────────
   askDiscard(checkoutId: string) {
     const status = this.host.status(checkoutId);
-    if (status) this.question = { kind: 'discard', checkoutId, files: discardable(status) };
+    if (status) this.question = { kind: 'discard', checkoutId, files: discardable(status), seen: seenIn(status) };
   }
 
+  /** From a file's own menu, or from the open question, which knows the state it listed. */
   async discard(checkoutId: string, files: readonly FileChange[]): Promise<void> {
+    const asked = this.question?.kind === 'discard' ? this.question.seen : undefined;
     this.question = undefined;
     const status = this.host.status(checkoutId);
-    if (!status || !files.length) return;
+    const seen = asked ?? (status && seenIn(status));
+    if (!seen || !files.length) return;
     const paths = files.map(({ path }) => path);
-    const done = await this.#write(checkoutId, 'files', () => this.host.client.discard(checkoutId, seenIn(status),
+    const done = await this.#write(checkoutId, 'files', () => this.host.client.discard(checkoutId, seen,
       files.map(({ path, previousPath }) => ({ path, previousPath: previousPath ?? null }))));
     if (!done) return;
     const { recycled, undo } = done.value;
@@ -114,24 +118,27 @@ export class WorkingFiles {
     this.#discards.delete(checkoutId);
     let restored = 0;
     const back: Restore[] = [];
-    const errors: string[] = [];
+    const failed = new Map<string, Discards['undo']>();
+    const again = (left: Discards['undo']) => ({ label: t('app.undo'), run: () => void this.#undoDiscard(checkoutId, left) });
     const result = await this.host.writes.run(checkoutId, 'files', async () => {
-      for (const { token, notes } of undo.toReversed()) {
+      for (const entry of undo.toReversed()) {
+        const { token, notes } = entry;
         try {
           restored += (await this.host.client.undoDiscard(checkoutId, token)).restored;
           if (notes) back.push(notes);
         } catch (error) {
-          errors.push(errorText(error));
+          const text = errorText(error);
+          failed.set(text, [entry, ...failed.get(text) ?? []]);
         }
       }
     }, { quiet: true });
     if (!result.ok) {
-      this.#notify(checkoutId)(t('app.writeBusy'), { action: { label: t('app.undo'), run: () => void this.#undoDiscard(checkoutId, undo) } });
+      this.#notify(checkoutId)(t('app.writeBusy'), { action: again(undo) });
       return;
     }
     for (const restore of back) await restore();
     if (restored) this.#notify(checkoutId)(t('working.undone', { count: restored, n: formatNumber(restored) }), { tone: 'success' });
-    for (const error of new Set(errors)) this.#notify(checkoutId)(error);
+    for (const [error, left] of failed) this.#notify(checkoutId)(error, { action: again(left) });
   }
 
   /** Takes a discarded file's notes away, so none names a line that is gone. Undo puts them back. */
@@ -195,7 +202,7 @@ export class WorkingFiles {
 
   askSetAside(checkoutId: string) {
     const status = this.host.status(checkoutId);
-    if (status) this.question = { kind: 'setAside', checkoutId, count: changedPaths(status) };
+    if (status) this.question = { kind: 'setAside', checkoutId, count: changedPaths(status), seen: seenIn(status) };
   }
 
   showList(checkoutId: string) {
@@ -209,12 +216,13 @@ export class WorkingFiles {
     await this.#reread(checkoutId);
   }
 
-  async setAside(checkoutId: string, name: string): Promise<void> {
+  /** The open question's button. */
+  async setAside(name: string): Promise<void> {
+    const asked = this.question;
+    if (asked?.kind !== 'setAside') return;
     this.question = undefined;
-    const status = this.host.status(checkoutId);
-    if (!status) return;
-    const count = changedPaths(status);
-    const done = await this.#write(checkoutId, 'stash', () => this.putAside(checkoutId, seenIn(status), name.trim() || null));
+    const { checkoutId, count, seen } = asked;
+    const done = await this.#write(checkoutId, 'stash', () => this.putAside(checkoutId, seen, name.trim() || null));
     if (done) this.#notify(checkoutId)(t('aside.done', { count, n: formatNumber(count) }), { tone: 'success' });
   }
 
@@ -240,16 +248,22 @@ export class WorkingFiles {
     });
     if (!done) return;
     this.#notify(checkoutId)(t('aside.deleted', { count: stash.files, n: formatNumber(stash.files) }), {
-      tone: 'success', action: { label: t('app.undo'), run: () => void this.#undrop(checkoutId, stash) },
+      tone: 'success', action: this.#undoDrop(checkoutId, stash),
     });
   }
 
-  async #undrop(checkoutId: string, { oid, message }: Stash): Promise<void> {
-    const done = await this.#write(checkoutId, 'stash', async () => {
-      await this.host.client.restoreStash(checkoutId, oid, message);
+  #undoDrop(checkoutId: string, stash: Stash): NoticeAction {
+    return { label: t('app.undo'), run: () => void this.#undrop(checkoutId, stash) };
+  }
+
+  async #undrop(checkoutId: string, stash: Stash): Promise<void> {
+    const result = await this.host.writes.run(checkoutId, 'stash', async () => {
+      await this.host.client.restoreStash(checkoutId, stash.oid, stash.message);
       await this.#reread(checkoutId);
-    });
-    if (done) this.#notify(checkoutId)(t('aside.back'), { tone: 'success' });
+    }, { quiet: true });
+    if (result.ok) this.#notify(checkoutId)(t('aside.back'), { tone: 'success' });
+    // Nothing else in the app brings the entry back, so the offer stays.
+    else this.#notify(checkoutId)(result.busy ? t('app.writeBusy') : result.error, { action: this.#undoDrop(checkoutId, stash) });
   }
 
   /** The write itself worked, so a failed read is not its failure. The next status reads again. */

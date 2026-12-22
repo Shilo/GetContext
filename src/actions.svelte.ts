@@ -98,9 +98,6 @@ export function matches(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'shiftKey
   return /^[a-z]$|^F\d+$/i.test(key) ? event.shiftKey === parts.includes('Shift') : true;
 }
 
-/** "Ctrl+Shift+L" as aria-keyshortcuts writes it. */
-export const ariaShortcut = (shortcut: string): string => shortcut.replace('Ctrl', 'Control');
-
 export const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 

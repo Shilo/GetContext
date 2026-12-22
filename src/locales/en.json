@@ -12,6 +12,7 @@
     "removeFolderFailed": "Couldn’t remove the folder from the client. {error}",
     "reviewMarksFailed": "Couldn’t update review marks. Refresh changes to try again.",
     "checkoutRemoved": "This checkout has been removed. Choose another checkout.",
+    "checkoutGone": "{folder} is no longer in your list, so another folder is open now.",
     "titleBarFailed": "Couldn’t change the title bar.",
     "visibilityFailed": "Couldn’t update repository visibility. {error}",
     "pathCopied": "Checkout path copied.",

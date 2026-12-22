@@ -167,13 +167,14 @@ export class CheckoutSessions {
         this.#queued.delete(id);
         try {
           const [next, page] = await this.host.read(id);
-          if (this.#disposed || (this.#queued.has(id) && id !== this.host.current())) break;
+          if (this.#disposed || (this.#queued.has(id) && id !== this.host.current())) continue;
           this.#receive(id, next, page);
           this.#watchLock(id, next);
         } catch (error) {
           if (!this.#disposed && !this.#queued.has(id)) this.#updates.set(id, { ...this.#updates.get(id), error: errorText(error) });
         }
-      } while (!this.#disposed && id === this.host.current() && this.#queued.has(id));
+        // A write that ended meanwhile makes this read old, also off screen, where nothing else would replace it.
+      } while (!this.#disposed && this.#queued.has(id) && (id === this.host.current() || this.#applying.has(id)));
     } finally {
       this.#reading.delete(id);
       this.#queued.delete(id);

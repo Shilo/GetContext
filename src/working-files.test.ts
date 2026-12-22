@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SvelteMap } from 'svelte/reactivity';
 import type { CheckoutStatus, FileChange } from './client';
+import type { LocalBranch } from './branch-client';
 import { Branches } from './branches.svelte';
 import { Drafts } from './drafts.svelte';
 import type { Note } from './notes';
@@ -62,9 +63,9 @@ function setup() {
   const notes = new SvelteMap<string, Note[]>([['c', [{ id: 7, path: 'a.ts', side: 'additions', line: 3, text: 'Why?' }, { id: 8, path: 'b.ts', side: 'additions', line: 1, text: 'Keep' }]]]);
   const notesClient = { clear: vi.fn(async () => {}), add: vi.fn(async (_id: string, target: object, text: string) => ({ ...target, id: 20, text }) as Note) };
   const drafts = new Drafts();
-  const now = status();
-  const host = { client, notices, writes, notes, notesClient, drafts, status: () => now, current: () => 'c' };
-  return { ...host, refresh, files: new WorkingFiles(host) };
+  const shown = { now: status() };
+  const host = { client, notices, writes, notes, notesClient, drafts, status: () => shown.now, current: () => 'c' };
+  return { ...host, shown, refresh, files: new WorkingFiles(host) };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -102,6 +103,28 @@ describe('discarding', () => {
     expect(notices.list.map(({ text }) => text)).toEqual(['1 file is back.', 'y.ts changed since it was discarded.']);
   });
 
+  it('keeps offering Undo for what did not come back', async () => {
+    const { files, notices, client } = setup();
+    await files.discard('c', [file('x.ts')]);
+    client.undoDiscard.mockImplementationOnce(async () => { throw 'x.ts is open in another program.'; });
+    notices.list[0].action?.run();
+    await settled();
+    expect(notices.list.at(-1)?.text).toBe('x.ts is open in another program.');
+    notices.list.at(-1)?.action?.run();
+    await settled();
+    expect(client.undoDiscard.mock.calls.map(([, token]) => token)).toEqual(['1', '1']);
+    expect(notices.list.at(-1)?.text).toBe('1 file is back.');
+  });
+
+  it('discards only in the state the question listed', async () => {
+    const { files, shown, client } = setup();
+    files.askDiscard('c');
+    // The read after an earlier write lands under the open question.
+    shown.now = status({ head: 'newer' });
+    await files.discard('c', [file('a.ts')]);
+    expect(client.discard).toHaveBeenCalledWith('c', { head: 'h', branch: 'x' }, expect.anything());
+  });
+
   it('starts a new message once the last one was dismissed', async () => {
     const { files, notices } = setup();
     await files.discard('c', [file('x.ts')]);
@@ -136,13 +159,40 @@ describe('setting aside', () => {
 
   it('offers the entry at once, and a deleted one can come back under its name', async () => {
     const { files, notices, client } = setup();
-    await files.setAside('c', '  ');
+    files.askSetAside('c');
+    await files.setAside('  ');
     expect(client.stash).toHaveBeenCalledWith('c', { head: 'h', branch: 'x' }, null);
     expect(files.offered('c', 'x')).toEqual([stash()]);
     await files.drop('c', stash({ message: 'Half done' }));
     notices.list.at(-1)?.action?.run();
     await settled();
     expect(client.restoreStash).toHaveBeenCalledWith('c', '1', 'Half done');
+  });
+
+  it('keeps offering a deleted entry back until it is back', async () => {
+    const { files, notices, writes, client } = setup();
+    await files.drop('c', stash({ message: 'Half done' }));
+    let finish = () => {};
+    const push = writes.run('c', 'push', () => new Promise<void>((resolve) => { finish = resolve; }));
+    const press = async () => { const last = notices.list.at(-1)!; notices.dismiss(last.id); last.action?.run(); await settled(); };
+    await press();
+    expect(notices.list.at(-1)?.text).toMatch(/still running/);
+    finish();
+    await push;
+    client.restoreStash.mockRejectedValueOnce('Git is busy.');
+    await press();
+    expect(notices.list.at(-1)?.text).toBe('Git is busy.');
+    await press();
+    expect(client.restoreStash).toHaveBeenCalledTimes(2);
+    expect(notices.list.at(-1)?.action).toBeUndefined();
+  });
+
+  it('sets aside only in the state the question counted', async () => {
+    const { files, shown, client } = setup();
+    files.askSetAside('c');
+    shown.now = status({ head: 'newer' });
+    await files.setAside('');
+    expect(client.stash).toHaveBeenCalledWith('c', { head: 'h', branch: 'x' }, null);
   });
 
   it('says so when another write is running', async () => {
@@ -163,9 +213,10 @@ describe('switching with changes in the way', () => {
     const base = setup();
     const client = { branches: vi.fn(), switchTo: vi.fn(async () => {}), create: vi.fn(async () => {}), checkOutRemote: vi.fn(), rename: vi.fn(), remove: vi.fn(), restore: vi.fn(), checkName: vi.fn() };
     let current = 'c';
+    const renamed = vi.fn();
     const it = new Branches({ client, writes: base.writes, notify: (id) => base.notices.about(id), status: base.status, current: () => current,
-      setAside: (id, seen) => base.files.putAside(id, seen) });
-    return { ...base, branches: it, branchClient: client, leave: () => { current = 'other'; } };
+      setAside: (id, seen) => base.files.putAside(id, seen), renamed });
+    return { ...base, renamed, branches: it, branchClient: client, leave: () => { current = 'other'; } };
   }
 
   it('sets everything aside in the same write, then switches', async () => {
@@ -206,5 +257,29 @@ describe('switching with changes in the way', () => {
     expect(menu.question).toMatchObject({ kind: 'create', error: 'Still taken.' });
     await menu.submit('z');
     expect(menu.question).toBeUndefined();
+  });
+
+  it('keeps offering a deleted branch back until it is back', async () => {
+    const { branches: menu, branchClient, notices } = branches();
+    const gone = { name: 'y', oid: '1' } as LocalBranch;
+    branchClient.remove.mockResolvedValueOnce({ restore: gone });
+    await menu.remove('c', gone);
+    const press = async () => { const last = notices.list.at(-1)!; notices.dismiss(last.id); last.action?.run(); await settled(); };
+    branchClient.restore.mockRejectedValueOnce('Another tool is using Git here.');
+    await press();
+    expect(notices.list.at(-1)?.text).toBe('Another tool is using Git here.');
+    await press();
+    expect(branchClient.restore).toHaveBeenCalledTimes(2);
+    expect(notices.list.at(-1)?.action).toBeUndefined();
+  });
+
+  it('tells what is kept by branch about its new name', async () => {
+    const { branches: menu, branchClient, renamed } = branches();
+    branchClient.rename.mockRejectedValueOnce('Taken.');
+    menu.askRename('c', { name: 'x' } as LocalBranch);
+    await menu.submit('z');
+    expect(renamed).not.toHaveBeenCalled();
+    await menu.submit('z');
+    expect(renamed).toHaveBeenCalledWith('c', 'x', 'z');
   });
 });

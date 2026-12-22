@@ -119,6 +119,29 @@ describe('a checkout on screen', () => {
     expect(reads).toHaveBeenCalledTimes(1 + LOCK_RETRIES_MS.length);
   });
 
+  it('never keeps the status from before a write that ended off screen', async () => {
+    let release = () => {};
+    let head = 'first';
+    const { all } = sessions(async () => {
+      const seen = head;
+      if (head === 'before') await new Promise<void>((resolve) => { release = resolve; });
+      return [{ ...edited('a.ts'), head: seen }, page('a.ts')];
+    });
+    all.ensure('a');
+    await settle();
+    head = 'before';
+    all.invalidate('a');
+    current = 'b';
+    head = 'after';
+    all.refresh('a');
+    release();
+    await settle();
+    current = 'a';
+    all.ensure('a');
+    await settle();
+    expect(all.status('a')?.head).toBe('after');
+  });
+
   it('lets go of other checkouts without reading them, and waits while cleanup is open', async () => {
     const { all, reads, replaced } = sessions(async () => [edited('a.ts'), page('a.ts')]);
     all.ensure('a');
