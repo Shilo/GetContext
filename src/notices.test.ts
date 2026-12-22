@@ -36,6 +36,23 @@ describe('notices', () => {
     expect(texts(notices)).toEqual(['Merged.']);
   });
 
+  it('keeps an Undo in the checkout it is about, and a failure in sight everywhere', () => {
+    const notices = new Notices();
+    notices.about('a')('Merged.', { tone: 'success', action: { label: 'Undo', run: () => {} } });
+    notices.about('a')('Push failed.');
+    notices.leave();
+    expect(notices.shown('b').map(({ text }) => text)).toEqual(['Push failed.']);
+    expect(notices.shown('a').map(({ text }) => text)).toEqual(['Merged.', 'Push failed.']);
+  });
+
+  it('shows only the last good news about a folder', () => {
+    const notices = new Notices();
+    notices.about('a')('Set 4 files aside.', { tone: 'success' });
+    notices.about('b')('Fetched.', { tone: 'success' });
+    notices.about('a')('Restored 4 files.', { tone: 'success' });
+    expect(texts(notices)).toEqual(['Fetched.', 'Restored 4 files.']);
+  });
+
   it('drops only successes when another checkout opens', () => {
     const notices = new Notices();
     notices.about('a')('Fetched.', { tone: 'success' });
