@@ -177,6 +177,8 @@ export interface DemoCheckout {
   lastChanged: number;
   /** Commits made in the demo, newest last, for Undo and Edit message. */
   made: Commit[];
+  /** What a merge put in the folder, as staged changes. */
+  staged: Set<string>;
   /** A merge that waits for its conflicts. */
   merge?: DemoMerge;
   ai?: AiScript;
@@ -300,6 +302,7 @@ export function addCheckout(repository: DemoRepository, input: CheckoutInput): D
     gh: input.gh ?? { gh: 'ready', pullRequest: null },
     lastChanged: input.lastChanged,
     made: [],
+    staged: new Set(),
     ai: input.ai,
   };
   repository.checkouts.push(checkout);

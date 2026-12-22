@@ -87,7 +87,7 @@ export function installDemo(params: URLSearchParams) {
   function statusOf(checkout: DemoCheckout): CheckoutStatus {
     const { merge } = checkout;
     const files: FileChange[] = sorted(checkout.working).map(([path, content]) => inConflict(checkout, path)
-      ? { path, index: 'U', worktree: 'U', kind: 'conflict' } : merge && !merge.own.has(path)
+      ? { path, index: 'U', worktree: 'U', kind: 'conflict' } : checkout.staged.has(path)
       ? { path, index: content === null ? 'D' : checkout.untracked.has(path) ? 'A' : 'M', worktree: '', kind: 'ordinary' } : checkout.untracked.has(path)
       ? { path, index: '?', worktree: '?', kind: 'untracked' }
       : { path, index: '', worktree: content === null ? 'D' : 'M', kind: 'ordinary' });
@@ -537,6 +537,7 @@ export function installDemo(params: URLSearchParams) {
       for (const path of selection.paths) {
         checkout.working.delete(path);
         checkout.untracked.delete(path);
+        checkout.staged.delete(path);
       }
       checkout.head = commit.oid;
       checkout.ahead += 1;

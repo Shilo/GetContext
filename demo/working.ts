@@ -175,6 +175,7 @@ export function createWorking(find: (checkoutId: string) => DemoCheckout) {
     for (const path of paths) {
       checkout.working.delete(path);
       checkout.untracked.delete(path);
+      checkout.staged.delete(path);
     }
     checkout.lastChanged = now();
     return taken;

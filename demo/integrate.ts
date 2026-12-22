@@ -79,14 +79,12 @@ export interface DemoMerge {
   sourceOid: string;
   clashes: Map<string, Clash>;
   settled: Set<string>;
-  /** Files that were uncommitted before, which the merge commit leaves out. */
-  own: Set<string>;
   undo: string;
 }
 
-type Snapshot = Pick<DemoCheckout, 'head' | 'fork' | 'ahead' | 'made' | 'working' | 'untracked'>;
-const snapshot = ({ head, fork, ahead, made, working, untracked }: DemoCheckout): Snapshot =>
-  ({ head, fork, ahead, made: [...made], working: new Map(working), untracked: new Set(untracked) });
+type Snapshot = Pick<DemoCheckout, 'head' | 'fork' | 'ahead' | 'made' | 'working' | 'untracked' | 'staged'>;
+const snapshot = ({ head, fork, ahead, made, working, untracked, staged }: DemoCheckout): Snapshot =>
+  ({ head, fork, ahead, made: [...made], working: new Map(working), untracked: new Set(untracked), staged: new Set(staged) });
 
 const hasMarkers = (checkout: DemoCheckout, path: string) => Boolean(checkout.working.get(path)?.includes('<<<<<<< '));
 
@@ -145,6 +143,7 @@ export function createIntegrate(find: (checkoutId: string) => DemoCheckout, reso
     const tree = treeAt(checkout.repository, checkout.head);
     for (const [path, content] of files) {
       checkout.working.set(path, content);
+      checkout.staged.add(path);
       if (!tree.has(path)) checkout.untracked.add(path);
     }
   }
@@ -168,7 +167,6 @@ export function createIntegrate(find: (checkoutId: string) => DemoCheckout, reso
     if (preview.dirty.length) {
       throw new Error(`Local files are in the way of this merge, so nothing changed: ${preview.dirty.join(', ')}. Commit them, set them aside or move them first.`);
     }
-    const own = new Set(checkout.working.keys());
     const undo = remember(checkout, started);
     const target = checkout.checkout.branch ?? 'HEAD';
     const answer = (state: MergeResult['state'], message: string | null = null): MergeResult => {
@@ -179,7 +177,7 @@ export function createIntegrate(find: (checkoutId: string) => DemoCheckout, reso
       if (mode === 'squash') throw new Error('A squash needs a merge without conflicts.');
       put(checkout, merged.files);
       put(checkout, new Map([...merged.clashes].map(([path, { merged: text }]) => [path, text])));
-      checkout.merge = { source: sourceName, sourceOid, clashes: merged.clashes, settled: new Set(), own, undo };
+      checkout.merge = { source: sourceName, sourceOid, clashes: merged.clashes, settled: new Set(), undo };
       checkout.lastChanged = now();
       return answer('conflicts');
     }
@@ -291,13 +289,14 @@ export function createIntegrate(find: (checkoutId: string) => DemoCheckout, reso
       const { checkout, merge } = unfinished(checkoutId, seen);
       if (operationOf(checkout)?.canContinue !== true) throw new Error('Some files are still in conflict.');
       const tree = treeAt(checkout.repository, checkout.head);
-      const taken = [...checkout.working].filter(([path]) => !merge.own.has(path));
+      const taken = [...checkout.working].filter(([path]) => checkout.staged.has(path));
       const head = commit(checkout, Object.fromEntries(taken.filter(([path, content]) => (tree.get(path) ?? null) !== content)), merge.sourceOid,
         `Merge branch '${merge.source}' into ${checkout.checkout.branch}`);
       for (const [path] of taken) {
         checkout.working.delete(path);
         checkout.untracked.delete(path);
       }
+      checkout.staged.clear();
       checkout.merge = undefined;
       move(checkout, head);
       return ended(checkout);
