@@ -48,6 +48,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Shilo",
     "shortDescription": "Git client for AI-assisted development.",
     "longDescription": "Know what your AI agents changed. A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees.",
     "targets": ["nsis"],
