@@ -13,6 +13,8 @@ export interface MergeAsk {
   branch: string;
   /** Undefined while a branch is being chosen. */
   source?: MergeSource;
+  /** The user chose a branch to merge in, so the dialog lists its commits and offers one commit. */
+  chosen?: boolean;
   /** The branches to choose from; undefined until they are read. */
   branches?: string[];
   status: CheckoutStatus;
@@ -129,7 +131,7 @@ export class Merging {
       return;
     }
     const turn = ++this.#turn;
-    const ask: MergeAsk = { checkoutId, branch: status.branch, source, status };
+    const ask: MergeAsk = { checkoutId, branch: status.branch, source, chosen: confirm, status };
     if (confirm) this.ask = ask;
     else this.#checking.set(checkoutId, true);
     let preview: MergePreview;
@@ -163,7 +165,7 @@ export class Merging {
     const ask = this.ask;
     if (!ask?.source) return;
     this.close();
-    await this.start(ask.checkoutId, ask.source);
+    await this.start(ask.checkoutId, ask.source, { confirm: ask.chosen });
   }
 
   close() {
@@ -173,7 +175,7 @@ export class Merging {
   }
 
   async #merge(ask: MergeAsk, preview: MergePreview, mode: MergeMode) {
-    const { checkoutId, status, branch, source } = ask;
+    const { checkoutId, status, branch, chosen } = ask;
     const result = await this.host.writes.run(checkoutId, 'merge',
       () => this.host.client.merge(checkoutId, seenIn(status), preview.sourceOid, preview.sourceName, mode), { quiet: true });
     if (!result.ok) {
@@ -188,7 +190,7 @@ export class Merging {
     else if (value.state === 'staged') this.#staged(checkoutId, checkoutId, value, preview.sourceName);
     else {
       const said = { ...commits(preview.commitCount), source: preview.sourceName, target: branch };
-      this.#remember(checkoutId, checkoutId, checkoutId, value, source?.kind === 'branch' ? t('merge.merged', said) : t('merge.updated', said));
+      this.#remember(checkoutId, checkoutId, checkoutId, value, chosen ? t('merge.merged', said) : t('merge.updated', said));
     }
   }
 

@@ -27,9 +27,9 @@
   const preview = $derived(ask?.preview);
   /** Where the dialog is. The focus goes to its heading when that changes. */
   const stage = $derived(!ask ? 'closed' : !ask.source ? 'choose' : preview ? 'decide' : ask.error ? 'failed' : 'reading');
-  const updating = $derived(ask?.source?.kind === 'base');
+  const updating = $derived(!ask?.chosen && ask?.source?.kind !== 'upstream');
   /** One commit makes sense for another branch's work, not for catching up. */
-  const offersSquash = $derived(ask?.source?.kind === 'branch');
+  const offersSquash = $derived(Boolean(ask?.chosen));
   const found = $derived((ask?.branches ?? []).filter((name) => name.toLowerCase().includes(query.trim().toLowerCase())));
   const problem = $derived(preview && !preview.blocked ? modeProblem(preview, mode) : undefined);
   const possible = $derived(Boolean(preview && !preview.blocked && !preview.upToDate && !preview.dirty.length && !problem));

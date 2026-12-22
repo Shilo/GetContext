@@ -187,8 +187,11 @@
     });
   }
 
-  /** Opens the message form. "Choose which files" opens it with the file list showing. */
-  export function start(options: { choose?: boolean; versions?: boolean; push?: boolean; fallback?: string } = {}) {
+  /**
+   * Opens the message form. "Choose which files" opens it with the file list
+   * showing. `staged` takes only what is staged: a squash, apart from other work.
+   */
+  export function start(options: { choose?: boolean; versions?: boolean; staged?: boolean; push?: boolean; fallback?: string } = {}) {
     if (busy || !writingAllowed || !files.length) return;
     editing = false;
     thenPush = Boolean(options.push);
@@ -199,7 +202,8 @@
     draftFallback = options.fallback ?? '';
     frozen = status;
     // Selection is opt-in. Keep the single-file and all-files message paths quick.
-    included = options.choose && files.length > 1 ? [] : files.map((file) => file.path);
+    const offered = options.staged ? files.filter((file) => file.staged) : files;
+    included = options.choose && files.length > 1 ? [] : offered.map((file) => file.path);
     workingFiles = [];
     dropSuggestion(checkoutId);
     void prepare(true);

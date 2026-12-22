@@ -362,7 +362,7 @@
     if (formFor.id !== targetId) formFor = undefined;
     else if (status !== formFor.stale) {
       formFor = undefined;
-      untrack(() => nextStepBox?.writeMessage());
+      untrack(() => nextStepBox?.commitSquash());
     }
   });
 

@@ -112,9 +112,9 @@
   const prTool = $derived(prRoute?.tool ?? null);
   const why = $derived(assist?.commitDraft?.blocked ?? assist?.reason ?? '');
 
-  /** Opens the commit form on a message that is already in it. */
-  export function writeMessage() {
-    commitBox.start({ versions: mixedVersions });
+  /** Opens the commit form for a squash that was just staged, with its message in it. */
+  export function commitSquash() {
+    commitBox.start({ staged: true });
   }
 
   function startRequest(): number {
@@ -594,14 +594,16 @@
     <div class="pop-content">
       {#if step.kind === 'commit'}
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>{t('next.chooseFiles')}</span></button>
-        <button class="menu-item" onclick={() => choose(writeMessage)}><span>{t('next.writeMessageMyself')}</span></button>
+        <button class="menu-item" onclick={() => choose(() => commitBox.start({ versions: mixedVersions }))}><span>{t('next.writeMessageMyself')}</span></button>
         <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? t('next.checkVersionsAndPush') : t('next.commitAndPush')}</span></button>
         {@render folderMenu?.(() => menu.close())}
+        {#if mergeMenu}<hr class="menu-rule" />{/if}
         {@render mergeMenu?.(() => menu.close())}
         <p class="hint">{mixedVersions ? t('next.versionsDiffer') : commitTool ? t('next.commitToolHint', { tool: commitTool }) : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly())}><span>{status.publish ? t('next.publishOnly') : t('next.pushOnly')}</span></button>
         <button class="menu-item" onclick={() => choose(() => writeYourself())}><span>{t('next.writePullRequestMyself')}</span></button>
+        {#if mergeMenu}<hr class="menu-rule" />{/if}
         {@render mergeMenu?.(() => menu.close())}
         <p class="hint">
           {step.push ? t('next.mainButtonPushes', { base: page.base ?? '' }) : t('next.mainButtonOpens', { base: page.base ?? '' })}

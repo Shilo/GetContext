@@ -43,9 +43,10 @@
 
   function updateFirst() {
     if (!ask) return;
-    const { checkoutId } = ask;
+    // Closing clears the question, so its answer is taken first.
+    const { checkoutId, target: name } = ask;
     merging.close();
-    void merging.start(checkoutId, { kind: 'branch', name: target });
+    void merging.start(checkoutId, { kind: 'branch', name });
   }
 
   function openTarget(id: string) {
@@ -65,7 +66,8 @@
         <div class="merge-way">
           <p><code>{ask.branch}</code><ArrowRight aria-hidden="true" /><code>{target}</code></p>
           {#if !preview.upToDate && !preview.blocked}
-            <small>{preview.targetPath ? t('merge.folder', { path: preview.targetPath }) : t('merge.noFolder', { target })} {t('merge.staysLocal')}</small>
+            <small>{preview.targetPath ? t('merge.folder', { path: preview.targetPath }) : t('merge.noFolder', { target })}</small>
+            <small>{t('merge.staysLocal')}</small>
           {/if}
         </div>
         {#if preview.upToDate}

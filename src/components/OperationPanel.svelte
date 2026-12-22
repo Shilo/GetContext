@@ -155,7 +155,7 @@
         {#if needsChoice(file)}
           <button class="menu-item" onclick={() => { close(); void settle(file, 'file'); }}><span>{keepLabel(file)}</span></button>
         {/if}
-        {#if onOpenInEditor && file.identity !== null}
+        {#if onOpenInEditor && !file.markers && file.identity !== null}
           <button class="menu-item" onclick={() => { close(); onOpenInEditor(file.path); }}><span>{t('operation.openInEditor')}</span></button>
         {/if}
         <p class="hint">{t('operation.replaces')}</p>

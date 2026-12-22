@@ -1630,7 +1630,7 @@
     "chooseBranch": "Merge a branch into {current}…",
     "undoMerge": "Undo the last merge",
     "undone": "The merge was undone.",
-    "cleanUp": "Clean up this folder…",
+    "cleanUp": "Clean up…",
     "updated": {
       "one": "Updated from {source}: {n} commit.",
       "other": "Updated from {source}: {n} commits."
@@ -1724,7 +1724,7 @@
       "other": "{n} files to resolve"
     },
     "readyHelp": "Every file is resolved. Review the result, then finish.",
-    "help": "Resolve them in your editor, choose a version, or hand them to your agent.",
+    "help": "Use your editor, choose a version, or hand the conflicts to your agent.",
     "noneLeft": "No conflicts. Review the result, then finish.",
     "reading": "Reading what Git is doing…",
     "readFailed": "Couldn’t read the unfinished operation.",
