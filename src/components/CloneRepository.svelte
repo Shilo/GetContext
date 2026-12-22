@@ -252,7 +252,7 @@
     gap: 6px 9px;
     padding: 9px 10px 9px 12px;
   }
-  .clone-copy { display: grid; flex: 1 1 190px; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+  .clone-copy { display: grid; flex: 1 1 150px; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
   .clone-copy strong { font-weight: 600; }
   @media (max-width: 520px) {
     .clone-dialog { padding: 16px; }

@@ -3,6 +3,11 @@
   import { onDestroy, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import ActionMenu from './ActionMenu.svelte';
+  import FileHistoryEntry from './FileHistoryEntry.svelte';
+  import HistorySearchField from './HistorySearchField.svelte';
+  import { HistorySearch, marked } from './history-search.svelte';
+  import { useActions } from '../actions.svelte';
+  import type { FoundCommit, HistoryClient } from '../history-client';
   import { keepSelected, olderHistory, renewHistory } from './history-list';
   import type { HistoryList } from './history-list';
   import { navigateRows, pathKey, errorMessage, type HistoryPatch } from './review-pane';
@@ -13,11 +18,16 @@
   import type { WhisperKey } from 'whisper-i18n';
   import './review-pane.css';
 
-  let { checkoutId, head, client, notify, renderPatch, commitActions }: {
+  let { checkoutId, head, client, search, file: followed, onFile, notify, renderPatch, commitActions }: {
     checkoutId: string;
     /** The branch's newest commit. When it moves, the list catches up in place. */
     head: string | null;
     client: ReviewClient;
+    /** Finds commits by text or file. Without it there is no search field. */
+    search?: HistoryClient['search'];
+    /** Only this file's commits are listed. The app keeps it, so other pages can open it. */
+    file?: number[];
+    onFile?: (path: number[] | undefined) => void;
     notify: Notify;
     renderPatch?: Snippet<[HistoryPatch]>;
     /**
@@ -39,11 +49,69 @@
   /** The commit whose whole message is showing. */
   let expanded = $state<string>();
   let request = 0;
-  onDestroy(() => { request += 1; });
+  let field = $state<ReturnType<typeof HistorySearchField>>();
+  let scroller = $state<HTMLElement>();
+  let fileMenu: ReturnType<typeof ActionMenu>;
+  let menuFile = $state.raw<ReviewChange>();
+  const finder = new HistorySearch((...query) => search!(checkoutId, ...query));
+  /** What the list shows: the matches, once there are any to show. */
+  const found = $derived(finder.active ? finder.found : undefined);
+  const rows = $derived<readonly (CommitRow | FoundCommit)[]>(found?.commits ?? list?.commits ?? []);
+  onDestroy(() => {
+    request += 1;
+    finder.dispose();
+  });
+
+  // The first commit of a file's history opens by itself: the click asked for it.
+  $effect(() => {
+    const path = followed;
+    untrack(() => {
+      if (!path && !finder.file) return;
+      void finder.follow(path).then(() => {
+        if (finder.file !== path) return;
+        commit = path ? finder.found?.commits[0] : commit ?? list?.commits[0];
+      });
+    });
+  });
+  // A new search starts at its top. More of the same one does not move the list.
+  const query = $derived(found?.query);
+  $effect(() => {
+    void query;
+    if (scroller) scroller.scrollTop = 0;
+  });
+
+  useActions(() => search ? [
+    { id: 'history.search', label: t('history.search'), shortcuts: ['Ctrl+F'], whileTyping: true, enabled: true, run: () => field?.focus() },
+  ] : []);
+
+  function toList(open: boolean) {
+    if (open && rows[0]) commit = rows[0];
+    scroller?.querySelector<HTMLElement>('.commit-row')?.focus();
+  }
+
+  function clearSearch() {
+    finder.type('');
+    if (finder.file) onFile?.(undefined);
+    field?.focus();
+  }
+
+  /** The file a commit opens on: the one whose history is listed, else its first. */
+  function firstFile(row: CommitRow | FoundCommit, result: RangeFiles): ReviewChange | undefined {
+    const path = 'path' in row && row.path ? pathKey(row.path) : undefined;
+    return result.files.find((entry) => pathKey(entry.path) === path) ?? result.files[0];
+  }
+
+  function showFileMenu(row: ReviewChange, at: HTMLElement | MouseEvent) {
+    menuFile = row;
+    fileMenu.show(at);
+  }
 
   $effect(() => {
     void head;
-    untrack(() => void load());
+    untrack(() => {
+      void load();
+      void finder.start();
+    });
   });
 
   // The commit is the same object while it stays selected, so its files are read once.
@@ -73,7 +141,8 @@
       const page = await client.history(checkoutId);
       if (mine !== request) return;
       const next = renewHistory(list, page);
-      commit = keepSelected(commit, list, next);
+      // A file's history picks its own first commit.
+      if (commit || !finder.file) commit = keepSelected(commit, list, next);
       list = next;
       failed = '';
     } catch (error) {
@@ -112,33 +181,57 @@
   }
 </script>
 
+{#snippet matched(text: string)}
+  {#each marked(text, found?.query.text ?? null) as part, index (index)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
+{/snippet}
+
 <div class="review-pane-workspace">
-  <section class="review-pane-list" aria-label={t('history.commits')}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape clears the search from any row -->
+  <section class="review-pane-list" aria-label={t('history.commits')} onkeydown={(event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !finder.active) return;
+    event.preventDefault();
+    clearSearch();
+  }}>
+    {#if search}
+      <HistorySearchField bind:this={field} search={finder} onClearFile={() => { onFile?.(undefined); field?.focus(); }} onList={toList} />
+    {/if}
+    {#if finder.error}<p class="review-pane-message" role="alert">{finder.error}</p>{/if}
     {#if failed}<p class="review-pane-message" role="alert">{failed}</p>{/if}
     {#if !list}
       {#if !failed}<p class="review-pane-message" role="status">{t('history.loading')}</p>{/if}
     {:else}
-      <div class="review-pane-scroll">
-        {#if list.commits.length}
+      <div class="review-pane-scroll" bind:this={scroller}>
+        {#if rows.length}
           <ul class="review-pane-rows" {@attach navigateRows}>
-            {#each list.commits as row (row.oid)}
+            {#each rows as row (row.oid)}
               <li>
                 <button type="button" class="review-pane-row commit-row" aria-current={row.oid === commit?.oid ? 'true' : undefined}
                   title={`${row.subject || t('history.noSubject')} · ${when(row.authored_at)} · ${row.oid}`}
-                  onclick={() => { if (row !== commit) commit = row; }} oncontextmenu={(event) => showMenu(row, event)}>
+                  onclick={() => { if (row.oid !== commit?.oid) commit = row; }} oncontextmenu={(event) => showMenu(row, event)}>
                   <span class="commit-text">
-                    <span class="review-pane-ellipsis">{row.subject || t('history.noSubject')}</span>
-                    <span class="review-pane-meta review-pane-ellipsis">{age(row.authored_at)} · {row.author_name} · <code>{row.oid.slice(0, 8)}</code></span>
+                    <span class="review-pane-ellipsis">{@render matched(row.subject || t('history.noSubject'))}</span>
+                    <span class="review-pane-meta review-pane-ellipsis">{age(row.authored_at)} · {@render matched(row.author_name)} · <code>{row.oid.slice(0, 8)}</code></span>
                   </span>
                 </button>
               </li>
             {/each}
           </ul>
+        {:else if found}
+          {#if found.next === null}<p class="review-pane-message">{t(found.query.text ? 'history.noMatches' : 'history.file.none')}</p>{/if}
         {:else}
           <p class="review-pane-message">{t('history.empty')}</p>
         {/if}
 
-        {#if list.next !== null}
+        {#if found}
+          {#if found.next !== null}
+            <div class="pagination">
+              {#if found.cut}<p class="review-pane-meta">{t('history.searched', { count: found.searched, n: formatNumber(found.searched) })}</p>{/if}
+              <button type="button" class="review-pane-action" disabled={finder.busy} onclick={() => finder.more()}>
+                {finder.busy ? t('history.searching') : found.cut ? t('history.keepSearching') : t('history.moreMatches')}
+              </button>
+            </div>
+          {/if}
+        {:else if list.next !== null}
           <div class="pagination">
             {#if olderFailed}<p class="review-pane-meta" role="alert">{olderFailed}</p>{/if}
             <button type="button" class="review-pane-action" disabled={loadingOlder} onclick={loadOlder}>
@@ -179,7 +272,7 @@
         <p class="review-pane-message" role="status">{t('history.loadingFiles')}</p>
       {:then result}
         {#if result}
-          {@const file = fileSelection?.result === result ? fileSelection.file : result.files[0]}
+          {@const file = fileSelection?.result === result ? fileSelection.file : firstFile(shown, result)}
           <div class="changed-files">
             <div class="review-pane-meta files-meta">
               <span>{t('history.changedFiles', { count: result.files.length, n: formatNumber(result.files.length) })}</span>
@@ -195,13 +288,17 @@
                 {#each result.files as row (pathKey(row.path))}
                   {@const name = textOf(row.path)}
                   {@const previous = row.old_path ? textOf(row.old_path) : undefined}
-                  <li>
-                    <button type="button" class="review-pane-row" aria-current={row === file ? 'true' : undefined}
+                  <li class="file-line">
+                    <button type="button" class="review-pane-row" oncontextmenu={onFile && search ? (event) => showFileMenu(row, event) : undefined} aria-current={row === file ? 'true' : undefined}
                       title={previous ? `${previous} → ${name}` : name} onclick={() => { if (row !== file) fileSelection = { result, file: row }; }}>
                       <span class="change-status" aria-hidden="true">{statuses[row.kind][0]}</span>
                       <span class="visually-hidden">{t(statuses[row.kind][1])}</span>
                       <span class="review-pane-ellipsis">{name}</span>
                     </button>
+                    {#if onFile && search}
+                      <button type="button" class="icon-button file-more" aria-haspopup="dialog" title={t('review.file.actions')}
+                        aria-label={t('review.file.actionsFor', { name })} onclick={(event) => showFileMenu(row, event.currentTarget)}><Ellipsis /></button>
+                    {/if}
                   </li>
                 {/each}
               </ul>
@@ -243,8 +340,14 @@
     {#if menuCommit}
       {@const target = menuCommit}
       <button class="menu-item" onclick={() => { close(); void copyId(target.oid); }}><span>{t('history.copyId')}</span></button>
-      {@render commitActions?.({ commit: target, isHead: target.oid === list?.commits[0]?.oid, close })}
+      {@render commitActions?.({ commit: target, isHead: target.oid === head, close })}
     {/if}
+  {/snippet}
+</ActionMenu>
+
+<ActionMenu bind:this={fileMenu} label={menuFile ? t('review.file.actionsFor', { name: textOf(menuFile.path) }) : t('review.file.actions')} width={220}>
+  {#snippet children(close)}
+    {#if menuFile && onFile}<FileHistoryEntry path={menuFile.path} {close} onFileHistory={onFile} />{/if}
   {/snippet}
 </ActionMenu>
 
@@ -256,6 +359,29 @@
   }
   .commit-row {
     min-height: 46px;
+  }
+  mark {
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--amber) 32%, transparent);
+    color: inherit;
+  }
+  .file-line {
+    position: relative;
+  }
+  /* Beside the row it belongs to, while that row has the pointer or the keyboard. */
+  .file-more {
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-end: 8px;
+    background: var(--surface);
+    opacity: 0;
+  }
+  .file-line:is(:hover, :focus-within) .file-more {
+    opacity: 1;
+  }
+  .file-more :global(svg) {
+    width: 15px;
+    height: 15px;
   }
   .commit-header {
     display: flex;

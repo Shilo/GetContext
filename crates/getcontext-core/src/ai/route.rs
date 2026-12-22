@@ -182,7 +182,7 @@ impl Route {
     pub fn billing(&self) -> String {
         match self {
             Self::ClaudeSubscription => {
-                "your Claude subscription, plus extra usage at API rates if you turned that on"
+                "your Claude plan, or your organization’s, plus extra usage at API rates if that is on"
                     .into()
             }
             Self::ClaudeApiKey => "your Anthropic API key, billed per request".into(),

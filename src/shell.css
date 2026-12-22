@@ -46,7 +46,7 @@ kbd {
   --label: light-dark(#222233, #f1f0fa);
   --muted: light-dark(#5b5d74, #b7b7cc);
   --accent: light-dark(#5341bc, #beb1ff);
-  --accent-fill: light-dark(#5843c2, #644ece);
+  --on-accent: light-dark(#ffffff, #19152b);
   --selected: light-dark(#e3defd, #373154);
   --selected-line: light-dark(#c0b6fa, #605688);
   --selected-label: light-dark(#392c8c, #ded7ff);
@@ -78,7 +78,7 @@ kbd {
   color: var(--label);
   background: var(--editor);
   scrollbar-color: var(--line) transparent;
-  accent-color: var(--accent-fill);
+  accent-color: var(--accent);
 }
 .shell ::selection { background: var(--selected); color: var(--label); }
 .toolbar {
@@ -112,8 +112,8 @@ kbd {
 .button { padding: 0 9px; white-space: nowrap; }
 .button:hover:enabled, .icon-button:hover { background: var(--hover); }
 .button.bordered { border-color: var(--line); background: var(--surface); }
-.button.primary { background: var(--accent-fill); color: white; font-weight: 600; padding-inline: 13px; }
-.button.primary:hover:enabled { background: color-mix(in oklch, var(--accent-fill), black 10%); }
+.button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; padding-inline: 13px; }
+.button.primary:hover:enabled { background: color-mix(in srgb, var(--accent) 88%, var(--on-accent)); }
 .picker-label > *, .path {
   min-width: 0;
   overflow: hidden;
@@ -239,6 +239,8 @@ kbd {
   color: var(--label);
 }
 .popover::backdrop { background: oklch(10% .006 265 / .40); }
+/* Menus leave the page readable; only questions dim it. */
+.checkout-picker::backdrop, .handoff-popover::backdrop { background: transparent; }
 .popover-content {
   min-height: 0;
   display: flex;

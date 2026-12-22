@@ -8,5 +8,6 @@ pub mod cleanup;
 pub mod discovery;
 pub mod git;
 pub mod repositories;
+pub mod secrets;
 pub mod store;
 pub mod watch;

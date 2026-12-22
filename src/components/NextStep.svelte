@@ -12,7 +12,7 @@
   import type { Drafts } from '../drafts.svelte';
   import type { Notify } from '../notices.svelte';
   import type { WriteRunner } from '../write-runner.svelte';
-  import { newRequest, noticed, splitDraft, usable } from '../next-step-client';
+  import { newRequest, noticed, sameText, splitDraft, usable, withTemplate } from '../next-step-client';
   import type { Assist, GhState, NextStepClient, PullRequest, PullRequestMemory, RouteInfo } from '../next-step-client';
   import { divergedText, textOf } from '../review-client';
   import type { ReviewPage } from '../review-client';
@@ -24,7 +24,7 @@
   let {
     checkoutId, repository, folder, status, page, step, gh, assist, aiNotice, commitClient, client,
     drafts, writes, updated, onRefresh, onAnyway, onComplete, onPullRequest, onNotice, notify,
-    approveUpstream, onDiverged, onCreateBranch, onCleanup, operation, folderMenu, mergeMenu,
+    approveUpstream, onDiverged, onCreateBranch, onPublishRepository, onCleanup, operation, folderMenu, mergeMenu,
     last = $bindable(), opened = $bindable(),
   }: {
     checkoutId: string;
@@ -61,6 +61,8 @@
     onDiverged: () => void;
     /** Opens "Create branch…" for work on no branch. Without it, the step only says what is wrong. */
     onCreateBranch?: () => void;
+    /** Opens "Publish to GitHub…" for a repository without a remote. */
+    onPublishRepository?: () => void;
     /** Opens cleanup, for a linked folder whose pull request is merged. */
     onCleanup?: () => void;
     /** Replaces the plain sentence while Git is mid-merge or files are in conflict. */
@@ -93,6 +95,14 @@
   let formTitle = $state('');
   let formBody = $state('');
   let formError = $state('');
+  /** Open the pull request as a draft. */
+  let formDraft = $state(false);
+  /** The template the app filled in. On its own it is not worth keeping. */
+  let formTemplate = '';
+  /** The text on GitHub when the user started to edit it. */
+  let original: { title: string; body: string } | undefined;
+  /** What gh said when "Try again" was pressed, until it answers anew. */
+  let retried = $state.raw<GhState>();
   /** What is running now, as the key of its status line. */
   let busy = $state<WhisperKey | ''>('');
   /** An AI draft is being written: Stop is offered. */
@@ -214,7 +224,7 @@
       const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
       if (!wanted(id, folder)) return;
       // Something needs the user first: send nothing, and let the form say what.
-      if (preview.id === null || preview.identity) {
+      if (preview.id === null || preview.identity || preview.files.some((file) => file.secretAdded)) {
         commitBox.start({ push: thenPush });
         return;
       }
@@ -222,6 +232,10 @@
       if (gone || checkoutId !== folder) return;
       if (!draft.text || !wanted(id, folder)) {
         commitBox.start({ push: thenPush, fallback: draft.text ? t('next.stoppedCommit') : draft.fallback ?? undefined });
+        return;
+      }
+      if (draft.check) {
+        commitBox.start({ push: thenPush, draft: { text: draft.text, tool: route.tool, check: draft.check } });
         return;
       }
       busy = 'next.committing';
@@ -260,12 +274,25 @@
     }
   }
 
-  function edit(pullRequest: PullRequest) {
-    formMode = 'edit';
-    formTitle = pullRequest.title;
-    formBody = pullRequest.body;
-    formError = '';
-    form.showModal();
+  /** Reads the text on GitHub first: someone may have changed it since the app last did. */
+  async function edit(known: PullRequest) {
+    if (busy) return;
+    const folder = checkoutId;
+    busy = 'next.readingPullRequest';
+    try {
+      const now = await client.readPullRequest(folder, known.number);
+      if (gone || checkoutId !== folder) return;
+      original = { title: now.title, body: now.body };
+      formMode = 'edit';
+      formTitle = now.title;
+      formBody = now.body;
+      formError = sameText(now, known) ? '' : t('next.changedOnGitHub');
+      form.showModal();
+    } catch (failure) {
+      notify(message(failure));
+    } finally {
+      busy = '';
+    }
   }
 
   /** Opens the form with the text given, else with what was typed before, else with GitHub's own suggestion. */
@@ -273,16 +300,29 @@
     const kept = drafts.pullRequest(checkoutId, status.branch);
     const from = text ?? kept ?? { title: suggestedTitle(), body: '' };
     formMode = 'create';
+    formTemplate = '';
     formTitle = from.title;
     formBody = from.body;
     formError = error || (text ? '' : kept?.error ?? '');
     form.showModal();
+    if (!text && !kept) void fillTemplate();
+  }
+
+  /** Puts the repository's template into the empty form. The user can type before it arrives. */
+  async function fillTemplate() {
+    const folder = checkoutId;
+    const { head } = status;
+    if (!head) return;
+    const template = await client.pullRequestTemplate(folder, head).catch(() => null);
+    if (!template || gone || checkoutId !== folder || !form.open || formMode !== 'create' || formBody.trim()) return;
+    formTemplate = template;
+    formBody = template;
   }
 
   /** Closing the form keeps what was typed. An untouched suggestion is not worth keeping. */
   function keepForm() {
     if (formMode !== 'create') return;
-    const typed = formTitle !== suggestedTitle() || formBody.trim();
+    const typed = formTitle !== suggestedTitle() || (formBody.trim() && formBody.trim() !== formTemplate);
     drafts.setPullRequest(checkoutId, status.branch, typed ? { title: formTitle, body: formBody, error: formError } : undefined);
   }
 
@@ -292,8 +332,9 @@
     return commits.length === 1 && commits[0].kind === 'commit' ? commits[0].commit.subject : '';
   }
 
-  function pullRequest() {
+  function pullRequest(asDraft = false) {
     if (busy || running) return;
+    formDraft = asDraft;
     if (!prRoute || drafts.pullRequest(checkoutId, status.branch)) {
       writeYourself();
       return;
@@ -329,7 +370,10 @@
     const folder = checkoutId;
     busy = 'next.writingPullRequest';
     try {
-      const draft = await client.draftPullRequest(folder, route.key, id, target.head);
+      const [draft, template] = await Promise.all([
+        client.draftPullRequest(folder, route.key, id, target.head),
+        client.pullRequestTemplate(folder, target.head).catch(() => null),
+      ]);
       if (gone || checkoutId !== folder) return;
       busy = '';
       if (!wanted(id, folder)) {
@@ -340,10 +384,16 @@
         writeYourself(undefined, draft.fallback ?? '');
         return;
       }
-      const { title, body } = splitDraft(draft.text);
+      const { title, body: drafted } = splitDraft(draft.text);
+      const body = withTemplate(drafted, template);
       // The branch moved while the text was written: show it instead of publishing.
       if (!sameTarget(target, currentTarget())) {
         writeYourself({ title, body }, t('next.branchChangedCheck'));
+        return;
+      }
+      // Someone has to read this first: a template asks things only they know.
+      if (draft.check || template) {
+        writeYourself({ title, body }, draft.check ? t(`next.check.${draft.check}`, { tool: route.tool }) : t('next.fillTemplate'));
         return;
       }
       await create(title, body, route.tool, target, approved);
@@ -379,7 +429,8 @@
       }
       const { title, body } = splitDraft(draft.text);
       formTitle = title;
-      formBody = body;
+      formBody = withTemplate(body, formTemplate);
+      if (draft.check) formError = t(`next.check.${draft.check}`, { tool: route.tool });
     } catch (failure) {
       formError = message(failure);
     } finally {
@@ -398,6 +449,7 @@
     const { head, branch, base } = intended;
     const folder = checkoutId;
     const setUpstream = needsUpstream;
+    const asDraft = formDraft;
     const refuse = (error: string) => {
       drafts.setPullRequest(folder, branch, { title, body, error });
       if (gone) notify(error);
@@ -411,12 +463,20 @@
     if (gone || checkoutId !== folder) return false;
     if (!sameTarget(intended, currentTarget())) return refuse(t('next.targetChanged'));
     busy = 'next.openingPullRequest';
-    const result = await writes.run(folder, 'pullRequest', () => client.createPullRequest(folder, head, branch, base, title, body, setUpstream), { quiet: true });
+    const result = await writes.run(folder, 'pullRequest', () => client.createPullRequest(folder, head, branch, base, title, body, setUpstream, asDraft), { quiet: true });
     busy = '';
     if (!result.ok) return refuse(result.busy ? t('next.busy') : divergedText(result.error) ?? result.error);
+    if (last?.receipt) last = { ...last, pushed: true };
+    if ('complete' in result.value) {
+      // GitHub's page has the rest. A description too long for the link stays here to copy.
+      onPullRequest();
+      if (!result.value.complete) return refuse(t('next.inBrowserCopy'));
+      drafts.setPullRequest(folder, branch, undefined);
+      notify(t('next.inBrowser'), { tone: 'success' });
+      return true;
+    }
     drafts.setPullRequest(folder, branch, undefined);
     opened = { pullRequest: result.value, wrote };
-    if (last?.receipt) last = { ...last, pushed: true };
     onPullRequest();
     return true;
   }
@@ -435,6 +495,13 @@
     if (!current) return;
     busy = 'next.saving';
     try {
+      const now = await client.readPullRequest(checkoutId, current.number);
+      if (original && !sameText(now, original)) {
+        // Saving now would silently replace someone else's words. A second Save means it.
+        original = { title: now.title, body: now.body };
+        formError = t('next.changedWhileEditing');
+        return;
+      }
       const changed = await client.editPullRequest(checkoutId, current.number, formTitle.trim(), formBody);
       opened = { pullRequest: changed, wrote: 'You', edited: true };
       form.close();
@@ -453,9 +520,9 @@
       { id: 'commit.all', label: t('commands.commitAll'), enabled: commits, run: () => void commit() },
       { id: 'commit.push', label: t('next.commitAndPush'), enabled: commits, run: () => void commit(true) },
       { id: 'commit.choose', label: t('next.chooseFiles'), enabled: commits, run: () => commitBox.start({ choose: true }) },
-      { id: 'git.publish', label: t('next.publishBranch'), enabled: free && Boolean(status.publish) && (step.kind === 'publish' || step.kind === 'pullRequest'), run: () => void pushOnly() },
+      { id: 'git.publish', label: t('next.publishBranch'), enabled: free && Boolean(status.publish) && ['publish', 'pullRequest', 'unavailable'].includes(step.kind), run: () => void pushOnly() },
       { id: 'git.pushStep', label: t('commands.push'), enabled: free && step.kind === 'push', run: () => void pushOnly() },
-      { id: 'pullRequest.open', label: t('next.openPullRequest'), enabled: free && step.kind === 'pullRequest', run: pullRequest },
+      { id: 'pullRequest.open', label: t('next.openPullRequest'), enabled: free && step.kind === 'pullRequest', run: () => pullRequest() },
       { id: 'pullRequest.view', label: t('commands.viewPullRequest'), enabled: step.kind === 'open',
         run: () => { if (step.kind === 'open') void openOnGitHub(step.pullRequest.number); } },
     ];
@@ -520,11 +587,18 @@
   </span>
 {/snippet}
 
+{#snippet publishRepositoryStep()}
+  <!-- Quieter than the other steps: a repository may well stay on this PC. -->
+  {#if onPublishRepository}
+    <button class="button bordered" disabled={Boolean(running)} title={t('setup.publish.stepHint')} onclick={onPublishRepository}><ArrowUp /> {t('setup.publish.command')}</button>
+  {/if}
+{/snippet}
+
 {#snippet pullRequestStep(at: Of<'pullRequest'>)}
   {@const commits = { count: at.commits, n: formatNumber(at.commits) }}
   {#if at.unread}<span class="status warn">{t('next.notReviewed', { count: at.unread, n: formatNumber(at.unread) })}</span>{/if}
   <span class="go">
-    <button class="go-main" disabled={Boolean(running)} onclick={pullRequest}
+    <button class="go-main" disabled={Boolean(running)} onclick={() => pullRequest()}
       title={at.push
         ? prTool ? t('next.pushesToolWrites', { ...commits, tool: prTool }) : t('next.pushesYouWrite', commits)
         : prTool ? t('next.toolWritesPullRequest', { tool: prTool }) : t('next.youWritePullRequest')}>
@@ -534,10 +608,16 @@
   </span>
 {/snippet}
 
+{#snippet unavailableStep(at: Of<'unavailable'>)}
+  <span class="status warn reason" title={at.reason}>{at.reason}</span>
+  <button class="button bordered" disabled={gh !== undefined && retried === gh} onclick={() => { retried = gh; onPullRequest(); }}>{t('next.tryAgain')}</button>
+{/snippet}
+
 {#snippet openStep({ pullRequest: pr }: Of<'open'>)}
+  {@const checks = t(`next.checks.${pr.checkState}`)}
   <span class="status pr-status" title={pr.title}>
-    {#if pr.checks === 'Checks passing'}<Check />{/if}
-    {pr.draft ? t('next.prStatusDraft', { number: pr.number, checks: pr.checks }) : t('next.prStatus', { number: pr.number, checks: pr.checks })}
+    {#if pr.checkState === 'passing'}<Check />{/if}
+    {pr.draft ? t('next.prStatusDraft', { number: pr.number, checks }) : t('next.prStatus', { number: pr.number, checks })}
   </span>
   <button class="button bordered" onclick={() => openOnGitHub(pr.number)}><ExternalLink /> {t('next.openOnGitHub')}</button>
 {/snippet}
@@ -558,7 +638,9 @@
   {:else if step.kind === 'diverged'}{@render divergedStep(step)}
   {:else if step.kind === 'publish'}{@render pushButton(t('next.publishBranch'), t('next.publishHint', { branch: step.branch }), step.enable)}
   {:else if step.kind === 'push'}{@render pushButton(t('next.pushCommits', { count: step.commits, n: formatNumber(step.commits) }), t('next.pushHint'), step.enable)}
+  {:else if step.kind === 'publishRepository'}{@render publishRepositoryStep()}
   {:else if step.kind === 'pullRequest'}{@render pullRequestStep(step)}
+  {:else if step.kind === 'unavailable'}{@render unavailableStep(step)}
   {:else if step.kind === 'open'}{@render openStep(step)}
   {:else if step.kind === 'merged'}{@render mergedStep(step)}
   {/if}
@@ -578,7 +660,7 @@
       {#if opened.wrote !== 'You'}{t('next.draftedBy', { tool: opened.wrote })}{/if}
     </p>
     <span class="message-actions">
-      <button class="text-action" onclick={() => opened && edit(opened.pullRequest)}>{t('next.editPullRequest')}</button>
+      <button class="text-action" disabled={Boolean(busy)} onclick={() => opened && void edit(opened.pullRequest)}>{t('next.editPullRequest')}</button>
       {#if step.kind !== 'open' || step.pullRequest.number !== opened.pullRequest.number}
         <button class="text-action" onclick={() => opened && openOnGitHub(opened.pullRequest.number)}>{t('next.openOnGitHub')}</button>
       {/if}
@@ -602,7 +684,8 @@
         <p class="hint">{mixedVersions ? t('next.versionsDiffer') : commitTool ? t('next.commitToolHint', { tool: commitTool }) : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly())}><span>{status.publish ? t('next.publishOnly') : t('next.pushOnly')}</span></button>
-        <button class="menu-item" onclick={() => choose(() => writeYourself())}><span>{t('next.writePullRequestMyself')}</span></button>
+        <button class="menu-item" onclick={() => choose(() => pullRequest(true))}><span>{t('next.openAsDraft')}</span></button>
+        <button class="menu-item" onclick={() => choose(() => { formDraft = false; writeYourself(); })}><span>{t('next.writePullRequestMyself')}</span></button>
         {#if mergeMenu}<hr class="menu-rule" />{/if}
         {@render mergeMenu?.(() => menu.close())}
         <p class="hint">
@@ -637,7 +720,7 @@
 <dialog bind:this={form} class="popover step-dialog" aria-labelledby="pr-form-heading"
   oncancel={(event) => { if (busy) event.preventDefault(); }} onclose={() => { if (!form.open) keepForm(); }}>
   <form class="step-form" onsubmit={(event) => { event.preventDefault(); void submitForm(); }}>
-    <h2 id="pr-form-heading">{formMode === 'create' ? t('next.formHeading', { base: page.base ?? '' }) : t('next.editHeading')}</h2>
+    <h2 id="pr-form-heading">{formMode === 'edit' ? t('next.editHeading') : formDraft ? t('next.formHeadingDraft', { base: page.base ?? '' }) : t('next.formHeading', { base: page.base ?? '' })}</h2>
     {#if formMode === 'create'}<p class="muted">{t('next.formHint', { branch: status.branch ?? '' })}</p>{/if}
     <label>{t('next.titleLabel')} <input bind:value={formTitle} maxlength="256" required readonly={Boolean(busy)} /></label>
     <label>{t('next.descriptionLabel')} <textarea bind:value={formBody} rows="8" readonly={Boolean(busy)}></textarea></label>

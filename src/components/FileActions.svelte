@@ -2,11 +2,13 @@
   // What to do with one file, for its ⋯ button and a right-click. Most used first, discarding last.
   import { t } from 'whisper-i18n/svelte';
   import type { FileChange } from '../client';
+  import { bytesOf } from '../review-client';
   import { canDiscard, ignoreChoices } from '../working-files';
   import type { WorkingFiles } from '../working-files.svelte';
   import type { IgnoreScope } from '../worktree-client';
+  import FileHistoryEntry from './FileHistoryEntry.svelte';
 
-  let { checkoutId, folder, path, line, deleted = false, change, files, busy, close }: {
+  let { checkoutId, folder, path, line, deleted = false, change, files, busy, onFileHistory, web, close }: {
     checkoutId: string;
     /** The checkout's folder, for the full path. */
     folder: string;
@@ -19,6 +21,10 @@
     files: WorkingFiles;
     /** A write runs in this checkout. */
     busy: boolean;
+    /** Lists the file's commits. Not offered for an untracked file. */
+    onFileHistory?: (path: number[]) => void;
+    /** The file's page on the remote's website. */
+    web?: { label: string; open: () => void };
     close: () => void;
   } = $props();
 
@@ -41,6 +47,11 @@
 {/if}
 <button class="menu-item" onclick={() => run(() => files.copyPath(checkoutId, path, folder))}><span>{t('working.copyPath')}</span></button>
 <button class="menu-item" onclick={() => run(() => files.copyPath(checkoutId, path))}><span>{t('working.copyRelativePath')}</span></button>
+{#if web || (onFileHistory && change?.kind !== 'untracked')}
+  <hr class="menu-rule" />
+  {#if onFileHistory && change?.kind !== 'untracked'}<FileHistoryEntry path={bytesOf(path)} {close} {onFileHistory} />{/if}
+  {#if web}<button class="menu-item" onclick={() => { close(); web.open(); }}><span>{web.label}</span></button>{/if}
+{/if}
 {#if ignore}
   <hr class="menu-rule" />
   {@render ignoreItem('file', t('working.ignoreFile'), t('working.ignoreHint', { what: path }))}

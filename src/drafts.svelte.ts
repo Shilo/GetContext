@@ -3,7 +3,8 @@ import type { NoteTarget } from './notes';
 
 /** A note being written, or a saved one being changed (`replaces`). */
 export interface NoteDraft {
-  target: NoteTarget;
+  /** The line, with the hash of its text as it was when the note was started. */
+  target: NoteTarget & { hash?: string | null };
   text: string;
   revision: number;
   replaces?: { id: number; text: string };

@@ -431,7 +431,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         return receipt;
       },
     };
-    const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
+    const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checkState: 'pending' });
     let releaseDraft = () => {};
     window.__IGC_TEST_NEXT__ = {
       assist: async () => {
@@ -460,6 +460,11 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         invalidate({ checkoutIds: ['agent'], rootIds: [] });
       },
       pullRequest: async (_id, branch) => { calls.push(['read', branch]); return gh; },
+      pullRequestTemplate: async () => null,
+      readPullRequest: async () => {
+        if (gh.gh !== 'ready' || !gh.pullRequest) throw new Error('No pull request here.');
+        return gh.pullRequest;
+      },
       createPullRequest: async (_id, pushedHead, branch, base, title, body, setUpstream) => {
         if (gh.gh !== 'ready') throw new Error('Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.');
         if (pushedHead !== head || (!upstream && !setUpstream)) throw new Error('A pull request needs the current head and upstream confirmation.');
@@ -1258,7 +1263,7 @@ test('the disclosure comes before the first AI commit, and Settings turns drafti
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
   await expect(notice).toContainText('gives Claude Code the selected patch');
-  await expect(notice).toContainText('It goes to Anthropic. It’s paid by your Claude subscription.');
+  await expect(notice).toContainText('This goes to Anthropic. It’s paid by your Claude subscription.');
   await notice.getByRole('button', { name: 'Cancel' }).click();
   expect(await calls(page)).toEqual([]);
   expect(await page.evaluate(() => window.mock.preferences.aiNotice)).toBeUndefined();
@@ -1383,7 +1388,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await expect(main).toHaveText('Open pull request');
   await expect(area.locator('.status.warn')).toHaveText('2 files not reviewed');
   await area.getByRole('button', { name: 'Other ways to do this' }).click();
-  await expect(menu.getByRole('button')).toHaveText(['Publish only', 'Write the title and description myself…', 'Update from main', 'Merge into main…']);
+  await expect(menu.getByRole('button')).toHaveText(['Publish only', 'Open as draft', 'Write the title and description myself…', 'Update from main', 'Merge into main…']);
   await page.keyboard.press('Escape');
   await main.click();
   const form = page.getByRole('dialog', { name: 'Open a pull request on main' });

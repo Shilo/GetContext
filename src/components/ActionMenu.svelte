@@ -44,7 +44,8 @@
 
 <dialog bind:this={dialog} {id} class="work-pop" aria-label={label} style={`${place};width:${width}px`}
   onclose={() => {
-    if (dialog.open) return;
+    // The page with the menu can be gone when the event arrives.
+    if (dialog?.open) return;
     open = false;
     onClose?.();
   }} onkeydown={(event) => menuKeys(event, dialog)}

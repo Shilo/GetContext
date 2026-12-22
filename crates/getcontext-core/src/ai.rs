@@ -84,8 +84,23 @@ pub enum ManualFallback {
     DiffTooLarge,
     LauncherMissing,
     UnverifiedLauncher,
-    UnsupportedVersion,
+    /// The tool is older than the app supports. Nothing was sent.
+    OlderVersion,
+    /// A newer major version, which the app hasn't checked. Nothing was sent.
+    NewerVersion,
+    /// The tool didn't say which version it is. Nothing was sent.
+    UnreadableVersion,
+    /// The app couldn't set up the separate folder or process it runs the
+    /// tool in. Nothing was sent.
+    NotStarted,
+    /// Settings managed for this computer apply to the tool, and the app
+    /// can't turn them off for its run. Nothing was sent.
+    ManagedSettings,
+    /// The tool ran with something the app turns off, or the app couldn't
+    /// tell. The answer was discarded.
     IsolationUnverified,
+    /// A review read around for too long without answering.
+    TurnLimit,
     AuthenticationRequired,
     UnsupportedAuthentication,
     /// The route needs a key the credential store doesn't hold.
@@ -115,7 +130,7 @@ pub enum ManualFallback {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DraftKind {
     Commit,
-    /// `input` carries the branch's commit subjects.
+    /// `input` carries the branch's commit messages and changed files.
     PullRequest,
 }
 
@@ -163,8 +178,9 @@ pub fn installed(route: &Route) -> bool {
 
 /// Return a validated plain-text draft: a subject or title on the first
 /// line, optionally a blank line and a body. Or the category for writing it
-/// by hand.
-pub fn draft(request: DraftRequest<'_>, cancelled: &AtomicBool) -> Result<String, ManualFallback> {
+/// by hand. A draft with a [`DraftCheck`] is for the form, never for
+/// committing or opening on the click.
+pub fn draft(request: DraftRequest<'_>, cancelled: &AtomicBool) -> Result<Drafted, ManualFallback> {
     let input = checked_input(
         request.route,
         request.kind.capability(),
@@ -321,6 +337,7 @@ fn checked_input<'a>(
 }
 
 mod draft;
+pub use draft::{DraftCheck, Drafted};
 mod http;
 mod review;
 pub use review::{Finding, MAX_FINDINGS, ReviewKind, ReviewOutcome, Step};
@@ -337,3 +354,7 @@ mod host;
 mod opencode;
 #[cfg(windows)]
 mod runner;
+#[cfg(windows)]
+mod sessions;
+#[cfg(windows)]
+pub use sessions::remember_sessions_in;

@@ -97,10 +97,7 @@ pub async fn ai_review(
                     outcome: Some(outcome),
                     fallback: None,
                 },
-                Err(reason) => Help::fallback(&format!(
-                    "{} Nothing was changed.",
-                    ai::fallback_text(&route, reason)
-                )),
+                Err(reason) => Help::fallback(&ai::fallback_text(&route, reason)),
             })
         })();
         requests.finish(request);

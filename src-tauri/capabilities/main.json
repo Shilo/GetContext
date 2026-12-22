@@ -55,6 +55,8 @@
     "allow-push-branch",
     "allow-pull-request-state",
     "allow-create-pull-request",
+    "allow-read-pull-request",
+    "allow-pull-request-template",
     "allow-edit-pull-request",
     "allow-open-pull-request",
     "allow-scan-cleanup",

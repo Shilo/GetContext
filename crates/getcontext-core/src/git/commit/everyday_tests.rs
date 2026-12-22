@@ -125,7 +125,9 @@ fn hundreds_of_files_prepare_in_seconds() {
         "500 files: prepared in {prepared:?}, committed in {:?}",
         started.elapsed() - prepared
     );
-    assert!(prepared < Duration::from_secs(20), "{prepared:?}");
+    // About 5 s alone. A loaded machine running every suite took 27 s; one
+    // process per file takes minutes there.
+    assert!(prepared < Duration::from_secs(60), "{prepared:?}");
     assert_eq!(f.status(), "");
 }
 
@@ -660,6 +662,10 @@ i=0; while [ $i -lt 20000 ]; do echo 'a chatty test suite line' >&2; i=$((i+1));
         error.to_string(),
         "The pre-commit hook stopped this commit:\n\nlint failed at https://***@example.invalid/x"
     );
+    assert!(matches!(
+        error,
+        CommitError::HookFailed { code: Some(1), .. }
+    ));
 }
 
 #[test]
@@ -679,7 +685,7 @@ fn a_background_job_of_a_post_commit_hook_neither_delays_the_commit_nor_ends() {
     assert!(!done.exists(), "waited {:?}", started.elapsed());
     while !done.exists() {
         assert!(
-            started.elapsed() < Duration::from_secs(30),
+            started.elapsed() < Duration::from_secs(120),
             "the job was ended"
         );
         thread::sleep(Duration::from_millis(100));

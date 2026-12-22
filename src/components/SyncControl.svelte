@@ -22,10 +22,11 @@
   const words: Partial<Record<WriteKind, WhisperKey>> = {
     push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing',
     switch: 'sync.switching', files: 'sync.updatingFiles', stash: 'sync.updatingFiles',
+    revert: 'sync.reverting', undoCommit: 'sync.undoing',
     merge: 'sync.merging', mergeCheck: 'sync.checking', operation: 'sync.working',
   };
   /** Work on this PC ends soon and is never cut short. It is only named when it takes a while. */
-  const local = $derived(running !== undefined && ['switch', 'files', 'stash', 'merge', 'mergeCheck', 'operation'].includes(running.kind));
+  const local = $derived(['switch', 'files', 'stash', 'revert', 'undoCommit', 'merge', 'mergeCheck', 'operation'].includes(running?.kind ?? ''));
   const word = $derived(running && words[running.kind]);
 </script>
 

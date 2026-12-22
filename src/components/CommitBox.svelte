@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
-  import type { NextStepClient, RouteInfo } from '../next-step-client';
+  import type { DraftCheck, NextStepClient, RouteInfo } from '../next-step-client';
   import { newRequest } from '../next-step-client';
   import { Sparkles, X } from '../icons';
   import type { CheckoutStatus } from '../client';
@@ -10,6 +10,7 @@
     clearText, commitWork, dropDraft, dropSuggestion, hasText, messageOf, offerMessage, runCommit, suggestMessage, updateWork,
   } from '../commit-drafts';
   import { patchLines } from '../commit-patch';
+  import { hookFailedText } from '../handoff';
   import { textOf } from '../review-client';
   import { formatSize } from './review-pane';
   import { formatNumber, t } from 'whisper-i18n/svelte';
@@ -57,6 +58,12 @@
   let draftMessage = $state('');
   let included = $state.raw<string[]>([]);
   let workingFiles = $state.raw<string[]>([]);
+  /** New files that usually hold secrets, which the app left out of a selection it made. */
+  let secrets = $state.raw<string[]>([]);
+  /** Files ticked one by one. The app never unticks those. */
+  let ticked = new Set<string>();
+  /** The refusal whose text was copied for an agent. */
+  let copied = $state.raw<object>();
   let undoing = $state(false);
   let preparing = $state(false);
   let error = $state('');
@@ -130,6 +137,7 @@
           return;
         }
         offerMessage(checkoutId, result.text, { tool: route.tool, about: selectionKey(included, workingFiles) });
+        if (result.check) draftFallback = t(`commit.check.${result.check}`, { tool: route.tool });
       } catch (failure) {
         if (drafting === id) draftFallback = message(failure);
       } finally {
@@ -152,6 +160,9 @@
   const shown = $derived(Boolean(last && !last.dismissed && (last.receipt || last.notice)));
   const problems = $derived((prepared?.problems ?? []).map(({ path, reason }) => ({ path: textOf(path), reason })));
   const unchanged = $derived((prepared?.unchanged ?? []).map(textOf));
+  const secretsLeft = $derived(secrets.filter((path) => !selected.has(path) && frozenFiles.some((file) => file.path === path)));
+  /** The error on screen is this refusal, so an agent can be given it. */
+  const refused = $derived(error && work.refused?.reason === error ? work.refused : undefined);
   const ready = $derived(prepared?.id != null && !prepared.identity);
   const listed = $derived(prepared ? showAll ? prepared.files : prepared.files.slice(0, LISTED_FILES) : []);
   /** The one thing to do before Commit works. */
@@ -191,7 +202,11 @@
    * Opens the message form. "Choose which files" opens it with the file list
    * showing. `staged` takes only what is staged: a squash, apart from other work.
    */
-  export function start(options: { choose?: boolean; versions?: boolean; staged?: boolean; push?: boolean; fallback?: string } = {}) {
+  export function start(options: {
+    choose?: boolean; versions?: boolean; staged?: boolean; push?: boolean; fallback?: string;
+    /** A drafted message for all files that someone should read before it is used. */
+    draft?: { text: string; tool: string; check: DraftCheck };
+  } = {}) {
     if (busy || !writingAllowed || !files.length) return;
     editing = false;
     thenPush = Boolean(options.push);
@@ -205,7 +220,14 @@
     const offered = options.staged ? files.filter((file) => file.staged) : files;
     included = options.choose && files.length > 1 ? [] : offered.map((file) => file.path);
     workingFiles = [];
+    secrets = [];
+    ticked = new Set();
     dropSuggestion(checkoutId);
+    const { draft } = options;
+    if (draft && !hasText(work)) {
+      offerMessage(checkoutId, draft.text, { tool: draft.tool, about: selectionKey(included, workingFiles) });
+      draftFallback = t(`commit.check.${draft.check}`, { tool: draft.tool });
+    }
     void prepare(true);
     show();
   }
@@ -259,7 +281,22 @@
     }
   }
 
+  /**
+   * Unticks new files that usually hold secrets, unless the user ticked them.
+   * Returns true when the smaller selection is being read again.
+   */
+  function withoutSecrets(review: CommitPreview): boolean {
+    const found = review.files.filter((file) => file.secretAdded).map((file) => textOf(file.path)).filter((path) => !ticked.has(path));
+    if (!found.length) return false;
+    secrets = [...new Set([...secrets, ...found])];
+    chooseOpen = true;
+    included = included.filter((path) => !found.includes(path));
+    void prepare(true);
+    return true;
+  }
+
   function present(review: CommitPreview) {
+    if (withoutSecrets(review)) return;
     prepared = review;
     showAll = false;
     openFiles = new Set(review.files.slice(0, 1).map((file) => textOf(file.path)));
@@ -290,6 +327,8 @@
   }
 
   function toggle(path: string) {
+    if (included.includes(path)) ticked.delete(path);
+    else ticked.add(path);
     choose(included.includes(path) ? included.filter((item) => item !== path) : [...included, path]);
   }
 
@@ -344,6 +383,12 @@
         reviewHook(outcome);
         return;
       }
+      if (outcome.state === 'hookRefused') {
+        updateWork(origin.id, { refused: { ...outcome, files: target.files.map((file) => textOf(file.path)), branch: base.branch } });
+        failed(outcome.reason);
+        if (!gone) prepareAgain(true);
+        return;
+      }
       if (outcome.state !== 'complete') {
         report({ canUndo: false, files: 0, wrote: 'You', pushed: false, notice: commitRecovery(outcome) });
         clearText(origin.id);
@@ -370,6 +415,18 @@
     }
     updateWork(origin.id, { failure: reason });
     if (gone) origin.notify(t('commit.failedElsewhere'));
+  }
+
+  /** Copies what an agent needs to fix the cause of the refusal. */
+  async function copyForAgent() {
+    if (!refused) return;
+    const { files: committed, branch } = refused;
+    try {
+      await navigator.clipboard.writeText(hookFailedText({ folder, repository, branch: branch ?? folder }, refused, committed));
+      copied = refused;
+    } catch {
+      draftFallback = t('commit.copyFailed');
+    }
   }
 
   /** A hook changed files: offers its version for review, to commit in one more click. */
@@ -405,6 +462,8 @@
     frozen = base;
     included = groupFiles(base).map((file) => file.path);
     workingFiles = [];
+    secrets = [];
+    ticked = new Set();
     const own = commitWork(origin.id);
     const made = await finish(target, text, base, tool, true);
     if (!made) {
@@ -595,6 +654,9 @@
       <label>{t('commit.messageLabel')} <textarea bind:value={draftMessage} rows="8" disabled={busy}></textarea></label>
     {:else}
       {#if draftFallback}<p class="muted" role="status">{draftFallback}</p>{/if}
+      {#if secretsLeft.length}
+        <p class="warning-text" role="status">{t('commit.secretsLeftOut', { count: secretsLeft.length, n: formatNumber(secretsLeft.length), path: secretsLeft[0] })}</p>
+      {/if}
       {#if frozenFiles.some(file => file.staged && file.working)}
         <p class="warning-text">{t('commit.chooseVersions')}</p>
       {/if}
@@ -708,6 +770,10 @@
     <div class="foot">
       {#if error}
         <p class="warning-text output" role="alert">{error}</p>
+        {#if refused}
+          <button class="button bordered" type="button" onclick={copyForAgent}>{t('commit.copyForAgent')}</button>
+          {#if copied === refused}<p class="muted" role="status">{t('commit.copiedForAgent')}</p>{/if}
+        {/if}
         {#if !editing && !prepared && !preparing && included.length}<button class="button bordered" type="button" onclick={() => prepareAgain()}>{t('commit.prepareAgain')}</button>{/if}
       {/if}
       {@render progress()}
@@ -754,12 +820,12 @@
   .foot > .button { justify-self: start; }
   footer { justify-content: flex-end; flex-wrap: wrap; }
   label { display: grid; gap: 5px; }
-  input:not([type="checkbox"]), textarea { width: 100%; border: 1px solid var(--line); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
+  input:not([type="checkbox"]), textarea { width: 100%; border: 1px solid var(--field); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
   .file-options, .review-files { max-height: 32vh; overflow: auto; }
   .selection-tools { position: sticky; top: 0; background: var(--floating); }
   .file-options p { margin: 4px 0; color: var(--ink2); }
   .file-options { scroll-padding-top: 38px; }
-  .file-option select { font: inherit; background: var(--editor); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
+  .file-option select { font: inherit; background: var(--editor); color: var(--ink); border: 1px solid var(--field); border-radius: 5px; padding: 4px; }
   .file-option .file-choice { flex: 1; min-width: 0; }
   details { padding-block: 4px; }
   .commit-review { display: grid; gap: 4px; min-width: 0; }

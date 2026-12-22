@@ -99,6 +99,8 @@ export interface PatchMetadata {
   too_large: boolean;
   review_identity?: ReviewIdentity | null;
   review_state?: ViewedState | null;
+  /** The file's name says it holds secrets, so its patch never goes to an AI reviewer. */
+  withheld?: boolean;
 }
 
 export type ViewedState = 'unseen' | 'seen' | 'changedSinceSeen';
@@ -222,5 +224,7 @@ export interface ReviewPage {
   before: string | null;
   sections: PageSection[];
   toReview: number;
+  /** Folders that are repositories or worktrees of their own. Their files belong to them. */
+  nestedRepositories?: number[][];
   truncated: boolean;
 }

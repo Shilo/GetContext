@@ -17,8 +17,12 @@
 //! checked against that list.
 
 use super::ManualFallback::{self, *};
-use super::host::{Budget, CliOutput, Sandbox, base_env, native_exe, required_directory, version};
+use super::host::{
+    Budget, CliOutput, Installs, Place, Sandbox, base_env, check_version, find, required_directory,
+    version,
+};
 use super::review::{self, ReviewKind};
+use super::sessions::{self, Session};
 use super::{DraftKind, draft, runner};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -28,7 +32,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const OLDEST: (u32, u32, u32) = (2, 2, 6);
 const DRAFT_TIMEOUT: Duration = Duration::from_secs(60);
-const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
+const REVIEW_TIMEOUT: Duration = Duration::from_secs(300);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TOOLS: [&str; 4] = ["read", "grep", "glob", "list"];
 /// The app's own agent: user agents can't load, and its rules win anyway.
@@ -52,11 +56,17 @@ const CONFIG_ENTRIES: [&str; 11] = [
 const DENIED: &str = r#""bash":"deny","edit":"deny","write":"deny","patch":"deny","multiedit":"deny","webfetch":"deny","websearch":"deny","codesearch":"deny","task":"deny","todowrite":"deny","todoread":"deny","skill":"deny","lsp":"deny","question":"deny","doom_loop":"deny","external_directory":"deny""#;
 
 fn config(review: bool) -> String {
-    // OpenCode's own default asks before reading `.env` files; a review keeps that refused.
+    // OpenCode's own default asks before reading `.env` files; a review keeps
+    // that refused, with every other name that usually holds a secret. Its
+    // `*` also crosses folders, so a leading one covers them all.
     let (read, list) = if review {
-        (r#"{"*":"allow","*.env":"deny","*.env.*":"deny"}"#, "allow")
+        let denied: String = crate::secrets::GLOBS
+            .iter()
+            .map(|glob| format!(r#","*{}":"deny""#, glob.trim_start_matches('*')))
+            .collect();
+        (format!(r#"{{"*":"allow"{denied}}}"#), "allow")
     } else {
-        (r#""deny""#, "deny")
+        (r#""deny""#.to_owned(), "deny")
     };
     // Grep stays denied: its rule matches the search, not the file, so a
     // probe showed it returning a `.env` line that `read` refused.
@@ -68,11 +78,19 @@ fn config(review: bool) -> String {
     )
 }
 
-/// The native install from opencode.ai's installer.
+/// OpenCode's installer folders and Scoop. For Windows its documentation
+/// offers a zip and says package managers aren't supported; npm still has
+/// only version 1, which this route can't use.
+fn places(installs: &Installs) -> [Place; 3] {
+    [
+        installs.profile(r".local\bin", "opencode.exe"),
+        installs.profile(r".opencode\bin", "opencode.exe"),
+        installs.scoop("opencode", "opencode.exe"),
+    ]
+}
+
 pub(super) fn launcher() -> Result<PathBuf, ManualFallback> {
-    let home = required_directory("USERPROFILE")?;
-    native_exe(&home, r".local\bin\opencode.exe", None)
-        .or_else(|_| native_exe(&home, r".opencode\bin\opencode.exe", None))
+    find(places(&Installs::discover()?), None)
 }
 
 pub(super) fn installed() -> bool {
@@ -86,7 +104,11 @@ fn session_id() -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("ses_igc{nanos:x}p{:x}c{count:x}", std::process::id())
+    format!(
+        "{}{nanos:x}p{:x}c{count:x}",
+        sessions::PREFIX,
+        std::process::id()
+    )
 }
 
 struct Setup {
@@ -107,8 +129,8 @@ impl Setup {
         let sandbox = Sandbox::new(checkout, "igc-ai-opencode-")?;
         let config_dir = tempfile::Builder::new()
             .prefix("igc-ai-opencode-config-")
-            .tempdir_in(sandbox.cwd.path().parent().ok_or(IsolationUnverified)?)
-            .map_err(|_| IsolationUnverified)?;
+            .tempdir_in(sandbox.cwd.path().parent().ok_or(NotStarted)?)
+            .map_err(|_| NotStarted)?;
         Ok(Self {
             launcher,
             env,
@@ -119,12 +141,12 @@ impl Setup {
 
     /// The stand-in config folder must hold nothing OpenCode would load.
     fn check_config_dir(&self) -> Result<(), ManualFallback> {
-        let entries = std::fs::read_dir(self.config_dir.path()).map_err(|_| IsolationUnverified)?;
+        let entries = std::fs::read_dir(self.config_dir.path()).map_err(|_| NotStarted)?;
         for entry in entries {
-            let name = entry.map_err(|_| IsolationUnverified)?.file_name();
+            let name = entry.map_err(|_| NotStarted)?.file_name();
             let name = name.to_string_lossy().to_ascii_lowercase();
             if CONFIG_ENTRIES.contains(&name.as_str()) {
-                return Err(IsolationUnverified);
+                return Err(NotStarted);
             }
         }
         Ok(())
@@ -180,9 +202,9 @@ pub(super) fn review(
     input: &str,
     cancelled: &AtomicBool,
 ) -> Result<String, ManualFallback> {
-    let checkout = super::host::local_canonical(checkout).map_err(|_| IsolationUnverified)?;
+    let checkout = super::host::local_canonical(checkout).map_err(|_| NotStarted)?;
     if !checkout.is_dir() {
-        return Err(IsolationUnverified);
+        return Err(NotStarted);
     }
     let setup = Setup::new(Some(&checkout))?;
     let prompt = match kind {
@@ -232,11 +254,8 @@ fn run(
         return Err(TurnedOffInTool);
     }
     let banner = invoke(&["--version"], b"")?;
-    let supported =
-        version(&banner.stdout).is_some_and(|found| found.0 == OLDEST.0 && found >= OLDEST);
-    if !banner.success || !supported {
-        return Err(UnsupportedVersion);
-    }
+    let found = version(&banner.stdout).filter(|_| banner.success);
+    check_version(found, OLDEST)?;
     budget.check()?;
     // Only the app's own settings may load: its empty folder and its inline
     // settings. Any other layer (a managed or future config source) could add
@@ -249,7 +268,7 @@ fn run(
     only_own_layers(&resolved.stdout, setup.config_dir.path())?;
     redirected(&resolved.stdout, provider(model))?;
     budget.check()?;
-    let session = session_id();
+    let session = Session::start(session_id());
     let args = [
         "run",
         "--format",
@@ -257,7 +276,7 @@ fn run(
         "--standalone",
         "--archived",
         "--session",
-        &session,
+        &session.id,
         "--model",
         model,
         "--agent",
@@ -265,22 +284,22 @@ fn run(
     ];
     let output = invoke(&args, message.as_bytes());
     // Delete the session whatever happened, with its own short deadline so
-    // a cancelled request still cleans up. Only this ID is ever deleted.
+    // a cancelled request still cleans up. Only IDs the app made are ever
+    // deleted: this one, and one an earlier run could not delete.
     let never = AtomicBool::new(false);
     let cleanup = Budget {
         deadline: Instant::now() + CLEANUP_TIMEOUT,
         cancelled: &never,
     };
-    let _ = runner::run(
-        setup.command(
-            cwd,
-            review,
-            &["session", "delete", &session, "--standalone"],
-        ),
-        b"",
-        &cleanup,
-        runner::OUTPUT_LIMIT,
-    );
+    session.delete(|id| {
+        runner::run(
+            setup.command(cwd, review, &["session", "delete", id, "--standalone"]),
+            b"",
+            &cleanup,
+            runner::OUTPUT_LIMIT,
+        )
+        .is_ok_and(|output| output.success)
+    });
     let output = output?;
     budget.check()?;
     parse(&output, checkout)
@@ -305,7 +324,7 @@ pub(super) fn only_own_layers(config: &[u8], own: &Path) -> Result<(), ManualFal
             },
         );
     if foreign {
-        Err(IsolationUnverified)
+        Err(ManagedSettings)
     } else {
         Ok(())
     }
@@ -378,7 +397,7 @@ pub(super) fn parse(output: &CliOutput, checkout: Option<&Path>) -> Result<Strin
             "step_start" => {
                 steps += 1;
                 if steps > review::MAX_TURNS as usize {
-                    return Err(InvalidResponse);
+                    return Err(TurnLimit);
                 }
                 answer.clear();
             }
@@ -480,6 +499,19 @@ fn classify(error: &serde_json::Value) -> ManualFallback {
         || message.contains("balance")
     {
         RateLimited
+    } else if [
+        "unable to connect",
+        "econnrefused",
+        "enotfound",
+        "etimedout",
+        "fetch failed",
+    ]
+    .iter()
+    .any(|words| message.contains(words))
+    {
+        // The runtime's words for a request that got no answer. Not seen live
+        // from OpenCode: without them this stays a provider failure.
+        NetworkFailed
     } else {
         ProviderFailed
     }
@@ -798,7 +830,7 @@ mod tests {
         ] {
             assert_eq!(
                 only_own_layers(foreign.as_bytes(), own),
-                Err(IsolationUnverified),
+                Err(ManagedSettings),
                 "{foreign}"
             );
         }
@@ -824,7 +856,22 @@ mod tests {
             ),
             Err(InvalidCredentials)
         );
+        assert_eq!(
+            parse(
+                &output(&[&error(
+                    "unknown",
+                    "Unable to connect. Is the computer able to access the url?"
+                )]),
+                None
+            ),
+            Err(NetworkFailed)
+        );
         assert_eq!(parse(&output(&[STEP, DONE]), None), Err(InvalidResponse));
+        let endless: Vec<&str> = [STEP, DONE].repeat(review::MAX_TURNS as usize + 1);
+        assert_eq!(
+            parse(&output(&endless), Some(Path::new(r"C:\Work"))),
+            Err(TurnLimit)
+        );
     }
 
     #[test]
@@ -836,6 +883,9 @@ mod tests {
         assert_eq!(review["permission"]["read"]["*"], "allow");
         assert_eq!(review["permission"]["read"]["*.env"], "deny");
         assert_eq!(review["permission"]["read"]["*.env.*"], "deny");
+        for name in ["*.pem", "*id_ed25519*", "*credentials.json", "*.npmrc"] {
+            assert_eq!(review["permission"]["read"][name], "deny", "{name}");
+        }
         // The app's own agent carries the same rules and is the default.
         assert_eq!(review["default_agent"], AGENT);
         assert_eq!(review["agent"][AGENT]["permission"], review["permission"]);

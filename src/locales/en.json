@@ -130,6 +130,8 @@
     "showReview": "Show the review",
     "showHistory": "Show history",
     "showFiles": "Browse repository files",
+    "viewBranchOn": "View this branch on {site}",
+    "viewRepositoryOn": "View the repository on {site}",
     "switchBranch": "Switch or create branch…",
     "createBranch": "Create branch…",
     "renameBranch": "Rename branch…",
@@ -250,7 +252,8 @@
     "unpushedCount": {
       "one": "{n} to push",
       "other": "{n} to push"
-    }
+    },
+    "toPush": "To push"
   },
   "checkouts": {
     "detached": "Detached · {head}",
@@ -319,8 +322,8 @@
     "stateFailed": "Couldn’t change the window state."
   },
   "compare": {
-    "back": "Changes",
-    "title": "Branch comparison",
+    "back": "Review",
+    "title": "Compare with",
     "finding": "Finding branches…",
     "base": "Comparison base",
     "chooseBase": "Choose a base branch",
@@ -539,6 +542,16 @@
       "clipboardFailed": "Couldn’t access the clipboard.",
       "actions": "File actions",
       "actionsFor": "Actions for {name}"
+    },
+    "nested": {
+      "text": {
+        "one": "{n} nested repository is not part of this one: {names}",
+        "other": "{n} nested repositories are not part of this one: {names}"
+      },
+      "more": {
+        "one": "and {n} more",
+        "other": "and {n} more"
+      }
     }
   },
   "history": {
@@ -584,7 +597,61 @@
     "idCopied": "Commit ID copied.",
     "idCopyFailed": "Couldn’t access the clipboard.",
     "showMore": "Show the whole message",
-    "showLess": "Show less"
+    "showLess": "Show less",
+    "search": "Search commits",
+    "searchHint": "Search messages, authors and commit IDs (Ctrl+F)",
+    "searching": "Searching…",
+    "searchFailed": "Could not search the commits.",
+    "matches": {
+      "one": "{n} commit found",
+      "other": "{n} commits found"
+    },
+    "matchesSoFar": {
+      "one": "{n} commit found so far",
+      "other": "{n} commits found so far"
+    },
+    "noMatches": "No commits match.",
+    "searched": {
+      "one": "Searched the newest commit.",
+      "other": "Searched the newest {n} commits."
+    },
+    "keepSearching": "Keep searching",
+    "moreMatches": "Show more",
+    "file": {
+      "entry": "File history",
+      "chip": "History of {name}",
+      "clear": "Show all commits",
+      "none": "No commit has this file yet."
+    },
+    "copyMessage": "Copy message",
+    "messageCopied": "Commit message copied.",
+    "messageCopyFailed": "Couldn’t copy the message.",
+    "viewOn": "View on {site}",
+    "createBranch": "Create branch from here…",
+    "undoLast": "Undo last commit",
+    "revert": "Revert this commit",
+    "why": {
+      "busy": "Another action is running",
+      "noBranch": "On no branch",
+      "operation": "Git is in the middle of something",
+      "merge": "It is a merge",
+      "first": "It is the first commit",
+      "pushed": "Already pushed",
+      "notThere": "Not pushed yet"
+    },
+    "undone": "Undid “{subject}”. Its changes are uncommitted again, and its message is in the commit form.",
+    "undoneOwnText": "Undid “{subject}”. Its changes are uncommitted again. The commit form keeps the text you wrote there.",
+    "reverted": "Reverted “{subject}” with a new commit.",
+    "revertUndone": "The revert commit is gone. The changes it made are now uncommitted.",
+    "revertConflicts": "Reverting “{subject}” stopped at conflicts. Resolve them, then finish the revert.",
+    "revertHeading": "Revert “{subject}”?",
+    "revertWillConflict": "Later commits changed the same lines in these files. If you go on, you have to resolve the conflicts before the revert is finished.",
+    "revertAnyway": "Revert and resolve conflicts",
+    "close": "Close",
+    "moreFiles": {
+      "one": "and {n} more file",
+      "other": "and {n} more files"
+    }
   },
   "files": {
     "tab": "Browse repo",
@@ -720,6 +787,7 @@
     "close": "Close",
     "edit": "Change this note",
     "editLabel": "{text}. Change this note",
+    "lineChanged": "This line has changed since the note.",
     "save": "Save note",
     "restore": "Restore notes"
   },
@@ -763,11 +831,23 @@
     "pushing": "Pushing…",
     "writingPullRequest": "Writing title and description…",
     "openingPullRequest": "Opening pull request…",
+    "readingPullRequest": "Reading the pull request…",
+    "inBrowser": "Pushed. Finish the pull request on GitHub’s page in your browser, because gh can’t open one from an organization’s fork.",
+    "inBrowserCopy": "Pushed. Finish the pull request on GitHub’s page in your browser, because gh can’t open one from an organization’s fork. The description was too long to send along, so copy it from here.",
     "saving": "Saving…",
     "stoppedCommit": "Stopped. Nothing was committed.",
     "failedCommit": "{error} Nothing was committed.",
     "stoppedPublish": "Stopped. Nothing was published.",
     "branchChangedCheck": "The branch changed while the text was written. Check it before opening the pull request.",
+    "check": {
+      "secondLine": "Check where the title ends, then open the pull request.",
+      "longSubject": "{tool} wrote a title of more than 72 characters. Check it, then open the pull request.",
+      "longBody": "{tool} wrote a long description. Check it, then open the pull request.",
+      "extraText": "Some lines don’t look like part of a description. Check them, then open the pull request."
+    },
+    "fillTemplate": "This repository has a pull request template. Fill it in, then open the pull request.",
+    "changedOnGitHub": "The text changed on GitHub since the app last read it. This is the current text.",
+    "changedWhileEditing": "The text changed on GitHub while you were editing. Save again to replace it, or cancel to keep it.",
     "failedPublish": "{error} Nothing was published.",
     "stoppedUnchanged": "Stopped. Your title and description are unchanged.",
     "draftFailed": "{tool} couldn’t write a draft. You can try again.",
@@ -801,6 +881,7 @@
     "toolWritesPullRequest": "{tool} writes the title and description.",
     "youWritePullRequest": "You write the title and description.",
     "openPullRequest": "Open pull request",
+    "openAsDraft": "Open as draft",
     "otherWays": "Other ways to do this",
     "pushHint": "Pushes this branch to its remote",
     "pushCommits": {
@@ -811,6 +892,13 @@
     "prStatus": "PR #{number} · {checks}",
     "prStatusDraft": "PR #{number} (draft) · {checks}",
     "openOnGitHub": "Open on GitHub",
+    "tryAgain": "Try again",
+    "checks": {
+      "passing": "Checks passing",
+      "failing": "Checks failing",
+      "pending": "Checks running",
+      "none": "No checks"
+    },
     "pullRequest": "Pull request",
     "prOpened": "Opened PR #{number} “{title}”.",
     "prUpdated": "Updated PR #{number} “{title}”.",
@@ -828,8 +916,8 @@
     "mainButtonPushes": "The main button pushes the branch and opens a pull request on {base} with gh.",
     "mainButtonOpens": "The main button opens a pull request on {base} with gh.",
     "writesIt": "{tool} writes it",
-    "notice": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient}. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient} ({model}). It’s paid by {billing}.",
+    "notice": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit messages and the names of the changed files for a pull request. Files that usually hold secrets, such as .env, are named without their contents. This goes to {recipient}. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit messages and the names of the changed files for a pull request. Files that usually hold secrets, such as .env, are named without their contents. This goes to {recipient} ({model}). It’s paid by {billing}.",
     "noticeSettings": "Choose another writer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",
@@ -837,6 +925,7 @@
     "publishBody": "The app pushes this branch and saves its upstream in this repository’s local Git config. Future pushes and pulls will use that upstream.",
     "publish": "Publish and set upstream",
     "formHeading": "Open a pull request on {base}",
+    "formHeadingDraft": "Open a draft pull request on {base}",
     "editHeading": "Edit the pull request",
     "formHint": "The app pushes {branch} and opens the pull request with gh.",
     "titleLabel": "Title",
@@ -876,6 +965,19 @@
     "reviewIncomplete": "The commit review is incomplete.",
     "stopUnreached": "Couldn’t reach the writer to stop it. Its answer will be ignored.",
     "generateFailed": "Couldn’t generate a message. Write one below.",
+    "check": {
+      "secondLine": "{tool} left no blank line after the summary. Check where the description starts, then commit.",
+      "longSubject": "{tool} wrote a summary of more than 72 characters. Check it, then commit.",
+      "longBody": "{tool} wrote a long description. Check it, then commit.",
+      "extraText": "Some lines don’t look like part of a commit message. Check them, then commit."
+    },
+    "secretsLeftOut": {
+      "one": "{path} is new and usually holds secrets, so it isn’t selected. Tick it to commit it anyway.",
+      "other": "{n} new files usually hold secrets, such as {path}, so they aren’t selected. Tick them to commit them anyway."
+    },
+    "copyForAgent": "Copy for your agent",
+    "copiedForAgent": "Copied. Paste into your agent’s chat.",
+    "copyFailed": "Couldn’t copy the text.",
     "selectionChanged": "The selected files changed. Check your edited message before committing.",
     "lastCommit": "Last commit",
     "committed": {
@@ -1006,8 +1108,8 @@
     "walkHint": "{who} puts the files in a reading order and says what each one does",
     "canRead": "{tool} can read this checkout during review and reading order.",
     "readsThis": "{tool} reads this",
-    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient}. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient} ({model}). It’s paid by {billing}.",
+    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient}. It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient} ({model}). It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
     "noticeSettings": "Choose another reviewer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",
@@ -1030,7 +1132,7 @@
     "openAiModel": "OpenAI model",
     "use": "Use",
     "reviewer": "Reviewer",
-    "scope": "The writer receives the selected patch or commit subjects. Review may read other files in the checkout, read-only. Each runs only on request. If the chosen route fails, the app stops.",
+    "scope": "The writer receives the selected patch, or the branch’s commit messages and the names of the changed files. Review may read other files in the checkout, read-only. Files that usually hold secrets, such as .env, are left out. Each runs only on request. If the chosen route fails, the app stops.",
     "apiKeys": "API keys",
     "keysKept": "Kept in Windows Credential Manager, never in the app’s files. Subscriptions use the sign-in of the tool itself.",
     "keySaved": "Saved.",
@@ -1473,6 +1575,7 @@
     "createHeading": "Create a branch",
     "startsHere": "Starts at the current commit.",
     "startsAt": "Starts at the newest commit of {branch}.",
+    "startsAtCommit": "Starts at the commit “{subject}”.",
     "willCome": {
       "one": "Your {n} changed file comes along.",
       "other": "Your {n} changed files come along."
@@ -1510,6 +1613,8 @@
     "stopping": "Stopping…",
     "stop": "Stop",
     "stopped": "Stopped.",
+    "reverting": "Reverting…",
+    "undoing": "Undoing…",
     "switching": "Switching…",
     "updatingFiles": "Updating files…",
     "merging": "Merging…",
@@ -1531,6 +1636,54 @@
     "more": "There are more commits than listed here.",
     "confirm": "Remove them from the remote. This app can’t undo it.",
     "replaceNow": "Force push"
+  },
+  "setup": {
+    "optional": "(optional)",
+    "create": {
+      "command": "Create repository…",
+      "heading": "Create a repository",
+      "folder": "Folder",
+      "folderMissing": "Choose a folder first.",
+      "name": "New folder inside it",
+      "inFolder": "The repository will be in",
+      "keepsFiles": "The files in this folder stay as they are and show up as new. The repository will be in",
+      "submit": "Create repository",
+      "busy": "Creating…",
+      "here": "Create a repository here",
+      "hereHelp": "Start tracking this folder with Git.",
+      "noneFound": "There is no repository in {path}.",
+      "insideOther": "{path} is part of the repository {inside}. Add that folder instead."
+    },
+    "publish": {
+      "command": "Publish to GitHub…",
+      "stepHint": "This repository is only on this PC",
+      "heading": "Publish this repository to GitHub",
+      "checking": "Checking your GitHub account…",
+      "checkAgain": "Check again",
+      "account": "For the account {account} on {host}.",
+      "name": "Repository name",
+      "nameMissing": "Enter a name for the repository.",
+      "nameLong": "The name is too long. GitHub allows 100 characters.",
+      "nameCharacters": "Use only letters without accents, digits, dashes, dots and underscores.",
+      "nameReserved": "GitHub does not allow this name. Choose another one.",
+      "visibility": "Who can see it",
+      "private": "Private",
+      "privateHint": "Only you and people you invite",
+      "public": "Public",
+      "publicHint": "Anyone on the internet",
+      "description": "Description",
+      "pushes": "Pushes the branch {branch} with all its commits. Other branches stay on this PC.",
+      "left": {
+        "one": "{n} uncommitted file is not included.",
+        "other": "{n} uncommitted files are not included."
+      },
+      "defaultBranch": "GitHub makes the first pushed branch the default one, so {branch} will be it. Switch to your main branch first if that is not what you want.",
+      "submit": "Publish as private",
+      "submitPublic": "Publish as public",
+      "busy": "Publishing…",
+      "pushAgain": "Push again",
+      "done": "Published to {url}."
+    }
   },
   "working": {
     "open": "Open in editor",
