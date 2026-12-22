@@ -12,8 +12,9 @@
   import { ago } from '../recent-work';
   import { errorText } from '../write-runner.svelte';
   import ActionMenu from './ActionMenu.svelte';
+  import MergeBranchEntry from './MergeBranchEntry.svelte';
 
-  let { checkoutId, status, branches, busy, canOpen, onOpen, notify, close }: {
+  let { checkoutId, status, branches, busy, canOpen, onOpen, onMerge, notify, close }: {
     checkoutId: string;
     status: CheckoutStatus;
     branches: Branches;
@@ -22,6 +23,8 @@
     /** Whether the app can show the checkout that has a branch. */
     canOpen: (checkoutId: string) => boolean;
     onOpen: (checkoutId: string) => void;
+    /** Asks about merging a branch into the one on screen. */
+    onMerge: (name: string) => void;
     notify: Notify;
     close: () => void;
   } = $props();
@@ -175,6 +178,8 @@
         {@const branch = chosen}
         {@const leave = (action: () => void) => { closeRow(); close(); action(); }}
         <button class="menu-item" onclick={() => leave(() => branches.askCreate(checkoutId, { start: branch }))}><span>{t('branch.newFrom')}</span></button>
+        <MergeBranchEntry name={branch.name} current={status.branch} disabled={busy || status.operation !== null}
+          close={() => { closeRow(); close(); }} {onMerge} />
         <button class="menu-item" onclick={() => leave(() => void copyName(branch.name))}><span>{t('branch.copyName')}</span></button>
         <button class="menu-item" disabled={busy || elsewhere(branch)}
           title={wait ?? (elsewhere(branch) ? t('branch.inUse', { path: branch.checkoutPath ?? '' }) : undefined)}

@@ -1,7 +1,5 @@
 <script lang="ts">
-  // "Merge into {current}…" for the menu of one branch in the branch menu's
-  // list. Not mounted yet: BranchMenu has no rows of its own. In App, pass
-  // `onMerge={(name) => void merging.start(id, { kind: 'branch', name }, { confirm: true })}`.
+  // "Merge into {current}…" for the menu of one branch in a list of branches.
   import { t } from 'whisper-i18n/svelte';
 
   let { name, current, disabled = false, close, onMerge }: {

@@ -33,23 +33,23 @@
   } = $props();
 
   const unfinished = $derived(isUnfinished(status) ? operations.get(checkoutId) : undefined);
-  const state = $derived(unfinished?.state);
-  const left = $derived(state ? openFiles(state) : []);
+  const open = $derived(unfinished?.state);
+  const left = $derived(open ? openFiles(open) : []);
   const tool = $derived(agent ? toolNames[agent] : null);
   /** The operations Abort is worded for. */
-  const abortable = $derived(state?.canAbort && state.operation !== 'other' ? state.operation : undefined);
+  const abortable = $derived(open?.canAbort && open.operation !== 'other' ? open.operation : undefined);
 
-  let menu: ReturnType<typeof ActionMenu>;
+  let menu: ReturnType<typeof ActionMenu> | undefined = $state();
   let panel = $state<HTMLElement>();
   let menuPath = $state('');
-  const menuFile = $derived(state?.files.find((file) => file.path === menuPath));
+  const menuFile = $derived(open?.files.find((file) => file.path === menuPath));
   let question = $state<HTMLDialogElement>();
   let refused = $state('');
   let aborting = $state(false);
 
   function choices(file: ConflictFile, at: HTMLElement) {
     menuPath = file.path;
-    menu.show(at);
+    menu?.show(at);
   }
 
   async function settle(file: ConflictFile, side: 'this' | 'other' | 'file') {
@@ -62,9 +62,9 @@
   }
 
   async function copyPrompt() {
-    if (!state) return;
+    if (!open) return;
     try {
-      await navigator.clipboard.writeText(conflictPrompt(about, state));
+      await navigator.clipboard.writeText(conflictPrompt(about, open));
       notify(tool ? t('operation.promptCopied', { tool }) : t('operation.promptCopiedAgent'), { tone: 'success' });
     } catch {
       notify(t('operation.copyFailed'));
@@ -90,16 +90,16 @@
   ]);
 </script>
 
-{#if state}
+{#if open}
   <section class="operation" aria-labelledby="operation-heading" tabindex="-1" bind:this={panel}>
     <header>
       <GitMerge aria-hidden="true" />
       <div>
-        <h2 id="operation-heading">{operationTitle(state)}</h2>
+        <h2 id="operation-heading">{operationTitle(open)}</h2>
         {#if left.length}
           <p class="muted">{t('operation.left', { count: left.length, n: formatNumber(left.length) })}. {t('operation.help')}</p>
-        {:else if state.canContinue}
-          <p class="muted">{state.files.length ? t('operation.readyHelp') : t('operation.noneLeft')}</p>
+        {:else if open.canContinue}
+          <p class="muted">{open.files.length ? t('operation.readyHelp') : t('operation.noneLeft')}</p>
         {/if}
       </div>
       <span class="operation-actions">
@@ -107,19 +107,19 @@
         {#if abortable}<button class="button" disabled={busy} onclick={askAbort}>{t(`operation.abort.${abortable}`)}</button>{/if}
       </span>
     </header>
-    {#if state.note}<p class="operation-note">{state.note}</p>{/if}
+    {#if open.note}<p class="operation-note">{open.note}</p>{/if}
     {#if unfinished?.said}
       <div class="operation-said" role="alert"><CoreMessage message={unfinished.said} /></div>
     {/if}
-    {#if state.files.length}
+    {#if open.files.length}
       <ul class="conflicts" aria-label={t('operation.files')}>
-        {#each state.files as file (file.path)}
+        {#each open.files as file (file.path)}
           {@const slash = file.path.lastIndexOf('/') + 1}
           {@const name = file.path.slice(slash)}
           <li data-open={isOpen(file)}>
             <span class="conflict-file" title={file.path}>
               <span class="conflict-path"><span class="dir">{file.path.slice(0, slash)}</span><b>{name}</b></span>
-              <small>{conflictText(file, state)}</small>
+              <small>{conflictText(file, open)}</small>
             </span>
             <span class={['conflict-state', { done: !isOpen(file) }]}>
               {#if file.markers}{t('operation.markers')}{:else if file.resolved}<Check aria-hidden="true" /> {t('operation.resolved')}
@@ -150,7 +150,7 @@
       {#if menuFile}
         {@const file = menuFile}
         {#each ['this', 'other'] as const as side (side)}
-          <button class="menu-item" onclick={() => { close(); void settle(file, side); }}><span class="wrap">{sideLabel(file, side, state)}</span></button>
+          <button class="menu-item" onclick={() => { close(); void settle(file, side); }}><span class="wrap">{sideLabel(file, side, open)}</span></button>
         {/each}
         {#if needsChoice(file)}
           <button class="menu-item" onclick={() => { close(); void settle(file, 'file'); }}><span>{keepLabel(file)}</span></button>
@@ -165,7 +165,7 @@
 
   <dialog bind:this={question} class="popover step-dialog" aria-labelledby="abort-heading" oncancel={(event) => { if (aborting) event.preventDefault(); }}>
     {#if abortable}
-      {@const branch = (abortable === 'rebase' || abortable === 'bisect' ? state.sourceName : state.targetName) ?? ''}
+      {@const branch = (abortable === 'rebase' || abortable === 'bisect' ? open.sourceName : open.targetName) ?? ''}
       <div class="step-form">
         <h2 id="abort-heading">{t(`operation.abortHeading.${abortable}`)}</h2>
         <p>{abortable === 'bisect' ? t('operation.abortBisect', { branch: branch || t('operation.abortStart') })

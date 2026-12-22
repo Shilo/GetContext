@@ -1695,7 +1695,8 @@
     "updateFirst": "Update this branch from {target} first",
     "prepareOne": "Stage as one commit",
     "openFolder": "Open that folder",
-    "intoUpToDate": "{target} already has everything from {source}."
+    "intoUpToDate": "{target} already has everything from {source}.",
+    "waiting": "The merge isn’t finished. Open this folder to resolve what is left."
   },
   "operation": {
     "title": {
@@ -1722,7 +1723,6 @@
       "one": "{n} file to resolve",
       "other": "{n} files to resolve"
     },
-    "ready": "Every file is resolved.",
     "readyHelp": "Every file is resolved. Review the result, then finish.",
     "help": "Resolve them in your editor, choose a version, or hand them to your agent.",
     "noneLeft": "No conflicts. Review the result, then finish.",
@@ -1790,7 +1790,6 @@
     },
     "aborted": "Aborted. The branch is back where it was.",
     "searchEnded": "The search has ended.",
-    "stopped": "The last step stopped:",
     "changed": "The checkout changed. Refresh and try again."
   }
 }

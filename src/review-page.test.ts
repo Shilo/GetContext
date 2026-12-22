@@ -51,6 +51,11 @@ describe('the one-page review', () => {
     expect(list[0].sub).toBe('2 files · 1 generated');
   });
 
+  it('lists files in conflict first, since nothing can be finished before them', () => {
+    const list = sections(page([{ kind: 'uncommitted', files: [file('a.ts'), file('z.ts', { source: 'conflict' }), file('b.ts')] }]), NOW);
+    expect(list[0].files.map((item) => item.path)).toEqual(['z.ts', 'a.ts', 'b.ts']);
+  });
+
   it('folds a commit once every file in it is reviewed', () => {
     const list = sections(sample(), NOW);
     expect(sectionDone(list[1])).toBe(false);

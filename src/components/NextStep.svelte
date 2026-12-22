@@ -24,7 +24,7 @@
   let {
     checkoutId, repository, folder, status, page, step, gh, assist, aiNotice, commitClient, client,
     drafts, writes, updated, onRefresh, onAnyway, onComplete, onPullRequest, onNotice, notify,
-    approveUpstream, onDiverged, onCreateBranch, onCleanup, operation, folderMenu,
+    approveUpstream, onDiverged, onCreateBranch, onCleanup, operation, folderMenu, mergeMenu,
     last = $bindable(), opened = $bindable(),
   }: {
     checkoutId: string;
@@ -71,6 +71,8 @@
      * Call the argument to close the menu first.
      */
     folderMenu?: Snippet<[() => void]>;
+    /** The same, about the branch: shown wherever its commits are pushed or published, too. */
+    mergeMenu?: Snippet<[() => void]>;
     last?: CommitMemory;
     opened?: PullRequestMemory;
   } = $props();
@@ -109,6 +111,11 @@
   const commitTool = $derived(commitRoute?.tool ?? null);
   const prTool = $derived(prRoute?.tool ?? null);
   const why = $derived(assist?.commitDraft?.blocked ?? assist?.reason ?? '');
+
+  /** Opens the commit form on a message that is already in it. */
+  export function writeMessage() {
+    commitBox.start({ versions: mixedVersions });
+  }
 
   function startRequest(): number {
     request = newRequest();
@@ -509,7 +516,7 @@
 {#snippet pushButton(label: string, hint: string, enable: WhisperKey | undefined)}
   <span class="go">
     <button class="go-main" disabled={Boolean(running)} onclick={pushOnly} title={enable ? t(enable) : hint}><ArrowUp /> {label}</button>
-    {#if enable}<button class="caret" aria-label={t('next.aboutPullRequests')} aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>{/if}
+    {#if enable || mergeMenu}<button class="caret" disabled={Boolean(running)} aria-label={enable ? t('next.aboutPullRequests') : t('next.otherWays')} aria-haspopup="dialog" onclick={showMenu}><ChevronDown /></button>{/if}
   </span>
 {/snippet}
 
@@ -587,19 +594,22 @@
     <div class="pop-content">
       {#if step.kind === 'commit'}
         <button class="menu-item" onclick={() => choose(() => commitBox.start({ choose: true }))}><span>{t('next.chooseFiles')}</span></button>
-        <button class="menu-item" onclick={() => choose(() => commitBox.start({ versions: mixedVersions }))}><span>{t('next.writeMessageMyself')}</span></button>
+        <button class="menu-item" onclick={() => choose(writeMessage)}><span>{t('next.writeMessageMyself')}</span></button>
         <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? t('next.checkVersionsAndPush') : t('next.commitAndPush')}</span></button>
         {@render folderMenu?.(() => menu.close())}
+        {@render mergeMenu?.(() => menu.close())}
         <p class="hint">{mixedVersions ? t('next.versionsDiffer') : commitTool ? t('next.commitToolHint', { tool: commitTool }) : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly())}><span>{status.publish ? t('next.publishOnly') : t('next.pushOnly')}</span></button>
         <button class="menu-item" onclick={() => choose(() => writeYourself())}><span>{t('next.writePullRequestMyself')}</span></button>
+        {@render mergeMenu?.(() => menu.close())}
         <p class="hint">
           {step.push ? t('next.mainButtonPushes', { base: page.base ?? '' }) : t('next.mainButtonOpens', { base: page.base ?? '' })}
           {prTool ? t('next.toolWritesPullRequest', { tool: prTool }) : ''}
         </p>
-      {:else if (step.kind === 'push' || step.kind === 'publish') && step.enable}
-        <p class="hint">{t(step.enable)}</p>
+      {:else if step.kind === 'push' || step.kind === 'publish'}
+        {@render mergeMenu?.(() => menu.close())}
+        {#if step.enable}<p class="hint">{t(step.enable)}</p>{/if}
       {/if}
     </div>
   {/if}
