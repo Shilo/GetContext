@@ -24,11 +24,11 @@ async function openCheckout(page: Page, search: string) {
 test.describe('the next step', () => {
   test('on no branch, says so instead of offering a commit', async ({ page }) => {
     await openFlow(page, { agent: { branch: null, upstream: null, files: edited('src/menu.ts') } });
-    await expect(step(page)).toHaveText('This folder is on no branch, so it can’t commit here');
-    await expect(step(page).getByRole('button')).toHaveCount(0);
+    await expect(step(page)).toContainText('This folder is on no branch, so it can’t commit here');
+    await expect(step(page).getByRole('button')).toHaveText(['Create branch…']);
     await page.evaluate(() => window.flow.change('agent', { files: [] }));
     await page.locator('.refresh-button').click();
-    await expect(step(page)).toHaveText('1 commit is on no branch');
+    await expect(step(page)).toContainText('1 commit is on no branch');
     // gh reads pull requests by branch, and there is none.
     expect((await callsTo(page, 'gh')).filter(([, , branch]) => branch !== null)).toEqual([]);
   });
@@ -188,13 +188,15 @@ test.describe('the header', () => {
     await page.keyboard.press('Enter');
     const menu = page.getByRole('dialog', { name: 'Branch' });
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(menu.getByRole('button')).toHaveText(['Compare branches…', 'Fetch']);
+    await expect(menu.getByRole('button').filter({ hasNotText: '2 h' })).toHaveText([...Array(3).fill(''), 'Compare branches…', 'Fetch']);
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(700);
-    await expect(menu.getByRole('button', { name: 'Compare branches…' })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('textbox')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
     await expect(menu.getByRole('button', { name: 'Fetch' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(menu.getByRole('button', { name: 'Compare branches…' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
@@ -445,7 +447,7 @@ test.describe('menus', () => {
     const menu = page.getByRole('dialog', { name: 'Actions for nav.ts' });
     await block(page).hover();
     await block(page).getByRole('button', { name: 'Actions for nav.ts' }).click();
-    await expect(menu.getByRole('button')).toHaveText(['Copy as prompt']);
+    await expect(menu.getByRole('button')).toHaveText(['Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path']);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await block(page).locator('.file').click({ button: 'right', position: { x: 200, y: 10 } });
