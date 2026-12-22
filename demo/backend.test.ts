@@ -1,11 +1,13 @@
 // Keeps the live demo in step with the app it runs: the website rebuilds the demo from src/ on
 // every publish, and Vite does not type check or run it, so drift would ship a broken demo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { blockedBy, createBranchClient, unmergedIn } from '../src/branch-client';
 import { createClient } from '../src/client';
 import { createCommitClient, groupFiles, selectionOf } from '../src/commit-client';
 import { createAiSettingsClient, createNextStepClient } from '../src/next-step-client';
 import { createNotesClient } from '../src/notes-client';
 import { createReviewClient } from '../src/review-client';
+import { createWorktreeClient } from '../src/worktree-client';
 
 // The shipped app source, as text. Unit tests are not shipped, so they may use hooks and DEV freely.
 const sources = import.meta.glob<string>(['../src/**/*.ts', '../src/**/*.svelte', '!../src/**/*.test.ts'], {
@@ -116,5 +118,58 @@ describe('the live demo', () => {
     const refused = expect(commits.undoLast!(id, before.head!)).rejects.toThrow('can undo only commits you make in it');
     await vi.runAllTimersAsync();
     await refused;
+  });
+
+  const refusal = async (call: Promise<unknown>) => {
+    const caught = call.then(() => 'no error', (error: Error) => error.message);
+    await vi.runAllTimersAsync();
+    return caught;
+  };
+  const changes = async (id: string) => (await answer(createReviewClient().snapshot!(id)))[0];
+
+  it('switches with changes along, unless a file is in the way', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const git = createBranchClient();
+    const id = 'storefront-checkout-redesign';
+    const before = await changes(id);
+    expect(before.files.length).toBeGreaterThan(0);
+    expect(blockedBy(await refusal(git.switchTo(id, before, 'spike/wallet-button')))?.files).toEqual(['src/lib/money.ts']);
+    await answer(git.create(id, before, 'try/again', null, true));
+    expect(await changes(id)).toMatchObject({ branch: 'try/again', head: before.head, files: before.files });
+    const list = await answer(git.branches(id));
+    expect(list.current).toBe('try/again');
+    expect(list.local.find(({ name }) => name === before.branch)).toMatchObject({ checkoutId: null });
+    expect(list.remote.map(({ name }) => name)).toEqual(['sam/gift-cards']);
+  });
+
+  it('asks before it deletes commits that exist nowhere else, and brings the branch back', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const git = createBranchClient();
+    const id = 'storefront-main';
+    const row = async (name: string) => (await answer(git.branches(id))).local.find((branch) => branch.name === name);
+    const merged = (await row('fix/image-sizes'))!;
+    await answer(git.remove(id, merged.name, merged.oid, false));
+    expect(await row('fix/image-sizes')).toBeUndefined();
+    await answer(git.restore(id, merged.name, merged.oid));
+    expect(await row('fix/image-sizes')).toEqual(merged);
+    const spike = (await row('spike/wallet-button'))!;
+    expect(unmergedIn(await refusal(git.remove(id, spike.name, spike.oid, false)))?.commits.map(({ subject }) => subject)).toEqual(['spike: pay with a wallet button']);
+  });
+
+  it('gives back what was discarded and what was set aside', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const files = createWorktreeClient();
+    const id = 'storefront-checkout-redesign';
+    const before = await changes(id);
+    const [first] = before.files;
+    const { undo } = await answer(files.discard(id, before, [{ path: first.path, previousPath: null }]));
+    expect((await changes(id)).files).not.toContainEqual(first);
+    await answer(files.undoDiscard(id, undo!));
+    expect(new Set((await changes(id)).files)).toEqual(new Set(before.files));
+    const { oid } = await answer(files.stash(id, before, 'Later'));
+    expect(await changes(id)).toMatchObject({ files: [], stashCount: 1 });
+    expect(await answer(files.stashes(id))).toMatchObject([{ oid, message: 'Later', branch: before.branch, app: true }]);
+    await answer(files.applyStash(id, before, oid));
+    expect(new Set((await changes(id)).files)).toEqual(new Set(before.files));
   });
 });

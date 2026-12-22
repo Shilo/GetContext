@@ -1371,7 +1371,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   // Commit and push is one click from the menu.
   await area.getByRole('button', { name: 'Commit options', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Other ways to do this' });
-  await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push']);
+  await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push', 'Set changes aside…', 'Discard changes…']);
   await expect(menu.getByRole('button', { name: 'Choose which files to commit…' })).toBeFocused();
   await page.keyboard.press('Enter');
   const commit = page.getByRole('dialog', { name: 'Commit changes' });

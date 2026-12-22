@@ -1,18 +1,20 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
+  import type { Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '../icons';
+  import { ChevronDown, ChevronRight, Ellipsis, File, Folder, GitBranch, Link2 } from '../icons';
   import CodeFile from './CodeFile.svelte';
   import type { ViewerOptions } from '../diff/viewer';
   import { onDisk, onlyOnDisk } from './disk-tree';
   import { navigateRows, childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
   import { bytesOf, textOf, type BinaryResponse, type FileMetadata, type ReviewClient, type ReviewRef, type TreeEntry } from '../review-client';
   import type { FileChange } from '../client';
+  import ActionMenu from './ActionMenu.svelte';
   import { t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import './review-pane.css';
 
-  let { checkoutId, client, revision, files, theme }: {
+  let { checkoutId, client, revision, files, theme, fileActions }: {
     checkoutId: string;
     client: ReviewClient;
     /** Changes when a newer read of the checkout is shown. Open folders and the open file stay. */
@@ -20,7 +22,16 @@
     /** The checkout's uncommitted changes, which make HEAD's tree the files on disk. */
     files: readonly FileChange[];
     theme: ViewerOptions['theme'];
+    /** A file's menu, as `button.menu-item`, for files on disk. Call `close` first. */
+    fileActions?: Snippet<[{ path: string; close: () => void }]>;
   } = $props();
+
+  let fileMenu: ReturnType<typeof ActionMenu>;
+  let menuPath = $state('');
+  function showFileMenu(path: number[], at: HTMLElement | MouseEvent) {
+    menuPath = textOf(path);
+    fileMenu.show(at);
+  }
 
   interface Directory {
     /** Kept while the folder is read again, so nothing blinks. */
@@ -194,6 +205,7 @@
         {:else}
           <button type="button" class="review-pane-row tree-row tree-file" title={name}
             aria-current={selected && pathKey(selected.path) === key ? 'true' : undefined}
+            oncontextmenu={fileActions && disk && entry.kind === 'file' ? (event) => showFileMenu(path, event) : undefined}
             onclick={() => { if (!selected || pathKey(selected.path) !== key) selected = { path, parents, entry }; }}>
             {#if entry.kind === 'symlink'}<Link2 size={15} aria-hidden="true" />
             {:else if entry.kind === 'submodule'}<GitBranch size={15} aria-hidden="true" />
@@ -256,6 +268,10 @@
             {/if}
             {#if !disk && commit}<code title={commit}>{commit.slice(0, 8)}</code>{/if}
             {#if current.entry.kind === 'symlink'}<span>{t('files.symlink')}</span>{/if}
+            {#if fileActions && disk && current.entry.kind === 'file'}
+              <button class="button file-more" title={t('review.file.actions')} aria-label={t('review.file.actionsFor', { name })}
+                aria-haspopup="dialog" onclick={(event) => showFileMenu(current.path, event.currentTarget)}><Ellipsis /></button>
+            {/if}
           </div>
         </header>
         <div class="review-pane-scroll">
@@ -293,6 +309,10 @@
     {/if}
   </section>
 </div>
+
+<ActionMenu bind:this={fileMenu} width={260} label={t('review.file.actionsFor', { name: menuPath.slice(menuPath.lastIndexOf('/') + 1) })}>
+  {#snippet children(close)}{@render fileActions?.({ path: menuPath, close })}{/snippet}
+</ActionMenu>
 
 <style>
   .ref-header {
@@ -367,6 +387,22 @@
   }
   .file-meta {
     margin-inline-start: auto;
+  }
+  /* Out of sight until the header is used. It keeps its room, so nothing moves. */
+  .file-more {
+    align-self: center;
+    min-height: 26px;
+    margin-block: -4px;
+    padding-inline: 6px;
+    opacity: 0;
+  }
+  .review-pane-detail:hover .file-more, .file-more:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .file-more {
+      opacity: 1;
+    }
   }
   .file-image {
     display: block;

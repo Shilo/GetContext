@@ -21,16 +21,19 @@
   // A new pull request shows its own progress beside the files.
   const words: Partial<Record<WriteKind, WhisperKey>> = {
     push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing',
+    switch: 'sync.switching', files: 'sync.updatingFiles', stash: 'sync.updatingFiles',
   };
+  /** Work on this PC ends soon and is never cut short. It is only named when it takes a while. */
+  const local = $derived(running?.kind === 'switch' || running?.kind === 'files' || running?.kind === 'stash');
   const word = $derived(running && words[running.kind]);
 </script>
 
 {#if running && word}
-  <span class="sync-status">
+  <span class={['sync-status', { local }]}>
     <i class="pulse"></i><span role="status">{running.stopping ? t('sync.stopping') : t(word)}</span>
     {#if running.percent !== undefined && !running.stopping}<span class="percent" aria-hidden="true">{formatNumber(running.percent / 100, { style: 'percent' })}</span>{/if}
   </span>
-  <button class="button" disabled={running.stopping} onclick={onStop}>{t('sync.stop')}</button>
+  {#if !local}<button class="button" disabled={running.stopping} onclick={onStop}>{t('sync.stop')}</button>{/if}
 {:else if sync && status && !running}
   <button class="button" title={status.upstream ?? undefined} onclick={() => onSync(sync)}>
     {#if sync === 'pull'}<ArrowDown /> {t('app.pull', { n: formatNumber(status.behind) })}
