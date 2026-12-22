@@ -556,16 +556,20 @@ pub(super) fn gh_failure(output: &Output, doing: &str) -> String {
     }
 }
 
-/// Runs `task` with the user's `gh` in the checkout, naming where `branch` is
-/// pushed. The error is the user's message.
+/// Runs `task` with the user's `gh` in the checkout, naming where its branch
+/// is pushed. The error is the user's message.
 fn with_gh<T>(
     app: &AppHandle,
     checkout_id: &str,
-    branch: Option<&str>,
     task: impl FnOnce(&Gh<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
     let path = find_gh(std::env::var_os("PATH")).ok_or(github::INSTALL)?;
     let (root, hosting) = for_checkout(app, checkout_id, |git, checkout| {
+        let state = git.checkout_state(&checkout.root).map_err(sync_error)?;
+        let branch = state
+            .head
+            .branch()
+            .and_then(|name| std::str::from_utf8(name.strip_prefix(b"refs/heads/")?).ok());
         let hosting = git.hosting(&checkout.root, branch).map_err(sync_error)?;
         Ok((checkout.root.clone(), hosting))
     })?;
@@ -660,7 +664,7 @@ pub async fn create_pull_request(
             body: &body,
             draft,
         };
-        with_gh(&app, &checkout_id, Some(&expected_branch), |gh| {
+        with_gh(&app, &checkout_id, |gh| {
             gh.create(&new, push_branch, super::history::open_browser)
         })
     })
@@ -677,7 +681,7 @@ pub async fn edit_pull_request(
 ) -> Result<PullRequest, String> {
     blocking(move || {
         checked_text(&title, &body)?;
-        with_gh(&app, &checkout_id, None, |gh| {
+        with_gh(&app, &checkout_id, |gh| {
             gh.edit(number, &title, &body).map_err(Trouble::text)
         })
     })
@@ -693,7 +697,7 @@ pub async fn read_pull_request(
     number: u64,
 ) -> Result<PullRequest, String> {
     blocking(move || {
-        with_gh(&app, &checkout_id, None, |gh| {
+        with_gh(&app, &checkout_id, |gh| {
             gh.read(number).map_err(Trouble::text)
         })
     })
@@ -708,7 +712,7 @@ pub async fn open_pull_request(
     number: u64,
 ) -> Result<(), String> {
     blocking(move || {
-        with_gh(&app, &checkout_id, None, |gh| {
+        with_gh(&app, &checkout_id, |gh| {
             gh.open_in_browser(number).map_err(Trouble::text)
         })
     })
