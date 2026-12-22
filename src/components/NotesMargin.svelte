@@ -8,13 +8,15 @@
   import type { Finding } from '../ai-review';
   import { formatNumber, t } from 'whisper-i18n/svelte';
 
-  let { notes, findings = [], compose, draft, stale, onDraft, route, layout, anchor, sending, onAdd, onCancel, onRemove, onSend, prompt, onLit,
+  let { notes, findings = [], compose, replaces, draft, stale, onDraft, route, layout, anchor, sending, onAdd, onCancel, onLeave, onEdit, onRemove, onSend, prompt, onLit,
     onKeep, onDismiss, reviewer = "Claude" }: {
     notes: readonly Note[];
     /** The reviewer's findings still to decide on, each with the line it sits on. */
     findings?: readonly { finding: Finding; target: NoteTarget }[];
     /** The line a note is being written for. */
     compose: NoteTarget | undefined;
+    /** The saved note being changed; its card gives way to the field. */
+    replaces?: { id: number; text: string };
     draft: string;
     stale: boolean;
     onDraft: (value: string) => void;
@@ -26,6 +28,9 @@
     sending: boolean;
     onAdd: (text: string) => Promise<boolean>;
     onCancel: () => void;
+    /** Escape: back to the page. What was typed stays. */
+    onLeave: () => void;
+    onEdit: (note: Note) => void;
     onRemove: (note: Note) => void;
     onSend: (preview?: { text: string; notes: readonly Note[] }) => Promise<void>;
     /** The exact text that will be copied. */
@@ -48,9 +53,9 @@
   let bottom = $state(0);
   let frame = 0;
 
-  const unsaved = $derived(Boolean(compose && draft.trim()));
+  const unsaved = $derived(Boolean(compose && draft.trim() && draft !== replaces?.text));
   const label = $derived(sendLabel(route, notes.length));
-  const composeKey = $derived(compose ? targetKey(compose) : undefined);
+  const composeKey = $derived(compose ? `${targetKey(compose)}\0${replaces?.id ?? ''}` : undefined);
   const lineLabel = (target: NoteTarget) => `${baseName(target.path)}:${target.line}`;
   /** The line as a card's heading shows it, marked when it is a removed line. */
   const shownLine = (target: NoteTarget) => target.side === 'deletions'
@@ -67,11 +72,15 @@
     empty = false;
     // Returning to a draft should not pull focus away from the switcher.
     void tick().then(() => {
-      if (!field || field.value) return;
-      const margin = field.closest('.margin');
-      field.focus({ preventScroll: Boolean(margin && getComputedStyle(margin).position !== 'sticky') });
+      if (field && !field.value) focusField();
     });
   });
+
+  /** Puts the cursor in the note being written. */
+  export function focusField() {
+    const margin = field?.closest('.margin');
+    field?.focus({ preventScroll: Boolean(margin && getComputedStyle(margin).position !== 'sticky') });
+  }
 
   // Cards sit beside their lines, and move when the lines do.
   $effect(() => {
@@ -112,6 +121,10 @@
       return;
     }
     if (saving) return;
+    if (replaces && !unsaved) {
+      onCancel();
+      return;
+    }
     saving = true;
     try { await onAdd(draft); } finally { saving = false; }
   }
@@ -124,7 +137,8 @@
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      onCancel();
+      if (unsaved) onLeave();
+      else onCancel();
     }
   }
 
@@ -152,7 +166,7 @@
     {/if}
   </div>
   <div class="notes" bind:this={box} style={`min-height: ${bottom}px`}>
-    {#each notes as note (note.id)}
+    {#each notes.filter((note) => note.id !== replaces?.id) as note (note.id)}
       {@const at = places.get(String(note.id))}
       <div class={['note', { moved: at?.moved }]} data-card={note.id} style={style(String(note.id))} role="group"
         aria-label={fromClaude(note) ? t('notes.card.fromAi', { line: lineLabel(note) }) : t('notes.card.yours', { line: lineLabel(note) })}
@@ -161,7 +175,7 @@
           <h3>{#if fromClaude(note)}<Sparkles aria-hidden="true" />{t('notes.fromAi')}{/if} <span title={note.path}>{shownLine(note)}</span></h3>
           <button class="button remove-note" title={t('notes.remove')} aria-label={t('notes.removeOn', { line: lineLabel(note) })} onclick={() => onRemove(note)}><Trash2 aria-hidden="true" /></button>
         </div>
-        <p>{note.text}</p>
+        <button class="note-text" title={t('notes.edit')} aria-label={t('notes.editLabel', { text: note.text })} onclick={() => onEdit(note)}>{note.text}</button>
       </div>
     {/each}
     {#each findings as { finding, target }, index (`${finding.path}\0${finding.line}\0${finding.text}`)}
@@ -187,7 +201,7 @@
           oninput={(event) => { empty = false; onDraft(event.currentTarget.value); }}></textarea>
         {#if empty}<p class="warning-text" role="status">{t('notes.empty')}</p>{/if}
         <div class="row">
-          <button class="button small strong" disabled={saving} onclick={add}>{t('notes.add')} <kbd aria-hidden="true">Enter</kbd></button>
+          <button class="button small strong" disabled={saving} onclick={add}>{replaces ? t('notes.save') : t('notes.add')} <kbd aria-hidden="true">Enter</kbd></button>
           <button class="button small plain" disabled={saving} onclick={onCancel}>{t('notes.cancel')}</button>
         </div>
       </div>

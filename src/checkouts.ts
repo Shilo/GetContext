@@ -55,10 +55,6 @@ export function repoPathQualifier(repository: Repository, repositories: readonly
   return suffix === repository.path ? repository.path : suffix.split('/').slice(0, -1).join('/');
 }
 
-export function checkoutPathQualifier(checkout: Checkout, checkouts: readonly Checkout[]): string | undefined {
-  const peers = checkouts.filter((peer) => peer.id !== checkout.id && checkoutLabel(peer) === checkoutLabel(checkout));
-  return peers.length ? distinctSuffix(checkout.path, peers.map((peer) => peer.path), 1) : undefined;
-}
 
 export function distinctSuffix(path: string, alternatives: string[], minimum: number): string {
   const parts = path.split(/[\\/]/).filter(Boolean);

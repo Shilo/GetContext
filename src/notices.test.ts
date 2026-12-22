@@ -1,0 +1,50 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Notices, SUCCESS_MS } from './notices.svelte';
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+const texts = (notices: Notices) => notices.list.map((notice) => notice.text);
+
+describe('notices', () => {
+  it('lets a success go after a while and keeps errors and anything with an action', () => {
+    const notices = new Notices();
+    notices.add({ text: 'Pushed.', tone: 'success' });
+    notices.add({ text: 'Copied.', tone: 'success', action: { label: 'Restore', run: () => {} } });
+    notices.add({ text: 'The remote has changed.' });
+    vi.advanceTimersByTime(SUCCESS_MS - 1);
+    expect(texts(notices)).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(texts(notices)).toEqual(['Copied.', 'The remote has changed.']);
+    notices.dismiss(notices.list[1].id);
+    expect(texts(notices)).toEqual(['Copied.']);
+  });
+
+  it('keeps one message from replacing another, and repeats none', () => {
+    const notices = new Notices();
+    notices.about('a')('Failed.');
+    notices.about('b')('Failed.');
+    notices.about('a')('Failed.');
+    expect(notices.list.map((notice) => notice.checkoutId)).toEqual(['b', 'a']);
+  });
+
+  it('drops only successes when another checkout opens', () => {
+    const notices = new Notices();
+    notices.about('a')('Fetched.', { tone: 'success' });
+    notices.about('a')('Push failed.');
+    notices.leave();
+    expect(texts(notices)).toEqual(['Push failed.']);
+  });
+
+  it('waits while a message is being read', () => {
+    const notices = new Notices();
+    notices.add({ text: 'Fetched.', tone: 'success' });
+    notices.hold(true);
+    notices.add({ text: 'Copied.', tone: 'success' });
+    vi.advanceTimersByTime(SUCCESS_MS * 2);
+    expect(texts(notices)).toHaveLength(2);
+    notices.hold(false);
+    vi.advanceTimersByTime(SUCCESS_MS);
+    expect(texts(notices)).toEqual([]);
+  });
+});

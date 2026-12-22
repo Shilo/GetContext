@@ -44,7 +44,7 @@
 
   // This component is made anew for each folder. A hook can outlive it, so
   // what a commit writes afterwards is addressed to the folder it began in.
-  const origin = untrack(() => ({ id: checkoutId, name: repository, notify }));
+  const origin = untrack(() => ({ id: checkoutId, notify }));
   let gone = false;
 
   let dialog = $state<HTMLDialogElement>();
@@ -365,7 +365,7 @@
       return;
     }
     updateWork(origin.id, { failure: reason });
-    if (gone) origin.notify(t('commit.failedElsewhere', { repository: origin.name }));
+    if (gone) origin.notify(t('commit.failedElsewhere'));
   }
 
   /** A hook changed files: offers its version for review, to commit in one more click. */

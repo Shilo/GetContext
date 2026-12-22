@@ -17,6 +17,9 @@
 .ai-split .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ai-menu .menu-item svg { flex: none; width: 15px; height: 15px; }
 
+.ai-menu .two { display: grid; }
+.ai-menu .two span { color: var(--ink2); }
+
 .note.ai { background: var(--ground); border-color: var(--rule); }
 .note.ai::before { border-color: var(--ink2); }
 .note h3 svg { flex: none; width: 14px; height: 14px; }

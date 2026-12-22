@@ -35,7 +35,7 @@ export interface AiState {
   reviewer?: string;
   findings?: Finding[];
   /** The page the findings were made on, by file: a later read hides a finding on a file that changed. */
-  readOn?: Record<string, string>;
+  readOn?: Record<string, FileVersion>;
   dismissed?: string[];
   /** Claude's reading order while the page follows it. */
   walk?: Step[];
@@ -101,18 +101,27 @@ const findingKey = (finding: Finding) => `${finding.path}\0${finding.line}\0${fi
 /** The side a finding's line counts on: removed files only have old lines. */
 export const findingSide = (deleted: boolean): NoteSide => deleted ? 'deletions' : 'additions';
 
+/** A file's version on the page. An uncommitted file has no blob until it is marked. */
+export interface FileVersion { source: string; status: string; blob: string | null }
+
+/** Marking an uncommitted file only gives its version a name. That is not a change. */
+function sameVersion(read: FileVersion, now: FileVersion): boolean {
+  return read.source === now.source && read.status === now.status
+    && (read.blob === null || now.blob === null || read.blob === now.blob);
+}
+
 /**
  * The findings still to decide on: not dismissed, not already kept as a
  * note, and on a file that is on the page in the version Claude read.
  */
-export function openFindings(state: AiState | undefined, notes: readonly Note[], onPage: ReadonlyMap<string, string>): Finding[] {
+export function openFindings(state: AiState | undefined, notes: readonly Note[], onPage: ReadonlyMap<string, FileVersion>): Finding[] {
   if (!state?.findings) return [];
   const dismissed = new Set(state.dismissed ?? []);
   const kept = new Set(notes.filter((note) => note.from === 'claude').map((note) => `${note.path}\0${note.line}\0${note.text}`));
   return state.findings.filter((finding) => {
     const key = findingKey(finding);
     const version = onPage.get(finding.path);
-    return !dismissed.has(key) && !kept.has(key) && version !== undefined && (state.readOn?.[finding.path] ?? version) === version;
+    return !dismissed.has(key) && !kept.has(key) && version !== undefined && sameVersion(state.readOn?.[finding.path] ?? version, version);
   });
 }
 

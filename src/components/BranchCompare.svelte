@@ -1,49 +1,60 @@
 <script lang="ts">
   import { ArrowLeft, GitCompare } from '@lucide/svelte';
+  import { onMount } from 'svelte';
   import { t } from 'whisper-i18n/svelte';
   import { textOf } from '../review-client';
-  import type { RangeFiles, ReviewChange, ReviewClient } from '../review-client';
+  import type { RangeFiles, ReviewChange, ReviewClient, ReviewRef } from '../review-client';
   import DiffViewer from './DiffViewer.svelte';
   import { errorMessage, pathKey } from './review-pane';
   import './review-pane.css';
 
-  let { checkoutId, head, client, theme, colorblind, onBack }: {
+  let { checkoutId, head, base, client, theme, colorblind, onBack }: {
     checkoutId: string;
     head: string;
+    /** The branch this work started from, compared with first. */
+    base: string | null;
     client: ReviewClient;
     theme: 'light' | 'dark' | 'system';
     colorblind: boolean;
     onBack: () => void;
   } = $props();
 
-  const references = $derived(client.refs(checkoutId));
-  let comparison = $state.raw<Promise<RangeFiles>>();
+  let branches = $state.raw<ReviewRef[]>();
+  let failed = $state('');
+  let choice = $state.raw<ReviewRef>();
+  const comparison = $derived(choice ? client.rangeFiles(checkoutId, head, choice.name) : undefined);
   let selection = $state.raw<{ range: RangeFiles; file: ReviewChange }>();
+  const label = (branch: ReviewRef) => textOf(branch.name).replace(/^refs\/(?:heads|remotes)\//, '');
 
-  function compare(refs: { name: number[] }[], index: string) {
-    const ref = refs[Number(index)];
-    selection = undefined;
-    comparison = index === '' || !ref ? undefined : client.rangeFiles(checkoutId, head, ref.name);
-  }
+  onMount(async () => {
+    try {
+      const { refs } = await client.refs(checkoutId);
+      branches = refs.filter(({ name }) => /^refs\/(?:heads|remotes)\//.test(textOf(name)));
+      choice = base ? branches.find((branch) => label(branch) === base) ?? branches.find((branch) => label(branch).endsWith(`/${base}`)) : undefined;
+    } catch (error) {
+      failed = errorMessage(error, t('compare.branchesFailed'));
+    }
+  });
 </script>
 
 <section class="compare" aria-labelledby="compare-heading">
   <header>
     <button class="button" onclick={onBack}><ArrowLeft /> {t('compare.back')}</button>
     <h1 id="compare-heading">{t('compare.title')}</h1>
-    {#await references}
-      <span class="muted" role="status">{t('compare.finding')}</span>
-    {:then { refs }}
-      {@const branches = refs.filter(({ name }) => /^refs\/(?:heads|remotes)\//.test(textOf(name)))}
-      <select aria-label={t('compare.base')} onchange={(event) => compare(branches, event.currentTarget.value)}>
+    {#if branches}
+      {@const list = branches}
+      <select aria-label={t('compare.base')} value={choice ? String(list.indexOf(choice)) : ''}
+        onchange={(event) => { choice = list[Number(event.currentTarget.value || -1)]; }}>
         <option value="">{t('compare.chooseBase')}</option>
-        {#each branches as branch, index (pathKey(branch.name))}
-          <option value={index}>{textOf(branch.name).replace(/^refs\/(?:heads|remotes)\//, '')}</option>
+        {#each list as branch, index (pathKey(branch.name))}
+          <option value={String(index)}>{label(branch)}</option>
         {/each}
       </select>
-    {:catch error}
-      <p role="status">{errorMessage(error, t('compare.branchesFailed'))}</p>
-    {/await}
+    {:else if failed}
+      <p role="alert">{failed}</p>
+    {:else}
+      <span class="muted" role="status">{t('compare.finding')}</span>
+    {/if}
   </header>
   {#if comparison}
     {#await comparison}
@@ -86,7 +97,7 @@
   .compare { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   header { min-height: 52px; padding: 6px 11px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
   h1 { font-size: 16px; }
-  select { margin-left: auto; background: var(--editor); border: 1px solid var(--line); border-radius: 4px; padding: 5px; }
+  select { margin-left: auto; background: var(--editor); border: 1px solid var(--field); border-radius: 4px; padding: 5px; }
   .comparison-body { display: grid; grid-template-columns: minmax(180px, 28%) minmax(0, 1fr); min-height: 0; flex: 1; }
   nav { overflow: auto; padding: 6px; background: var(--surface); border-right: 1px solid var(--line); }
   nav p { padding: 10px; }

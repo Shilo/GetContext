@@ -194,7 +194,7 @@ Before writing UI code:
 | Shell | **Tauri 2** (2.13 at time of writing) | ~4–10 MB installer, Rust core, binary IPC. On Windows, RAM is about Electron's: lightness comes from architecture |
 | Core | **Thin Rust core**: spawn git, discovery, watchers, SQLite, IPC channels | Solo-scale; logic that can live in TS may |
 | Frontend | **Svelte 5 (runes) + plain Vite + TypeScript**, **no SvelteKit** | 13 KB runtime, fine-grained updates, single window |
-| UI kit | bits-ui primitives + our CSS tokens; Lucide | Accessible, headless |
+| UI kit | Native elements (`<dialog>`, `<button>`) + our CSS tokens; Lucide | Accessible, headless |
 | Lists | @tanstack/svelte-virtual | Everything virtualized |
 | Diff viewer | **Buy**: bake-off between **@pierre/diffs** (Apache-2.0) and **CodeMirror 6 MergeView**; build only if both fail (a 50k-line diff at 60 fps, copying 200 lines, find) | A custom renderer is the biggest schedule risk |
 | Highlighting | Shiki core + JS regex engine in a Web Worker, lazy languages | Quality at ~53 KB gz. **No Monaco** |

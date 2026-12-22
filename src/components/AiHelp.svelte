@@ -39,7 +39,7 @@
   let pending = $state.raw<{ what: Ask; route: RouteInfo }>();
 
   /** The first run names the tool and what it reads, once. */
-  function ask(what: Ask) {
+  export function ask(what: Ask) {
     if (menuOpen) menu.close();
     const route = what === 'review' ? reviewTool : walkTool;
     if (!route) return;

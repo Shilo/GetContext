@@ -257,10 +257,10 @@ test('a commit that fails after switching folders says so, and waits in its fold
   await commitButton(page).click();
   await dialog(page).getByRole('button', { name: 'Hide' }).click();
   await page.locator('.work', { hasText: 'search-filters' }).first().click();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('t3/search-filters');
+  await expect(page.locator('.branch-trigger')).toContainText('t3/search-filters');
   await expect(attempt(page)).toHaveCount(0);
   await page.evaluate(() => window.probe.refuse('The pre-commit hook stopped this commit:\n\nlint'));
-  await expect(page.locator('.notice:not(.clone-notice)')).toContainText('The commit in storefront didn’t go through.');
+  await expect(page.locator('.notice:not(.clone-notice)')).toContainText(/storefront.* — The commit didn’t go through\./);
   await page.locator('.work', { hasText: 'checkout-redesign' }).first().click();
   await expect(attempt(page)).toContainText('lint');
   await attempt(page).getByRole('button', { name: 'Open commit form' }).click();

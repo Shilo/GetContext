@@ -210,6 +210,6 @@
   .ai-key { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .setting-row .ai-text {
     width: 190px; height: auto; padding: 5px 8px; border-radius: 5px;
-    background: var(--surface); border: 1px solid var(--line);
+    background: var(--surface); border: 1px solid var(--field);
   }
 </style>

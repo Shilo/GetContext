@@ -32,8 +32,8 @@ export interface ViewerControls {
   linePosition(line: ViewerLine): number | undefined;
   /** The lines in reading order, without those folded away. */
   lines(): ViewerLine[];
-  /** Selects one line, the keyboard's place in the diff. */
-  select(line: ViewerLine | null): void;
+  /** Selects one line, the keyboard's place in the diff, or every line from `from` to it. */
+  select(line: ViewerLine | null, from?: ViewerLine): void;
   /** Marks the lines with notes again, after the notes changed. */
   refreshMarks(): void;
   setOptions(options: ViewerOptions): void;
@@ -174,9 +174,9 @@ export async function mountViewer(
       const owner = instance();
       return rowLines(fileDiff, options.layout).filter(({ side, line }) => !owner?.isLineInCollapsedContext(line, side));
     },
-    select: (line) => {
-      if (!line) view.clearSelectedLines();
-      else view.setSelectedLines({ id: fileDiff.name, range: { start: line.line, end: line.line, side: line.side } });
+    select: (line, from = line ?? undefined) => {
+      if (!line || !from) view.clearSelectedLines();
+      else view.setSelectedLines({ id: fileDiff.name, range: { start: from.line, side: from.side, end: line.line, endSide: line.side } });
     },
     refreshMarks: () => {
       for (const host of root.querySelectorAll('diffs-container')) if (host.shadowRoot) mark(host.shadowRoot);

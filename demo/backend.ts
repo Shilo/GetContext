@@ -15,7 +15,7 @@ import type { Help } from '../src/ai-review';
 import { bytesOf, textOf } from '../src/review-client';
 import type {
   FileMetadata, HandoffTool, PageFile, PageSection, PatchMetadata, ReviewChange, ReviewClient, ReviewIdentity, ReviewPage,
-  ViewedState,
+  SyncProgress, ViewedState,
 } from '../src/review-client';
 import type { WorkSummary } from '../src/recent-work';
 import type { ShellClient } from '../src/shell-client';
@@ -86,7 +86,9 @@ export function installDemo(params: URLSearchParams) {
       : { path, index: '', worktree: content === null ? 'D' : 'M', kind: 'ordinary' });
     return {
       branch: checkout.checkout.branch, head: checkout.head, upstream: checkout.upstream, ahead: checkout.ahead,
-      behind: checkout.behind, hasRemote: checkout.hasRemote, operation: null, files,
+      behind: checkout.behind, hasRemote: checkout.hasRemote, operation: null, locked: false, upstreamGone: false,
+      publish: checkout.hasRemote && checkout.checkout.branch !== null && checkout.upstream !== `origin/${checkout.checkout.branch}`,
+      stashCount: 0, files,
     };
   }
 
@@ -153,6 +155,7 @@ export function installDemo(params: URLSearchParams) {
   const rowOf = (commit: Commit) => ({
     oid: commit.oid, parents: commit.parents, author_name: commit.author, author_email: commit.email,
     authored_at: commit.at, subject: commit.subject,
+    body: commit.message.split('\n').slice(1).join('\n').trim(),
   });
 
   /** A branch, ref, HEAD or (abbreviated) commit ID, as Git would resolve it here. */
@@ -293,6 +296,21 @@ export function installDemo(params: URLSearchParams) {
     return { path: bytesOf(path), old_path: null, kind: kindOf(before, after), before: side(before), after: side(after) };
   }
 
+  /** A network transfer, in a few steps, until it is stopped. */
+  const transfers = new Map<string, () => void>();
+  async function transfer(checkoutId: string, onProgress: (progress: SyncProgress) => void) {
+    let stopped = false;
+    transfers.set(checkoutId, () => { stopped = true; });
+    onProgress({ stage: 'connecting', percent: null });
+    for (const percent of [20, 60, 100]) {
+      await wait(180, 300);
+      if (stopped) break;
+      onProgress({ stage: 'transferring', percent });
+    }
+    transfers.delete(checkoutId);
+    if (stopped) throw new Error('The sync was stopped. Nothing was changed.');
+  }
+
   const review: Required<ReviewClient> = {
     async history(checkoutId, revision, offset = 0) {
       await wait(120, 260);
@@ -404,11 +422,24 @@ export function installDemo(params: URLSearchParams) {
       return patchOf(checkout, name, treeAt(repository, before).get(name) ?? null, treeAt(repository, after).get(name) ?? null);
     },
     reviewSyncTarget: async (_checkoutId, status) => `${status.head}:${status.upstream}`,
-    async sync(checkoutId, action) {
-      await wait(500, 900);
+    async fetch(checkoutId, onProgress) {
+      find(checkoutId);
+      await transfer(checkoutId, onProgress);
+    },
+    async sync(checkoutId, action, _reviewedTarget, onProgress) {
       const checkout = find(checkoutId);
-      if (action === 'pull_fast_forward') checkout.behind = 0;
-      if (action === 'push') checkout.ahead = 0;
+      await transfer(checkoutId, onProgress);
+      if (action !== 'push') checkout.behind = 0;
+      if (action !== 'pull_fast_forward') checkout.ahead = 0;
+    },
+    async cancelSync(checkoutId) {
+      transfers.get(checkoutId)?.();
+    },
+    // No sample branch has diverged from its remote.
+    async replacedCommits(checkoutId) {
+      await wait(200);
+      const checkout = find(checkoutId);
+      return { upstream: checkout.upstream ?? '', oid: checkout.head, commits: [], more: false };
     },
     // Opening another program needs the desktop app. The Open in menu says so; a note
     // hand-off still copies the prompt, so it reports success like the desktop app.
@@ -659,7 +690,7 @@ export function installDemo(params: URLSearchParams) {
       const number = nextPullRequest++;
       const pullRequest: PullRequest = {
         number, title, body, state: 'OPEN', draft: false, checks: 'Checks running',
-        url: `https://github.com/example/${checkout.repository.name}/pull/${number}`,
+        url: `https://github.com/example/${checkout.repository.name}/pull/${number}`, head,
       };
       checkout.gh = { gh: 'ready', pullRequest };
       return pullRequest;

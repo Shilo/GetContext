@@ -54,6 +54,8 @@
   let pendingFind: { query?: string } | undefined;
   /** The keyboard's line, shown as the selected line. */
   let cursor = $state.raw<ViewerLine | null>(null);
+  /** Where a selection made with Shift and the arrows began. */
+  let anchor: ViewerLine | undefined;
   let cursorText = $state('');
   let viewportElement: HTMLElement | undefined;
 
@@ -129,6 +131,8 @@
       if (abort.signal.aborted) return;
       selection = range;
       copyStatus = '';
+      if (range && anchor && cursor && range.start === anchor.line && range.end === cursor.line) return;
+      anchor = undefined;
       cursor = range && range.start === range.end && (range.endSide ?? range.side) === range.side
         ? { side: range.side ?? 'additions', line: range.start } : null;
     }
@@ -171,9 +175,10 @@
     if (text !== null) void copyLines(text);
   }
 
-  /** Arrow keys move between lines, Enter starts a note on the line, Escape lets go of it. */
+  /** Arrow keys move between lines, with Shift they select them, Enter starts a note on the line, Escape lets go of it. */
   function moveCursor(event: KeyboardEvent): boolean {
-    if (!onLine || !controls || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+    if (!onLine || !controls || event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (event.shiftKey && (!cursor || !event.key.startsWith('Arrow'))) return false;
     if (event.target !== viewportElement) return false;
     if (event.key === 'Escape' && cursor) {
       controls.select(null);
@@ -190,8 +195,9 @@
     const index = cursor ? lines.findIndex((line) => line.side === cursor?.side && line.line === cursor?.line) : -1;
     const next = index < 0 ? lines[event.key === 'ArrowUp' ? lines.length - 1 : 0]
       : lines[Math.max(0, Math.min(lines.length - 1, index + (event.key === 'ArrowUp' ? -1 : 1)))];
-    controls.select(next);
+    anchor = event.shiftKey ? anchor ?? cursor ?? undefined : undefined;
     cursor = next;
+    controls.select(next, anchor);
     const code = compare
       ? (next.side === 'deletions' ? compare.oldText : compare.newText).split('\n')[next.line - 1]
       : lineText(patch, next.side, next.line);

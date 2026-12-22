@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { checkoutLabel, checkoutPathQualifier, choicesFor, repoPathQualifier, searchCheckouts } from './checkouts';
+import { checkoutLabel, choicesFor, repoPathQualifier, searchCheckouts } from './checkouts';
 import type { Checkout, Repository } from './client';
 
 function checkout(path: string, branch: string | null): Checkout {
@@ -19,8 +19,7 @@ describe('checkout picker identity', () => {
   test('distinguishes repositories and detached worktrees with matching labels', () => {
     expect(repoPathQualifier(north, [north, south])).toBe('north');
     expect(checkoutLabel(one)).toBe('Detached · d5e2b935');
-    expect(checkoutPathQualifier(one, north.checkouts)).toBe('blue/worktree');
-    expect(checkoutPathQualifier(two, north.checkouts)).toBe('amber/worktree');
+
   });
 
   test('finds the exact checkout across repo, tool, path and commit', () => {

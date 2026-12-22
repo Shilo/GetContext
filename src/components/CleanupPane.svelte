@@ -470,7 +470,7 @@
   meter::-webkit-meter-bar { height: 8px; border: 0; background: var(--hover); border-radius: 3px; }
   meter::-webkit-meter-optimum-value { background: var(--muted); border-radius: 3px; }
   .filters, .progress-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .filters select, .search { background: var(--surface); border: 1px solid var(--line); padding: 0 12px; border-radius: 6px; color: var(--muted); }
+  .filters select, .search { background: var(--surface); border: 1px solid var(--field); padding: 0 12px; border-radius: 6px; color: var(--muted); }
   .filters select { min-height: 36px; color: var(--label); cursor: pointer; }
   .search { flex: 1 1 240px; min-width: 0; }
   .search:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
