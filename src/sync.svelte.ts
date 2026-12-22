@@ -68,6 +68,7 @@ export class Sync {
   }
 
   async #withTarget(checkoutId: string, kind: 'pull' | 'push', action: 'pull_fast_forward' | 'push') {
+    await this.host.writes.settled(checkoutId);
     const target = this.review(checkoutId);
     if (target) await this.#run(checkoutId, kind, async (progress) => this.host.client.sync(checkoutId, action, await target, progress));
   }

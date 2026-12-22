@@ -10,6 +10,7 @@ use getcontext_core::cleanup::volume;
 use getcontext_core::discovery::{
     self, CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome,
 };
+use getcontext_core::git::turns::reading;
 use getcontext_core::git::write::Operation;
 use getcontext_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, Status, StatusEntry};
 use getcontext_core::repositories::{
@@ -997,7 +998,10 @@ pub fn for_checkout<T>(
 ) -> Result<T, String> {
     let catalog = app.state::<Catalog>();
     let _slot = catalog.foreground_slots.take();
-    with_checkout(app, checkout_id, action)
+    with_checkout(app, checkout_id, |git, checkout| {
+        let _turn = reading(&checkout.common_dir);
+        action(git, checkout)
+    })
 }
 
 /// For a write the user clicked. Finding the checkout takes a read slot, the
@@ -1008,9 +1012,13 @@ pub fn for_checkout_write<T>(
     checkout_id: &str,
     action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
 ) -> Result<T, String> {
-    let (git, checkout) = for_checkout(app, checkout_id, |git, checkout| {
-        Ok((git.clone(), checkout.clone()))
-    })?;
+    let (git, checkout) = {
+        let catalog = app.state::<Catalog>();
+        let _slot = catalog.foreground_slots.take();
+        with_checkout(app, checkout_id, |git, checkout| {
+            Ok((git.clone(), checkout.clone()))
+        })?
+    };
     action(&git, &checkout)
 }
 
@@ -1023,7 +1031,10 @@ pub fn for_background_checkout<T>(
 ) -> Result<T, String> {
     let catalog = app.state::<Catalog>();
     let _slot = catalog.background_slots.take();
-    with_checkout(app, checkout_id, action)
+    with_checkout(app, checkout_id, |git, checkout| {
+        let _turn = reading(&checkout.common_dir);
+        action(git, checkout)
+    })
 }
 
 fn with_checkout<T>(

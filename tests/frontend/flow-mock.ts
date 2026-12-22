@@ -120,12 +120,15 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     let invalidate: (event: Invalidation) => void = () => {};
     let progress: (now: { stage: 'transferring'; percent: number | null }) => void = () => {};
     const waiting = new Map<string, () => void>();
+    /** Every change writes all files again. */
+    let edits = 1;
     const flow: Flow = {
       calls: [], fail: options.fail ?? {}, hold: Object.fromEntries((options.hold ?? []).map((name) => [name, true])), gh: options.gh ?? {}, checkouts, answers: options.answers ?? {},
       stored: [], branches: options.branches ?? [], remotes: options.remotes ?? [], stashes: options.stashes ?? [], repositories: options.empty ? [] : [repository], clipboard: undefined,
       release: (name) => { delete flow.hold[name]; waiting.get(name)?.(); waiting.delete(name); },
       change: (id, status, rest = {}) => {
         checkouts[id] = { ...checkouts[id], ...rest, status: { ...checkouts[id].status, ...status } };
+        edits += 1;
         invalidate({ checkoutIds: [id], rootIds: [] });
       },
       progress: (percent) => progress({ stage: 'transferring', percent }),
@@ -169,6 +172,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const file = (path: string, source: 'base' | 'committed' | 'conflict') => ({
       path: encode(path), oldPath: null, status: 'modified' as const, source, identity: source === 'committed' ? identity(path) : null,
       state: marks[path] ?? ('unseen' as const), generated: false, beforeBaseline: false, reviewedBlob: null,
+      stamp: source === 'committed' ? null : `1@${edits}`,
     });
     window.__IGC_TEST_REVIEW__ = {
       page: async (id) => {

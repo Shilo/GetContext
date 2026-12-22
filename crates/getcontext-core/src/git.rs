@@ -17,6 +17,7 @@ pub mod setup;
 mod status;
 pub mod sync;
 mod text;
+pub mod turns;
 pub mod web;
 pub mod worktree_files;
 pub mod write;

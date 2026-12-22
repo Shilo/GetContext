@@ -137,6 +137,7 @@
   /** Everything that writes to a checkout goes through here. */
   const writes = new WriteRunner({
     refresh,
+    settled: (id) => sessions.settled(id),
     failed: (id, error) => notices.about(id)(error),
     stopped: (id) => notices.about(id)(t('sync.stopped'), { tone: 'success' }),
   });
@@ -951,7 +952,7 @@
     onSettings={showSettings} onCommands={() => palette.show()}>
     {#snippet branchList(menu)}
       {#if targetId}
-        <BranchList checkoutId={targetId} {...menu} {branches} busy={Boolean(running)} {canOpen} onOpen={selectCheckout} notify={notices.about(targetId)}
+        <BranchList checkoutId={targetId} {...menu} {branches} busy={Boolean(running)} {canOpen} onOpen={selectCheckout} onCreate={createBranchHere} notify={notices.about(targetId)}
           onMerge={(name) => { if (targetId) void merging.start(targetId, { kind: 'branch', name }, { confirm: true }); }} />
         {@render mergeEntries(menu.close)}
       {/if}

@@ -104,6 +104,12 @@ test('a commit form opened before the restored files show takes those too', asyn
   await form.getByRole('button', { name: 'Commit 3 files' }).click();
   await expect(form).toBeHidden();
   expect(await callsTo(page, 'commit')).toEqual([['commit', 'agent', 'Finish the menu']]);
+  // Its message goes once an agent commits on top.
+  const last = page.getByRole('region', { name: 'Last commit' });
+  await expect(last).toContainText('Finish the menu');
+  await page.evaluate(() => window.flow.change('agent', { head: 'f'.repeat(40) }));
+  await page.locator('.refresh-button').click();
+  await expect(last).toHaveCount(0);
 });
 
 test('one quiet line for this branch, the rest in a list, read once', async ({ page }) => {

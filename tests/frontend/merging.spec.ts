@@ -88,8 +88,8 @@ const menu = (page: Page) => page.getByRole('dialog', { name: 'Other ways to do 
 const panel = (page: Page) => page.getByRole('region', { name: /^(Merging|Rebasing|Files in conflict|Searching)/ });
 const shown = (page: Page) => page.getByRole('dialog').filter({ visible: true });
 const from = async (page: Page, entry: string) => {
-  await step(page).locator('.caret').click();
-  await menu(page).getByRole('button', { name: entry }).click();
+  await page.locator('.branch-trigger').click();
+  await page.getByRole('dialog', { name: 'Branch', exact: true }).getByRole('button', { name: entry }).click();
 };
 async function command(page: Page, name: string) {
   await page.keyboard.press('Control+k');

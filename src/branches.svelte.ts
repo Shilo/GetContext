@@ -174,6 +174,7 @@ export class Branches {
 
   /** Puts the checkout on another branch. Says what came along, or asks when files are in the way. */
   async #move(checkoutId: string, name: string, done: 'branch.switched' | 'branch.created', task: (seen: Seen) => Promise<void>): Promise<string | undefined> {
+    await this.host.writes.settled(checkoutId);
     const status = this.host.status(checkoutId);
     if (!status) return undefined;
     const seen = seenIn(status);

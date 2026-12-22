@@ -993,7 +993,7 @@ async function run(args) {
       .find((candidate) => /^https?:\/\/tauri\.localhost\//.test(candidate.url())), timeout.launch, 'Packaged Tauri WebView page');
     shown = page;
     page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
-    page.on('pageerror', () => { summary.pageErrors += 1; });
+    page.on('pageerror', (error) => { summary.pageErrors += 1; if (!readOnlyRoot) console.error('Page error:', error.stack ?? error); });
     await expect(page).toHaveTitle('GetContext', { timeout: timeout.launch });
     await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', undefined, { timeout: timeout.launch });
     const cdp = await deadline(page.context().newCDPSession(page), timeout.launch, 'Create the IPC probe CDP session');

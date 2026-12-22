@@ -91,6 +91,8 @@ export interface CommitMemory {
   /** Why the push after it did not happen. */
   pushError?: string;
   dismissed?: boolean;
+  /** The commit the page has shown as the newest one here. */
+  arrived?: string;
 }
 
 /** A path's staged and working versions, as a commit chooses between them. */

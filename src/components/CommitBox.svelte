@@ -102,6 +102,16 @@
     });
   });
   $effect(() => { if (!running) confirmStop = false; });
+  // Once other work is on top, or another branch is open, the message is old news.
+  $effect(() => {
+    const { head } = status;
+    const oid = receipt?.oid;
+    untrack(() => {
+      if (!oid || last?.notice || last?.pushError) return;
+      if (head === oid) { if (last?.arrived !== oid) remember({ arrived: oid }); }
+      else if (last?.arrived === oid && !last.dismissed) remember({ dismissed: true });
+    });
+  });
   // The form can open just before the page shows what a write left behind. "All files" then means the new ones.
   $effect(() => {
     const now = status;

@@ -112,6 +112,21 @@ describe('a checkout on screen', () => {
     expect(reads).toHaveBeenCalledTimes(2);
   });
 
+  it('lets an action wait for what the last write left behind', async () => {
+    let answer = edited('a.ts');
+    const { all } = sessions(async () => [answer, page()]);
+    all.ensure('a');
+    await settle();
+    const now = vi.fn();
+    await all.settled('a');
+    answer = status({ head: 'b' });
+    all.refresh('a');
+    void all.settled('a').then(() => now(all.status('a')?.head));
+    expect(now).not.toHaveBeenCalled();
+    await settle();
+    expect(now.mock.calls).toEqual([['b']]);
+  });
+
   it('gives up on a lock that stays', async () => {
     const { all, reads } = sessions(async () => [{ ...edited('a.ts'), locked: true }, page('a.ts')]);
     all.ensure('a');

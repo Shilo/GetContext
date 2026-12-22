@@ -57,6 +57,8 @@ export async function checkEveryday(page, ipc, fixture, summary) {
     await page.keyboard.press('Control+k');
     await expect(shown).toBeVisible(wait);
     await page.keyboard.type(name);
+    // It shows once the last write is read back.
+    await expect(shown).toContainText(new RegExp(name + "(…|$)"), wait);
     await page.keyboard.press('Enter');
   };
   const fileMenu = async (name, entry) => {
@@ -69,6 +71,7 @@ export async function checkEveryday(page, ipc, fixture, summary) {
     await form.getByLabel('Summary').fill(message, wait);
     await form.getByRole('button', { name: /^Commit \d+ files?$/ }).click(wait);
     await expect.poll(() => run(repo, 'log', '-1', '--format=%s'), wait).toBe(message);
+    await expect(form).toBeHidden(wait);
   };
 
   await expect(page.getByRole('button', { name: 'Add folder', exact: true })).toBeVisible(wait);
@@ -128,6 +131,7 @@ export async function checkEveryday(page, ipc, fixture, summary) {
   await expect(form.getByLabel('Summary')).toHaveValue('Correct the cart', wait);
   await form.getByRole('button', { name: /^Commit \d+ files?$/ }).click(wait);
   await expect.poll(() => at('HEAD'), wait).not.toBe(base);
+  await expect(form).toBeHidden(wait);
   summary.lastCommitUndone = true;
 
   // Merge into main, which no folder has open now. Nothing is pushed.
@@ -205,7 +209,7 @@ export async function checkEveryday(page, ipc, fixture, summary) {
 
   // Push publishes the two local commits to the disposable remote.
   await review.click(wait);
-  await page.getByRole('button', { name: /^Push \d+ commits?$/ }).first().click(wait);
+  await page.getByRole('button', { name: /^Push \d+/ }).first().click(wait);
   await expect.poll(() => run(remote, 'rev-parse', 'main'), wait).toBe(at('HEAD'));
   assert.deepEqual(fs.readdirSync(path.join(repo, '.git')).filter((name) => name.endsWith('.lock')), []);
   assert.equal(run(repo, 'fsck', '--strict', '--no-dangling'), '');

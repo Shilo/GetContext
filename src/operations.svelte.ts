@@ -117,6 +117,7 @@ export class Operations {
   }
 
   async #act<T>(checkoutId: string, task: (seen: Seen) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+    await this.host.writes.settled(checkoutId);
     const status = this.host.status(checkoutId);
     if (!status) return { ok: false, error: t('operation.changed') };
     this.say(checkoutId, null);

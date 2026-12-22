@@ -693,8 +693,6 @@
         <button class="menu-item" onclick={() => choose(() => void commit(true))}><span>{mixedVersions ? t('next.checkVersionsAndPush') : t('next.commitAndPush')}</span></button>
         {#if folderMenu}<hr class="menu-rule" />{/if}
         {@render folderMenu?.(() => menu.close())}
-        {#if mergeMenu}<hr class="menu-rule" />{/if}
-        {@render mergeMenu?.(() => menu.close())}
         <p class="hint">{mixedVersions ? t('next.versionsDiffer') : commitTool ? t('next.commitToolHint', { tool: commitTool }) : why}</p>
       {:else if step.kind === 'pullRequest'}
         <button class="menu-item" onclick={() => choose(() => void pushOnly())}><span>{status.publish ? t('next.publishOnly') : t('next.pushOnly')}</span></button>

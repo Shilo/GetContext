@@ -24,6 +24,7 @@
 
 use super::runner::{Finished, run_local};
 use super::text::shown_output;
+use super::turns::{Writing, writing};
 use super::{Git, GitError, background_command, os_string, run};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -481,6 +482,8 @@ pub struct CheckoutWrite<'a> {
     git: &'a Git,
     state: CheckoutState,
     allowed: Option<Operation>,
+    /// Ends before the guard does.
+    _turn: Writing,
     _guard: RepoWriteGuard,
 }
 
@@ -569,6 +572,7 @@ impl Git {
             git: self,
             state: expected.clone(),
             allowed,
+            _turn: writing(&guard.0),
             _guard: guard,
         };
         write.recheck()?;

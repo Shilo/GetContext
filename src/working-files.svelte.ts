@@ -228,6 +228,7 @@ export class WorkingFiles {
 
   async restore(checkoutId: string, stash: Stash): Promise<void> {
     this.question = undefined;
+    await this.host.writes.settled(checkoutId);
     const status = this.host.status(checkoutId);
     if (!status) return;
     const done = await this.#write(checkoutId, 'stash', async () => {

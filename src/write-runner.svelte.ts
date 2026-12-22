@@ -22,6 +22,8 @@ export type WriteResult<T> = { ok: true; value: T } | { ok: false; error: string
 export interface WriteHost {
   /** Reads the checkout again. Called after every write, also a failed one: it may have got half way. */
   refresh(checkoutId: string): void;
+  /** Resolves once what the last write left behind is on screen. */
+  settled?(checkoutId: string): Promise<void>;
   /** Tells the user, naming the checkout when it is not the one on screen. */
   failed(checkoutId: string, error: string): void;
   /** The user stopped it. That is not a failure. */
@@ -44,6 +46,11 @@ export class WriteRunner {
 
   busy(checkoutId: string | undefined): RunningWrite | undefined {
     return checkoutId === undefined ? undefined : this.#running.get(checkoutId);
+  }
+
+  /** Wait for this before sending the state on screen along with an action. */
+  async settled(checkoutId: string): Promise<void> {
+    await this.host.settled?.(checkoutId);
   }
 
   /** Whether files that change there now are most likely the app's own doing, and not an agent's. */

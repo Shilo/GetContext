@@ -41,6 +41,7 @@ export class CheckoutSessions {
   readonly #reading = new SvelteSet<string>();
   readonly #queued = new Set<string>();
   readonly #applying = new Set<string>();
+  readonly #waiting = new Map<string, (() => void)[]>();
   readonly #deferred = new Set<string>();
   readonly #locks = new Map<string, { tries: number; timer?: ReturnType<typeof setTimeout> }>();
   #disposed = false;
@@ -101,6 +102,15 @@ export class CheckoutSessions {
   refresh(id: string) {
     this.#applying.add(id);
     void this.#load(id);
+  }
+
+  /**
+   * Resolves once the read after a write is on screen, or failed. An action
+   * started in between would send the state from before that write.
+   */
+  settled(id: string): Promise<void> {
+    if (!this.#applying.has(id)) return Promise.resolve();
+    return new Promise((resolve) => { this.#waiting.set(id, [...this.#waiting.get(id) ?? [], resolve]); });
   }
 
   /** The reader asked for the newer read. False when there was none, so the caller refreshes instead. */
@@ -179,6 +189,8 @@ export class CheckoutSessions {
       this.#reading.delete(id);
       this.#queued.delete(id);
       this.#applying.delete(id);
+      this.#waiting.get(id)?.forEach((resolve) => resolve());
+      this.#waiting.delete(id);
     }
   }
 

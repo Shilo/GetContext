@@ -124,13 +124,15 @@ export class Merging {
    * the way, and otherwise asks. `confirm` always asks, with the commits listed.
    */
   async start(checkoutId: string, source: MergeSource, { confirm = false }: { confirm?: boolean } = {}) {
-    const status = this.host.status(checkoutId);
-    if (!status?.branch || this.checking(checkoutId)) return;
+    if (this.checking(checkoutId)) return;
     if (this.host.writes.busy(checkoutId)) {
       this.host.say(checkoutId, t('app.writeBusy'));
       return;
     }
     const turn = ++this.#turn;
+    await this.host.writes.settled(checkoutId);
+    const status = this.host.status(checkoutId);
+    if (!status?.branch || confirm && turn !== this.#turn || this.checking(checkoutId)) return;
     const ask: MergeAsk = { checkoutId, branch: status.branch, source, chosen: confirm, status };
     if (confirm) this.ask = ask;
     else this.#checking.set(checkoutId, true);
@@ -196,9 +198,10 @@ export class Merging {
 
   /** Shows what merging the checkout's branch into `target` would do. */
   async openInto(checkoutId: string, target: string, error?: string) {
-    const status = this.host.status(checkoutId);
-    if (!status?.branch) return;
     const turn = ++this.#turn;
+    await this.host.writes.settled(checkoutId);
+    const status = this.host.status(checkoutId);
+    if (!status?.branch || turn !== this.#turn) return;
     const ask: MergeIntoAsk = { checkoutId, branch: status.branch, target, status, error };
     this.into = ask;
     try {

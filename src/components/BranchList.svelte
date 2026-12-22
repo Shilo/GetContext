@@ -14,7 +14,7 @@
   import ActionMenu from './ActionMenu.svelte';
   import MergeBranchEntry from './MergeBranchEntry.svelte';
 
-  let { checkoutId, status, branches, busy, canOpen, onOpen, onMerge, notify, close }: {
+  let { checkoutId, status, branches, busy, canOpen, onOpen, onMerge, onCreate, notify, close }: {
     checkoutId: string;
     status: CheckoutStatus;
     branches: Branches;
@@ -25,6 +25,8 @@
     onOpen: (checkoutId: string) => void;
     /** Asks about merging a branch into the one on screen. */
     onMerge: (name: string) => void;
+    /** Asks for the name of a new branch. */
+    onCreate: () => void;
     notify: Notify;
     close: () => void;
   } = $props();
@@ -178,6 +180,10 @@
   </div>
 </div>
 <hr class="menu-rule" />
+<!-- With something typed, the list itself offers the branch by that name. -->
+{#if !query.trim()}
+  <button class="menu-item" disabled={busy} title={wait ?? t('branch.createHint')} onclick={() => { close(); onCreate(); }}><span>{t('commands.createBranch')}</span></button>
+{/if}
 
 <!-- Its keys are its own: the menu around it would move twice. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->

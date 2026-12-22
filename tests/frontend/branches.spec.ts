@@ -66,6 +66,19 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(menu(page)).toBeHidden();
 });
 
+test('the entry under the list asks for a name, and goes once one is typed', async ({ page }) => {
+  await openMenu(page);
+  const entry = menu(page).getByRole('button', { name: 'Create branch…', exact: true });
+  await field(page).fill('cart');
+  await expect(entry).toHaveCount(0);
+  await field(page).fill('');
+  await entry.click();
+  const form = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Create branch', exact: true }) });
+  await form.getByRole('textbox').fill('fix/cart');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.branch-trigger')).toContainText('fix/cart');
+});
+
 test('takes an Enter that comes before the branches are read', async ({ page }) => {
   await openMenu(page, { hold: ['branches'] });
   await field(page).fill('fix the cart');
