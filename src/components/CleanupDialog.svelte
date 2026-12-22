@@ -293,6 +293,6 @@
     .layout { overflow-y: auto; }
     .scroll { flex-shrink: 0; }
   }
-  .button.primary.danger { background: light-dark(oklch(48% .17 25), oklch(51% .17 25)); }
+  .button.primary.danger { background: light-dark(oklch(48% .17 25), oklch(51% .17 25)); color: white; }
   .button.primary.danger:hover { background: oklch(43% .16 25); }
 </style>

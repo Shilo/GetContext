@@ -319,8 +319,8 @@
     "stateFailed": "Couldn’t change the window state."
   },
   "compare": {
-    "back": "Changes",
-    "title": "Branch comparison",
+    "back": "Review",
+    "title": "Compare with",
     "finding": "Finding branches…",
     "base": "Comparison base",
     "chooseBase": "Choose a base branch",

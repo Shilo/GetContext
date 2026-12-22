@@ -3,7 +3,7 @@
    Colours follow docs/design/redesign/ui/app.css (.go, .status, .pulse). */
 .shell {
   --go: var(--accent);
-  --on-go: light-dark(#ffffff, #19152b);
+  --on-go: var(--on-accent);
 }
 
 .next-step { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-family: var(--ui); }

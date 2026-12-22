@@ -38,7 +38,7 @@
   import '../ai-review.css';
 
   let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
-    banner, fileActions, notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
+    banner, blankActions, fileActions, notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
     places: Map<string, ReadingPlace>;
     /** The note being written in each checkout, by checkout ID. */
@@ -65,6 +65,8 @@
      * It brings its own box and disappears by rendering nothing.
      */
     banner?: Snippet;
+    /** What to do from a page with nothing on it. */
+    blankActions?: Snippet;
     /**
      * More entries for a file's menu (the ⋯ in its header, or a right-click on
      * it), as `button.menu-item`. `item.file` says where the change is and
@@ -731,6 +733,7 @@
             <h2>{t('review.empty.title')}</h2>
             <p>{t('review.empty.text')}</p>
           {/if}
+          {#if !hasNotes}{@render blankActions?.()}{/if}
         </div>
       {/if}
       {#snippet fileBlock(item: Entry)}
