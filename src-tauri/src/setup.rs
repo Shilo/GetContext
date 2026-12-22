@@ -371,8 +371,8 @@ mod tests {
 
     impl Fixture {
         fn new(name: &str) -> Self {
-            let temp =
-                std::env::temp_dir().join(format!("igc-publish-{name}-{}", std::process::id()));
+            let temp = std::env::temp_dir()
+                .join(format!("getcontext-publish-{name}-{}", std::process::id()));
             let root = temp.join("My project");
             fs::create_dir_all(&root).unwrap();
             let git = Git::detect().unwrap();

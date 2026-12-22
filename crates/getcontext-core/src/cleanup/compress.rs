@@ -869,7 +869,7 @@ mod windows {
         impl Fixture {
             fn new() -> Self {
                 let temp = tempfile::Builder::new()
-                    .prefix("igc-ntfs-")
+                    .prefix("getcontext-ntfs-")
                     .tempdir()
                     .unwrap();
                 let root = temp.path().join("linked");

@@ -83,7 +83,7 @@ fn lifecycle(root: &Path, path: &Path, reference: &str) -> Result<()> {
         ));
     }
     if lower.split('\\').any(|part| {
-        part.starts_with(".igc-")
+        part.starts_with(".getcontext-")
             || matches!(
                 part,
                 ".claude"

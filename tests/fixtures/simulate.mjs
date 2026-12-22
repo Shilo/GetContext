@@ -99,17 +99,17 @@ async function openFile() {
   const script = `
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $handle = [System.IO.File]::Open($env:IGC_FIXTURE_HELD_FILE, 'Open', 'Read', 'Read')
+    $handle = [System.IO.File]::Open($env:GETCONTEXT_FIXTURE_HELD_FILE, 'Open', 'Read', 'Read')
     try {
       [Console]::WriteLine('READY')
-      Start-Sleep -Milliseconds ([int]$env:IGC_FIXTURE_HOLD_MS)
+      Start-Sleep -Milliseconds ([int]$env:GETCONTEXT_FIXTURE_HOLD_MS)
     } finally {
       $handle.Dispose()
     }`;
   const child = spawn('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
   ], {
-    env: { ...process.env, IGC_FIXTURE_HELD_FILE: filename, IGC_FIXTURE_HOLD_MS: String(ms) },
+    env: { ...process.env, GETCONTEXT_FIXTURE_HELD_FILE: filename, GETCONTEXT_FIXTURE_HOLD_MS: String(ms) },
     stdio: ['ignore', 'pipe', 'inherit'],
     windowsHide: true,
   });

@@ -131,7 +131,7 @@ pub fn open_window(app: &App) -> tauri::Result<()> {
 
 fn keeps_page() -> bool {
     if cfg!(any(debug_assertions, feature = "fixture-profile")) {
-        return std::env::var_os("IGC_TEST_KEEP_PAGE").is_some();
+        return std::env::var_os("GETCONTEXT_TEST_KEEP_PAGE").is_some();
     }
     true
 }
@@ -202,7 +202,7 @@ mod tests {
     impl Folder {
         fn new(name: &str) -> Self {
             let folder = std::env::temp_dir().join(format!(
-                "igc-startup-{name}-{}-{}",
+                "getcontext-startup-{name}-{}-{}",
                 std::process::id(),
                 diagnostics::stamp()
             ));

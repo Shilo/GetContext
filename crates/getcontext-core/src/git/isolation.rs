@@ -320,8 +320,8 @@ mod windows {
             let mut command = Command::new(env::current_exe().unwrap());
             command
                 .args(["--exact", "git::isolation::windows::tests::fixture"])
-                .env("IGC_ISOLATION_FIXTURE", action)
-                .env("IGC_ISOLATION_MARKER", marker);
+                .env("GETCONTEXT_ISOLATION_FIXTURE", action)
+                .env("GETCONTEXT_ISOLATION_MARKER", marker);
             command
         }
 
@@ -491,10 +491,10 @@ mod windows {
 
         #[test]
         fn fixture() {
-            let Ok(action) = env::var("IGC_ISOLATION_FIXTURE") else {
+            let Ok(action) = env::var("GETCONTEXT_ISOLATION_FIXTURE") else {
                 return;
             };
-            let marker = env::var_os("IGC_ISOLATION_MARKER").unwrap();
+            let marker = env::var_os("GETCONTEXT_ISOLATION_MARKER").unwrap();
             let marker = Path::new(&marker);
             match action.as_str() {
                 "console" | "helper-console" => {

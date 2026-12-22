@@ -155,7 +155,7 @@ pub(super) fn generate(
     paths.check_policy()?;
     // The CLI writes its own scratch files under TEMP (a file-watch probe
     // since 2.1.34x), so TEMP is a sibling and the working folder stays empty.
-    let sandbox = Sandbox::new(Some(&checkout), "igc-ai-claude-")?;
+    let sandbox = Sandbox::new(Some(&checkout), "getcontext-ai-claude-")?;
     let mut invoke = |args: &[&str], input: &[u8]| {
         paths.check_policy()?;
         sandbox.check_empty()?;
@@ -192,7 +192,7 @@ pub(super) fn review(
     let launcher = find(places(&Installs::discover()?), Some(&checkout))?;
     let _verified_file = verify_executable(&launcher, digest, &budget)?;
     paths.check_policy()?;
-    let sandbox = Sandbox::new(Some(&checkout), "igc-ai-review-")?;
+    let sandbox = Sandbox::new(Some(&checkout), "getcontext-ai-review-")?;
     let folder = checkout.to_string_lossy().into_owned();
     let mut invoke = |args: &[&str], input: &[u8]| {
         paths.check_policy()?;

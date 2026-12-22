@@ -147,7 +147,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     };
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { flow.clipboard = text; } } });
 
-    window.__IGC_TEST_TRANSPORT__ = {
+    window.__GETCONTEXT_TEST_TRANSPORT__ = {
       getRoots: async () => options.empty ? [] : [{ id: 1, path: 'C:\\Projects' }],
       chooseFolder: async () => options.folder ?? null,
       cloneRepository: () => new Promise(() => {}),
@@ -175,7 +175,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       state: marks[path] ?? ('unseen' as const), generated: false, beforeBaseline: false, reviewedBlob: null,
       stamp: source === 'committed' ? null : `1@${edits}`,
     });
-    window.__IGC_TEST_REVIEW__ = {
+    window.__GETCONTEXT_TEST_REVIEW__ = {
       page: async (id) => {
         const { status, base, commits } = checkouts[id];
         const sections = [
@@ -238,7 +238,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     };
 
     let nextNote = 1;
-    window.__IGC_TEST_NOTES__ = {
+    window.__GETCONTEXT_TEST_NOTES__ = {
       list: async (id) => flow.stored.filter((row) => row.checkoutId === id).map(({ checkoutId: _, ...note }) => note),
       add: async (checkoutId, target, text, from) => {
         await act('addNote', text);
@@ -260,7 +260,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       name, oid, subject: `Work on ${name}`, committedAt: now - 7200, upstream: null, upstreamGone: false,
       ahead: 0, behind: 0, checkoutId: null, checkoutPath: null, main: false,
     });
-    window.__IGC_TEST_BRANCHES__ = {
+    window.__GETCONTEXT_TEST_BRANCHES__ = {
       branches: async (id) => {
         await act('branches', id);
         const taken = repository.checkouts.flatMap((item) => {
@@ -291,7 +291,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const discarded = new Map<string, CheckoutStatus['files']>();
     const dropped = new Map<string, Stash>();
     const counted = (id: string, files: CheckoutStatus['files']) => flow.change(id, { files, stashCount: flow.stashes.length });
-    window.__IGC_TEST_WORKTREE__ = {
+    window.__GETCONTEXT_TEST_WORKTREE__ = {
       discard: async (id, _seen, chosen) => {
         await act('discard', id, chosen.map(({ path }) => path));
         const gone = (path: string) => chosen.some((item) => item.path === path);
@@ -342,7 +342,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     };
 
     let prepared: string[] = [];
-    window.__IGC_TEST_COMMIT__ = {
+    window.__GETCONTEXT_TEST_COMMIT__ = {
       prepare: async (id, chosen) => {
         await act('prepare', id);
         prepared = chosen.map((item) => item.file.path);
@@ -370,7 +370,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       blocked: options.assist ? null : 'Claude Code isn’t installed where the app looks for it.' };
     const pullRequest = (title: string, body: string): PullRequest =>
       ({ number: 42, title, body, url: 'https://github.com/fixture/web/pull/42', state: 'OPEN', draft: false, checkState: 'pending' });
-    window.__IGC_TEST_NEXT__ = {
+    window.__GETCONTEXT_TEST_NEXT__ = {
       assist: async () => ({ commitDraft: route, pullRequestDraft: route, reviewFindings: route, readingOrder: route, reason: null }),
       draftCommit: async () => { await act('draftCommit'); return flow.answers.draftCommit as Draft | undefined ?? { text: 'Improve the menu', fallback: null }; },
       draftPullRequest: async () => { await act('draftPullRequest'); return flow.answers.draftPullRequest as Draft | undefined ?? { text: 'Calmer navigation\n\nLess noise.', fallback: null }; },
@@ -397,7 +397,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       editPullRequest: async (_id, number, title, body) => { await act('editPullRequest', number, title, body); return pullRequest(title, body); },
       openPullRequest: async (id, number) => { await act('openPullRequest', id, number); },
     };
-    window.__IGC_TEST_AI__ = {
+    window.__GETCONTEXT_TEST_AI__ = {
       run: async (_id, ask) => {
         await act('review', ask);
         return { outcome: { kind: 'findings' as const, findings: [{ path: 'src/nav.ts', line: 3, text: 'This drops the old fallback.' }] }, fallback: null };

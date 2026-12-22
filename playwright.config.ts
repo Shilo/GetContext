@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-// The app's port, unless another dev server has it: IGC_TEST_PORT=1430 npm run test:e2e
-const port = process.env.IGC_TEST_PORT ?? '1420';
+// The app's port, unless another dev server has it: GETCONTEXT_TEST_PORT=1430 npm run test:e2e
+const port = process.env.GETCONTEXT_TEST_PORT ?? '1420';
 const url = `http://localhost:${port}`;
 
 export default defineConfig({

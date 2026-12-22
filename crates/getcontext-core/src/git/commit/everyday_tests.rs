@@ -218,7 +218,7 @@ fn every_file_that_cannot_be_committed_is_named_at_once() {
     f.git(&["config", "core.autocrlf", "true"]);
     f.git(&["config", "core.safecrlf", "true"]);
     fs::write(f.path.join(".gitattributes"), "*.art filter=broken\n").unwrap();
-    f.git(&["config", "filter.broken.clean", "igc-missing-tool"]);
+    f.git(&["config", "filter.broken.clean", "getcontext-missing-tool"]);
     f.git(&["config", "filter.broken.required", "true"]);
     f.write("lf.txt", b"unix\n");
     f.write("one.art", b"art\r\n");

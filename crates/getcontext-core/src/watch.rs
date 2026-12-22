@@ -334,7 +334,7 @@ impl WatchService {
             let stopping = stopping.clone();
             let checking = checking.clone();
             thread::Builder::new()
-                .name("igc-watch".into())
+                .name("getcontext-watch".into())
                 .spawn(move || {
                     let mut worker = Worker {
                         ingress,

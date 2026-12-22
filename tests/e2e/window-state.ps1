@@ -15,7 +15,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-public static class IGCWindowState {
+public static class GetContextWindowState {
     [StructLayout(LayoutKind.Sequential)]
     public struct Point { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)]
@@ -58,31 +58,31 @@ public static class IGCWindowState {
 }
 '@
 
-$handle = [IGCWindowState]::FindAppWindow($AppProcessId)
+$handle = [GetContextWindowState]::FindAppWindow($AppProcessId)
 if ($handle -eq [IntPtr]::Zero) {
     throw 'Could not find a unique Tauri window for the acceptance app.'
 }
 if ($Action -eq 'Restore') {
-    if (-not [IGCWindowState]::Restore($handle)) {
+    if (-not [GetContextWindowState]::Restore($handle)) {
         throw 'Could not restore the acceptance window.'
     }
 } elseif ($Action -in 'Narrow', 'ResetSize') {
-    $scale = [IGCWindowState]::GetDpiForWindow($handle) / 96.0
+    $scale = [GetContextWindowState]::GetDpiForWindow($handle) / 96.0
     $width, $height = if ($Action -eq 'Narrow') { 520, 720 } else { 1200, 800 }
-    if (-not [IGCWindowState]::SetWindowPos($handle, [IntPtr]::Zero, 0, 0, [int]($width * $scale), [int]($height * $scale), 0x16)) {
+    if (-not [GetContextWindowState]::SetWindowPos($handle, [IntPtr]::Zero, 0, 0, [int]($width * $scale), [int]($height * $scale), 0x16)) {
         throw 'Could not resize the acceptance window.'
     }
 }
 
-$bounds = New-Object IGCWindowState+Rect
-$clientOrigin = New-Object IGCWindowState+Point
-if (-not [IGCWindowState]::GetWindowRect($handle, [ref]$bounds) -or
-    -not [IGCWindowState]::ClientToScreen($handle, [ref]$clientOrigin)) {
+$bounds = New-Object GetContextWindowState+Rect
+$clientOrigin = New-Object GetContextWindowState+Point
+if (-not [GetContextWindowState]::GetWindowRect($handle, [ref]$bounds) -or
+    -not [GetContextWindowState]::ClientToScreen($handle, [ref]$clientOrigin)) {
     throw 'Could not measure the acceptance window.'
 }
 
 @{
-    minimized = [IGCWindowState]::IsIconic($handle)
-    maximized = [IGCWindowState]::IsZoomed($handle)
+    minimized = [GetContextWindowState]::IsIconic($handle)
+    maximized = [GetContextWindowState]::IsZoomed($handle)
     topInset = $clientOrigin.Y - $bounds.Top
 } | ConvertTo-Json -Compress

@@ -109,11 +109,11 @@ export interface IntegrateClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_INTEGRATE__?: IntegrateClient; }
+  interface Window { __GETCONTEXT_TEST_INTEGRATE__?: IntegrateClient; }
 }
 
 export function createIntegrateClient(): IntegrateClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_INTEGRATE__) return window.__IGC_TEST_INTEGRATE__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_INTEGRATE__) return window.__GETCONTEXT_TEST_INTEGRATE__;
   return {
     mergePreview: (checkoutId, seen, source) => invoke('merge_preview', { checkoutId, seen, source }),
     merge: (checkoutId, seen, sourceOid, sourceName, mode) => invoke('merge', { checkoutId, seen, sourceOid, sourceName, mode }),

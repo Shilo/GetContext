@@ -178,7 +178,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     let finishClone: (outcome: CloneResult) => void;
     let finishDownload: () => void;
     const scan = new Promise<void>((resolve) => { finishScan = resolve; });
-    window.__IGC_TEST_TRANSPORT__ = {
+    window.__GETCONTEXT_TEST_TRANSPORT__ = {
       getRoots: async () => roots,
       chooseFolder: async () => root.path,
       cloneRepository: (remote, parent, name, onFinishing) => {
@@ -227,7 +227,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     let clipboard: string | undefined;
     if (options.notes) {
       let next = 1;
-      window.__IGC_TEST_NOTES__ = {
+      window.__GETCONTEXT_TEST_NOTES__ = {
         list: async (checkoutId) => stored.filter((row) => row.checkoutId === checkoutId).map(({ checkoutId: _, ...note }) => note),
         add: async (checkoutId, target, text, from) => {
           const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim(), ...from ? { from } : {} };
@@ -251,7 +251,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     const aiCalls: MockControls['aiCalls'] = [];
     let stopAi = () => {};
     if (options.ai) {
-      window.__IGC_TEST_AI__ = {
+      window.__GETCONTEXT_TEST_AI__ = {
         run: (checkoutId, ask, input, paths) => {
           aiCalls.push({ checkoutId, ask, input, paths });
           if (options.aiHold) return new Promise((resolve) => { stopAi = () => resolve({ outcome: null, fallback: 'Stopped. Nothing was changed.' }); });
@@ -271,7 +271,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     const routeOf = (tool: string | undefined) => tool ? {
       key: 'claude-subscription', tool, recipient: 'Anthropic', billing: 'your Claude subscription', model: null, blocked: null,
     } : null;
-    window.__IGC_TEST_AI_SETTINGS__ = {
+    window.__GETCONTEXT_TEST_AI_SETTINGS__ = {
       options: async () => ({
         drafts: [routeOf('Claude Code')!, { ...routeOf('Codex')!, key: 'codex-chatgpt', recipient: 'OpenAI', billing: 'your ChatGPT plan' }],
         review: [routeOf('Claude Code')!],
@@ -309,7 +309,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       const toReview = sections.reduce((total, section) => total + section.files.filter((file) => !file.generated && file.state !== 'seen').length, 0);
       return { head: oid, base: 'main', before: base, sections, toReview, truncated: false };
     };
-    window.__IGC_TEST_REVIEW__ = {
+    window.__GETCONTEXT_TEST_REVIEW__ = {
       history: async () => ({ tip: oid, commits: Array.from({ length: options.browse ? 100 : 1 }, (_, i) => ({
         oid: i ? i.toString(16).padStart(8, '0').padEnd(40, '0') : oid, parents: [], author_name: 'Fixture', author_email: '', authored_at: Math.floor(Date.now() / 1000) - (i + 1) * 3600,
         subject: i ? 'Earlier change ' + i : 'Build navigation',
@@ -392,7 +392,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     // Committing moves the chosen files into a commit at a new HEAD; Undo moves them back.
     let receipt: CommitReceipt | undefined;
     const prepared = new Map<number, string[]>();
-    window.__IGC_TEST_COMMIT__ ??= {
+    window.__GETCONTEXT_TEST_COMMIT__ ??= {
       prepare: async (_id, chosen) => {
         const id = prepared.size + 1;
         prepared.set(id, chosen.map(item => item.file.path));
@@ -433,7 +433,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     };
     const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checkState: 'pending' });
     let releaseDraft = () => {};
-    window.__IGC_TEST_NEXT__ = {
+    window.__GETCONTEXT_TEST_NEXT__ = {
       assist: async () => {
         const off = window.mock.preferences.aiDrafts === 'off';
         // Without a tool, the default route is shown blocked, as the backend does.
@@ -782,7 +782,7 @@ test('palette clone lets review switch, reports incomplete files, and deduplicat
   await name.press('Enter');
   await page.evaluate(() => window.mock.finishClone({
     kind: 'failed', problem: 'connection', path: 'C:\\Projects\\review copy',
-    remaining: 'C:\\Projects\\.igc-clone-fixture', downloaded: false,
+    remaining: 'C:\\Projects\\.getcontext-clone-fixture', downloaded: false,
   }));
   await expect(page.getByText(/An incomplete clone may remain at/)).toBeVisible();
   await page.getByRole('button', { name: 'Edit and retry' }).click();
@@ -1325,7 +1325,7 @@ test('a draft that arrives after switching folders commits nowhere', async ({ pa
 test('Settings › AI saves the writer and keeps a key out of the page and the settings', async ({ page }) => {
   await mockTransport(page, true, {}, { assist: 'Claude Code' });
   await page.evaluate(() => {
-    const settings = window.__IGC_TEST_AI_SETTINGS__!;
+    const settings = window.__GETCONTEXT_TEST_AI_SETTINGS__!;
     const saved: string[] = [];
     (window as unknown as { savedKeys: string[] }).savedKeys = saved;
     settings.saveKey = async (credential) => { saved.push(credential); };
@@ -1484,7 +1484,7 @@ test('the manual pull request form can generate both fields without publishing',
 test('a rejected automatic pull request draft opens the manual form', async ({ page }) => {
   await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { gh: 'ready', committed: true, assist: 'Claude Code' });
   await page.evaluate(() => {
-    window.__IGC_TEST_NEXT__!.draftPullRequest = async () => { throw new Error('This folder changed.'); };
+    window.__GETCONTEXT_TEST_NEXT__!.draftPullRequest = async () => { throw new Error('This folder changed.'); };
   });
   await nextStepArea(page).getByRole('button', { name: 'Open pull request', exact: true }).click();
   // The question about the upstream comes before the draft, so a "no" loses no text.
@@ -1535,7 +1535,7 @@ for (const assist of [undefined, 'Claude Code']) {
 
 /** Screenshots for the hand-off report live outside test-results, which Playwright clears. */
 const shot = (info: { outputPath: (name: string) => string }, name: string) =>
-  process.env.IGC_SHOTS ? `${process.env.IGC_SHOTS}/${name}` : info.outputPath(name);
+  process.env.GETCONTEXT_SHOTS ? `${process.env.GETCONTEXT_SHOTS}/${name}` : info.outputPath(name);
 
 test('Cleanup opens directly from the sidebar, rail and command palette without applying changes', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1944,8 +1944,8 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await expect(side.locator('.margin-head')).toContainText('2 notes');
   expect(await guide.boundingBox()).toEqual(start);
   // Each line is tinted and labelled; its card sits beside it.
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
-  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'note');
+  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-getcontext-note', 'note');
   const card = side.getByRole('group', { name: 'Your note on layout.ts:2' });
   // The margin lays cards out on the animation frame after the diff renders.
   await expect.poll(async () => {
@@ -1972,7 +1972,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await work.getByRole('button', { name: /^nav-polish/ }).click();
   await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
   await expect(margin(page).locator('.margin-head')).toContainText('2 notes');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'note');
 
   const expected = [
     'Review notes for web-app, t3/nav-polish, in C:\\Agents\\web-app\\agent:',
@@ -1996,7 +1996,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   expect(await page.evaluate(() => window.mock.patchReads)).toBe(readsBeforeCopy);
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied. Paste into T3 Code’s chat.');
   await expect(side).toBeHidden();
-  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-getcontext-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
   // T3 Code opens at the folder (verified 2026-12-10); the message is pasted.
   expect(await page.evaluate(() => window.mock.opens)).toEqual([['agent', 't3_code']]);
@@ -2015,18 +2015,18 @@ test('a note can be removed, Escape lets one go, and plain Open in keeps the not
 
   await side.getByRole('button', { name: 'Remove the note on layout.ts:3' }).click();
   await expect(side.getByRole('group', { name: /^Your note/ })).toHaveCount(0);
-  await expect(codeLine(page, 'src/layout.ts', 3)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/layout.ts', 3)).not.toHaveAttribute('data-getcontext-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
 
   // An empty note is not added; Escape lets the line go.
   await codeLine(page, 'src/layout.ts', 2).click();
   const field = side.getByRole('textbox');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'picked');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'picked');
   await field.press('Enter');
   await expect(side).toContainText('Type the note first.');
   await field.press('Escape');
   await expect(field).toHaveCount(0);
-  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-getcontext-note');
   // A second click on the same line lets it go too.
   await codeLine(page, 'src/layout.ts', 2).click();
   await expect(side.getByRole('textbox')).toBeVisible();
@@ -2234,8 +2234,8 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await expect(side.locator('.margin-head')).toContainText('2 flagged by Claude');
   const first = side.getByRole('group', { name: 'Claude flagged layout.ts:2' });
   await expect(first).toContainText('This label is never used outside the function.');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'flag');
-  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'flag');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'flag');
+  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-getcontext-note', 'flag');
   await expect(page.locator('.page-bar').getByRole('button', { name: 'Claude flagged 2' })).toBeEnabled();
   await page.mouse.move(1, 1);
   await page.screenshot({ path: shot(info, 'ai-findings-dark.png') });
@@ -2244,14 +2244,14 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await first.getByRole('button', { name: 'Add Claude’s finding on layout.ts:2 to your notes' }).click();
   const kept = side.getByRole('group', { name: 'Note from an AI review on layout.ts:2' });
   await expect(kept.locator('h3')).toContainText('From AI review');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'kept');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'kept');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([
     { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'This label is never used outside the function.', from: 'claude' },
   ]);
   // Dismissed: gone.
   await side.getByRole('button', { name: 'Dismiss Claude’s finding on nav.ts:3' }).click();
   await expect(side.getByRole('group', { name: 'Claude flagged nav.ts:3' })).toHaveCount(0);
-  await expect(codeLine(page, 'src/nav.ts', 3)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/nav.ts', 3)).not.toHaveAttribute('data-getcontext-note');
   await expect(page.locator('.page-bar').getByRole('button', { name: 'Claude flagged nothing else' })).toBeDisabled();
 
   // The kept finding goes to the agent with the other notes, saying whose it was.

@@ -35,11 +35,11 @@ export interface WorktreeClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_WORKTREE__?: WorktreeClient }
+  interface Window { __GETCONTEXT_TEST_WORKTREE__?: WorktreeClient }
 }
 
 export function createWorktreeClient(): WorktreeClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_WORKTREE__) return window.__IGC_TEST_WORKTREE__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_WORKTREE__) return window.__GETCONTEXT_TEST_WORKTREE__;
   return {
     discard: (checkoutId, seen, files) => invoke('discard_files', { checkoutId, seen, files }),
     undoDiscard: (checkoutId, token) => invoke('undo_discard', { checkoutId, token }),

@@ -578,8 +578,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("igc-commit-review-{}-{nonce}", std::process::id()));
+        let root = std::env::temp_dir().join(format!(
+            "getcontext-commit-review-{}-{nonce}",
+            std::process::id()
+        ));
         fs::create_dir(&root).unwrap();
         let fixture = Fixture(root);
         let root = &fixture.0;

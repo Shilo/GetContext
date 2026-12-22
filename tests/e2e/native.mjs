@@ -21,7 +21,7 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--visible] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--visible] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/getcontext-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
@@ -52,7 +52,7 @@ function options(args) {
       readOnlyRoot = path.resolve(args.shift());
     } else if (option === '--screenshots' && !screenshots && args[0] && !args[0].startsWith('--')) {
       screenshots = path.resolve(args.shift());
-    } else if (option === '--live-repo' && !liveRepo && /^[\w-]+\/igc-native-verification-[\w-]+$/.test(args[0] ?? '')) {
+    } else if (option === '--live-repo' && !liveRepo && /^[\w-]+\/getcontext-native-verification-[\w-]+$/.test(args[0] ?? '')) {
       liveRepo = args.shift();
     } else if (/^--live-handoff(?:=(t3|codex))?$/.test(option) && !liveHandoff) {
       liveHandoff = option.split('=')[1] ?? 'both';
@@ -205,15 +205,15 @@ async function fakeGh(appData) {
 
 function appEnvironment(fixture, appData, profile, port, ghDir) {
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$|PATH$)/i.test(key)));
+    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|GETCONTEXT_TEST_|CODEX_HOME$|PATH$)/i.test(key)));
   const gitControl = path.join(fixture.world, 'git-control');
   const searchPath = Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   return {
     ...env,
     // Unless the caller opted into the live fixture, only the fake gh is used.
     PATH: ghDir ? `${ghDir}${path.delimiter}${searchPath}` : searchPath,
-    IGC_TEST_APP_DATA: appData,
-    IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
+    GETCONTEXT_TEST_APP_DATA: appData,
+    GETCONTEXT_TEST_CLEANUP_HOME: fixture.fakeHome,
     WEBVIEW2_USER_DATA_FOLDER: profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
     CODEX_HOME: path.join(fixture.fakeHome, '.codex'),
@@ -237,7 +237,7 @@ async function probeBundle() {
     logLevel: 'silent',
     build: {
       target: 'chrome130', write: false, minify: false,
-      lib: { entry: path.join(here, 'native-ipc.mjs'), name: 'igcNativeProbe', formats: ['iife'] },
+      lib: { entry: path.join(here, 'native-ipc.mjs'), name: 'getcontextNativeProbe', formats: ['iife'] },
     },
   });
   const [output] = Array.isArray(bundle) ? bundle : [bundle];
@@ -801,7 +801,7 @@ async function checkNotes(page, appData, screenshotDir) {
   await field.press('Enter', wait);
   const card = margin.getByRole('group', { name: /^Your note on / });
   await expect(card).toHaveCount(1, wait);
-  await expect(line).toHaveAttribute('data-igc-note', 'note', wait);
+  await expect(line).toHaveAttribute('data-getcontext-note', 'note', wait);
   // The app's SQLite store holds the file, line, side, note and who wrote it (you or a kept AI finding): no code.
   await expect.poll(() => rows().notes.length, wait).toBe(1);
   const stored = rows();
@@ -935,8 +935,8 @@ async function run(args) {
   const { executable, visible, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
-  assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
-    'Expected a debug executable with IGC_TEST_APP_DATA support');
+  assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('GETCONTEXT_TEST_APP_DATA'),
+    'Expected a debug executable with GETCONTEXT_TEST_APP_DATA support');
 
   let manifest;
   let isolated;
@@ -965,7 +965,7 @@ async function run(args) {
         put(fixture.world, path.join(folder, 'native-handoff.txt'), 'Disposable note target\n');
       }
     }
-    appData = await mkdtemp(path.join(temp(), 'igc-native-'));
+    appData = await mkdtemp(path.join(temp(), 'getcontext-native-'));
     const profile = path.join(appData, 'webview2');
     const port = await localPort();
     const endpoint = `http://127.0.0.1:${port}`;
@@ -1001,7 +1001,7 @@ async function run(args) {
     assert(!injected.exceptionDetails, 'The IPC probe could not initialize in WebView2');
 
     const ipc = (method, ...parameters) => Promise.race([exited, deadline(page.evaluate(
-      ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
+      ({ method, parameters }) => window.getcontextNativeProbe[method](...parameters), { method, parameters },
     ), readOnlyRoot ? 300_000 : timeout.ipc, `Tauri IPC ${method}`)]);
 
     if (cleanupOnly) {
@@ -1086,8 +1086,8 @@ async function run(args) {
       }
     }
   } catch (error) {
-    // Set IGC_TEST_FAILURE_SHOT to a .png path to see what the app showed.
-    if (process.env.IGC_TEST_FAILURE_SHOT) await shown?.screenshot({ path: process.env.IGC_TEST_FAILURE_SHOT, timeout: 5000 }).catch(() => {});
+    // Set GETCONTEXT_TEST_FAILURE_SHOT to a .png path to see what the app showed.
+    if (process.env.GETCONTEXT_TEST_FAILURE_SHOT) await shown?.screenshot({ path: process.env.GETCONTEXT_TEST_FAILURE_SHOT, timeout: 5000 }).catch(() => {});
     failure = new Error(`${stage}: ${String(error?.message ?? error).split('\n').slice(0, 12).join('\n')}`);
   } finally {
     const cleanup = async (action) => {
@@ -1105,7 +1105,7 @@ async function run(args) {
     if (appData) await cleanup(async () => {
       assert.equal(await realpath(appData), appData);
       assert.equal(path.dirname(appData), temp());
-      assert(path.basename(appData).startsWith('igc-native-'));
+      assert(path.basename(appData).startsWith('getcontext-native-'));
       await rm(appData, { recursive: true, maxRetries: 6, retryDelay: 100 });
     });
     console.log(JSON.stringify(summary));

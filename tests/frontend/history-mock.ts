@@ -32,7 +32,7 @@ export async function mockHistory(page: Page, options: HistoryOptions = {}) {
       if (failure !== undefined) throw failure;
     };
     const site = options.site === undefined ? 'https://github.com/fixture/web' : options.site;
-    window.__IGC_TEST_HISTORY__ = {
+    window.__GETCONTEXT_TEST_HISTORY__ = {
       search: async (id, { text, path }, tip, offset) => {
         const file = path && new TextDecoder().decode(Uint8Array.from(path));
         await act('search', id, text, file, tip, offset);
@@ -70,7 +70,7 @@ export async function mockHistory(page: Page, options: HistoryOptions = {}) {
       openWeb: async (id, target) => { await act('openWeb', id, target); },
     };
 
-    window.__IGC_TEST_SETUP__ = {
+    window.__GETCONTEXT_TEST_SETUP__ = {
       folderKind: async (path) => {
         await act('folderKind', path);
         return { repository: false, empty: false, inside: null, problem: path === 'C:\\' ? 'This is a whole drive. Choose or create a folder for the project.' : null };

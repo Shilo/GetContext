@@ -1432,7 +1432,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "igc-tauri-baseline"
+name = "getcontext-tauri-baseline"
 version = "0.1.0"
 dependencies = [
  "tauri",

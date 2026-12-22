@@ -79,7 +79,7 @@ pub fn start(app: &AppHandle) -> std::io::Result<()> {
     }));
     let consumer = app.clone();
     std::thread::Builder::new()
-        .name("igc-notify".into())
+        .name("getcontext-notify".into())
         .spawn(move || {
             refresh_plan(&consumer);
             while let Ok(batch) = updates.recv() {

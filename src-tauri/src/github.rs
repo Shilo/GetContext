@@ -504,7 +504,7 @@ mod tests {
         fn new() -> Self {
             static COUNT: AtomicU32 = AtomicU32::new(0);
             let folder = std::env::temp_dir().join(format!(
-                "igc-gh-{}-{}",
+                "getcontext-gh-{}-{}",
                 std::process::id(),
                 COUNT.fetch_add(1, Ordering::Relaxed)
             ));

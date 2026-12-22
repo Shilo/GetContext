@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn only_a_repository_that_is_gone_can_be_forgotten() {
         let folder = std::env::temp_dir().join(format!(
-            "igc-forget-{}-{}",
+            "getcontext-forget-{}-{}",
             std::process::id(),
             diagnostics::stamp()
         ));

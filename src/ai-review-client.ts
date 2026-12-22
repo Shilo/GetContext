@@ -10,11 +10,11 @@ export interface AiReviewClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_AI__?: AiReviewClient; }
+  interface Window { __GETCONTEXT_TEST_AI__?: AiReviewClient; }
 }
 
 export function createAiReviewClient(): AiReviewClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_AI__) return window.__IGC_TEST_AI__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_AI__) return window.__GETCONTEXT_TEST_AI__;
   if (!isTauri()) {
     return {
       run: async () => ({ outcome: null, fallback: t('ai.desktopOnly') }),

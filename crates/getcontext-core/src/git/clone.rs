@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use url::Url;
 use windows_sys::Win32::Storage::FileSystem::MoveFileW;
 
-pub const STAGING_PREFIX: &str = ".igc-clone-";
+pub const STAGING_PREFIX: &str = ".getcontext-clone-";
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -464,7 +464,7 @@ mod tests {
             ".git",
             "repo.",
             "repo ",
-            ".IGC-CLONE-old",
+            ".GETCONTEXT-CLONE-old",
         ] {
             assert!(!valid_name(name), "{name}");
         }

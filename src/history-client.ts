@@ -71,11 +71,11 @@ export function refusalOf(error: string): Refusal | undefined {
 }
 
 declare global {
-  interface Window { __IGC_TEST_HISTORY__?: HistoryClient; }
+  interface Window { __GETCONTEXT_TEST_HISTORY__?: HistoryClient; }
 }
 
 export function createHistoryClient(): HistoryClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_HISTORY__) return window.__IGC_TEST_HISTORY__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_HISTORY__) return window.__GETCONTEXT_TEST_HISTORY__;
   return {
     search: (checkoutId, query, tip, offset) => invoke('search_history', { checkoutId, query, tip, offset }),
     details: (checkoutId, oid) => invoke('commit_details', { checkoutId, oid }),

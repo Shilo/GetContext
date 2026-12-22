@@ -1293,9 +1293,10 @@ mod tests {
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            Self(
-                std::env::temp_dir().join(format!("igc-catalog-{}-{stamp}.db", std::process::id())),
-            )
+            Self(std::env::temp_dir().join(format!(
+                "getcontext-catalog-{}-{stamp}.db",
+                std::process::id()
+            )))
         }
 
         fn open(&self) -> Store {
@@ -1385,7 +1386,8 @@ mod tests {
 
     #[test]
     fn status_separates_a_lock_from_an_operation_and_skips_nested_repositories() {
-        let git_dir = std::env::temp_dir().join(format!("igc-status-{}", std::process::id()));
+        let git_dir =
+            std::env::temp_dir().join(format!("getcontext-status-{}", std::process::id()));
         std::fs::create_dir_all(&git_dir).unwrap();
         std::fs::write(git_dir.join("index.lock"), "").unwrap();
         let porcelain = "# stash 3\n? .claude/worktrees/x/\n? new.txt\n";

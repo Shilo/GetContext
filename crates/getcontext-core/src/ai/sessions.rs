@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
-pub(super) const PREFIX: &str = "ses_igc";
+pub(super) const PREFIX: &str = "ses_getcontext";
 /// After this many failed deletes the app stops trying: the session is
 /// probably gone, or OpenCode can't delete it.
 const ATTEMPTS: u32 = 5;
@@ -132,21 +132,21 @@ mod tests {
     fn a_session_that_was_not_deleted_is_retried_by_the_next_run() {
         let folder = tempfile::tempdir().unwrap();
         let log = folder.path().join("sessions.txt");
-        let first = Session::start_in("ses_igcaaa1".into(), Some(&log));
+        let first = Session::start_in("ses_getcontextaaa1".into(), Some(&log));
         assert_eq!(
             read(&log),
-            [("ses_igcaaa1".into(), 0)],
+            [("ses_getcontextaaa1".into(), 0)],
             "written before the run"
         );
         first.delete(|_| false);
-        assert_eq!(read(&log), [("ses_igcaaa1".into(), 1)]);
+        assert_eq!(read(&log), [("ses_getcontextaaa1".into(), 1)]);
 
         let mut asked = Vec::new();
-        Session::start_in("ses_igcaaa2".into(), Some(&log)).delete(|id| {
+        Session::start_in("ses_getcontextaaa2".into(), Some(&log)).delete(|id| {
             asked.push(id.to_owned());
             true
         });
-        assert_eq!(asked, ["ses_igcaaa2", "ses_igcaaa1"]);
+        assert_eq!(asked, ["ses_getcontextaaa2", "ses_getcontextaaa1"]);
         assert!(read(&log).is_empty());
     }
 
@@ -156,17 +156,17 @@ mod tests {
         let log = folder.path().join("sessions.txt");
         std::fs::write(
             &log,
-            "ses_1a2b3c 0\nses_igc 0\nses_igc../x 0\n--all 0\nses_igcbbb1 0\ngarbage\n",
+            "ses_1a2b3c 0\nses_getcontext 0\nses_getcontext../x 0\n--all 0\nses_getcontextbbb1 0\ngarbage\n",
         )
         .unwrap();
-        let running = Session::start_in("ses_igcbbb2".into(), Some(&log));
+        let running = Session::start_in("ses_getcontextbbb2".into(), Some(&log));
         let mut asked = Vec::new();
-        Session::start_in("ses_igcbbb3".into(), Some(&log)).delete(|id| {
+        Session::start_in("ses_getcontextbbb3".into(), Some(&log)).delete(|id| {
             asked.push(id.to_owned());
             true
         });
-        assert_eq!(asked, ["ses_igcbbb3", "ses_igcbbb1"]);
-        assert_eq!(read(&log), [("ses_igcbbb2".into(), 0)]);
+        assert_eq!(asked, ["ses_getcontextbbb3", "ses_getcontextbbb1"]);
+        assert_eq!(read(&log), [("ses_getcontextbbb2".into(), 0)]);
         running.delete(|_| true);
         assert!(read(&log).is_empty());
     }
@@ -175,8 +175,9 @@ mod tests {
     fn a_session_that_can_never_be_deleted_is_given_up() {
         let folder = tempfile::tempdir().unwrap();
         let log = folder.path().join("sessions.txt");
-        std::fs::write(&log, format!("ses_igcccc1 {}\n", ATTEMPTS - 1)).unwrap();
-        Session::start_in("ses_igcccc2".into(), Some(&log)).delete(|id| id == "ses_igcccc2");
+        std::fs::write(&log, format!("ses_getcontextccc1 {}\n", ATTEMPTS - 1)).unwrap();
+        Session::start_in("ses_getcontextccc2".into(), Some(&log))
+            .delete(|id| id == "ses_getcontextccc2");
         assert!(read(&log).is_empty());
     }
 }

@@ -762,8 +762,8 @@
     bind:this={scroller} onscroll={spy}>
     <div class={['sheet', { one: !hasNotes }]} {@attach (node) => {
       const moved = () => { layout += 1; };
-      node.addEventListener('igc-layout', moved);
-      return () => node.removeEventListener('igc-layout', moved);
+      node.addEventListener('getcontext-layout', moved);
+      return () => node.removeEventListener('getcontext-layout', moved);
     }}>
     <div class={['page', { scanning: scan }]} bind:this={pageElement}>
       {@render banner?.()}

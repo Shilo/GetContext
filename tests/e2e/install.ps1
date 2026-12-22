@@ -92,7 +92,7 @@ function Test-InstalledApp($File, $StateFile) {
     $info = [Diagnostics.ProcessStartInfo]::new($File)
     $info.WorkingDirectory = $runRoot
     foreach ($key in @($info.Environment.Keys)) {
-        if ($key -match '^(WEBVIEW2_|IGC_TEST_)') { [void]$info.Environment.Remove($key) }
+        if ($key -match '^(WEBVIEW2_|GETCONTEXT_TEST_)') { [void]$info.Environment.Remove($key) }
     }
     $info.Environment['WEBVIEW2_USER_DATA_FOLDER'] = Join-Path $runRoot 'webview2'
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -180,7 +180,7 @@ try {
     if (-not $InstallOnly -and ((Test-Path -LiteralPath $roamingData) -or (Test-Path -LiteralPath $localData))) {
         throw 'The installed app needs a fresh Windows profile. Use -InstallOnly for installer checks without an app launch.'
     }
-    $runRoot = [IO.Directory]::CreateTempSubdirectory('igc-install-').FullName
+    $runRoot = [IO.Directory]::CreateTempSubdirectory('getcontext-install-').FullName
     $destination = Join-Path $runRoot 'Installed App'
     $uninstaller = Join-Path $destination 'uninstall.exe'
     $installedExe = Join-Path $destination "$binaryName.exe"
@@ -225,7 +225,7 @@ try {
         if ($runRoot) {
             $item = Get-Item -LiteralPath $runRoot
             $parent = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath([IO.Path]::GetTempPath()))
-            if ($item.Parent.FullName -ne $parent -or $item.Name -notlike 'igc-install-*' -or $item.LinkType) {
+            if ($item.Parent.FullName -ne $parent -or $item.Name -notlike 'getcontext-install-*' -or $item.LinkType) {
                 throw 'Installer cleanup destination is outside the generated temp root'
             }
             if (-not @(Find-Registration).Count) {

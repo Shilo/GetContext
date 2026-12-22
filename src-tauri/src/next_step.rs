@@ -41,7 +41,7 @@ const MAX_BODY: usize = 64 * 1024;
 /// An optional build-time pin to one reviewed Claude Code binary. Without it
 /// the version range and the per-run init check apply (getcontext_core::ai).
 pub(super) fn reviewed_digest() -> Option<[u8; 32]> {
-    let hex = option_env!("IGC_REVIEWED_CLAUDE_SHA256")?.trim();
+    let hex = option_env!("GETCONTEXT_REVIEWED_CLAUDE_SHA256")?.trim();
     if hex.len() != 64 {
         return None;
     }
@@ -770,7 +770,7 @@ mod tests {
 
     #[test]
     fn a_push_for_a_pull_request_never_reaches_the_base_branch() {
-        let temp = std::env::temp_dir().join(format!("igc-push-{}", std::process::id()));
+        let temp = std::env::temp_dir().join(format!("getcontext-push-{}", std::process::id()));
         let root = temp.join("work");
         std::fs::create_dir_all(&root).unwrap();
         let git = Git::detect().unwrap();
@@ -864,7 +864,7 @@ mod tests {
 
     #[test]
     fn finds_gh_only_in_absolute_path_entries() {
-        let dir = std::env::temp_dir().join(format!("igc-find-gh-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("getcontext-find-gh-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(find_gh(Some(dir.as_os_str().into())), None);
         std::fs::write(dir.join("gh.cmd"), "@echo off\r\n").unwrap();

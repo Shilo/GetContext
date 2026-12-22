@@ -295,7 +295,7 @@ fn status_preserves_gitlink_commit_changes_without_recursing() {
 
 #[test]
 fn linked_worktree_status_ignores_inherited_repo_overrides() {
-    const WORKTREE: &str = "IGC_FIXTURE_LINKED_WORKTREE";
+    const WORKTREE: &str = "GETCONTEXT_FIXTURE_LINKED_WORKTREE";
     // Relaunch the test with a contaminated environment so parallel tests keep
     // their own process environment and the runner sees real inherited values.
     if let Some(worktree) = std::env::var_os(WORKTREE) {

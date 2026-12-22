@@ -6,7 +6,7 @@ import type { CleanupUpdate, Drive, Item, Receipt, ResultRow } from '../src/clea
 import { daysAgo, hoursAgo, oidOf } from './model';
 import type { DemoRepository } from './model';
 
-type CleanupClient = NonNullable<Window['__IGC_TEST_CLEANUP__']>;
+type CleanupClient = NonNullable<Window['__GETCONTEXT_TEST_CLEANUP__']>;
 
 const MiB = 1024 ** 2;
 const GiB = 1024 ** 3;

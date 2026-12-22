@@ -174,8 +174,8 @@ pub async fn scan_cleanup(
 
 fn tool_home(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
-    if std::env::var_os("IGC_TEST_APP_DATA").is_some() {
-        let Some(path) = std::env::var_os("IGC_TEST_CLEANUP_HOME") else {
+    if std::env::var_os("GETCONTEXT_TEST_APP_DATA").is_some() {
+        let Some(path) = std::env::var_os("GETCONTEXT_TEST_CLEANUP_HOME") else {
             return Ok(None);
         };
         let home = plain_directory(Path::new(&path))
@@ -189,11 +189,12 @@ fn tool_home(app: &AppHandle) -> Result<Option<PathBuf>, String> {
                     && world
                         .file_name()
                         .and_then(OsStr::to_str)
-                        .is_some_and(|name| name.starts_with("igc-acceptance-"))
+                        .is_some_and(|name| name.starts_with("getcontext-acceptance-"))
             })
         {
             return Err(
-                "Fixture tool home must be fake-home inside an igc-acceptance temp world.".into(),
+                "Fixture tool home must be fake-home inside a getcontext-acceptance temp world."
+                    .into(),
             );
         }
         return Ok(Some(home));
@@ -510,9 +511,9 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "set IGC_CLEANUP_FIXTURE to the manifest from tests/fixtures/generate.mjs"]
+    #[ignore = "set GETCONTEXT_CLEANUP_FIXTURE to the manifest from tests/fixtures/generate.mjs"]
     fn streams_real_fixture_inventory_without_mutation() {
-        let manifest = std::env::var_os("IGC_CLEANUP_FIXTURE").expect("fixture manifest");
+        let manifest = std::env::var_os("GETCONTEXT_CLEANUP_FIXTURE").expect("fixture manifest");
         let fixture: serde_json::Value =
             serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
         let main = Path::new(fixture["repos"]["studio"].as_str().unwrap());

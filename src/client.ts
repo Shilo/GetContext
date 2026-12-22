@@ -132,13 +132,13 @@ export interface SetupClient {
 
 declare global {
   interface Window {
-    __IGC_TEST_TRANSPORT__?: GitClient;
-    __IGC_TEST_SETUP__?: SetupClient;
+    __GETCONTEXT_TEST_TRANSPORT__?: GitClient;
+    __GETCONTEXT_TEST_SETUP__?: SetupClient;
   }
 }
 
 export function createSetupClient(): SetupClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_SETUP__) return window.__IGC_TEST_SETUP__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_SETUP__) return window.__GETCONTEXT_TEST_SETUP__;
   return {
     folderKind: (path) => invoke('folder_kind', { path }),
     createRepository: (path, name) => invoke('create_repository', { path, name }),
@@ -149,8 +149,8 @@ export function createSetupClient(): SetupClient {
 }
 
 export function createClient(): GitClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_TRANSPORT__) {
-    return window.__IGC_TEST_TRANSPORT__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_TRANSPORT__) {
+    return window.__GETCONTEXT_TEST_TRANSPORT__;
   }
   return {
     getRoots: () => invoke('get_roots'),
@@ -175,5 +175,5 @@ export function createClient(): GitClient {
 }
 
 export function hasDesktopTransport(): boolean {
-  return isTauri() || Boolean(import.meta.env.DEV && window.__IGC_TEST_TRANSPORT__);
+  return isTauri() || Boolean(import.meta.env.DEV && window.__GETCONTEXT_TEST_TRANSPORT__);
 }

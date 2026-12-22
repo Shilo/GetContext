@@ -72,7 +72,7 @@ export interface AiSettingsClient {
 }
 
 export function createAiSettingsClient(): AiSettingsClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_AI_SETTINGS__) return window.__IGC_TEST_AI_SETTINGS__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_AI_SETTINGS__) return window.__GETCONTEXT_TEST_AI_SETTINGS__;
   return {
     options: () => invoke('ai_options'),
     routeInfo: (route) => invoke('ai_route_info', { route }),
@@ -139,11 +139,11 @@ export interface NextStepClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_NEXT__?: NextStepClient; __IGC_TEST_AI_SETTINGS__?: AiSettingsClient; }
+  interface Window { __GETCONTEXT_TEST_NEXT__?: NextStepClient; __GETCONTEXT_TEST_AI_SETTINGS__?: AiSettingsClient; }
 }
 
 export function createNextStepClient(): NextStepClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_NEXT__) return window.__IGC_TEST_NEXT__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_NEXT__) return window.__GETCONTEXT_TEST_NEXT__;
   return {
     assist: () => invoke('ai_assist'),
     draftCommit: (checkoutId, confirmation, route, request) => invoke('draft_commit_message', { checkoutId, confirmation, route, request }),

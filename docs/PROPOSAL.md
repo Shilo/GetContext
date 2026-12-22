@@ -441,7 +441,7 @@ The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow 
 
 ### Everyday Git (2026-12-22)
 
-The owner asked for a production-ready app that also works as an intuitive Git client, and left the choice of features open. The measure was the loop an AI-assisted developer repeats all day: see what an agent did, accept it, reject it, or send it back, across several folders at once.
+The owner asked for a production-ready app that also works for everyday Git, and left the choice of features open. The measure was the loop an AI-assisted developer repeats all day: see what an agent did, accept it, reject it, or send it back, across several folders at once.
 
 | Decision | Reason |
 | --- | --- |

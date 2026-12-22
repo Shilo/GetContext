@@ -271,11 +271,15 @@ fn pins_the_first_rewrite_and_rejects_changed_rewrite_rules() {
     fixture.commit(&fixture.local, "local.txt", "local");
     fixture.run(
         &fixture.local,
-        &["remote", "set-url", "origin", "igc-fixture:"],
+        &["remote", "set-url", "origin", "getcontext-fixture:"],
     );
     fixture.run(
         &fixture.local,
-        &["config", &format!("url.{remote}.insteadOf"), "igc-fixture:"],
+        &[
+            "config",
+            &format!("url.{remote}.insteadOf"),
+            "getcontext-fixture:",
+        ],
     );
     fixture.run(
         &fixture.local,
@@ -316,7 +320,7 @@ fn pins_the_first_rewrite_and_rejects_changed_rewrite_rules() {
     );
     fixture.run(
         &fixture.local,
-        &["remote", "set-url", "origin", "igc-fixture:"],
+        &["remote", "set-url", "origin", "getcontext-fixture:"],
     );
     fixture.run(
         &fixture.local,
@@ -328,7 +332,7 @@ fn pins_the_first_rewrite_and_rejects_changed_rewrite_rules() {
             "config",
             "--add",
             &format!("url.{alternate}.insteadOf"),
-            "igc-fixture:",
+            "getcontext-fixture:",
         ],
     );
     assert_eq!(

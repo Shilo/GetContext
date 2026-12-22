@@ -1,7 +1,7 @@
 {
-  "productName": "IGC Tauri Baseline",
+  "productName": "GetContext Tauri Baseline",
   "version": "0.1.0",
-  "identifier": "local.igc.tauribaseline",
+  "identifier": "io.github.shilo.getcontext.tauribaseline",
   "build": { "frontendDist": "../frontend" },
   "app": { "withGlobalTauri": true, "windows": [] },
   "bundle": {

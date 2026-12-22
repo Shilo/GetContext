@@ -138,11 +138,11 @@ export interface CommitClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_COMMIT__?: CommitClient; }
+  interface Window { __GETCONTEXT_TEST_COMMIT__?: CommitClient; }
 }
 
 export function createCommitClient(): CommitClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_COMMIT__) return window.__IGC_TEST_COMMIT__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_COMMIT__) return window.__GETCONTEXT_TEST_COMMIT__;
   return {
     prepare: async (checkoutId, files, status) => decodePreview(await invoke<ArrayBuffer>('prepare_commit', {
       checkoutId, expectedHead: status.head, expectedBranch: status.branch,

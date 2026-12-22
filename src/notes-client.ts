@@ -15,11 +15,11 @@ export interface NotesClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_NOTES__?: NotesClient; }
+  interface Window { __GETCONTEXT_TEST_NOTES__?: NotesClient; }
 }
 
 export function createNotesClient(): NotesClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_NOTES__) return window.__IGC_TEST_NOTES__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_NOTES__) return window.__GETCONTEXT_TEST_NOTES__;
   if (!isTauri()) return memoryNotes();
   return {
     list: (checkoutId) => invoke('review_notes', { checkoutId }),

@@ -30,7 +30,7 @@ export async function cleanupTransport(page: Page, hold: boolean | 'branches' | 
     let approved: Item[] = [];
     // Native preparation applies builds first, then branches, then worktrees.
     const all = [build, ...branches, item, managed, leftover];
-    window.__IGC_TEST_CLEANUP__ = {
+    window.__GETCONTEXT_TEST_CLEANUP__ = {
       scan(send, _selected, metadata, draftCheckouts) {
         const done = Promise.resolve().then(() => {
           send({ event: 'scope', repositories: 2, drives: [

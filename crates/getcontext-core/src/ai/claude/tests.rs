@@ -470,14 +470,14 @@ fn fixture(cwd: &Path, mode: &str) -> Command {
         ])
         .env_clear()
         .env("SystemRoot", env::var_os("SystemRoot").unwrap())
-        .env("IGC_AI_COMMIT_TEST_MODE", mode)
+        .env("GETCONTEXT_AI_COMMIT_TEST_MODE", mode)
         .current_dir(cwd);
     command
 }
 
 #[test]
 fn process_fixture() {
-    let Ok(mode) = env::var("IGC_AI_COMMIT_TEST_MODE") else {
+    let Ok(mode) = env::var("GETCONTEXT_AI_COMMIT_TEST_MODE") else {
         return;
     };
     match mode.as_str() {

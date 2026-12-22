@@ -39,7 +39,7 @@ export default defineConfig({
   publicDir: `${repo}public`,
   cacheDir: `${repo}node_modules/.vite-web-snapshot`,
   plugins: [snapshotBackend(), svelte({ configFile: `${repo}svelte.config.js` })],
-  // The app's clients use the window.__IGC_TEST_*__ backends only when this is true, as in the live demo.
+  // The app's clients use the window.__GETCONTEXT_TEST_*__ backends only when this is true, as in the live demo.
   define: { 'import.meta.env.DEV': 'true' },
   clearScreen: false,
   optimizeDeps: { include: ['@pierre/diffs', '@pierre/diffs/worker'] },

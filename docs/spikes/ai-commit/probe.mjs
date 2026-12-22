@@ -14,7 +14,7 @@ assert.ok([claude, codex].every(path => path && isAbsolute(path) && /\.exe$/i.te
 assert.ok(live.every(flag => ['--live-claude', '--live-codex'].includes(flag)));
 
 const tempRoot = await realpath(tmpdir());
-const root = await mkdtemp(join(tempRoot, 'igc-ai-commit-'));
+const root = await mkdtemp(join(tempRoot, 'getcontext-ai-commit-'));
 const cwd = join(root, 'workspace');
 const fakeHome = join(root, 'codex-home');
 const deadlineMs = 30_000;

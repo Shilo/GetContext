@@ -1470,7 +1470,7 @@ impl Repo {
                         .file_name()
                         .expect("scratch has a name")
                         .to_string_lossy()
-                        .trim_start_matches("igc-commit-")
+                        .trim_start_matches("getcontext-commit-")
                 ),
             },
             message,
@@ -1741,7 +1741,7 @@ impl Scratch {
         static SEQUENCE: AtomicU64 = AtomicU64::new(0);
         for _ in 0..16 {
             let n = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let path = git_dir.join(format!("igc-commit-{}-{n}", std::process::id()));
+            let path = git_dir.join(format!("getcontext-commit-{}-{n}", std::process::id()));
             match fs::create_dir(&path) {
                 Ok(()) => return Ok(Self { path }),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

@@ -33,15 +33,15 @@ mod worktree_files;
 
 fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
-    if let Some(path) = std::env::var_os("IGC_TEST_APP_DATA") {
+    if let Some(path) = std::env::var_os("GETCONTEXT_TEST_APP_DATA") {
         let path = std::path::PathBuf::from(path).canonicalize()?;
         let temp = std::env::temp_dir().canonicalize()?;
         let fixture = path.parent() == Some(&temp)
             && path
                 .file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with("igc-native-"));
+                .is_some_and(|name| name.to_string_lossy().starts_with("getcontext-native-"));
         if !fixture {
-            return Err("Test app data must be an existing igc-native directory inside the system temp folder".into());
+            return Err("Test app data must be an existing getcontext-native directory inside the system temp folder".into());
         }
         return Ok(path);
     }
@@ -226,7 +226,7 @@ async fn set_preference(
 /// Development and test builds run beside the installed app.
 fn single_instance() -> bool {
     !cfg!(any(debug_assertions, feature = "fixture-profile"))
-        || std::env::var_os("IGC_TEST_SINGLE_INSTANCE").is_some()
+        || std::env::var_os("GETCONTEXT_TEST_SINGLE_INSTANCE").is_some()
 }
 
 fn show_window(app: &tauri::AppHandle) {
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn sidebar_choice_is_saved_and_read_back_after_reopening() {
         let path = std::env::temp_dir().join(format!(
-            "igc-preferences-{}-{}.db",
+            "getcontext-preferences-{}-{}.db",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

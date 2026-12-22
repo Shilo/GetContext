@@ -14,6 +14,7 @@ The app gained the Git actions that accepting, rejecting and shipping agents' wo
 | Languages | The release check passes for all nine. 260 captures over 13 screens at 1280 and 900 px show no cut-off or overflowing text. |
 | Website | Built, smoke-tested and all captures retaken. |
 | Installer | 6.02 MB. It holds the app, the license and both third-party notice files. It was listed, not installed. |
+| Permanent ID | The identifier is `io.github.shilo.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. All suites above and the four native modes were run again and pass. Data and keys saved under the former ID are not carried over: no release used it. |
 
 Optimized build, measured back to back with `main` on the same busy computer:
 
@@ -302,7 +303,7 @@ Branch `claude/modular-ai-routes`. Settings › AI chooses the writer and the re
     - getcontext-core: 82 unit tests plus its integration suites, with tests for the version range, the init check, Git detection and the separate `TEMP`.
     - The app crate: 15 tests, with the gate defaults and the Codex link that carries only the folder.
     - Clippy clean on both crates.
-    - One live run of the production draft path (`IGC_LIVE_ROUTES=claude-subscription cargo test --test ai live_drafts -- --ignored`).
+    - One live run of the production draft path (`GETCONTEXT_LIVE_ROUTES=claude-subscription cargo test --test ai live_drafts -- --ignored`).
   - **Not verified:**
     - The native WebView2 run (`node tests/e2e/native.mjs --ui`). It was skipped because it opens windows while the owner was using the computer.
     - The AI commit and the T3 and Codex routes clicked inside the native app. The routes were tested with the same commands from a shell; the app passes the Codex link through `explorer.exe` rather than `start`.

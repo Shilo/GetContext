@@ -335,7 +335,7 @@ mod tests {
     fn the_page_and_recent_work_count_the_same_files_against_the_base_branch() {
         let git = Git::detect().unwrap();
         let world = std::env::temp_dir().join(format!(
-            "igc-recent-work-{}-{}",
+            "getcontext-recent-work-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)

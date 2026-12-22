@@ -1,6 +1,6 @@
 // The live demo's backend: every desktop command the app can send, answered
 // from memory with sample data. It implements the same hooks the Playwright
-// tests use (window.__IGC_TEST_*__), so the app itself runs unchanged.
+// tests use (window.__GETCONTEXT_TEST_*__), so the app itself runs unchanged.
 import type {
   CheckoutStatus, CloneResult, FileChange, GitClient, Invalidation, Preference, Repository, RootFolder,
 } from '../src/client';
@@ -789,14 +789,14 @@ export function installDemo(params: URLSearchParams) {
     },
   };
 
-  window.__IGC_TEST_TRANSPORT__ = git;
-  window.__IGC_TEST_SHELL__ = shell;
-  window.__IGC_TEST_REVIEW__ = review;
-  window.__IGC_TEST_COMMIT__ = commits;
+  window.__GETCONTEXT_TEST_TRANSPORT__ = git;
+  window.__GETCONTEXT_TEST_SHELL__ = shell;
+  window.__GETCONTEXT_TEST_REVIEW__ = review;
+  window.__GETCONTEXT_TEST_COMMIT__ = commits;
   const working = createWorking(find);
-  window.__IGC_TEST_BRANCHES__ = working.branches;
-  window.__IGC_TEST_WORKTREE__ = working.worktree;
-  window.__IGC_TEST_INTEGRATE__ = createIntegrate(find, resolve);
+  window.__GETCONTEXT_TEST_BRANCHES__ = working.branches;
+  window.__GETCONTEXT_TEST_WORKTREE__ = working.worktree;
+  window.__GETCONTEXT_TEST_INTEGRATE__ = createIntegrate(find, resolve);
   const past = createHistory({
     find, rowOf,
     around: (path) => repositories.find((repository) => `${path}\\`.toLowerCase().startsWith(`${repository.path}\\`.toLowerCase()))?.path,
@@ -808,13 +808,13 @@ export function installDemo(params: URLSearchParams) {
       return { root, repository: catalogEntry(repository) };
     },
   });
-  window.__IGC_TEST_HISTORY__ = past.history;
-  window.__IGC_TEST_SETUP__ = past.setup;
-  window.__IGC_TEST_AI_SETTINGS__ = settings;
-  window.__IGC_TEST_NEXT__ = next;
-  window.__IGC_TEST_NOTES__ = notesClient;
-  window.__IGC_TEST_AI__ = reviewer;
-  window.__IGC_TEST_CLEANUP__ = createCleanup({
+  window.__GETCONTEXT_TEST_HISTORY__ = past.history;
+  window.__GETCONTEXT_TEST_SETUP__ = past.setup;
+  window.__GETCONTEXT_TEST_AI_SETTINGS__ = settings;
+  window.__GETCONTEXT_TEST_NEXT__ = next;
+  window.__GETCONTEXT_TEST_NOTES__ = notesClient;
+  window.__GETCONTEXT_TEST_AI__ = reviewer;
+  window.__GETCONTEXT_TEST_CLEANUP__ = createCleanup({
     repositories: () => visible().filter((repository) => !repository.hidden),
     removeCheckout(id) {
       for (const repository of repositories) repository.checkouts = repository.checkouts.filter((item) => item.checkout.id !== id);

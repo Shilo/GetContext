@@ -498,8 +498,8 @@ mod tests {
         OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
     };
 
-    const FIXTURE_ROLE: &str = "IGC_SYNC_TREE_FIXTURE_ROLE";
-    const FIXTURE_PIDS: &str = "IGC_SYNC_TREE_FIXTURE_PIDS";
+    const FIXTURE_ROLE: &str = "GETCONTEXT_SYNC_TREE_FIXTURE_ROLE";
+    const FIXTURE_PIDS: &str = "GETCONTEXT_SYNC_TREE_FIXTURE_PIDS";
 
     fn fixture_child(role: &str, pids: &Path) -> Command {
         let mut command = Command::new(std::env::current_exe().unwrap());

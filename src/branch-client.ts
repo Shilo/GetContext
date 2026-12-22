@@ -49,11 +49,11 @@ export interface BranchClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_BRANCHES__?: BranchClient }
+  interface Window { __GETCONTEXT_TEST_BRANCHES__?: BranchClient }
 }
 
 export function createBranchClient(): BranchClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_BRANCHES__) return window.__IGC_TEST_BRANCHES__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_BRANCHES__) return window.__GETCONTEXT_TEST_BRANCHES__;
   return {
     branches: (checkoutId) => invoke('branches', { checkoutId }),
     switchTo: (checkoutId, seen, name) => invoke('switch_branch', { checkoutId, seen, name }),

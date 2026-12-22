@@ -35,7 +35,7 @@ impl Fixture {
     }
     fn new(cli: bool) -> Self {
         let dir = tempfile::Builder::new()
-            .prefix("igc-linked-test-")
+            .prefix("getcontext-linked-test-")
             .tempdir()
             .unwrap()
             .keep();

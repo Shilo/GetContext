@@ -10,7 +10,7 @@ import { git, put, temp } from '../fixtures/common.mjs';
 const lines = (changes = {}) => Array.from({ length: 12 }, (_, at) => changes[at + 1] ?? `export const line${at + 1} = ${at + 1};`).join('\n') + '\n';
 
 export function everydayFixture() {
-  const world = fs.mkdtempSync(path.join(temp(), 'igc-everyday-'));
+  const world = fs.mkdtempSync(path.join(temp(), 'getcontext-everyday-'));
   const root = path.join(world, 'projects');
   const fakeHome = path.join(world, 'home');
   const repo = path.join(root, 'storefront');
@@ -37,7 +37,7 @@ export function everydayFixture() {
   return { world, root, fakeHome, repo, remote, run, dispose() {
     assert.equal(fs.realpathSync(world), world);
     assert.equal(path.dirname(world), temp());
-    assert(path.basename(world).startsWith('igc-everyday-'));
+    assert(path.basename(world).startsWith('getcontext-everyday-'));
     fs.rmSync(world, { recursive: true, maxRetries: 4 });
   } };
 }

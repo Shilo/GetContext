@@ -13,7 +13,7 @@ let browser;
 let fixtureUrl;
 
 before(async () => {
-  output = await mkdtemp(join(tmpdir(), 'igc-diff-viewer-'));
+  output = await mkdtemp(join(tmpdir(), 'getcontext-diff-viewer-'));
   await build({
     logLevel: 'error',
     build: {

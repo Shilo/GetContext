@@ -132,7 +132,7 @@ pub(super) fn generate(
     };
     let launcher = launcher()?;
     let env = base_env()?;
-    let sandbox = Sandbox::new(None, "igc-ai-codex-")?;
+    let sandbox = Sandbox::new(None, "getcontext-ai-codex-")?;
     let schema = sandbox.scratch.path().join("draft.schema.json");
     std::fs::write(&schema, SCHEMA).map_err(|_| NotStarted)?;
     let key: Option<OsString> = match auth {

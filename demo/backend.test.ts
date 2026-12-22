@@ -58,7 +58,7 @@ afterEach(() => {
 
 describe('the live demo', () => {
   it('installs every test hook the app reads', async () => {
-    const read = new Set(Object.values(sources).flatMap((text) => [...text.matchAll(/__IGC_TEST_[A-Z0-9_]+?__/g)].map(([name]) => name)));
+    const read = new Set(Object.values(sources).flatMap((text) => [...text.matchAll(/__GETCONTEXT_TEST_[A-Z0-9_]+?__/g)].map(([name]) => name)));
     expect(read.size).toBeGreaterThan(0);
     await install(new Date('2026-12-14T18:30:00Z'));
     const installed = window as unknown as Record<string, unknown>;
@@ -70,10 +70,10 @@ describe('the live demo', () => {
     // The demo build defines DEV as true, so anything else behind DEV would ship on the public website.
     const misuse = Object.entries(sources).flatMap(([file, text]) => text.split('\n').flatMap((line, index) => {
       const uses = line.match(/import\.meta\.env\.DEV/g)?.length ?? 0;
-      const gates = line.match(/import\.meta\.env\.DEV && window\.__IGC_TEST_[A-Z0-9_]+__/g)?.length ?? 0;
+      const gates = line.match(/import\.meta\.env\.DEV && window\.__GETCONTEXT_TEST_[A-Z0-9_]+__/g)?.length ?? 0;
       return uses > gates ? [`${file}:${index + 1}`] : [];
     }));
-    expect(misuse, 'import.meta.env.DEV outside a window.__IGC_TEST_*__ gate').toEqual([]);
+    expect(misuse, 'import.meta.env.DEV outside a window.__GETCONTEXT_TEST_*__ gate').toEqual([]);
   });
 
   it('answers what the app asks for at startup', async () => {

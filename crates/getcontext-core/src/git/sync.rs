@@ -868,7 +868,7 @@ impl Git {
         // Rewriting a fresh, command-only URL to the reviewed endpoint applies
         // insteadOf exactly once. Passing the resolved URL directly can apply a
         // second rewrite or select a configured remote with the same spelling.
-        let remote = format!("igc-sync-{:016x}", RandomState::new().hash_one(0));
+        let remote = format!("getcontext-sync-{:016x}", RandomState::new().hash_one(0));
         let placeholder = format!("{remote}:pinned-destination");
         let setting = |name| OsString::from(format!("remote.{remote}.{name}"));
         let mut rewrite = OsString::from("url.");

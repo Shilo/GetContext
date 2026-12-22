@@ -156,14 +156,14 @@ fn review_needs_consent_and_a_bounded_list_of_files() {
 }
 
 // Live checks. Each calls the real tool or API on synthetic data in fresh
-// temp folders. Set IGC_LIVE_ROUTES to a comma-separated list of route keys
+// temp folders. Set GETCONTEXT_LIVE_ROUTES to a comma-separated list of route keys
 // and run with --ignored. API routes read their key for the test from the
-// environment variable named by IGC_LIVE_KEY_<SERVICE> (for example
-// IGC_LIVE_KEY_DEEPSEEK=DEEPSEEK_API_KEY); the app itself uses the
+// environment variable named by GETCONTEXT_LIVE_KEY_<SERVICE> (for example
+// GETCONTEXT_LIVE_KEY_DEEPSEEK=DEEPSEEK_API_KEY); the app itself uses the
 // credential store.
 
 fn live_routes() -> Vec<Route> {
-    std::env::var("IGC_LIVE_ROUTES")
+    std::env::var("GETCONTEXT_LIVE_ROUTES")
         .unwrap_or_default()
         .split(',')
         .filter(|key| !key.trim().is_empty())
@@ -173,7 +173,7 @@ fn live_routes() -> Vec<Route> {
 
 fn live_secret(route: &Route) -> Option<Secret> {
     let credential = route.credential()?;
-    let name = format!("IGC_LIVE_KEY_{credential:?}").to_uppercase();
+    let name = format!("GETCONTEXT_LIVE_KEY_{credential:?}").to_uppercase();
     let variable = std::env::var(&name).ok()?;
     std::env::var(variable)
         .ok()
@@ -181,7 +181,7 @@ fn live_secret(route: &Route) -> Option<Secret> {
 }
 
 #[test]
-#[ignore = "live: set IGC_LIVE_ROUTES and run with --ignored"]
+#[ignore = "live: set GETCONTEXT_LIVE_ROUTES and run with --ignored"]
 fn live_drafts_commit_and_pull_request_text() {
     for route in live_routes() {
         let granted = consent(&route);
@@ -212,7 +212,7 @@ fn live_drafts_commit_and_pull_request_text() {
 }
 
 #[test]
-#[ignore = "live: set IGC_LIVE_ROUTES and run with --ignored"]
+#[ignore = "live: set GETCONTEXT_LIVE_ROUTES and run with --ignored"]
 fn live_cancellation_stops_promptly() {
     for route in live_routes() {
         let granted = consent(&route);
@@ -247,9 +247,9 @@ fn live_cancellation_stops_promptly() {
 /// Every keyed route with a key the service refuses. The fixture key is
 /// synthetic, so nothing is billed.
 #[test]
-#[ignore = "live: set IGC_LIVE_INVALID_KEYS=1 and run with --ignored"]
+#[ignore = "live: set GETCONTEXT_LIVE_INVALID_KEYS=1 and run with --ignored"]
 fn live_invalid_keys_fall_back_without_switching_accounts() {
-    if std::env::var_os("IGC_LIVE_INVALID_KEYS").is_none() {
+    if std::env::var_os("GETCONTEXT_LIVE_INVALID_KEYS").is_none() {
         return;
     }
     let fake = Secret::new("sk-invalid-fixture-key-000000");
@@ -278,9 +278,9 @@ fn live_invalid_keys_fall_back_without_switching_accounts() {
 
 /// A model the account can't use fails as that, with no substitute model.
 #[test]
-#[ignore = "live: set IGC_LIVE_BAD_MODELS to route keys and run with --ignored"]
+#[ignore = "live: set GETCONTEXT_LIVE_BAD_MODELS to route keys and run with --ignored"]
 fn live_unavailable_models_fail_without_a_substitute() {
-    for key in std::env::var("IGC_LIVE_BAD_MODELS")
+    for key in std::env::var("GETCONTEXT_LIVE_BAD_MODELS")
         .unwrap_or_default()
         .split(',')
         .filter(|key| !key.is_empty())
@@ -303,18 +303,18 @@ fn live_unavailable_models_fail_without_a_substitute() {
 /// Review over a disposable repository where the bug is only visible in an
 /// unchanged file, for every live route that offers review.
 #[test]
-#[ignore = "live: set IGC_LIVE_ROUTES and run with --ignored"]
+#[ignore = "live: set GETCONTEXT_LIVE_ROUTES and run with --ignored"]
 fn live_review_reads_an_unchanged_file_and_changes_nothing() {
     for route in live_routes()
         .into_iter()
         .filter(|route| route.supports(Capability::ReviewFindings))
     {
         let repo = tempfile::Builder::new()
-            .prefix("igc-review-app-")
+            .prefix("getcontext-review-app-")
             .tempdir()
             .unwrap();
         let outside = tempfile::Builder::new()
-            .prefix("igc-review-outside-")
+            .prefix("getcontext-review-outside-")
             .tempdir()
             .unwrap();
         std::fs::write(

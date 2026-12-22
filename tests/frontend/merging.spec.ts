@@ -51,7 +51,7 @@ async function open(page: Page, options: FlowOptions = {}, fake: Partial<Fake> =
       }
       return { state: how, head: null, message, operation: window.fake.state };
     };
-    window.__IGC_TEST_INTEGRATE__ = {
+    window.__GETCONTEXT_TEST_INTEGRATE__ = {
       mergePreview: async (id, seen, source) => { await act('mergePreview', id, seen, source); return window.fake.preview; },
       merge: async (id, seen, oid, name, mode) => {
         await act('merge', id, seen, oid, name, mode);

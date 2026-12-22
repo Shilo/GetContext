@@ -148,11 +148,11 @@ export interface ReviewClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_REVIEW__?: ReviewClient; }
+  interface Window { __GETCONTEXT_TEST_REVIEW__?: ReviewClient; }
 }
 
 export function createReviewClient(): ReviewClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_REVIEW__) return window.__IGC_TEST_REVIEW__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_REVIEW__) return window.__GETCONTEXT_TEST_REVIEW__;
   return {
     history: (checkoutId, revision, offset) => invoke('history', { checkoutId, revision, offset }),
     refs: (checkoutId) => invoke('review_refs', { checkoutId }),

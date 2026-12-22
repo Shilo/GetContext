@@ -18,7 +18,7 @@ for ($parent = [IO.DirectoryInfo]::new($temp); $parent; $parent = $parent.Parent
         throw "Missing or reparse-point temp ancestor: $($parent.FullName)"
     }
 }
-$root = Join-Path $temp "igc-cleanup-$([guid]::NewGuid().ToString('N'))"
+$root = Join-Path $temp "getcontext-cleanup-$([guid]::NewGuid().ToString('N'))"
 if (Test-Path -LiteralPath $root) { throw "Fixture path already exists: $root" }
 New-Item -ItemType Directory -Path $root | Out-Null
 $repo = Join-Path $root 'repo'

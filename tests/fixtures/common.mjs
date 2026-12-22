@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const prefix = 'igc-acceptance-';
+export const prefix = 'getcontext-acceptance-';
 export const schemaVersion = 1;
 export const temp = () => fs.realpathSync(os.tmpdir());
 

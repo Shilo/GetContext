@@ -2,11 +2,11 @@
 
 Run from the project root after `npm ci`. The test needs an interactive Windows session, Git on PATH, and an installed WebView2 Runtime. Playwright attaches to the app's WebView2 over loopback CDP, so a Playwright Chromium download is unnecessary.
 
-The app runs on a desktop of its own that nobody sees, so the test never takes the focus from the person at the computer. `--visible` puts it on the normal desktop, to watch it. `--ui` and `--live-handoff` always need the normal desktop, because they check real windows. Set `IGC_TEST_FAILURE_SHOT` to a PNG path to get a picture of the page when a check fails.
+The app runs on a desktop of its own that nobody sees, so the test never takes the focus from the person at the computer. `--visible` puts it on the normal desktop, to watch it. `--ui` and `--live-handoff` always need the normal desktop, because they check real windows. Set `GETCONTEXT_TEST_FAILURE_SHOT` to a PNG path to get a picture of the page when a check fails.
 
 The app protects folders of agent tools from cleanup. For `--cleanup`, keep TEMP out of any folder named like one, such as `claude` or `.codex`, or it refuses to remove the fixture and the check fails.
 
-For the larger review fixture, set `IGC_REVIEW_FLEET=1` for the `--review` process only. Use the same dedicated temporary root and isolated profile as below. It adds four local repositories with nine linked worktrees each. Branch names simulate three coding tools. It times eight first visits from Enter to the second animation frame after the expected viewer leaves its waiting state, then simulates eight file saves. Check the active diff stays in place until refresh. No provider, network or user project is required. See the [protocol and limitations](../../docs/design/WORKTREE-READER.md).
+For the larger review fixture, set `GETCONTEXT_REVIEW_FLEET=1` for the `--review` process only. Use the same dedicated temporary root and isolated profile as below. It adds four local repositories with nine linked worktrees each. Branch names simulate three coding tools. It times eight first visits from Enter to the second animation frame after the expected viewer leaves its waiting state, then simulates eight file saves. Check the active diff stays in place until refresh. No provider, network or user project is required. See the [protocol and limitations](../../docs/design/WORKTREE-READER.md).
 
 The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. The initial commits predate the first-run baseline. A note saved through IPC in the generated-only folder must reappear under Notes to share after reload. Remove it through the UI and verify that the shortcut disappears. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
 
@@ -40,7 +40,7 @@ node tests/e2e/native.mjs --exe .\src-tauri\target\debug\getcontext.exe --read-o
 node tests/e2e/soak.mjs --exe .\src-tauri\target\debug\getcontext.exe
 ```
 
-The build mode needs the Windows Rust/MSVC toolchain and `cargo` on PATH. Both modes require the debug executable to honor `IGC_TEST_APP_DATA`. Before invoking any commands, the test requires both the fresh SQLite database and the isolated WebView2 profile under the test's `igc-native-*` temp directory. [WebView2 environment overrides](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2environment.createasync?view=webview2-dotnet-1.0.3405.78)
+The build mode needs the Windows Rust/MSVC toolchain and `cargo` on PATH. Both modes require the debug executable to honor `GETCONTEXT_TEST_APP_DATA`. Before invoking any commands, the test requires both the fresh SQLite database and the isolated WebView2 profile under the test's `getcontext-native-*` temp directory. [WebView2 environment overrides](https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2environment.createasync?view=webview2-dotnet-1.0.3405.78)
 
 The IPC smoke adds the two generated Git fixture roots and checks the exact streamed and saved repository sets, including the initialized submodule. It compares the studio checkout paths against Git's fixture registrations and checks the Claude, Codex and T3 labels, detached branch, lock and unavailable state. It reads ahead/behind and staged/unstaged status, decodes binary patch responses, reads detached history, and checks a Unicode tree entry and committed binary bytes. It writes one untracked file to a generated external T3 checkout and requires a targeted watcher event followed by updated status. The `--ui` run clones the fixture remote into two same-named checkouts, inside and outside the watched folders, and verifies persistence and exact selection after reload.
 
@@ -48,7 +48,7 @@ The test reports counts and watcher latency. The desktop process, generated fixt
 
 The `--read-only-root` mode switches off the fixture write scenarios and uses isolated app state. It prints aggregate counts without repository names. Its cleanup scan includes registered worktrees and the generated tool home.
 
-- `--live-repo owner/igc-native-verification-ID` requires approval, a private fixture repository with an initialized default branch, an existing Claude Code subscription login, and a signed-in GitHub CLI. The app reviews the generated defect, commits it with Claude's message, publishes the branch and opens one pull request. Local fixture data is removed after the run. The private repository and pull request remain for inspection.
+- `--live-repo owner/getcontext-native-verification-ID` requires approval, a private fixture repository with an initialized default branch, an existing Claude Code subscription login, and a signed-in GitHub CLI. The app reviews the generated defect, commits it with Claude's message, publishes the branch and opens one pull request. Local fixture data is removed after the run. The private repository and pull request remain for inspection.
 - `--live-handoff` requires approval and the installed T3 Code and Codex desktop apps. It creates and copies one synthetic note for each, then invokes the native hand-off. The receiving tools may retain a project or open an unsent draft.
 
 ## AI routes in the native app
@@ -82,7 +82,7 @@ Use the same interactive Windows session and `npm ci` prerequisites as the nativ
 npm run tauri build -- --bundles nsis
 $installer = (Get-ChildItem .\src-tauri\target\release\bundle\nsis\*-setup.exe | Select-Object -First 1).FullName
 $previousTarget = $env:CARGO_TARGET_DIR
-$env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'igc-benchmark-target'
+$env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'getcontext-benchmark-target'
 try {
     npm run tauri build -- --no-bundle --features fixture-profile
     node tests/e2e/performance.mjs --exe (Join-Path $env:CARGO_TARGET_DIR 'release/getcontext.exe') --installer $installer

@@ -36,7 +36,7 @@ const REVIEW_TIMEOUT: Duration = Duration::from_secs(300);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TOOLS: [&str; 4] = ["read", "grep", "glob", "list"];
 /// The app's own agent: user agents can't load, and its rules win anyway.
-const AGENT: &str = "igc-readonly";
+const AGENT: &str = "getcontext-readonly";
 /// Names that would make OpenCode load code or instructions from its config folder.
 const CONFIG_ENTRIES: [&str; 11] = [
     "plugin",
@@ -187,9 +187,9 @@ impl Setup {
     fn new(checkout: Option<&Path>) -> Result<Self, ManualFallback> {
         let launcher = launcher()?;
         let env = base_env()?;
-        let sandbox = Sandbox::new(checkout, "igc-ai-opencode-")?;
+        let sandbox = Sandbox::new(checkout, "getcontext-ai-opencode-")?;
         let config_dir = tempfile::Builder::new()
-            .prefix("igc-ai-opencode-config-")
+            .prefix("getcontext-ai-opencode-config-")
             .tempdir_in(sandbox.cwd.path().parent().ok_or(NotStarted)?)
             .map_err(|_| NotStarted)?;
         Ok(Self {
@@ -227,7 +227,7 @@ impl Setup {
             // `git.exe` in the checkout would run. With no extension to try, it
             // finds none anywhere, as it does with this PATH. The other two
             // cover Windows' own search.
-            .env("PATHEXT", ".IGC-NONE")
+            .env("PATHEXT", ".GETCONTEXT-NONE")
             .env("NoDefaultCurrentDirectoryInExePath", "1")
             .env("ComSpec", system.join("cmd.exe"))
             .env("TEMP", self.sandbox.scratch.path())
@@ -805,7 +805,7 @@ mod tests {
         let setup = Setup {
             launcher: "opencode.exe".into(),
             env: base_env().unwrap(),
-            sandbox: Sandbox::new(None, "igc-ai-opencode-test-").unwrap(),
+            sandbox: Sandbox::new(None, "getcontext-ai-opencode-test-").unwrap(),
             config_dir: tempfile::tempdir().unwrap(),
             links: Vec::new(),
         };
@@ -817,7 +817,7 @@ mod tests {
                 .and_then(|(_, value)| value)
                 .map(|value| value.to_string_lossy().into_owned())
         };
-        assert_eq!(env("PATHEXT").as_deref(), Some(".IGC-NONE"));
+        assert_eq!(env("PATHEXT").as_deref(), Some(".GETCONTEXT-NONE"));
         assert_eq!(
             env("NoDefaultCurrentDirectoryInExePath").as_deref(),
             Some("1")
@@ -957,8 +957,8 @@ mod tests {
 
     #[test]
     fn only_the_apps_own_settings_layers_may_load() {
-        let own = Path::new(r"C:\Temp\igc-ai-opencode-config-1");
-        let ok = r#"[{"type":"directory","path":"C:\\Temp/igc-ai-opencode-config-1"},{"type":"document","info":{"share":"disabled"}}]"#;
+        let own = Path::new(r"C:\Temp\getcontext-ai-opencode-config-1");
+        let ok = r#"[{"type":"directory","path":"C:\\Temp/getcontext-ai-opencode-config-1"},{"type":"document","info":{"share":"disabled"}}]"#;
         assert_eq!(only_own_layers(ok.as_bytes(), own), Ok(()));
         for foreign in [
             r#"[{"type":"directory","path":"C:\\Users\\a\\.config\\opencode"}]"#,
@@ -1049,7 +1049,7 @@ mod tests {
         ] {
             assert_eq!(review["permission"][tool], "deny", "{tool}");
         }
-        assert!(session_id().starts_with("ses_igc"));
+        assert!(session_id().starts_with("ses_getcontext"));
         assert_ne!(session_id(), session_id());
     }
 }

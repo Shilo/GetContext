@@ -1371,7 +1371,7 @@ mod tests {
     fn times_out_and_reaps_direct_child() {
         let mut command = Command::new(env::current_exe().unwrap());
         command.args(["--exact", "git::tests::timeout_sleeper"]);
-        command.env("IGC_TIMEOUT_FIXTURE", "yes");
+        command.env("GETCONTEXT_TIMEOUT_FIXTURE", "yes");
         let timeout = Duration::from_millis(250);
         let started = Instant::now();
         assert!(matches!(
@@ -1386,8 +1386,8 @@ mod tests {
         let mut command = Command::new(env::current_exe().unwrap());
         command
             .args(["--exact", "git::tests::left_program_fixture"])
-            .env("IGC_LEFT_PROGRAM", role)
-            .env("IGC_LEFT_MARKER", marker);
+            .env("GETCONTEXT_LEFT_PROGRAM", role)
+            .env("GETCONTEXT_LEFT_MARKER", marker);
         command
     }
 
@@ -1411,10 +1411,10 @@ mod tests {
     #[test]
     #[allow(clippy::zombie_processes, reason = "the hook ends before its program")]
     fn left_program_fixture() {
-        let Some(role) = env::var_os("IGC_LEFT_PROGRAM") else {
+        let Some(role) = env::var_os("GETCONTEXT_LEFT_PROGRAM") else {
             return;
         };
-        let marker = PathBuf::from(env::var_os("IGC_LEFT_MARKER").unwrap());
+        let marker = PathBuf::from(env::var_os("GETCONTEXT_LEFT_MARKER").unwrap());
         match role.to_str().unwrap() {
             "app" => {
                 let output = run_unlimited(
@@ -1443,7 +1443,7 @@ mod tests {
 
     #[test]
     fn timeout_sleeper() {
-        if env::var_os("IGC_TIMEOUT_FIXTURE").is_some() {
+        if env::var_os("GETCONTEXT_TIMEOUT_FIXTURE").is_some() {
             thread::sleep(Duration::from_secs(10));
         }
     }

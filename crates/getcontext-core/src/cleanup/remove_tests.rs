@@ -22,7 +22,7 @@ struct Fixture {
 impl Fixture {
     fn new(paths: &[(&str, &[u8])]) -> Self {
         let temp = Builder::new()
-            .prefix("igc-cleanup-remove-")
+            .prefix("getcontext-cleanup-remove-")
             .tempdir()
             .unwrap();
         let root = temp.path().join("artifacts");

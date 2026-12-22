@@ -41,10 +41,10 @@
   const cssText = (text: string) => `"${text.replace(/["\\]/g, '\\$&').replace(/\n/g, ' ')}"`;
   // Custom properties cross into Pierre's shadow root, where noteCSS reads them with var().
   const markLabels = $derived([
-    `--igc-add-note: ${cssText(t('diff.mark.add'))}`,
-    `--igc-your-note: ${cssText(t('diff.mark.note'))}`,
-    `--igc-kept-note: ${cssText(t('diff.mark.kept'))}`,
-    `--igc-ai-finding: ${cssText(t('diff.mark.flag'))}`,
+    `--getcontext-add-note: ${cssText(t('diff.mark.add'))}`,
+    `--getcontext-your-note: ${cssText(t('diff.mark.note'))}`,
+    `--getcontext-kept-note: ${cssText(t('diff.mark.kept'))}`,
+    `--getcontext-ai-finding: ${cssText(t('diff.mark.flag'))}`,
   ].join('; '));
 
   let controls = $state.raw<ViewerControls>();

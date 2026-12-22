@@ -333,7 +333,7 @@ The user's open questions are in CONCERNS §5. Since you work autonomously, **us
 
 ## 10. Testing mandate: build your own live test world
 
-**Never test writes on the user's real repos.** Create a dedicated sandbox, for example `C:\Programming_Files\Shilocity\igc-sandbox\` (outside this repo, so it is never committed) or under `%TEMP%`, and script it so it can be torn down and rebuilt.
+**Never test writes on the user's real repos.** Create a dedicated sandbox, for example `C:\Programming_Files\Shilocity\getcontext-sandbox\` (outside this repo, so it is never committed) or under `%TEMP%`, and script it so it can be torn down and rebuilt.
 
 ### 10.1 Build a realistic fixture world (scripted, reproducible)
 - **Bare remotes and clones:** create local bare repos as "remotes" (`git init --bare`), clone them, push and pull between them. This tests push, pull, fetch, ahead/behind, rejected pushes and upstream-gone branches without any network.

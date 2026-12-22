@@ -13,7 +13,7 @@ interface Probe {
   settle: (outcome: CommitOutcome) => void;
   refuse: (reason: string) => void;
 }
-declare global { interface Window { probe: Probe; __IGC_TEST_COMMIT__?: CommitClient } }
+declare global { interface Window { probe: Probe; __GETCONTEXT_TEST_COMMIT__?: CommitClient } }
 
 const encoded = (path: string) => [...new TextEncoder().encode(path)];
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Commit changes' });
@@ -25,7 +25,7 @@ async function open(page: Page) {
   await page.goto('/demo/index.html');
   await expect(page.locator('.go-main')).toHaveText('Commit all 5 files');
   await page.evaluate(() => {
-    const client = window.__IGC_TEST_COMMIT__!;
+    const client = window.__GETCONTEXT_TEST_COMMIT__!;
     const { prepare, confirm } = client;
     window.probe = { prepares: [], messages: [], stops: 0, step: () => {}, settle: () => {}, refuse: () => {} };
     client.prepare = (id, files, status) => {
@@ -42,7 +42,7 @@ async function open(page: Page) {
 
 /** The next commits wait for the test, as they do while a hook runs. */
 const holdConfirm = (page: Page) => page.evaluate(() => {
-  window.__IGC_TEST_COMMIT__!.confirm = (_id, _confirmation, message, onStep) => new Promise((resolve, reject) => {
+  window.__GETCONTEXT_TEST_COMMIT__!.confirm = (_id, _confirmation, message, onStep) => new Promise((resolve, reject) => {
     window.probe.messages.push(message);
     window.probe.step = onStep!;
     window.probe.settle = resolve;
@@ -53,7 +53,7 @@ const holdConfirm = (page: Page) => page.evaluate(() => {
 
 /** Adds to each preview what `extra` gives for its files. */
 const previewWith = (page: Page, extra: Partial<CommitPreview>, once = false) => page.evaluate(([extra, once]) => {
-  const client = window.__IGC_TEST_COMMIT__!;
+  const client = window.__GETCONTEXT_TEST_COMMIT__!;
   const { prepare } = client;
   client.prepare = async (id, files, status) => {
     const preview = { ...await prepare(id, files, status), ...extra };
@@ -176,10 +176,10 @@ test('a missing name and email are asked for in the form', async ({ page }) => {
   await open(page);
   await previewWith(page, { identity: { name: 'Ada', email: '' } }, true);
   await page.evaluate(() => {
-    window.__IGC_TEST_COMMIT__!.setIdentity = async (_id, name, email) => { window.probe.messages.push(`${name} <${email}>`); };
+    window.__GETCONTEXT_TEST_COMMIT__!.setIdentity = async (_id, name, email) => { window.probe.messages.push(`${name} <${email}>`); };
   });
   // One click would draft with AI: the author is needed before anything is sent.
-  await page.evaluate(() => { window.__IGC_TEST_NEXT__!.draftCommit = async () => { throw new Error('sent too early'); }; });
+  await page.evaluate(() => { window.__GETCONTEXT_TEST_NEXT__!.draftCommit = async () => { throw new Error('sent too early'); }; });
   await previewWith(page, { identity: { name: 'Ada', email: '' } }, true);
   await page.locator('.go-main').click();
   await expect(dialog(page)).toContainText('Set your name and email first.');

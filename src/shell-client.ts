@@ -39,11 +39,11 @@ export interface ShellClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_SHELL__?: ShellClient; }
+  interface Window { __GETCONTEXT_TEST_SHELL__?: ShellClient; }
 }
 
 export function createShellClient(): ShellClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_SHELL__) return window.__IGC_TEST_SHELL__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_SHELL__) return window.__GETCONTEXT_TEST_SHELL__;
   if (!isTauri()) return browserShell;
   return {
     gitStatus: () => invoke('git_status'),

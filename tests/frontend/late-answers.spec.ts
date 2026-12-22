@@ -41,7 +41,7 @@ test('an undone commit gives its message back to its own checkout', async ({ pag
   await openFlow(page, { agent: { files: edited('src/nav.ts') } });
   await commit(page, 'Calm the header');
   await page.evaluate(() => {
-    window.__IGC_TEST_COMMIT__!.rewrite = () => new Promise((resolve) => { window.later = { finish: () => resolve(null) }; });
+    window.__GETCONTEXT_TEST_COMMIT__!.rewrite = () => new Promise((resolve) => { window.later = { finish: () => resolve(null) }; });
     window.flow.change('forms', { files: [{ path: 'src/forms.ts', index: '', worktree: 'M', kind: 'ordinary' }] });
   });
   await lastCommit(page).getByRole('button', { name: 'Undo' }).click();
@@ -78,7 +78,7 @@ test('undoing a commit says when its message did not fit into the form', async (
 test('text for a pull request survives a clone that finishes meanwhile, and stays on screen', async ({ page }) => {
   await openFlow(page);
   await page.evaluate(() => {
-    window.__IGC_TEST_TRANSPORT__!.cloneRepository = () => new Promise<CloneResult>((resolve) => { window.later = { finish: (value) => resolve(value as CloneResult) }; });
+    window.__GETCONTEXT_TEST_TRANSPORT__!.cloneRepository = () => new Promise<CloneResult>((resolve) => { window.later = { finish: (value) => resolve(value as CloneResult) }; });
   });
   await command(page, 'Clone');
   const clone = page.getByRole('dialog', { name: /Clone/ });

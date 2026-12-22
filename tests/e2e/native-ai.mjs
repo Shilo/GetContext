@@ -30,7 +30,7 @@ function args() {
   const list = process.argv.slice(2);
   const value = (flag) => { const i = list.indexOf(flag); return i >= 0 ? list[i + 1] : undefined; };
   const exe = value('--exe');
-  assert(exe && existsSync(exe), 'Pass --exe with a debug build that honors IGC_TEST_APP_DATA');
+  assert(exe && existsSync(exe), 'Pass --exe with a debug build that honors GETCONTEXT_TEST_APP_DATA');
   const subscriptions = list.includes('--subscriptions-only');
   if (subscriptions) {
     assert(!value('--routes') && !value('--reviewers'), 'Subscription smoke uses a fixed pair of writers and one reviewer');
@@ -110,8 +110,8 @@ async function until(check, ms, label) {
 }
 
 const { exe, routes, reviewers, subscriptions } = args();
-// The app accepts test data only in an igc-native-* folder directly inside temp.
-const world = await realpath(await mkdtemp(path.join(os.tmpdir(), 'igc-native-ai-')));
+// The app accepts test data only in a getcontext-native-* folder directly inside temp.
+const world = await realpath(await mkdtemp(path.join(os.tmpdir(), 'getcontext-native-ai-')));
 const appData = world;
 const profile = path.join(appData, 'webview2');
 const results = { drafts: {}, pullRequests: {}, reviews: {}, failures: {} };
@@ -122,7 +122,7 @@ let removeKey = false;
 let repo;
 function checkFixture() {
   assert.equal(path.dirname(world), os.tmpdir());
-  assert(path.basename(world).startsWith('igc-native-ai-'));
+  assert(path.basename(world).startsWith('getcontext-native-ai-'));
   assert(!readdirSync(world, { recursive: true, withFileTypes: true }).some(item => item.isSymbolicLink()));
   for (const cwd of [repo, path.join(world, 'origin.git')]) {
     // The local origin is bare. Checking its ref works without a working tree.
@@ -158,7 +158,7 @@ try {
     cwd: world, windowsHide: true, stdio: 'ignore',
     env: {
       ...process.env,
-      IGC_TEST_APP_DATA: appData,
+      GETCONTEXT_TEST_APP_DATA: appData,
       WEBVIEW2_USER_DATA_FOLDER: profile,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${cdp}`,
     },
@@ -312,7 +312,7 @@ try {
   // An invalid key falls back without trying anything else. Skipped when the
   // user already saved a key, which this would overwrite.
   if (!subscriptions && !hadKey) {
-    await invoke('save_ai_key', { credential: 'deepSeek', key: 'sk-invalid-igc-native-0000000000' });
+    await invoke('save_ai_key', { credential: 'deepSeek', key: 'sk-invalid-getcontext-native-0000000000' });
     await setPref('aiDraftRoute', DEEPSEEK);
     await open();
     const before = head();
@@ -327,7 +327,7 @@ try {
 
   // An unknown model falls back without substituting another.
   if (!subscriptions) {
-    await setPref('aiDraftRoute', 'api:deepseek:no-such-model-igc');
+    await setPref('aiDraftRoute', 'api:deepseek:no-such-model-getcontext');
     await open();
     const before = head();
     await commitButton().click(settled);
