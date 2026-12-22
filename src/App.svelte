@@ -593,7 +593,8 @@
     };
     window.addEventListener('focus', returned);
     let unlisten: (() => void) | undefined;
-    void client.watch(({ checkoutIds, rootIds, writingIds: writing }) => {
+    void client.watch(({ checkoutIds, rootIds, writingIds }) => {
+      const writing = writingIds?.filter((id) => !writes.changesFiles(id));
       if (disposed) return;
       if (writing?.length) {
         const at = Date.now();

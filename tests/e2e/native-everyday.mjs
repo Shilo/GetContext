@@ -105,7 +105,8 @@ export async function checkEveryday(page, ipc, fixture, summary) {
   await expect(shown).toContainText('Git calls this a stash', wait);
   await page.keyboard.press('Enter');
   await expect(page.locator('.set-aside')).toBeVisible(wait);
-  assert.equal(run(repo, 'status', '--porcelain'), '');
+  // The new .gitignore was set aside too, so its file shows again.
+  assert.equal(run(repo, 'status', '--porcelain'), '?? notes.log');
   assert.equal(run(repo, 'stash', 'list').split('\n').length, 1);
   await page.locator('.set-aside').getByRole('button', { name: 'Restore' }).click(wait);
   await expect(page.locator('.set-aside')).toHaveCount(0, wait);

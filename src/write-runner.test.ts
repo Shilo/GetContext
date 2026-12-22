@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { WriteRunner } from './write-runner.svelte';
+import { OWN_EVENTS_MS, WriteRunner } from './write-runner.svelte';
 
 function runner() {
   const host = { refresh: vi.fn(), failed: vi.fn(), stopped: vi.fn() };
@@ -58,6 +58,30 @@ describe('the write runner', () => {
     const cancel = vi.fn(async () => {});
     await writes.stop('a', cancel);
     expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('knows its own file changes from an agent’s', async () => {
+    vi.useFakeTimers();
+    try {
+      const { writes } = runner();
+      let finish = () => {};
+      const pull = writes.run('a', 'pull', () => new Promise<void>((resolve) => { finish = resolve; }));
+      expect(writes.changesFiles('a')).toBe(true);
+      expect(writes.changesFiles('b')).toBe(false);
+      finish();
+      await pull;
+      expect(writes.changesFiles('a')).toBe(true);
+      vi.advanceTimersByTime(OWN_EVENTS_MS);
+      expect(writes.changesFiles('a')).toBe(false);
+      // A push changes no files, however long it takes.
+      const push = writes.run('a', 'push', () => new Promise<void>((resolve) => { finish = resolve; }));
+      expect(writes.changesFiles('a')).toBe(false);
+      finish();
+      await push;
+      expect(writes.changesFiles('a')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows progress while it runs', async () => {

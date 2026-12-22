@@ -4,6 +4,11 @@ import { SvelteMap } from 'svelte/reactivity';
 export type WriteKind = 'push' | 'pull' | 'fetch' | 'forcePush' | 'pullRequest'
   | 'switch' | 'branch' | 'files' | 'stash' | 'revert' | 'undoCommit' | 'merge' | 'mergeCheck' | 'operation';
 
+/** What can put other contents into the files of a folder. */
+const CHANGES_FILES: ReadonlySet<WriteKind> = new Set(['pull', 'switch', 'files', 'stash', 'revert', 'merge', 'operation']);
+/** File events are held back for up to two seconds, so ours still arrive after the write. */
+export const OWN_EVENTS_MS = 2500;
+
 export interface RunningWrite {
   kind: WriteKind;
   /** The whole percent done, while the write reports one. */
@@ -32,11 +37,19 @@ export const errorText = (error: unknown): string => error instanceof Error ? er
  */
 export class WriteRunner {
   readonly #running = new SvelteMap<string, RunningWrite>();
+  /** When a write last changed the files of a checkout. */
+  readonly #changed = new Map<string, number>();
 
   constructor(private readonly host: WriteHost) {}
 
   busy(checkoutId: string | undefined): RunningWrite | undefined {
     return checkoutId === undefined ? undefined : this.#running.get(checkoutId);
+  }
+
+  /** Whether files that change there now are most likely the app's own doing, and not an agent's. */
+  changesFiles(checkoutId: string): boolean {
+    const kind = this.#running.get(checkoutId)?.kind;
+    return kind !== undefined && CHANGES_FILES.has(kind) || Date.now() - (this.#changed.get(checkoutId) ?? 0) < OWN_EVENTS_MS;
   }
 
   /** Asks a running write to end. `cancel` reaches the process that does the work. */
@@ -74,6 +87,7 @@ export class WriteRunner {
       return { ok: false, error };
     } finally {
       this.#running.delete(checkoutId);
+      if (CHANGES_FILES.has(kind)) this.#changed.set(checkoutId, Date.now());
       this.host.refresh(checkoutId);
     }
   }
