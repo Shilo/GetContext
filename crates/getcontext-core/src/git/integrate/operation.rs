@@ -9,7 +9,7 @@
 use super::markers::{SEARCH_LIMIT, binary, candidates, first_left};
 use super::{HEADS, IntegrateError, Result, edited, local, merged_tree, refused, short};
 use super::{reread, shown_ref, stopped_message};
-use crate::git::branches::{counted, lossy, nul_list};
+use crate::git::branches::{counted, lossy, names, nul_list};
 use crate::git::review::BASE_NAMES;
 use crate::git::room::{Changed, hidden_message};
 use crate::git::worktree_files::{
@@ -422,11 +422,18 @@ impl Git {
             }
         }
         let entries = self.changes(expected)?;
-        let lost = self.unrelated(expected, operation, &conflicts, &entries)?;
+        let start = self.start(expected, operation)?;
+        let back = put_back(
+            &write,
+            start.as_deref().unwrap_or("HEAD"),
+            &conflicts,
+            &entries,
+        )?;
+        let lost = self.unrelated(expected, operation, &conflicts, &entries, &back)?;
         if !lost.is_empty() {
             let lost: Vec<String> = lost.into_iter().collect();
             return refused(format!(
-                "{} changed since the {} stopped, and aborting would lose that, so nothing changed. Copy these changes somewhere else first, or finish the {}:\n\n{}",
+                "{} changed since the {} stopped, and aborting would lose that, so nothing changed. Move these files somewhere else first, or finish the {}:\n\n{}",
                 counted(&lost),
                 operation.name(),
                 operation.name(),
@@ -438,7 +445,7 @@ impl Git {
                     .join("\n")
             ));
         }
-        let mut changed = match self.start(expected, operation)? {
+        let mut changed = match start {
             Some(start) => {
                 self.changed(expected, expected.head.oid().unwrap_or_default(), &start)?
             }
@@ -454,6 +461,13 @@ impl Git {
         changed.all.extend(local(&entries).1);
         changed.all.extend(conflicts.into_keys());
         self.room_for(expected, &changed)?;
+        if !back.is_empty() {
+            // Git refuses to replace a file that is not the staged one.
+            let args = ["update-index", "-z", "--add", "--remove", "--stdin"];
+            write
+                .run_with_input(args, Some(nul_list(back.iter())))?
+                .checked("abort")?;
+        }
         reread(&write)?;
         let output = write.run(["-c", "submodule.recurse=false", name, "--abort"])?;
         self.progress(&mut write, operation, output, "abort")
@@ -515,8 +529,13 @@ impl Git {
             });
         }
         if step == "abort" {
-            output.checked(step)?;
-            return Err(WriteError::CheckoutChanged.into());
+            return match output.checked(step) {
+                Ok(_) => Err(WriteError::CheckoutChanged.into()),
+                Err(error) => refused(format!(
+                    "Git could not put every file back, so the {} is still open. Another program may have a file open. Close it there and abort again.\n\n{error}",
+                    operation.name()
+                )),
+            };
         }
         Ok(Progress {
             state: ProgressState::Stopped,
@@ -1026,6 +1045,7 @@ impl Git {
         operation: Operation,
         conflicts: &Conflicts,
         entries: &[StatusEntry],
+        back: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>> {
         let query = |args: &[&str]| self.write_query(&state.root, args, Instant::now());
         // Git keeps the tree it made on its own. Another strategy does not.
@@ -1083,7 +1103,7 @@ impl Git {
                 let own = differs
                     .as_ref()
                     .is_none_or(|differs| differs.contains(&path));
-                (staged && own) || (edited(entry) && (whole || staged))
+                (staged && own) || (edited(entry) && (whole || staged) && !back.contains(&path))
             })
             .map(|entry| lossy(entry.path()))
             .collect())
@@ -1110,6 +1130,72 @@ impl Git {
         }
         Ok(None)
     }
+}
+
+/// Files that are as the abort will leave them, or gone. An abort that stopped
+/// halfway leaves such files, and there is nothing in them to lose.
+fn put_back(
+    write: &CheckoutWrite,
+    start: &str,
+    conflicts: &Conflicts,
+    entries: &[StatusEntry],
+) -> Result<BTreeSet<String>> {
+    const STEP: &str = "compare the files with where the operation started";
+    let deleted = |path: &str| {
+        entries.iter().any(|entry| {
+            matches!(entry, StatusEntry::Ordinary { change }
+                if change.index == ChangeCode::Deleted && change.path == path.as_bytes())
+        })
+    };
+    let mut files: BTreeSet<String> = entries
+        .iter()
+        .map(|entry| (entry, lossy(entry.path())))
+        .filter(|(entry, path)| {
+            !conflicts.contains_key(path)
+                && (edited(entry)
+                    || matches!(entry, StatusEntry::Untracked { .. }) && deleted(path))
+        })
+        .map(|(_, path)| path)
+        .collect();
+    if files.is_empty() {
+        return Ok(files);
+    }
+    let folder =
+        tempfile::tempdir().map_err(|error| cannot("prepare a temporary folder", &error))?;
+    let index = folder.path().join("index");
+    let list = nul_list(files.iter());
+    let run = |args: &[&str], input| -> Result<Vec<u8>> {
+        let output = write.run_now(Some(&index), args, input)?;
+        Ok(output.checked(STEP)?.stdout)
+    };
+    run(&["read-tree", start], None)?;
+    run(
+        &[
+            "update-index",
+            "-z",
+            "--info-only",
+            "--add",
+            "--remove",
+            "--stdin",
+        ],
+        Some(list),
+    )?;
+    let differ = names(&run(
+        &[
+            "diff-index",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            start,
+            "--",
+        ],
+        None,
+    )?);
+    let root = &write.state().root;
+    files
+        .retain(|path| !differ.contains(path) || fs::symlink_metadata(native(root, path)).is_err());
+    Ok(files)
 }
 
 /// The folder and operation that will move `branch` when it ends, though the

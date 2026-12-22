@@ -748,3 +748,26 @@ fn choosing_a_version_keeps_an_edit_made_meanwhile() {
     assert_eq!(fixture.run(&["ls-files", "--unmerged"]).lines().count(), 3);
     resolve(&fixture, "file.txt", Other).unwrap();
 }
+
+#[test]
+fn an_abort_that_stopped_halfway_can_go_on() {
+    let fixture = Fixture::new();
+    let files = ["a.txt", "b.txt", "c.txt", "gone.txt"];
+    fixture.commit(&files.map(|path| (path, "1\n")));
+    fixture.run(&["switch", "-q", "-c", "feat"]);
+    fixture.run(&["rm", "-q", "gone.txt"]);
+    fixture.commit(&["file.txt", "a.txt", "b.txt", "c.txt"].map(|path| (path, "2\n")));
+    fixture.run(&["switch", "-q", "main"]);
+    let head = fixture.commit(&[("file.txt", "main\n")]);
+    fixture.merge("feat", MergeMode::Merge).unwrap();
+    fixture.write("a.txt", "1\n");
+    fixture.write("gone.txt", "1\n");
+    fs::remove_file(fixture.root.join("b.txt")).unwrap();
+    fixture.write("c.txt", "mine\n");
+    let message = refusal(abort(&fixture), "c.txt changed since the merge");
+    assert!(!message.contains("a.txt") && !message.contains("b.txt"));
+    // What the message asks for.
+    fs::remove_file(fixture.root.join("c.txt")).unwrap();
+    abort(&fixture).unwrap();
+    assert_eq!((fixture.head(), fixture.status()), (head, String::new()));
+}
