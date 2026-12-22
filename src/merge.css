@@ -1,0 +1,55 @@
+/* Merging: the dialogs before a merge, and the panel while one is unfinished. */
+.merge-dialog h2:focus-visible, .operation:focus-visible { outline: none; }
+.merge-dialog h2 { overflow-wrap: anywhere; }
+.step-form .merge-files { max-height: 26vh; margin: 8px 0; padding: 8px 12px; overflow: auto; list-style: none; border: 1px solid var(--rule); border-radius: 8px; font: 13px/22px var(--code); }
+.merge-files li { overflow-wrap: anywhere; }
+.merge-way { display: grid; gap: 4px; }
+.merge-way p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.merge-way code { padding: 2px 8px; border-radius: 5px; background: var(--chip); font: 13px/20px var(--code); overflow-wrap: anywhere; }
+.merge-way svg { width: 15px; height: 15px; color: var(--ink2); }
+.merge-way small { color: var(--ink2); font-size: 13px; overflow-wrap: anywhere; }
+.merge-how { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.step-form .merge-how label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 6px; }
+.merge-how label:hover:has(:enabled) { background: var(--row-hover); }
+.step-form .merge-how input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; }
+.merge-how span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.merge-how b { font-weight: 600; }
+.merge-how small { color: var(--ink2); font-size: 13px; }
+.merge-how label:has(:disabled) b { color: var(--ink2); font-weight: 400; }
+.merge-choose { display: grid; gap: 8px; }
+.step-form .merge-search input { width: 0; padding: 0; border: 0; background: none; }
+.merge-branches { max-height: 40vh; overflow: auto; }
+.merge-branches svg { width: 16px; height: 16px; flex: none; }
+.merge-branches p { padding: 8px 10px; }
+
+.core-message { display: grid; gap: 8px; min-width: 0; user-select: text; }
+.core-message p { margin: 0; }
+.core-message pre { max-height: 24vh; margin: 0; padding: 10px 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--rule); border-radius: 6px; background: var(--editor); color: var(--ink); font: 13px/20px var(--code); }
+
+.operation { margin: 12px 0 4px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); font-family: var(--ui); }
+.operation > header { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+.operation > header > svg { width: 18px; height: 18px; margin-top: 2px; flex: none; color: var(--amber-text); }
+.operation > header > div { flex: 1 1 300px; min-width: 0; }
+.operation h2 { font-size: 16px; line-height: 22px; overflow-wrap: anywhere; }
+.operation header p { margin-top: 2px; font-size: 13px; }
+.operation-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.operation-note { margin-top: 10px; overflow-wrap: anywhere; user-select: text; }
+.operation-said { margin-top: 12px; }
+.conflicts { max-height: 44vh; margin: 12px -6px 0; padding: 0; overflow: auto; list-style: none; }
+.conflicts li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 5px 6px; border-top: 1px solid var(--rule); }
+.conflict-file { flex: 1 1 200px; display: grid; min-width: 0; }
+.conflict-file small { color: var(--ink2); font-size: 13px; overflow-wrap: anywhere; }
+.conflict-path { display: flex; min-width: 0; font: 14px/20px var(--code); white-space: nowrap; }
+.conflict-path > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.conflict-path .dir { flex-shrink: 1000; color: var(--ink2); }
+.conflict-path b { font-weight: 600; }
+.conflict-state { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--amber-text); font-size: 13px; }
+.conflict-state.done { color: var(--ink2); }
+.conflict-state svg { width: 14px; height: 14px; }
+.conflict-tools { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 150px; }
+.menu-item span.wrap { white-space: normal; overflow-wrap: anywhere; }
+@container review-space (max-width: 640px) {
+  .conflicts li { flex-wrap: wrap; gap: 2px 12px; padding-block: 8px; }
+  .conflict-file { flex-basis: 100%; }
+  .conflict-tools { margin-inline-start: auto; }
+}

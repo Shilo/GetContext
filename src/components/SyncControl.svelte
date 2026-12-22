@@ -20,8 +20,9 @@
 
   // A new pull request shows its own progress beside the files.
   const words: Partial<Record<WriteKind, WhisperKey>> = {
-    push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing',
+    push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing', merge: 'sync.merging', operation: 'sync.working',
   };
+  // Only a transfer can be stopped. Git's own steps in the folder run to their end.
   const word = $derived(running && words[running.kind]);
 </script>
 
@@ -30,7 +31,9 @@
     <i class="pulse"></i><span role="status">{running.stopping ? t('sync.stopping') : t(word)}</span>
     {#if running.percent !== undefined && !running.stopping}<span class="percent" aria-hidden="true">{formatNumber(running.percent / 100, { style: 'percent' })}</span>{/if}
   </span>
-  <button class="button" disabled={running.stopping} onclick={onStop}>{t('sync.stop')}</button>
+  {#if running.kind !== 'merge' && running.kind !== 'operation'}
+    <button class="button" disabled={running.stopping} onclick={onStop}>{t('sync.stop')}</button>
+  {/if}
 {:else if sync && status && !running}
   <button class="button" title={status.upstream ?? undefined} onclick={() => onSync(sync)}>
     {#if sync === 'pull'}<ArrowDown /> {t('app.pull', { n: formatNumber(status.behind) })}
