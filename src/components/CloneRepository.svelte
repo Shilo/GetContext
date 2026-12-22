@@ -30,6 +30,7 @@
   };
 
   let dialog: HTMLDialogElement;
+  let open = $state(false);
   let form: HTMLFormElement;
   let progressMessage: HTMLDivElement;
   let remote = $state('');
@@ -58,6 +59,7 @@
       fieldError = undefined;
     }
     dialog.showModal();
+    open = true;
     (form.elements.namedItem(fieldError?.field ?? 'remote') as HTMLInputElement).focus();
   }
 
@@ -140,9 +142,14 @@
     }
   }
 
+  /** Closing without a new try gives up on a mistake that was shown beside its field. Files left on disk stay named. */
+  function closed() {
+    open = false;
+    if (!phase && result?.retry && !result.remaining && fieldError) result = undefined;
+  }
 </script>
 
-<dialog id="clone-dialog" class="clone-dialog" aria-labelledby="clone-heading" bind:this={dialog}>
+<dialog id="clone-dialog" class="clone-dialog" aria-labelledby="clone-heading" bind:this={dialog} onclose={closed}>
   <form bind:this={form} onsubmit={submit}>
     <h2 id="clone-heading">{t('clone.title')}</h2>
     <div class="field">
@@ -175,13 +182,13 @@
       {:else}<span class="muted">{t('clone.destinationHint')}</span>{/if}
     </div>
     <div class="form-actions">
-      <button class="button bordered" type="button" onclick={() => dialog.close()}>{t('clone.cancel')}</button>
+      <button class="button" type="button" onclick={() => dialog.close()}>{t('clone.cancel')}</button>
       <button class="button primary" type="submit" disabled={choosing}>{t('clone.submit')}</button>
     </div>
   </form>
 </dialog>
 
-<div class="notice clone-notice" hidden={!phase && !result}>
+<div class="notice clone-notice" hidden={!phase && (!result || open)}>
   <div class="clone-copy" role="status" aria-atomic="true" tabindex="-1" bind:this={progressMessage}>
     {#if phase}
       <strong>{phase === 'cloning' ? t('clone.cloning') : t('clone.finishing')}</strong>

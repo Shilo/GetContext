@@ -193,7 +193,9 @@
     // Svelte fills the form in first; the dialog would focus its Close button.
     void tick().then(() => {
       if (!dialog?.open) return;
-      if (!editing) summary?.focus({ preventScroll: true });
+      // Start where the work is: the message, or the files when none is chosen yet.
+      const first = editing ? 'textarea' : included.length ? undefined : '.file-options input';
+      (first ? dialog.querySelector<HTMLElement>(first) : summary)?.focus({ preventScroll: true });
       dialog.scrollTop = 0;
     });
   }
@@ -833,7 +835,7 @@
   .commit-review .path { overflow-wrap: anywhere; }
   .review-files { border: 1px solid var(--line); border-radius: 4px; padding-inline: 8px; }
   .review-files details + details { border-top: 1px solid var(--line); }
-  pre { margin: 0; padding: 8px; overflow: auto; background: var(--editor); font: var(--fs-code, 12px)/var(--lh-code, 1.6) var(--font-mono, monospace); }
+  pre { margin: 0; padding: 8px; overflow: auto; background: var(--editor); font: var(--fs-code, 12px)/var(--lh-code, 1.6) var(--font-mono, monospace); font-variant-ligatures: none; }
   pre code { display: block; width: max-content; min-width: 100%; font: inherit; }
   pre span { display: block; }
   pre .add { color: var(--add-text); background: var(--add-bg); }

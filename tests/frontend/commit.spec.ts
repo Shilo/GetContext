@@ -104,6 +104,9 @@ test('typed text survives Cancel and another tab, and Undo puts the message back
 
   await commitButton(page).click();
   const last = page.getByRole('region', { name: 'Last commit' });
+  await last.getByRole('button', { name: 'Edit message' }).click();
+  await expect(page.getByLabel('Commit message', { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
   await last.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.locator('.go-main')).toHaveText('Commit all 5 files');
   await writeMyself(page);
@@ -118,6 +121,7 @@ test('quick clicks read the selection once, and Select reviewed takes only revie
   await page.getByRole('button', { name: 'Commit options', exact: true }).click();
   await page.getByRole('button', { name: 'Choose which files to commit…' }).click();
   await expect(dialog(page)).toContainText('Select at least one file.');
+  await expect(dialog(page).getByRole('checkbox').first()).toBeFocused();
   await page.evaluate(() => { window.probe.prepares = []; });
   const boxes = dialog(page).getByRole('checkbox');
   for (let index = 0; index < 4; index++) await boxes.nth(index).check();
