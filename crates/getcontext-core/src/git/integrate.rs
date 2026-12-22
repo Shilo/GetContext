@@ -23,9 +23,9 @@ pub use operation::{
     ConflictFile, ConflictKind, ConflictSide, OperationState, Progress, ProgressState,
 };
 
-use super::branches::{counted, lossy, names, nul_list, overlap};
+use super::branches::{counted, lossy, overlap};
 use super::review::BASE_NAMES;
-use super::worktree_files::{deletable, native};
+use super::room::{Changed, hidden_message};
 use super::write::{
     CheckoutState, CheckoutWrite, Operation, WriteError, WriteOutput, exists, git_line, git_lines,
     object_id, shown_path,
@@ -179,13 +179,6 @@ struct Examined {
     changed: Changed,
     staged: BTreeSet<String>,
     entries: Vec<StatusEntry>,
-}
-
-/// Paths that differ between two trees.
-#[derive(Default)]
-struct Changed {
-    all: BTreeSet<String>,
-    added: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -401,8 +394,15 @@ impl Git {
             dirty.extend(staged.iter().cloned());
         }
         if onto.folder {
-            dirty.extend(self.ignored_in_way(state, &changed)?);
+            dirty.extend(self.ignored_in_way(state, &changed.added)?);
         }
+        // When a merge cannot start, Git resets the folder to clean up.
+        let hidden: BTreeSet<String> = match onto.folder && !up_to_date {
+            true => overlap(&self.hidden_edits(state)?, &changed.all)
+                .into_iter()
+                .collect(),
+            false => BTreeSet::new(),
+        };
 
         let operation = match onto.folder {
             true => Operation::detect(&state.git_dir)?,
@@ -434,6 +434,8 @@ impl Git {
             })
         } else if up_to_date {
             None
+        } else if !hidden.is_empty() {
+            Some(hidden_message(&hidden, "the merge"))
         } else if unsigned {
             Some(format!(
                 "The newest commit of {} is not signed, and Git's setting merge.verifySignatures allows only signed ones.",
@@ -523,7 +525,8 @@ impl Git {
                 counted(&dirty)
             ));
         }
-        self.closed(&state, &changed)?;
+        self.paths_fit(&state, &changed.added)?;
+        self.replaceable(&state, &changed.all)?;
 
         let mut args = vec!["-c", "submodule.recurse=false", "merge", "--no-autostash"];
         let title;
@@ -799,68 +802,9 @@ impl Git {
         }
     }
 
-    fn changed(&self, state: &CheckoutState, from: &str, to: &str) -> Result<Changed> {
-        let output = self
-            .write_query(
-                &state.root,
-                [
-                    "diff-tree",
-                    "-r",
-                    "-z",
-                    "--name-status",
-                    "--no-renames",
-                    from,
-                    to,
-                ],
-                Instant::now(),
-            )?
-            .unwrap_or_default();
-        let mut changed = Changed::default();
-        let fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();
-        for pair in fields.as_chunks::<2>().0 {
-            let path = lossy(pair[1]);
-            if pair[0] == b"A" {
-                changed.added.insert(path.clone());
-            }
-            changed.all.insert(path);
-        }
-        Ok(changed)
-    }
-
-    /// Ignored files at places where Git is about to create one. Git would
-    /// replace them silently.
-    fn ignored_in_way(&self, state: &CheckoutState, changed: &Changed) -> Result<BTreeSet<String>> {
-        let mut present = BTreeSet::new();
-        for path in &changed.added {
-            for at in path
-                .match_indices('/')
-                .map(|(at, _)| at)
-                .chain([path.len()])
-            {
-                match fs::symlink_metadata(native(&state.root, &path[..at])) {
-                    Ok(metadata) if metadata.is_dir() && at < path.len() => {}
-                    Ok(_) => {
-                        present.insert(path[..at].to_owned());
-                        break;
-                    }
-                    Err(_) => break,
-                }
-            }
-        }
-        if present.is_empty() {
-            return Ok(present);
-        }
-        let output = self.user_read(
-            state,
-            ["check-ignore", "-z", "--stdin"],
-            Some(nul_list(present.iter())),
-        )?;
-        Ok(names(&output.stdout))
-    }
-
     /// Refuses when ignored files are in the way or a program has a file open.
     fn room_for(&self, state: &CheckoutState, changed: &Changed) -> Result<()> {
-        let ignored = self.ignored_in_way(state, changed)?;
+        let ignored = self.ignored_in_way(state, &changed.added)?;
         if !ignored.is_empty() {
             let ignored: Vec<String> = ignored.into_iter().collect();
             return refused(format!(
@@ -868,26 +812,8 @@ impl Git {
                 counted(&ignored)
             ));
         }
-        self.closed(state, changed)
-    }
-
-    /// Git leaves the old content of a file it cannot replace, so an open file
-    /// is found before anything starts.
-    fn closed(&self, state: &CheckoutState, changed: &Changed) -> Result<()> {
-        for path in changed.all.difference(&changed.added) {
-            let full = native(&state.root, path);
-            if fs::symlink_metadata(&full).is_ok_and(|metadata| metadata.is_file())
-                && let Err(error) = deletable(&full)
-                // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
-                && cfg!(windows)
-                && matches!(error.raw_os_error(), Some(32 | 33))
-            {
-                return refused(format!(
-                    "Another program has {path} open, so nothing changed. Close it there and try again."
-                ));
-            }
-        }
-        Ok(())
+        self.paths_fit(state, &changed.added)?;
+        Ok(self.replaceable(state, &changed.all)?)
     }
 
     /// Git's own first line for a merge commit, for a commit given by its ID.

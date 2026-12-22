@@ -18,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt;
-use std::fs;
 use std::io::{Read, Write};
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -557,7 +556,7 @@ impl Git {
             );
         }
         changed.extend(conflicts);
-        clear_way(&write, &changed)?;
+        clear_way(self, &write, &changed)?;
         if !write.run(["var", "GIT_COMMITTER_IDENT"])?.success() {
             return refused(
                 "Git needs your name and email before it can commit. Set them, then try again.",
@@ -650,7 +649,11 @@ fn reverted_parent(write: &CheckoutWrite, commit: &str) -> Result<String, Revert
 
 /// Git reverts only over a clean staging area, and not over changes in the
 /// same files. It overwrites ignored files without asking.
-fn clear_way(write: &CheckoutWrite, changed: &BTreeSet<String>) -> Result<(), RevertError> {
+fn clear_way(
+    git: &Git,
+    write: &CheckoutWrite,
+    changed: &BTreeSet<String>,
+) -> Result<(), RevertError> {
     let mut staged = BTreeSet::new();
     let mut dirty = BTreeSet::new();
     for entry in user_status(write)?.entries {
@@ -685,12 +688,11 @@ fn clear_way(write: &CheckoutWrite, changed: &BTreeSet<String>) -> Result<(), Re
             .query(["ls-files", "-z", "--cached"])?
             .unwrap_or_default(),
     );
-    let ignored: Vec<String> = changed
-        .iter()
-        .filter(|path| {
-            !tracked.contains(*path) && fs::symlink_metadata(write.state().root.join(path)).is_ok()
-        })
-        .cloned()
+    let added = changed.difference(&tracked).cloned().collect();
+    git.paths_fit(write.state(), &added)?;
+    let ignored: Vec<String> = git
+        .ignored_in_way(write.state(), &added)?
+        .into_iter()
         .collect();
     if !ignored.is_empty() {
         return refused(format!(
@@ -698,7 +700,7 @@ fn clear_way(write: &CheckoutWrite, changed: &BTreeSet<String>) -> Result<(), Re
             counted(&ignored)
         ));
     }
-    Ok(())
+    Ok(git.replaceable(write.state(), changed)?)
 }
 
 /// A hook or the signature stopped the commit after Git had changed the files.

@@ -1123,3 +1123,24 @@ fn a_stopped_push_says_that_it_may_have_arrived() {
         );
     });
 }
+
+#[test]
+#[cfg(windows)]
+fn a_file_another_program_has_open_stops_the_pull_first() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let fixture = Fixture::new();
+    fixture.commit(&fixture.peer, "a.txt", "peer");
+    fixture.commit(&fixture.peer, "base.txt", "peer");
+    fixture.run(&fixture.peer, &["push"]);
+    let open = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(fixture.local.join("base.txt"))
+        .unwrap();
+    let error = fixture.sync(SyncAction::PullFastForward).unwrap_err();
+    assert!(error.to_string().contains("has base.txt open"), "{error}");
+    assert_eq!(fixture.run(&fixture.local, &["status", "--porcelain"]), "");
+    assert!(!fixture.local.join("a.txt").exists());
+    drop(open);
+    fixture.sync(SyncAction::PullFastForward).unwrap();
+}

@@ -647,3 +647,89 @@ fn a_submodule_conflict_only_changes_what_is_recorded() {
     assert!(fixture.run(&["ls-files", "-s", "sub"]).contains(&theirs));
     assert_eq!(fixture.head_in(&sub), ours);
 }
+
+#[test]
+fn a_patch_that_does_not_fit_is_not_called_finished() {
+    let fixture = clash();
+    let patch = fixture.sandbox.path().join("one.patch");
+    fs::write(
+        &patch,
+        fixture.run(&["format-patch", "-1", "--stdout", "feat"]) + "\n",
+    )
+    .unwrap();
+    fixture.stops(&["am", patch.to_str().unwrap()]);
+    let state = fixture.operation();
+    assert!(!state.can_skip && !state.can_continue && state.can_abort);
+    let note = state.note.unwrap();
+    assert!(note.contains("does not fit"), "{note}");
+    refusal(go_on(&fixture), "does not fit");
+    fixture.git.skip_operation(&fixture.state()).unwrap_err();
+    abort(&fixture).unwrap();
+    assert_eq!(fixture.status(), "");
+}
+
+#[test]
+fn leaving_a_rebase_or_bisect_keeps_files_git_does_not_mention() {
+    // An edit that Git was told to overlook.
+    let fixture = Fixture::new();
+    fixture.commit(&[("local.json", "shared\n")]);
+    fixture.branch("feat", &[("file.txt", "feat\n")]);
+    fixture.commit(&[("file.txt", "main\n")]);
+    fixture.run(&["switch", "-q", "feat"]);
+    fixture.stops(&["rebase", "main"]);
+    fixture.run(&["update-index", "--assume-unchanged", "local.json"]);
+    fixture.write("local.json", "mine\n");
+    refusal(abort(&fixture), "local.json");
+    assert_eq!(fixture.read("local.json"), "mine\n");
+    fixture.write("local.json", "shared\n");
+    abort(&fixture).unwrap();
+
+    // An ignored file in a folder that is a file on the branch.
+    let fixture = Fixture::new();
+    fixture.commit(&[(".gitignore", "*.env\n"), ("conf/a.txt", "a\n")]);
+    fixture.run(&["switch", "-qc", "feat"]);
+    fixture.commit(&[("file.txt", "feat\n")]);
+    fixture.run(&["rm", "-qr", "conf"]);
+    fixture.commit(&[("conf", "file\n")]);
+    fixture.run(&["switch", "-q", "main"]);
+    fixture.commit(&[("file.txt", "main\n")]);
+    fixture.run(&["switch", "-q", "feat"]);
+    fixture.stops(&["rebase", "main"]);
+    fixture.write("conf/x.env", "secret\n");
+    refusal(abort(&fixture), "conf/x.env");
+    assert_eq!(fixture.read("conf/x.env"), "secret\n");
+
+    // An ignored file that the branch tracks, but not the commit being tested.
+    let fixture = Fixture::new();
+    fixture.commit(&[("two.txt", "2\n")]);
+    fixture.commit(&[("three.txt", "3\n")]);
+    fixture.commit(&[("local.env", "shared\n")]);
+    fixture.run(&["bisect", "start", "HEAD", "HEAD~3"]);
+    fixture.write(".git/info/exclude", "*.env\n");
+    fixture.write("local.env", "mine\n");
+    refusal(abort(&fixture), "local.env");
+    assert_eq!(fixture.read("local.env"), "mine\n");
+    fs::remove_file(fixture.root.join("local.env")).unwrap();
+    abort(&fixture).unwrap();
+    assert_eq!(fixture.run(&["branch", "--show-current"]), "main");
+}
+
+/// The app reads this without a click, so the repository's own programs must
+/// not run.
+#[test]
+fn reading_the_operation_runs_no_filters() {
+    let fixture = clash();
+    fixture.commit(&[(".gitattributes", "other.txt filter=mark\n")]);
+    fixture.stops(&["merge", "feat"]);
+    let mark = fixture.sandbox.path().join("ran");
+    let path = mark.to_string_lossy().replace('\\', "/");
+    fixture.run(&[
+        "config",
+        "filter.mark.clean",
+        &format!("sh -c 'echo ran > \"{path}\"; cat'"),
+    ]);
+    // The same size, so that only the content can tell.
+    fixture.write("other.txt", "OTHER\n");
+    assert_eq!(fixture.operation().files.len(), 1);
+    assert!(!mark.exists());
+}

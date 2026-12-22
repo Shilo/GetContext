@@ -664,3 +664,44 @@ fn lists_a_large_repository_quickly() {
         })
     );
 }
+
+/// Only a repository made by hand can hold such a name.
+#[test]
+fn a_branch_name_is_never_read_as_an_option() {
+    let fixture = Fixture::with_commit();
+    fixture.run(&["switch", "-qc", "victim"]);
+    let victim = fixture.commit("work.txt", "work\n");
+    fixture.run(&["switch", "-q", "main"]);
+    let name = "--force-create=victim";
+    fixture.run(&["update-ref", &format!("refs/heads/{name}"), "HEAD"]);
+    let message = refusal(fixture.git.switch_branch(&fixture.state(), name));
+    assert!(message.contains(name), "{message}");
+    assert_eq!(fixture.run(&["rev-parse", "victim"]), victim);
+}
+
+#[test]
+fn a_bare_repository_does_not_occupy_its_branch() {
+    let fixture = Fixture::with_commit();
+    let bare = fixture.sandbox.path().join("bare.git");
+    let tree = fixture.sandbox.path().join("tree");
+    fixture.run(&["clone", "-q", "--bare", ".", bare.to_str().unwrap()]);
+    let add = [
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "feat",
+        tree.to_str().unwrap(),
+    ];
+    fixture.run_in(&bare, &add);
+    let oid = fixture.run(&["rev-parse", "main"]);
+    let state = || fixture.git.checkout_state(&tree).unwrap();
+
+    // Its HEAD still needs the branch.
+    fixture
+        .git
+        .delete_branch(&tree, "main", &oid, true)
+        .unwrap_err();
+    fixture.git.switch_branch(&state(), "main").unwrap();
+    assert_eq!(state().head.branch(), Some(&b"refs/heads/main"[..]));
+}

@@ -714,3 +714,39 @@ fn links_open_from_a_folder_with_an_odd_name() {
     fs::create_dir(nested).unwrap();
     assert_eq!(fixture.git.web_links(nested, &[]).unwrap().repository, None);
 }
+
+#[test]
+fn a_revert_keeps_an_ignored_file_where_a_folder_was() {
+    let fixture = Fixture::new();
+    fixture.commit("build/a.txt", "a\n", "add");
+    fs::remove_dir_all(fixture.root.join("build")).unwrap();
+    let removed = fixture.commit(".gitignore", "/build\n", "remove");
+    fixture.write("build", "mine\n");
+    let message = message(fixture.revert(&removed));
+    assert!(message.contains("build"), "{message}");
+    assert_eq!(fixture.read("build"), "mine\n");
+    assert!(fixture.clean());
+}
+
+#[test]
+#[cfg(windows)]
+fn a_file_another_program_has_open_stops_the_revert_first() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let fixture = Fixture::new();
+    for content in ["1\n", "2\n"] {
+        fixture.write("a.txt", content);
+        fixture.write("z.txt", content);
+        fixture.commit("m.txt", content, "change");
+    }
+    let head = fixture.head();
+    let open = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(fixture.root.join("m.txt"))
+        .unwrap();
+    let error = fixture.revert(&head).unwrap_err().to_string();
+    assert!(error.contains("has m.txt open"), "{error}");
+    assert!(fixture.clean());
+    drop(open);
+    fixture.revert(&head).unwrap();
+}

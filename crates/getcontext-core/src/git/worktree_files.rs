@@ -12,6 +12,7 @@
 use super::branches::{
     ARGUMENT_LIMIT, counted, lossy, names, nul_list, overlap, reserved, user_status,
 };
+use super::room::hidden_message;
 use super::write::{
     CheckoutState, CheckoutWrite, WriteError, canonicalize, git_line, object_id, read_error,
     shown_path, try_lock_repo_write,
@@ -763,6 +764,7 @@ impl Git {
         if !any {
             return refused("There are no changes to set aside.");
         }
+        self.fits_aside(&write, &status.entries)?;
         if !intent.is_empty() {
             // `git stash` fails on files that are only announced with
             // `git add -N`. As untracked files it takes them.
@@ -820,6 +822,73 @@ impl Git {
             (None, Ok(_)) => refused("Git found nothing to set aside."),
             (None, Err(error)) => Err(error.into()),
         }
+    }
+
+    /// Refuses what `git stash` would destroy or could not restore. It ends with
+    /// a hard reset, which clears the place of every file that is gone from the
+    /// folder, whatever is there now.
+    fn fits_aside(&self, write: &CheckoutWrite, entries: &[StatusEntry]) -> Result<()> {
+        let root = &write.state().root;
+        let hidden = self.hidden_edits(write.state())?;
+        if !hidden.is_empty() {
+            return refused(hidden_message(&hidden, "setting changes aside"));
+        }
+        let mut gone = BTreeSet::new();
+        // Everything else by its lower-case name: Windows finds it by any.
+        let mut here = BTreeSet::new();
+        let mut folders = BTreeSet::new();
+        for entry in entries {
+            let path = lossy(entry.path());
+            let is_gone = match entry {
+                StatusEntry::Ordinary { change } | StatusEntry::RenamedOrCopied { change, .. } => {
+                    [change.index, change.worktree]
+                        .iter()
+                        .any(|code| matches!(code, ChangeCode::Deleted | ChangeCode::TypeChanged))
+                }
+                _ => false,
+            };
+            if let StatusEntry::RenamedOrCopied { rename, .. } = entry
+                && rename.kind == RenameKind::Rename
+            {
+                gone.insert(lossy(&rename.source));
+            }
+            if let StatusEntry::Untracked { .. } = entry
+                && let Some((folder, _)) = path.trim_end_matches('/').rsplit_once('/')
+                && folders.insert(folder.to_owned())
+            {
+                // Git would take the files from the place the link leads to.
+                links_in(root, folder)?;
+            }
+            if is_gone {
+                gone.insert(path);
+            } else {
+                here.insert(path.to_lowercase());
+            }
+        }
+        for path in &gone {
+            for (at, _) in path.match_indices('/').chain([(path.len(), "")]) {
+                let piece = &path[..at];
+                let full = native(root, piece);
+                let Ok(metadata) = fs::symlink_metadata(&full) else {
+                    break;
+                };
+                let leaf = at == path.len();
+                let blocked = if metadata.is_dir() {
+                    leaf && fs::read_dir(&full).is_ok_and(|mut entries| entries.next().is_some())
+                } else {
+                    !leaf || here.contains(&path.to_lowercase())
+                };
+                if blocked {
+                    return refused(format!(
+                        "{piece} took the place of {path}, and Git cannot set that aside without losing something. Nothing changed. Commit the change, or move {piece} somewhere else first."
+                    ));
+                }
+                if !metadata.is_dir() {
+                    break;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Restores an entry, staged state included, and then drops it. Returns
@@ -938,6 +1007,9 @@ impl Git {
                 merged.checked("check whether the changes fit")?;
             }
         }
+
+        self.paths_fit(expected, &all)?;
+        self.replaceable(expected, &all)?;
 
         let apply = |with_index: bool| {
             let mut args = vec!["-c", "submodule.recurse=false", "stash", "apply", "--quiet"];

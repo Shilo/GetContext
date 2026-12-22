@@ -216,7 +216,7 @@ impl Git {
             ));
         };
         let oid = object_id(oid.as_bytes())?;
-        if path.is_empty() {
+        if path.is_empty() || self.bare_place(&path) {
             if let Some((holder, operation)) = operation::holder(state, &full)? {
                 return refused(format!(
                     "A {} of {name} is not finished in {holder}. Finish or abort it there first.",

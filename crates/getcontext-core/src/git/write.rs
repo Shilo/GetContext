@@ -219,6 +219,10 @@ pub enum WriteError {
         output: String,
     },
     PathTooLong,
+    /// Another program keeps this file open. Found before anything changed.
+    FileOpen {
+        path: String,
+    },
     /// The user stopped the transfer.
     Cancelled {
         push: bool,
@@ -365,6 +369,10 @@ impl fmt::Display for WriteError {
             ),
             Self::PathTooLong => f.write_str(
                 "A path in this checkout is too long for Git on Windows. Turn on Git's core.longpaths setting or use a shorter folder.",
+            ),
+            Self::FileOpen { path } => write!(
+                f,
+                "Another program has {path} open, so nothing changed. Close it there and try again.",
             ),
             Self::Cancelled { push: false } => f.write_str("Stopped. Your files did not change."),
             Self::Cancelled { push: true } => f.write_str(

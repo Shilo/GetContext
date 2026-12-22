@@ -11,6 +11,7 @@ mod ignored;
 pub mod integrate;
 mod isolation;
 mod review;
+mod room;
 mod runner;
 pub mod setup;
 mod status;
