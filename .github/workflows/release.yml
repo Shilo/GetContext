@@ -1,0 +1,168 @@
+name: Release
+
+# Releases the version in src-tauri/tauri.conf.json. It only runs when someone starts it: Actions > Release > Run
+# workflow. Everything is tested and the installer is installed once before anything is published.
+# docs/RELEASING.md has the steps.
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Only make a draft, to try the installer before anyone else can see it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Cheap checks first, so a forgotten version or note fails within a minute.
+  prepare:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub shows drafts only to those who may write. This job runs no third-party packages.
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Start this workflow on main, not on $GITHUB_REF_NAME."
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          npm=$(jq -r .version package.json)
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "'$version' is not a version like 1.2.3."
+          [ "$version" = "$npm" ] && [ "$version" = "$crate" ] ||
+            fail "The versions differ: tauri.conf.json $version, package.json $npm, Cargo.toml $crate."
+          [ -s "docs/releases/$version.md" ] || fail "Write the release notes in docs/releases/$version.md first."
+          # Lists drafts too, which a lookup by tag does not find.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "v$version" <<< "$releases"; then
+            fail "Release v$version already exists. Raise the version, or delete its draft."
+          fi
+          if git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY" "refs/tags/v$version" > /dev/null; then
+            fail "The tag v$version already exists. Raise the version."
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Test the interface
+            run: |
+              npm run check
+              npm run check:locales:release
+              npm test
+              npm run test:e2e
+          - name: Test the core
+            run: |
+              cargo clippy --locked --all-targets --manifest-path crates/getcontext-core/Cargo.toml -- -D warnings
+              cargo test --locked --no-fail-fast --manifest-path crates/getcontext-core/Cargo.toml
+          - name: Test the app
+            # The app embeds the built interface.
+            run: |
+              npm run build
+              cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings
+              cargo test --locked --no-fail-fast --manifest-path src-tauri/Cargo.toml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # The default one is a short path (C:\Users\RUNNER~1\...), which the app's exact path checks refuse.
+      - &temp
+        name: Use a plain temp folder
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - run: npm ci
+      # Bash stops at the first command that fails. PowerShell would go on.
+      - name: Run
+        shell: bash
+        run: ${{ matrix.run }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-${{ strategy.job-index }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Build and install
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - *node
+      - *temp
+      - run: npm ci
+      # The installer carries the licenses of everything in it.
+      - name: Check that the license notices are current
+        shell: bash
+        run: |
+          npm run notices
+          git diff --exit-code --stat || { echo "::error::Run npm run notices and commit the result."; exit 1; }
+      - run: npm run tauri build -- --ci --bundles nsis
+      - name: Install, start and uninstall it
+        shell: pwsh
+        run: ./tests/e2e/install.ps1 -Installer (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  # Tests and builds run third-party packages, so only this job may write to the repository.
+  publish:
+    name: Publish
+    needs: [prepare, test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: installer
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          (cd installer && sha256sum * | tee SHA256SUMS.txt)
+          url=$(gh release create "v$VERSION" installer/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "GetContext $VERSION" --notes-file "docs/releases/$VERSION.md" --draft="$DRAFT")
+          echo "GetContext $VERSION: $url" | tee -a "$GITHUB_STEP_SUMMARY"

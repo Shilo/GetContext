@@ -13,10 +13,9 @@ Updated 2026-12-22. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## AI routes: follow-ups and residual risks
 
-- [ ] **Before the first release: stop a CLI mid-answer once by hand** (owner; it needs a real model call). The kill of the process tree is unit-tested, but every live Stop so far landed during the version check.
-- [ ] **Before the first release: one live draft per CLI, and one live review per reviewer.** The wider list of denied files (`.env`, keys, credentials) and the changed prompts have only run against fake CLIs.
+- [x] Stop a CLI mid-answer, one live draft per CLI and one live review per reviewer. [Results](docs/STATUS.md#safety-signing-and-live-tests-later-the-same-day)
+- [x] Run the native pull request walk (`tests/e2e/native.mjs --ui`). [Results](docs/STATUS.md#safety-signing-and-live-tests-later-the-same-day)
 - [ ] **A Team or Enterprise sign-in** of Claude Code is accepted by its documented plan name, but hasn't been seen live.
-- [ ] **Run the native pull request walk** (`tests/e2e/native.mjs`). Its fake `gh` follows the new commands and hasn't run in the native app yet.
 
 Later:
 
@@ -44,10 +43,11 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 - [x] Everyday Git on real services and tools: publishing, a pull request, GPG and SSH signing, Husky and lint-staged. [Results](docs/STATUS.md#safety-signing-and-live-tests-later-the-same-day)
 - [ ] Open a real pull request from an organization fork, and sign in through Git Credential Manager's own window.
 - [ ] Give merge and revert a Stop while a signing prompt waits.
-- [ ] Third-party notices: run `npm run notices` before the release and check the files in the installed app. [Details](docs/STATUS.md#release-gates)
+- [x] Third-party notices: the [release workflow](docs/RELEASING.md) stops when they are out of date.
+- [ ] Installed copies cannot update themselves or say that a new version exists. Decide on an updater ([PROPOSAL](docs/PROPOSAL.md) names tauri-plugin-updater).
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
 - [x] Installer identity: the publisher is always "Shilo" and the identifier is `dev.shilogic.getcontext`: the domain `shilogic.dev` reversed, then the app name. The owner chose `dev.shilogic` as the prefix for all their apps. It names the app-data folder, so a change after the first release needs a tested move of that folder.
-- [ ] Register `shilogic.dev` before the first release, because the identifier claims it. It was unregistered on December 22, 2026.
+- [ ] Register `shilogic.dev`, because the identifier claims it. The owner does this later and released without it.
 - [x] Native pass for startup and shell. [Results](docs/STATUS.md#safety-signing-and-live-tests-later-the-same-day)
 - [ ] Startup on a real second monitor and a network share on another PC.
 
