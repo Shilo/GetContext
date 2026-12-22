@@ -53,7 +53,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(row(page, 'fix/menu').getByRole('button', { name: 'Actions for fix/menu' })).toBeFocused();
   await page.keyboard.press('Enter');
   const actions = page.getByRole('dialog', { name: 'Actions for fix/menu', exact: true });
-  await expect(actions.getByRole('button')).toHaveText(['New branch from here…', 'Merge into t3/nav…', 'Copy name', 'Rename…', 'Delete…']);
+  await expect(actions.getByRole('button')).toHaveText(['Create branch from here…', 'Merge into t3/nav…', 'Copy name', 'Rename…', 'Delete…']);
   await page.keyboard.press('Escape');
   await expect(actions).toBeHidden();
   await expect(menu(page)).toBeVisible();
@@ -157,7 +157,7 @@ test('renames, copies and starts a branch from another', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(notices(page).last()).toContainText('fix/menus');
   await page.locator('.branch-trigger').click();
-  await (await rowMenu(page, 'fix/menus')).getByRole('button', { name: 'New branch from here…' }).click();
+  await (await rowMenu(page, 'fix/menus')).getByRole('button', { name: 'Create branch from here…' }).click();
   await expect(page.getByRole('dialog', { name: 'Create a branch' })).toContainText('fix/menus');
   await page.keyboard.type('next');
   await page.keyboard.press('Enter');

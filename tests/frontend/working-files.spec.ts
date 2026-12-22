@@ -85,7 +85,7 @@ test('sets changes aside from the commit menu and offers them on this branch', a
   await dialog.getByRole('textbox').fill('Half a menu');
   await page.keyboard.press('Enter');
   const line = page.locator('.set-aside');
-  await expect(line).toContainText('Half a menu, 2 files');
+  await expect(line).toContainText('Set aside just now: Half a menu, 2 files');
   await line.getByRole('button', { name: 'Restore' }).click();
   await expect(notices(page).last()).toContainText('Restored 2 files.');
   await expect(line).toHaveCount(0);

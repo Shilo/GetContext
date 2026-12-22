@@ -670,7 +670,7 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await expect(page.locator('.tree-file')).toHaveCount(3);
   await expect(page.locator('.tree-file[aria-current]')).toHaveCount(1);
   await page.keyboard.press('Control+k');
-  await page.getByRole('searchbox', { name: 'Search commands' }).fill('Compare with branch');
+  await page.getByRole('searchbox', { name: 'Search commands' }).fill('Compare branches');
   await page.keyboard.press('Enter');
   await page.getByLabel('Comparison base').selectOption('0');
   await expect(page.locator('.comparison-body')).toBeVisible();
@@ -735,6 +735,14 @@ test('first-run clone shows the destination, retains inputs on conflict, and ope
   await expect(remote).toHaveValue(url);
   await expect(parent).toHaveValue('C:\\My Projects');
   await expect(name).toBeFocused();
+  // The mistake is said once, beside its field.
+  await expect(page.locator('.clone-notice')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.clone-notice')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await remote.fill(url);
+  await parent.fill('C:\\My Projects');
   await name.fill('review copy 2');
   await name.press('Enter');
   await expect.poll(() => page.evaluate(() => window.mock.cloneRequest?.name)).toBe('review copy 2');
@@ -1395,7 +1403,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByLabel('Description').fill('A calmer header.');
   await form.getByRole('button', { name: 'Open pull request' }).click();
-  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await page.getByRole('button', { name: 'Publish branch' }).click();
   const opened = page.getByRole('region', { name: 'Pull request' });
   await expect(opened).toContainText('Opened PR #42 “Navigation polish”.');
   expect((await calls(page)).filter((call) => call[0] !== 'read' && call[0] !== 'commit'))
@@ -1478,7 +1486,7 @@ test('a rejected automatic pull request draft opens the manual form', async ({ p
   });
   await nextStepArea(page).getByRole('button', { name: 'Open pull request', exact: true }).click();
   // The question about the upstream comes before the draft, so a "no" loses no text.
-  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await page.getByRole('button', { name: 'Publish branch' }).click();
   const form = page.getByRole('dialog', { name: /^Open a pull request/ });
   await expect(form).toBeVisible({ timeout: 2500 });
   await expect(form).toContainText('The checkout changed.');
@@ -1495,12 +1503,12 @@ test('without gh the next step after a commit is Publish, and its menu says how 
   // The toolbar does not repeat the push.
   await expect(page.locator('.toolbar-actions').getByRole('button', { name: /Push/ })).toHaveCount(0);
   await main.click();
-  const publish = page.getByRole('dialog', { name: /set its upstream/ });
-  await expect(publish).toContainText('local Git config');
+  const publish = page.getByRole('dialog', { name: /^Publish .*\?$/ });
+  await expect(publish).toContainText('Git settings');
   await publish.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await calls(page)).filter(([action]) => action === 'push')).toEqual([]);
   await main.click();
-  await publish.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await publish.getByRole('button', { name: 'Publish branch' }).click();
   await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', '42']);
   await expect(main).toHaveCount(0);
 });
@@ -1515,7 +1523,7 @@ for (const assist of [undefined, 'Claude Code']) {
       await commit.getByLabel('Summary').fill('Publish the reviewed changes');
       await commit.getByRole('button', { name: 'Commit and push', exact: true }).click();
     }
-    await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+    await page.getByRole('button', { name: 'Publish branch' }).click();
     await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.');
     await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', 'c'.repeat(39) + '7']);
   });
@@ -2131,7 +2139,7 @@ test('messages at the foot of the window stack instead of overlapping', async ({
   const form = page.getByRole('dialog', { name: /^Open a pull request/ });
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByRole('button', { name: 'Open pull request' }).click();
-  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await page.getByRole('button', { name: 'Publish branch' }).click();
   // The commit, the pull request and a notice, all at once.
   await page.getByRole('button', { name: 'Open in' }).click();
   await page.getByRole('button', { name: /^Copy checkout path/ }).click();

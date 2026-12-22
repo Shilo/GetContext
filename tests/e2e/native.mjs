@@ -605,13 +605,13 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('gh auth login', wait);
   await page.keyboard.press('Escape');
   await step.getByRole('button', { name: 'Publish branch' }).click(wait);
-  const upstream = page.getByRole('dialog', { name: 'Publish claude/feature and set its upstream?' });
+  const upstream = page.getByRole('dialog', { name: 'Publish claude/feature?' });
   await expect(upstream).toContainText('local Git config', wait);
   await upstream.getByRole('button', { name: 'Cancel', exact: true }).click(wait);
   const localConfig = () => spawnSync('git', ['-C', folder, 'config', '--local', '--get', 'branch.claude/feature.remote'], { encoding: 'utf8' });
   assert.equal(localConfig().status, 1, 'Cancel must leave the branch without an upstream');
   await step.getByRole('button', { name: 'Publish branch' }).click(wait);
-  await upstream.getByRole('button', { name: 'Publish and set upstream' }).click(wait);
+  await upstream.getByRole('button', { name: 'Publish branch' }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.', wait);
   assert.equal(localConfig().stdout.trim(), 'origin');
   const remoteHead = spawnSync('git', ['--git-dir', fixture.sync.remote, 'rev-parse', 'refs/heads/claude/feature'], { encoding: 'utf8' });
@@ -714,7 +714,7 @@ async function checkLiveRepo(page, fixture, repo, summary) {
 
   const startedPullRequest = performance.now();
   await page.getByRole('button', { name: 'Open pull request', exact: true }).click(wait);
-  const publish = page.getByRole('dialog', { name: /and set its upstream/ });
+  const publish = page.getByRole('dialog', { name: /^Publish .*\?$/ });
   const form = page.getByRole('dialog', { name: /^Open a pull request on/ });
   await expect(publish.or(form)).toBeVisible({ timeout: 60_000 });
   const drafted = await form.isHidden();
@@ -724,7 +724,7 @@ async function checkLiveRepo(page, fixture, repo, summary) {
     await form.getByLabel('Description').fill('Exercise native pull request creation against a private disposable repository.', wait);
     await form.getByRole('button', { name: 'Open pull request', exact: true }).click(wait);
   }
-  await publish.getByRole('button', { name: 'Publish and set upstream', exact: true }).click(wait);
+  await publish.getByRole('button', { name: 'Publish branch', exact: true }).click(wait);
   const requests = await until(async () => {
     const list = await ghJSON(['pr', 'list', '-R', repo.name, '--head', liveBranch,
       '--json', 'number,url,state,baseRefName,headRefOid,title,body'], fixture.world);

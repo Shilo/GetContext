@@ -24,6 +24,8 @@
 
 .page-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .page { min-width: 0; padding: 0 20px 56px; container-type: inline-size; background: var(--editor); }
+/* The tab beside it already counts what is unread. A second row would move the page. */
+@container review-space (max-width: 900px) { .next-step .not-reviewed { display: none; } }
 @container review-space (max-width: 1000px) { .page { padding-inline: 5px; } }
 @container review-space (max-width: 550px) { .page { padding-inline: 4px; } }
 
