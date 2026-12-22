@@ -958,7 +958,12 @@ impl Git {
             return Ok(());
         };
         set_index(write, path, &[format!("{mode} {oid} 0")])?;
-        let output = write.run_with_input(
+        if Content::read(root, path)?.identity() != content.identity() {
+            set_index(write, path, before)?;
+            return refused(changed_since(path));
+        }
+        let output = write.run_now(
+            None,
             ["checkout-index", "--force", "--index", "-z", "--stdin"],
             Some(nul_list([path].iter())),
         )?;

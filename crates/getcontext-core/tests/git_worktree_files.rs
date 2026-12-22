@@ -180,6 +180,27 @@ impl Fixture {
         self.discard_changes(&paths.iter().map(|path| (*path, None)).collect::<Vec<_>>())
     }
 
+    /// Finds what a failed discard put into the Recycle Bin, to remove it.
+    fn forget(&self, label: &str) {
+        let drive = self.sandbox.path().to_str().unwrap()[..2].to_owned();
+        let name: Vec<u8> = label.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        for account in fs::read_dir(drive + "\\$Recycle.Bin").unwrap().flatten() {
+            let Ok(entries) = fs::read_dir(account.path()) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let file = entry.file_name().into_string().unwrap_or_default();
+                if let Some(id) = file.strip_prefix("$I")
+                    && fs::read(entry.path())
+                        .is_ok_and(|info| info.windows(name.len()).any(|part| part == name))
+                {
+                    let item = account.path().join(format!("$R{id}"));
+                    self.recycled.borrow_mut().push(item);
+                }
+            }
+        }
+    }
+
     fn undo(&self, undo: &DiscardUndo) -> Result<usize, FileError> {
         self.git.undo_discard(undo)
     }
@@ -1091,6 +1112,28 @@ fn a_running_program_stops_an_action_before_it_starts() {
     assert_eq!(fixture.run(&["stash", "list"]), "");
 }
 
+/// Runs `action` while an agent waits for `ready` and then writes a file.
+fn with_an_agent<T>(
+    ready: impl Fn() -> bool + Sync,
+    write: impl Fn() + Sync,
+    action: impl FnOnce() -> T,
+) -> T {
+    let over = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !ready() {
+                if over.load(Ordering::Relaxed) {
+                    return;
+                }
+            }
+            write();
+        });
+        let result = action();
+        over.store(true, Ordering::Relaxed);
+        result
+    })
+}
+
 #[test]
 fn setting_aside_keeps_what_an_agent_writes_meanwhile() {
     let fixture = Fixture::with(&[("a.txt", "1\n"), ("clean.txt", "1\n")]);
@@ -1122,4 +1165,55 @@ fn setting_aside_keeps_what_an_agent_writes_meanwhile() {
         );
     }
     assert_eq!(fixture.read("a.txt"), "1\n");
+}
+
+#[test]
+fn a_discard_and_its_undo_keep_what_an_agent_writes_meanwhile() {
+    const NEW: usize = 200;
+    let fixture = Fixture::with(&[("a.txt", "1\n"), ("z.txt", "1\n")]);
+    fixture.write("a.txt", "mine\n");
+    fixture.write("z.txt", "mine\n");
+    let new: Vec<_> = (0..NEW)
+        .map(|index| format!("new/{index:03}.txt"))
+        .collect();
+    for path in &new {
+        fixture.write(path, "mine\n");
+    }
+    let mut paths: Vec<_> = new.iter().map(String::as_str).collect();
+    paths.extend(["a.txt", "z.txt"]);
+
+    // The new files go first, one after the other.
+    let first = fixture.path("new/000.txt");
+    let last = fixture.path("z.txt");
+    let result = with_an_agent(
+        || !first.exists(),
+        || fs::write(&last, "agent\n").unwrap(),
+        || fixture.discard(&paths),
+    );
+    let message = refusal(result);
+    assert!(
+        message.contains("z.txt changed just now") && message.contains("Recycle Bin"),
+        "{message}"
+    );
+    assert_eq!(fixture.read("z.txt"), "agent\n");
+    let label = message.split('"').nth(1).unwrap().to_owned();
+    fixture.forget(&label);
+
+    for path in &new {
+        fixture.write(path, "mine\n");
+    }
+    let done = fixture.discard(&paths).unwrap();
+    assert_eq!(fixture.status(), "");
+    let result = with_an_agent(
+        || first.exists(),
+        || fs::write(&last, "agent\n").unwrap(),
+        || fixture.undo(&done.undo),
+    );
+    let message = refusal(result);
+    assert!(
+        message.contains("could not write z.txt (it changed just now)")
+            && message.contains("Recycle Bin"),
+        "{message}"
+    );
+    assert_eq!(fixture.read("z.txt"), "agent\n");
 }

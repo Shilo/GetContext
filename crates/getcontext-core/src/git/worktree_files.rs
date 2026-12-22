@@ -299,8 +299,19 @@ impl Git {
                 failed.push(path.clone());
             }
         }
+        // Git replaces whatever is there, so this is the last look.
+        let late: Vec<String> = plan
+            .restore
+            .iter()
+            .filter(|path| {
+                fs::symlink_metadata(native(root, path)).is_ok_and(|metadata| {
+                    !metadata.is_dir() && Some(Stamp::of(&metadata)) != plan.present[*path]
+                })
+            })
+            .cloned()
+            .collect();
         let mut problem = None;
-        if !plan.restore.is_empty() {
+        if !plan.restore.is_empty() && late.is_empty() {
             let args: &[&str] = if expected.head.oid().is_some() {
                 &[
                     "--literal-pathspecs",
@@ -325,7 +336,7 @@ impl Git {
                 ]
             };
             let result = write
-                .run_with_input(args, Some(nul_list(plan.restore.iter())))
+                .run_now(None, args, Some(nul_list(plan.restore.iter())))
                 .and_then(|output| output.checked("put the files back"));
             match result {
                 Err(error) => problem = Some(error),
@@ -341,8 +352,10 @@ impl Git {
                 Ok(_) => {}
             }
         }
-        if problem.is_some() || !failed.is_empty() {
-            let what = if failed.is_empty() {
+        if problem.is_some() || !failed.is_empty() || !late.is_empty() {
+            let what = if !late.is_empty() {
+                format!("{} changed just now and stayed", counted(&late))
+            } else if failed.is_empty() {
                 "Git could not put all files back".to_owned()
             } else {
                 format!("{} could not be removed", counted(&failed))
@@ -564,7 +577,12 @@ impl Git {
                 let to = native(root, &file.path);
                 to.parent()
                     .map_or(Ok(()), fs::create_dir_all)
-                    .and_then(|()| writable(&to))
+                    .and_then(|()| match Stamp::at(&to)? {
+                        Some(now) if Some(&now) != file.after.as_ref() => {
+                            Err(io::Error::other("it changed just now"))
+                        }
+                        _ => writable(&to),
+                    })
                     .and_then(|()| fs::copy(native(folder, &file.path), &to))
                     .map_err(|error| incomplete(&file.path, &error))?;
             }

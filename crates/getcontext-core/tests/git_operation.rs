@@ -733,3 +733,18 @@ fn reading_the_operation_runs_no_filters() {
     assert_eq!(fixture.operation().files.len(), 1);
     assert!(!mark.exists());
 }
+
+/// Git was stopped while it put the files back: some have their old content
+/// already, and one is gone.
+#[test]
+fn choosing_a_version_keeps_an_edit_made_meanwhile() {
+    let fixture = clash();
+    fixture.merge("feat", MergeMode::Merge).unwrap();
+    // The first thing that happens after the checks is a write to the index.
+    fixture.hook("post-index-change", "printf 'agent\\n' > file.txt");
+    let message = refusal(resolve(&fixture, "file.txt", Other), "file.txt changed");
+    assert_eq!(fixture.read("file.txt"), "agent\n", "{message}");
+    fs::remove_file(fixture.root.join(".git/hooks/post-index-change")).unwrap();
+    assert_eq!(fixture.run(&["ls-files", "--unmerged"]).lines().count(), 3);
+    resolve(&fixture, "file.txt", Other).unwrap();
+}
