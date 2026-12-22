@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use getcontext_core::ai::{
     DraftCheck, DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft,
 };
-use getcontext_core::git::Git;
 use getcontext_core::git::sync::{SyncAction, SyncProgress, Transfer};
+use getcontext_core::git::{Git, shown_output};
 use getcontext_core::repositories::CheckoutIdentity;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::JavaScriptChannelId;
@@ -535,7 +535,8 @@ pub(super) fn run_gh(
 }
 
 pub(super) fn gh_failure(output: &Output, doing: &str) -> String {
-    let detail = String::from_utf8_lossy(&output.stderr);
+    // gh repeats what Git said, which can name a remote with its password.
+    let detail = shown_output(&String::from_utf8_lossy(&output.stderr));
     let line = detail
         .lines()
         .map(str::trim)
@@ -658,7 +659,7 @@ pub async fn create_pull_request(
             draft,
         };
         with_gh(&app, &checkout_id, Some(&expected_branch), |gh| {
-            gh.create(&new, push_branch, super::shell::open_with_windows)
+            gh.create(&new, push_branch, super::history::open_browser)
         })
     })
     .await
@@ -841,6 +842,22 @@ mod tests {
         );
         assert_eq!(gone_published, Ok(()));
         assert!(back.starts_with(head));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_failure_of_gh_shows_no_password() {
+        use std::os::windows::process::ExitStatusExt;
+        let output = Output {
+            status: std::process::ExitStatus::from_raw(1),
+            stdout: Vec::new(),
+            stderr: b"fatal: unable to access 'https://me:hunter2@example.com/o/r/'\xE2\x80\xAE"
+                .to_vec(),
+        };
+        assert_eq!(
+            gh_failure(&output, "read this repository"),
+            "gh couldn’t read this repository: fatal: unable to access 'https://***@example.com/o/r/'"
+        );
     }
 
     #[test]

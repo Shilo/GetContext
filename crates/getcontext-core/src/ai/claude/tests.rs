@@ -649,6 +649,7 @@ fn review_argv_is_read_only_and_names_every_other_tool_refused() {
     let names: Vec<_> = crate::secrets::GLOBS
         .iter()
         .map(|glob| format!("Read(**/{glob})"))
+        .chain(["Read(**/.git/**)".to_owned()])
         .collect();
     assert_eq!(files, names, "the review reads none of the withheld files");
     // The checkout is the working folder, Git takes no optional locks, and
