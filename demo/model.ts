@@ -5,6 +5,7 @@ import type { GhState } from '../src/next-step-client';
 import type { Finding, Step } from '../src/ai-review';
 import type { NoteSide } from '../src/notes';
 import type { Stash } from '../src/worktree-client';
+import type { DemoMerge } from './integrate';
 
 export const NOW = Math.floor(Date.now() / 1000);
 export const minutesAgo = (minutes: number) => NOW - Math.round(minutes * 60);
@@ -176,6 +177,8 @@ export interface DemoCheckout {
   lastChanged: number;
   /** Commits made in the demo, newest last, for Undo and Edit message. */
   made: Commit[];
+  /** A merge that waits for its conflicts. */
+  merge?: DemoMerge;
   ai?: AiScript;
 }
 

@@ -5,6 +5,7 @@ import { blockedBy, createBranchClient, unmergedIn } from '../src/branch-client'
 import { createClient } from '../src/client';
 import { createCommitClient, groupFiles, selectionOf } from '../src/commit-client';
 import { createAiSettingsClient, createNextStepClient } from '../src/next-step-client';
+import { createIntegrateClient } from '../src/integrate-client';
 import { createNotesClient } from '../src/notes-client';
 import { createReviewClient } from '../src/review-client';
 import { createWorktreeClient } from '../src/worktree-client';
@@ -154,6 +155,48 @@ describe('the live demo', () => {
     expect(await row('fix/image-sizes')).toEqual(merged);
     const spike = (await row('spike/wallet-button'))!;
     expect(unmergedIn(await refusal(git.remove(id, spike.name, spike.oid, false)))?.commits.map(({ subject }) => subject)).toEqual(['spike: pay with a wallet button']);
+  });
+
+  it('updates a branch from main, and takes it back', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const git = createIntegrateClient();
+    const id = 'api-healthcheck';
+    const before = await changes(id);
+    const { sourceOid, ...plan } = await answer(git.mergePreview(id, before, { kind: 'base' }));
+    expect(plan).toMatchObject({ sourceName: 'main', commitCount: 1, fastForward: true, conflicts: [], dirty: [] });
+    const { undo } = await answer(git.merge(id, before, sourceOid, 'main', 'merge'));
+    expect(await changes(id)).toMatchObject({ head: sourceOid, files: before.files });
+    await answer(git.undoMerge(id, undo!));
+    expect(await changes(id)).toEqual(before);
+  });
+
+  it('shows a real conflict, and finishes or aborts it', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const git = createIntegrateClient();
+    const id = 'api-rate-limits';
+    const before = await changes(id);
+    expect(await answer(git.mergeIntoPreview(id, before, 'main'))).toMatchObject({ conflicts: ['src/routes/orders.ts'], blocked: expect.stringContaining('from main first') });
+    const { sourceOid } = await answer(git.mergePreview(id, before, { kind: 'base' }));
+    const start = async () => (await answer(git.merge(id, before, sourceOid, 'main', 'merge'))).state;
+    expect(await start()).toBe('conflicts');
+    expect(await changes(id)).toMatchObject({ operation: 'merge', files: expect.arrayContaining([expect.objectContaining({ path: 'src/routes/orders.ts', kind: 'conflict' })]) });
+    await answer(git.abortOperation(id, before));
+    expect(await changes(id)).toEqual(before);
+
+    await start();
+    const [open] = (await answer(git.operationState(id)))!.files;
+    expect(open).toMatchObject({ kind: 'both_modified', markers: true });
+    expect(open.identity!.match(/^<<<<<<< claude\/rate-limits$/gm)).toHaveLength(2);
+    expect((await answer(git.resolveConflict(id, open.path, 'other', open.identity, before)))!.canContinue).toBe(true);
+    expect(await answer(git.continueOperation(id, before))).toMatchObject({ state: 'done' });
+    const after = await changes(id);
+    expect(after).toMatchObject({ operation: null, files: before.files });
+    // Main has nothing this branch lacks now, so it only moves forward.
+    const into = await answer(git.mergeIntoPreview(id, after, 'main'));
+    expect(into).toMatchObject({ conflicts: [], blocked: null, fastForward: true, uncommitted: 1, targetCheckoutId: 'api-main' });
+    const main = await changes('api-main');
+    expect(await answer(git.mergeInto(id, after, 'main', into.targetOid, 'squash'))).toMatchObject({ state: 'staged', head: main.head });
+    expect((await changes('api-main')).files.length).toBeGreaterThan(main.files.length);
   });
 
   it('gives back what was discarded and what was set aside', async () => {
