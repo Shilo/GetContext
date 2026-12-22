@@ -18,6 +18,8 @@ export type Step =
   | { kind: 'diverged'; ahead: number; behind: number }
   /** The branch has no remote branch of its own name yet. `enable` says how to get pull requests as well. */
   | { kind: 'publish'; branch: string; enable?: WhisperKey }
+  /** The repository has no remote at all. */
+  | { kind: 'publishRepository' }
   | { kind: 'pullRequest'; commits: number; unread: number; push: boolean }
   | { kind: 'push'; commits: number; enable?: WhisperKey }
   | { kind: 'open'; pullRequest: PullRequest }
@@ -72,12 +74,16 @@ export function nextStep(input: StepInput): Step {
     return { kind: 'commit', files };
   }
   if (!status.head) return { kind: 'none' };
+  if (!status.hasRemote) {
+    // A branch that added nothing yet has nothing to publish.
+    return base && status.branch !== base && !input.branchCommits ? { kind: 'none' } : { kind: 'publishRepository' };
+  }
   if (isDivergedStatus(status)) return { kind: 'diverged', ahead: status.ahead, behind: status.behind };
   const push: Step | undefined = status.publish ? { kind: 'publish', branch: status.branch }
     : status.upstream && status.ahead > 0 ? { kind: 'push', commits: status.ahead } : undefined;
   // The base branch goes straight to its remote. Pull requests are for the other branches.
   if (!base || status.branch === base) return push ?? { kind: 'none' };
-  if (!status.hasRemote || !gh) return { kind: 'none' };
+  if (!gh) return { kind: 'none' };
   const pullRequest = gh.gh === 'ready' ? gh.pullRequest : null;
   if (pullRequest?.state === 'OPEN') return { kind: 'open', pullRequest };
   if (pullRequest && tookEverything(pullRequest, status)) return { kind: 'merged', pullRequest };
@@ -91,7 +97,7 @@ export function nextStep(input: StepInput): Step {
 export type HeaderSync = 'pull' | 'push' | 'publish' | 'diverged';
 
 export function headerSync(status: CheckoutStatus, step: Step | undefined, gh: GhState | undefined): HeaderSync | undefined {
-  if (status.operation || !status.head || !status.branch || !step) return undefined;
+  if (status.operation || !status.head || !status.branch || !status.hasRemote || !step) return undefined;
   if (isDivergedStatus(status)) return step.kind === 'diverged' ? undefined : 'diverged';
   if (!status.publish && status.behind > 0) return 'pull';
   // An open pull request whose branch is not linked here still takes new commits.

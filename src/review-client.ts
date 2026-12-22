@@ -222,5 +222,7 @@ export interface ReviewPage {
   before: string | null;
   sections: PageSection[];
   toReview: number;
+  /** Folders that are repositories or worktrees of their own. Their files belong to them. */
+  nestedRepositories?: number[][];
   truncated: boolean;
 }

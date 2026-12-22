@@ -47,6 +47,18 @@ export const fileKey = (section: string, path: string): string => `${section}\0$
 /** A reviewed file is done. Generated files are never counted as files to read. */
 export const toRead = (file: PageFile): boolean => !file.generated && file.state !== 'seen';
 
+/** How many nested repositories the page names before it only counts them. */
+const NAMED_REPOSITORIES = 3;
+
+/** One line for folders with a Git of their own, whose files this page leaves out. */
+export function nestedNote(page: ReviewPage): { text: string; all: string } | undefined {
+  const names = (page.nestedRepositories ?? []).map((path) => textOf(path).replace(/\/$/, ''));
+  if (!names.length) return undefined;
+  const more = names.length - NAMED_REPOSITORIES;
+  const listed = [...names.slice(0, NAMED_REPOSITORIES), ...more > 0 ? [t('review.nested.more', { count: more, n: formatNumber(more) })] : []];
+  return { text: t('review.nested.text', { count: names.length, n: formatNumber(names.length), names: listed.join(', ') }), all: names.join('\n') };
+}
+
 /** A commit's line under its subject: "committed 2 h ago". */
 export function committedAgo(seconds: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.round((now / 1000 - seconds) / 60));
