@@ -41,6 +41,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 - [ ] Git sync credentials: SSH askpass stays off after the bundled helper corrupted a Unicode passphrase. Clone over HTTPS and SSH still needs a test account.
 - [x] Branches, discard, set aside, merging, conflicts, revert, publishing and repository setup. [Decision](docs/PROPOSAL.md#everyday-git-2026-12-22)
 - [x] Leave the Shiki grammars and theme under the GPL out of the app and the demo. [Details](docs/STATUS.md#release-gates)
+- [ ] Everyday Git on real services and tools: publish a repository and a branch to GitHub, open an organization fork's pull request page, sign a commit with GPG and with SSH, and commit in a repository that uses Husky and lint-staged.
 - [ ] Third-party notices: run `npm run notices` before the release and check the files in the installed app. [Details](docs/STATUS.md#release-gates)
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
 - [ ] Installer identity: the publisher is "Shilo". The identifier `local.igc.desktop` names the app-data folder; change it only together with a tested move of that folder and the saved API keys, before the first release.
@@ -63,12 +64,13 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 ## Performance budgets
 
 - [ ] Measure restored-checkout startup and reduce the cost of a visible diff. The [WebView2 resource snapshots](docs/STATUS.md#workflow-audit-december-12-2026) measured 107,733 bytes on welcome and 916,899 bytes after opening code, gzip-equivalent. The latter exceeds 150 kB.
-- [ ] Hot checkout status: about 150 ms p50 against 100 ms.
-- [ ] Idle memory is just above the VS Code reference measured on this machine.
+- [ ] Hot checkout status meets its 100 ms on a quiet computer (76 ms p50) and misses it on a busy one (129 ms).
+- [ ] Idle memory: 100 MiB against the 95 MiB reference. `main` before everyday Git was at 96 MiB.
 - [ ] The benchmark ends orphaned WebView2 processes after 25 s, because WebView2 158 kept the fixture's debug-port browser alive. Check whether a later runtime fixes it.
 
 ## Design
 
+- [ ] Small things from the December 22 review: long commit subjects are cut in History at 900 px, and search words in the command palette are English in every language.
 - [x] Bring the default screen within the persistent control budget. See [measurements and remaining human checks](docs/design/QUIET-REVIEW.md).
 - [ ] Colorblind diff mode in the redesign's palette.
 - [ ] Layout below about 1040 px wide, and the remaining keyboard paths.

@@ -28,7 +28,7 @@ export interface WorkingFilesHost {
 /** `seen` is the state the question describes: a read can replace the status under the open dialog. */
 export type FilesQuestion = { checkoutId: string } & (
   | { kind: 'discard'; files: FileChange[]; seen: Seen }
-  | { kind: 'setAside'; count: number; seen: Seen }
+  | { kind: 'setAside'; count: number; seen: Seen; name: string }
   | { kind: 'list' }
 );
 
@@ -41,6 +41,8 @@ interface Discards { notice: number; files: string[]; count: number; recycled: n
 export class WorkingFiles {
   question = $state.raw<FilesQuestion>();
   readonly #stashes = new SvelteMap<string, Stash[]>();
+  /** Names whose changes could not be set aside, for the next try. */
+  readonly #names = new Map<string, string>();
   /** How many entries each checkout's status counted when they were last read. */
   readonly #counted = new Map<string, number>();
   /** The folder each entry was made in, for as long as the app runs. */
@@ -202,7 +204,7 @@ export class WorkingFiles {
 
   askSetAside(checkoutId: string) {
     const status = this.host.status(checkoutId);
-    if (status) this.question = { kind: 'setAside', checkoutId, count: changedPaths(status), seen: seenIn(status) };
+    if (status) this.question = { kind: 'setAside', checkoutId, count: changedPaths(status), seen: seenIn(status), name: this.#names.get(checkoutId) ?? '' };
   }
 
   showList(checkoutId: string) {
@@ -223,7 +225,9 @@ export class WorkingFiles {
     this.question = undefined;
     const { checkoutId, count, seen } = asked;
     const done = await this.#write(checkoutId, 'stash', () => this.putAside(checkoutId, seen, name.trim() || null));
-    if (done) this.#notify(checkoutId)(t('aside.done', { count, n: formatNumber(count) }), { tone: 'success' });
+    if (!done) return void this.#names.set(checkoutId, name);
+    this.#names.delete(checkoutId);
+    this.#notify(checkoutId)(t('aside.done', { count, n: formatNumber(count) }), { tone: 'success' });
   }
 
   async restore(checkoutId: string, stash: Stash): Promise<void> {

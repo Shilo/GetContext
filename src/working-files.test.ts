@@ -187,6 +187,18 @@ describe('setting aside', () => {
     expect(notices.list.at(-1)?.action).toBeUndefined();
   });
 
+  it('keeps a name for the next try when setting aside fails', async () => {
+    const { files, client } = setup();
+    client.stash.mockRejectedValueOnce('Git is busy.');
+    files.askSetAside('c');
+    await files.setAside('Half a menu');
+    files.askSetAside('c');
+    expect(files.question).toMatchObject({ name: 'Half a menu' });
+    await files.setAside('Half a menu');
+    files.askSetAside('c');
+    expect(files.question).toMatchObject({ name: '' });
+  });
+
   it('sets aside only in the state the question counted', async () => {
     const { files, shown, client } = setup();
     files.askSetAside('c');

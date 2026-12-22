@@ -91,6 +91,12 @@ try {
 }
 ```
 
+To measure without a window on your screen, run the whole benchmark on its own desktop. Its programs start there too:
+
+```powershell
+./tests/e2e/hidden-desktop.ps1 -Program $env:ComSpec -Folder $PWD -Arguments '/c node tests/e2e/performance.mjs --exe <exe> > results.json 2> errors.log'
+```
+
 The benchmark writes JSON to stdout with artifact SHA-256s, host information, individual samples and budget verdicts. It exits nonzero on a failed measured budget. Use `--diagnostic` for a debug executable or an exploratory run, and `--runs 1` for a quick smoke. Missing installer input leaves its verdict null. The benchmark reads the installer as a file only.
 
 Add `--scroll` to measure the continuous Review on 30 generated fixture files. The report includes the number of files visited, scroll distance, FPS and the 95th percentile frame time. The older single-diff FPS result used a different workload.

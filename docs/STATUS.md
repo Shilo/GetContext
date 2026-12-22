@@ -1,5 +1,40 @@
 # Project status
 
+## Everyday Git and a full review of the app, December 22, 2026
+
+[Decision](PROPOSAL.md#everyday-git-2026-12-22) · [Features](FEATURES.md#4-git-actions)
+
+The app gained the Git actions that accepting, rejecting and shipping agents' work needs: branches, discard, set aside, updating from and merging into the base, conflicts and unfinished operations, revert and undo, ignore, file history, creating a repository and publishing it. Every existing area was reviewed and challenged as well: commit, sync, review, history, startup, AI routes, cleanup, security and speed. The commits on this branch name each fix.
+
+| Check | Result |
+| --- | --- |
+| Rust core and app, on the final code | 446 core tests and 69 app tests pass. Clippy has no warnings. |
+| Frontend | 268 unit tests and 214 browser tests in headless Edge pass. Svelte reports no errors or warnings. |
+| Native app in WebView2, on generated repositories | `--everyday`, `--review`, `--cleanup` and the default mode pass with no page errors. They now run on a desktop nobody sees. |
+| Languages | The release check passes for all nine. 260 captures over 13 screens at 1280 and 900 px show no cut-off or overflowing text. |
+| Website | Built, smoke-tested and all captures retaken. |
+| Installer | 6.02 MB. It holds the app, the license and both third-party notice files. It was listed, not installed. |
+
+Optimized build, measured back to back with `main` on the same busy computer:
+
+| | `main` | This branch | Budget |
+| --- | ---: | ---: | ---: |
+| Warm start to the saved workspace, p50 | 297 ms | 386 ms (275 ms when quiet) | 1,000 ms |
+| Hot checkout status, p50 | 128 ms | 129 ms (76 ms when quiet) | 100 ms |
+| First screen, gzip | 128 kB | 141 kB | 150 kB |
+| Idle private memory | 96.2 MiB | 100.4 MiB | 95.0 MiB, missed by both |
+| Scrolling 30 files | not measured | 60 fps | none |
+
+The most useful finding came from running the real app: its own background status reads kept files open, which made Discard and Set aside fail halfway on Windows. Reads and file-changing writes now take turns.
+
+Not verified:
+
+- Anything against GitHub itself: publishing a repository, pull requests, organization forks and a push that needs a sign-in. Tests use local remotes and a fake `gh`.
+- Live AI answers after the changes to prompts and denied files. No model was called.
+- Real GPG or SSH signing, and Husky or lint-staged. Hooks and signing failures were tested with scripts.
+- `native.mjs --ui`, which needs the visible desktop, the native startup and shell checks in [TODO](../TODO.md), and installing the package.
+- The nine translations by a native speaker, and the site in Firefox and Safari.
+
 ## Website: Recent work, ten languages and demo guards, December 14, 2026
 
 [How the site is built](WEBSITE.md)
@@ -305,7 +340,7 @@ The 31-minute WebView2 soak passed on integration build `7e5be89`. It processed 
 
 ## Release gates
 
-- The installer configuration carries the MIT license and both third-party notice files. Run `npm run notices` after the last dependency change before a release, and check that the installed app folder has all three files. No installer has been built with them yet.
+- The installer configuration carries the MIT license and both third-party notice files. Run `npm run notices` after the last dependency change before a release, and check that the installed app folder has all three files. The installer built on December 22, 2026 contains them.
 - Closed: the app and the website demo leave out the six Shiki grammars (ada, ahk2, gnuplot, nginx, org, racket) and the aurora-x theme that are under the GPL. [Empty files](../scripts/gpl-grammars.ts) take their place, so those languages show as plain text, and either build fails if an original returns.
 - The five-second comprehension test and pointer-only test still need participants, including the choice between Add folder and Clone repository. Automated keyboard and pointer walkthroughs check interactions in Edge and WebView2.
 - The installed launch needs an isolated Windows profile to avoid migrating an existing app database. Post-reboot cold startup needs its own run.

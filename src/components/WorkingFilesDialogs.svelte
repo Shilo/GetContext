@@ -28,7 +28,7 @@
       return;
     }
     if (dialog.open) return;
-    name = '';
+    name = question.kind === 'setAside' ? question.name : '';
     chosen.clear();
     reading = question.kind === 'list' ? files.read(question.checkoutId) : undefined;
     dialog.showModal();
