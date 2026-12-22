@@ -29,7 +29,10 @@ export class Notices {
   add(notice: Omit<Notice, 'id' | 'tone'> & { tone?: Tone }): number {
     const added: Notice = { tone: 'error', ...notice, id: this.#next++ };
     // Saying the same thing twice replaces it, so a retry does not pile up copies.
-    for (const old of this.list) if (old.text === added.text && old.checkoutId === added.checkoutId) this.dismiss(old.id);
+    // An action on a checkout stays: it may be the only way back for something its twin is not about.
+    for (const old of this.list) {
+      if (old.text === added.text && old.checkoutId === added.checkoutId && !(old.checkoutId && old.action)) this.dismiss(old.id);
+    }
     this.list = [...this.list, added];
     if (!this.#held) this.#expire(added);
     return added.id;

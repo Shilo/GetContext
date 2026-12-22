@@ -28,6 +28,17 @@ describe('notices', () => {
     expect(notices.list.map((notice) => notice.checkoutId)).toEqual(['b', 'a']);
   });
 
+  it('never takes away an Undo because another message reads the same', () => {
+    const notices = new Notices();
+    const undo = { label: 'Undo', run: () => {} };
+    notices.about('a')('Deleted 2 files.', { tone: 'success', action: undo });
+    notices.about('a')('Deleted 2 files.', { tone: 'success', action: { ...undo } });
+    expect(notices.list).toHaveLength(2);
+    notices.about('b')('Busy.', { action: undo });
+    notices.about('b')('Busy.');
+    expect(notices.list.filter(({ checkoutId, action }) => checkoutId === 'b' && action)).toHaveLength(1);
+  });
+
   it('keeps a success that still offers something to do', () => {
     const notices = new Notices();
     notices.add({ text: 'Merged.', tone: 'success', second: { label: 'Clean up', run: () => {} } });
