@@ -81,7 +81,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Shell | **Tauri 2.13**, selected after the [Windows baseline](spikes/tauri/README.md) | Rust core, binary IPC and a 1.09 MiB baseline installer. | Electron, Avalonia, browser, terminal ([03](research/03-app-shell-and-frontend.md), [06 §6](research/06-challenge-review.md)) |
 | Rust/TS split | **Thin Rust core**: spawn git, discovery, watchers, SQLite, IPC channels (~2–4k lines). Parsing, the seen model and grouping may live in TypeScript. | Solo developer, new to Rust, AI-assisted | A fat Rust core |
 | Frontend | **Svelte 5 (runes) + plain Vite + TypeScript**, no SvelteKit | 13 KB runtime and fine-grained updates; a single window needs no router | React, Solid |
-| UI kit | **bits-ui** primitives plus our CSS tokens; **Lucide** icons | Accessible and headless | Full component suites |
+| UI kit | Native elements (`<dialog>`, `<button>`) with our CSS tokens; **Lucide** icons | Accessible and headless | Full component suites |
 | Lists | **@tanstack/svelte-virtual** | Virtualizes history, file lists and the sidebar | — |
 | Diff viewer | **@pierre/diffs 1.7.2** as the integration candidate, lazy-loaded through an app adapter | Preserved Git hunks, found deleted and added text, and reached 60 FPS in the [headless Edge bake-off](spikes/diff-viewer/README.md). Measure plain-text-first launch, mixed-side copy and reduced syntax assets on WebView2. | CodeMirror with Git ranges remains the fallback, with deleted-line find to be addressed. |
 | Highlighting | Shiki core + JS regex engine in a worker, lazy languages (~53 KB gz), via whichever viewer wins | VS Code-quality grammars, light on weight | Shiki WASM, highlight.js |
