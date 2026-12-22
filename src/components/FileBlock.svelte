@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Copy, Search } from '@lucide/svelte';
+  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Ellipsis, Search } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import DiffViewer from './DiffViewer.svelte';
   import { bytesOf, textOf } from '../review-client';
@@ -9,9 +9,10 @@
   import type { WhisperKey } from 'whisper-i18n';
   import type { PageStatus } from '../review-client';
   import type { LineMark, ViewerLine } from '../diff/viewer';
+  import type { Notify } from '../notices.svelte';
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
-    onFold, onMark, notify, onLine, marks }: {
+    onFold, onMark, onMenu, onReading, notify, onLine, marks }: {
     checkoutId: string;
     item: Entry;
     /** Changes when a newer read of the page is shown. */
@@ -28,7 +29,11 @@
     context: string;
     onFold: () => void;
     onMark: (reviewed: boolean) => void;
-    notify: (message: string) => void;
+    /** Opens the page's file menu for this file, under its button or at the pointer. */
+    onMenu: (at: HTMLElement | MouseEvent) => void;
+    /** Tells the page while this diff is read, for its one live region. */
+    onReading: (reading: boolean) => void;
+    notify: Notify;
     /** Starts a note on a line. Generated files take none. */
     onLine?: (line: ViewerLine, keyboard?: boolean) => void;
     /** This file's lines with notes. */
@@ -92,6 +97,12 @@
     if (!near || !open || !scope || file.source === 'conflict') return;
     void retry;
     untrack(() => { void load(); });
+  });
+
+  $effect(() => {
+    if (!near || !open || viewState !== 'loading') return;
+    untrack(() => onReading(true));
+    return () => untrack(() => onReading(false));
   });
 
   // A newer read of the page reads the file again. The old text stays
@@ -219,7 +230,13 @@
     if (textOf(bytes.subarray(0, 4)) === 'RIFF' && textOf(bytes.subarray(8, 12)) === 'WEBP') return 'image/webp';
   }
 
-  async function copyPrompt() {
+  /** The line being read, for a menu entry that opens the file there. */
+  export function selectedLine(): number | undefined {
+    const range = viewer?.getSelectedRange();
+    return range && range.side !== 'deletions' ? range.start : undefined;
+  }
+
+  export async function copyPrompt() {
     const range = viewer?.getSelectedRange();
     const content = viewer?.getSelectedText();
     const oldPath = file.oldPath ? textOf(file.oldPath) : undefined;
@@ -229,7 +246,7 @@
     const ref = `${onOld ? 'Before change · ' : ''}@${path}${line}`;
     try {
       await navigator.clipboard.writeText([context, ref, content].filter(Boolean).join('\n\n'));
-      notify(t('review.file.contextCopied'));
+      notify(t('review.file.contextCopied'), { tone: 'success' });
     } catch {
       notify(t('review.file.clipboardFailed'));
     }
@@ -237,7 +254,8 @@
 </script>
 
 <section class={['filewrap', { shut: !open, current }]} data-wrap={item.key} bind:this={wrap} aria-label={item.path}>
-  <div class={['file', { seen: seen && !plain }]}>
+  <!-- svelte-ignore a11y_no_static_element_interactions: a right-click is a second way to the ⋯ button beside it -->
+  <div class={['file', { seen: seen && !plain }]} oncontextmenu={onMenu}>
     <button class="fold" onclick={onFold} aria-expanded={open} title={open ? t('review.file.fold') : t('review.file.unfold')}>
       {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
       <span class="path" title={item.path}><span class="dir">{item.directory}</span><b>{item.name}</b></span>
@@ -248,13 +266,14 @@
     {/if}
     {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">{t('review.changedSinceReview')}</span><span class="short">{t('review.file.changedShort')}</span></em>{/if}
     <span class="grow"></span>
-    {#if open && viewState === 'text'}
-      <span class="tools">
+    <span class="tools">
+      {#if open && viewState === 'text'}
         <button class="button small icon" title={t('diff.find')} aria-label={t('diff.findIn', { name: item.name })} onclick={() => viewer?.openFind()}><Search /></button>
         <button class="button small icon" title={split ? t('diff.unified') : t('diff.split')} aria-label={split ? t('diff.unified') : t('diff.split')} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
-        <button class="button small icon" title={t('review.file.copyPrompt')} aria-label={t('review.file.copyPromptFor', { name: item.name })} onclick={copyPrompt}><Copy /></button>
-      </span>
-    {/if}
+      {/if}
+      <button class="button small icon" title={t('review.file.actions')} aria-label={t('review.file.actionsFor', { name: item.name })}
+        aria-haspopup="dialog" onclick={(event) => onMenu(event.currentTarget)}><Ellipsis /></button>
+    </span>
     {#if changed && open && !plain && file.reviewedBlob}
       <button class="button small" aria-pressed={onlyNew} disabled={comparing} title={t('review.file.onlyNewTitle')} onclick={toggleOnlyNew}>
         <span class="long">{onlyNew ? t('review.file.showWhole') : t('review.file.showOnlyNew')}</span><span class="short">{onlyNew ? t('review.file.showAll') : t('review.file.onlyNew')}</span>
@@ -286,7 +305,7 @@
                 <b>{t('review.file.diffFailed')}</b> {error}
                 <button class="button small" onclick={() => { loading = undefined; retry += 1; }}>{t('review.file.retry')}</button>
               {:else if state === 'loading'}
-                <span role="status">{t('review.file.reading')}</span>
+                {t('review.file.reading')}
               {:else if image}
                 <img alt={t('review.file.imageAlt', { path: item.path })} src={image} />
               {:else if state === 'binary'}

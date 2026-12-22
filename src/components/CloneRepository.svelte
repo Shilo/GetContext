@@ -227,7 +227,7 @@
     min-height: 34px;
     padding: 6px 9px;
     background: var(--surface);
-    border: 1px solid var(--line);
+    border: 1px solid var(--field);
     border-radius: 6px;
     color: var(--label);
     font: inherit;

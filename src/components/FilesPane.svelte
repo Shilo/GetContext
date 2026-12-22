@@ -1,22 +1,32 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '@lucide/svelte';
+  import { onDisk, onlyOnDisk } from './disk-tree';
   import { navigateRows, childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
-  import { bytesOf, textOf, type BinaryResponse, type FileMetadata, type ReviewClient, type ReviewRef, type ReviewTree, type TreeEntry } from '../review-client';
+  import { bytesOf, textOf, type BinaryResponse, type FileMetadata, type ReviewClient, type ReviewRef, type TreeEntry } from '../review-client';
+  import type { FileChange } from '../client';
   import { t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import './review-pane.css';
 
-  let { checkoutId, client }: { checkoutId: string; client: ReviewClient } = $props();
+  let { checkoutId, client, revision, files }: {
+    checkoutId: string;
+    client: ReviewClient;
+    /** Changes when a newer read of the checkout is shown. Open folders and the open file stay. */
+    revision: number;
+    /** The checkout's uncommitted changes, which make HEAD's tree the files on disk. */
+    files: readonly FileChange[];
+  } = $props();
 
   interface Directory {
-    open: boolean;
-    request: Promise<ReviewTree>;
+    /** Kept while the folder is read again, so nothing blinks. */
+    entries?: TreeEntry[];
+    commit: string | null;
+    error?: string;
   }
 
   interface SelectedFile {
-    tree: ReviewTree;
     path: number[];
     parents: { path: number[]; name: number[] }[];
     entry: TreeEntry;
@@ -24,57 +34,99 @@
 
   const id = $props.id();
   const head = bytesOf('HEAD');
-  const directoryStates = new WeakMap<ReviewTree, SvelteMap<string, Directory>>();
   const endings: Record<NonNullable<FileMetadata['line_endings']>, WhisperKey> = {
     none: 'files.endings.none', lf: 'files.endings.lf', crlf: 'files.endings.crlf', mixed: 'files.endings.mixed',
   };
-  let revisionChoice = $state.raw<{ checkoutId: string; key: string; revision: number[]; customText?: string }>();
+  /** 'disk', 'head', a ref's path key, or 'custom' for a typed one. */
+  let source = $state('disk');
+  let chosen = $state.raw(head);
+  let customText = $state('');
   let selected = $state.raw<SelectedFile>();
   let failedImage = $state.raw<BinaryResponse<FileMetadata>>();
-  let ref = $derived(revisionChoice?.checkoutId === checkoutId ? revisionChoice : undefined);
-  let revision = $derived(ref?.revision ?? head);
-  let refs = $derived(client.refs(checkoutId));
-  let root = $derived(client.tree(checkoutId, revision, []));
+  const refs = $derived(client.refs(checkoutId));
+  /** Folders read so far, by path key. The root's is the empty string. */
+  const directories = new SvelteMap<string, Directory>();
+  const open = new SvelteSet<string>();
+  const root = $derived(directories.get(''));
+  const commit = $derived(root?.commit ?? null);
+  const disk = $derived(source === 'disk');
+  // A commit's file never changes. One on disk is read again with the page.
+  const content = $derived.by(() => {
+    if (!selected || selected.entry.kind === 'submodule') return undefined;
+    if (disk) {
+      void revision;
+      return client.file(checkoutId, selected.path);
+    }
+    return commit ? client.file(checkoutId, selected.path, bytesOf(commit)) : undefined;
+  });
+
+  let request = 0;
+  onDestroy(() => { request += 1; });
+
+  $effect(() => {
+    void revision;
+    void chosen;
+    untrack(() => void renew());
+  });
+
+  /** Reads the root again, then every folder that is open. */
+  async function renew() {
+    const mine = ++request;
+    await read(mine, [], true);
+  }
+
+  async function read(mine: number, path: number[], committed: boolean) {
+    const key = pathKey(path);
+    const before = directories.get(key);
+    if (!before) directories.set(key, { commit: null });
+    try {
+      // Below the root, the root's commit is read, so one tree never mixes two.
+      const tree = committed
+        ? await client.tree(checkoutId, path.length && commit ? bytesOf(commit) : chosen, path)
+        : { commit, entries: [] };
+      if (mine !== request) return;
+      const entries = disk ? onDisk(tree.entries, path, files) : tree.entries;
+      directories.set(key, { entries, commit: tree.commit });
+      await Promise.all(entries.filter((entry) => entry.kind === 'directory').flatMap((entry) => {
+        const child = childPath(path, entry.name);
+        return open.has(pathKey(child)) ? [read(mine, child, !onlyOnDisk(entry))] : [];
+      }));
+    } catch (error) {
+      if (mine === request) directories.set(key, { commit: before?.commit ?? null, entries: before?.entries, error: errorMessage(error, t(path.length ? 'files.folderFailed' : 'files.treeFailed')) });
+    }
+  }
+
+  function show(from: string, next: number[]) {
+    source = from;
+    chosen = [...next];
+    selected = undefined;
+    directories.clear();
+    open.clear();
+  }
 
   function chooseRef(key: string, options: ReviewRef[]) {
-    const match = options.find((option) => pathKey(option.name) === key);
-    revisionChoice = { checkoutId, key, revision: key === 'custom' ? revision : (match?.name ?? head) };
+    // "Other ref" shows nothing new until one is typed.
+    if (key === 'custom') show(key, chosen);
+    else show(key, options.find((option) => pathKey(option.name) === key)?.name ?? head);
   }
 
   function submitRevision(event: SubmitEvent) {
     event.preventDefault();
     if (!(event.currentTarget instanceof HTMLFormElement)) return;
-    const customText = String(new FormData(event.currentTarget).get('revision') ?? '').trim();
-    if (customText) revisionChoice = { checkoutId, key: 'custom', revision: bytesOf(customText), customText };
+    customText = String(new FormData(event.currentTarget).get('revision') ?? '').trim();
+    if (customText) show('custom', bytesOf(customText));
   }
 
-  function directories(tree: ReviewTree) {
-    const state = directoryStates.get(tree) ?? new SvelteMap<string, Directory>();
-    directoryStates.set(tree, state);
-    return state;
-  }
-
-  function loadDirectory(state: SvelteMap<string, Directory>, commit: string, path: number[]) {
-    state.set(pathKey(path), { open: true, request: client.tree(checkoutId, bytesOf(commit), path) });
-  }
-
-  function toggleDirectory(state: SvelteMap<string, Directory>, commit: string, path: number[]) {
+  function toggleDirectory(path: number[], entry: TreeEntry) {
     const key = pathKey(path);
-    const current = state.get(key);
-    if (current) state.set(key, { ...current, open: !current.open });
-    else loadDirectory(state, commit, path);
+    if (open.delete(key)) return;
+    open.add(key);
+    if (!directories.get(key)?.entries) void read(request, path, !onlyOnDisk(entry));
   }
 
-  async function revealDirectory(tree: ReviewTree, parents: SelectedFile['parents']) {
-    const state = directories(tree);
-    const request = root;
-    for (const parent of parents) {
-      const key = pathKey(parent.path);
-      const directory = state.get(key);
-      if (directory && !directory.open) state.set(key, { ...directory, open: true });
-    }
+  async function revealDirectory(parents: SelectedFile['parents']) {
+    for (const parent of parents) open.add(pathKey(parent.path));
     await tick();
-    if (request !== root) return;
     const target = parents.at(-1);
     document.getElementById(target ? `${id}-${pathKey(target.path)}` : `${id}-tree`)?.focus();
   }
@@ -87,17 +139,18 @@
 </script>
 
 {#snippet refPicker(options: ReviewRef[], disabled: boolean, hasMore = false)}
-  <select class="review-pane-action ref-select" aria-label={t('files.revision')} value={ref?.key ?? ''} {disabled}
+  <select class="review-pane-action ref-select" aria-label={t('files.revision')} value={source} {disabled}
     onchange={(event) => chooseRef(event.currentTarget.value, options)}>
-    <option value="">HEAD</option>
+    <option value="disk">{t('files.onDisk')}</option>
+    <option value="head">HEAD</option>
     {#each options as option (pathKey(option.name))}
       <option value={pathKey(option.name)} title={textOf(option.name)}>{refLabel(option.name)}</option>
     {/each}
     <option value="custom">{t('files.otherRef')}</option>
   </select>
-  {#if ref?.key === 'custom'}
+  {#if source === 'custom'}
     <form class="ref-form" onsubmit={submitRevision}>
-      <input class="review-pane-action revision-input" name="revision" aria-label={t('files.refInput')} value={ref.customText ?? ''} required />
+      <input class="review-pane-action revision-input" name="revision" aria-label={t('files.refInput')} value={customText} required />
       <button type="submit" class="review-pane-action">{t('files.go')}</button>
     </form>
   {:else if hasMore}
@@ -105,7 +158,7 @@
   {/if}
 {/snippet}
 
-{#snippet treeRows(tree: ReviewTree, commit: string, entries: TreeEntry[], parents: SelectedFile['parents'], state: SvelteMap<string, Directory>)}
+{#snippet treeRows(entries: TreeEntry[], parents: SelectedFile['parents'])}
   {@const foldersFirst = entries.toSorted((left, right) => Number(right.kind === 'directory') - Number(left.kind === 'directory'))}
   <ul class={['review-pane-rows', { nested: parents.length > 0 }]}>
     {#each foldersFirst as entry (pathKey(entry.name))}
@@ -114,33 +167,31 @@
       {@const name = textOf(entry.name)}
       <li>
         {#if entry.kind === 'directory'}
-          {@const directory = state.get(key)}
-          <button id={`${id}-${key}`} type="button" class="review-pane-row tree-row" aria-expanded={directory?.open ?? false}
-            title={name} onclick={() => toggleDirectory(state, commit, path)}>
-            {#if directory?.open}<ChevronDown size={13} aria-hidden="true" />{:else}<ChevronRight size={13} aria-hidden="true" />{/if}
+          {@const directory = directories.get(key)}
+          <button id={`${id}-${key}`} type="button" class="review-pane-row tree-row" aria-expanded={open.has(key)}
+            title={name} onclick={() => toggleDirectory(path, entry)}>
+            {#if open.has(key)}<ChevronDown size={13} aria-hidden="true" />{:else}<ChevronRight size={13} aria-hidden="true" />{/if}
             <Folder size={15} aria-hidden="true" />
             <span class="review-pane-ellipsis">{name}</span>
           </button>
-          {#if directory?.open}
-            {#await directory.request}
-              <p class="review-pane-message folder-message" role="status">{t('files.loadingFolder')}</p>
-            {:then child}
-              {#if child.entries.length}
-                {@render treeRows(tree, commit, child.entries, [...parents, { path, name: entry.name }], state)}
-              {:else}
-                <p class="review-pane-message folder-message">{t('files.emptyFolder')}</p>
-              {/if}
-            {:catch error}
+          {#if open.has(key)}
+            {#if directory?.error}
               <div class="folder-message">
-                <p class="review-pane-meta" role="alert">{errorMessage(error, t('files.folderFailed'))}</p>
-                <button type="button" class="review-pane-action" onclick={() => loadDirectory(state, commit, path)}>{t('files.retryFolder')}</button>
+                <p class="review-pane-meta" role="alert">{directory.error}</p>
+                <button type="button" class="review-pane-action" onclick={() => read(request, path, !onlyOnDisk(entry))}>{t('files.retryFolder')}</button>
               </div>
-            {/await}
+            {:else if !directory?.entries}
+              <p class="review-pane-message folder-message" role="status">{t('files.loadingFolder')}</p>
+            {:else if directory.entries.length}
+              {@render treeRows(directory.entries, [...parents, { path, name: entry.name }])}
+            {:else}
+              <p class="review-pane-message folder-message">{t('files.emptyFolder')}</p>
+            {/if}
           {/if}
         {:else}
           <button type="button" class="review-pane-row tree-row tree-file" title={name}
-            aria-current={selected?.tree === tree && pathKey(selected.path) === key ? 'true' : undefined}
-            onclick={() => { if (selected?.tree !== tree || selected.entry !== entry) selected = { tree, path, parents, entry }; }}>
+            aria-current={selected && pathKey(selected.path) === key ? 'true' : undefined}
+            onclick={() => { if (!selected || pathKey(selected.path) !== key) selected = { path, parents, entry }; }}>
             {#if entry.kind === 'symlink'}<Link2 size={15} aria-hidden="true" />
             {:else if entry.kind === 'submodule'}<GitBranch size={15} aria-hidden="true" />
             {:else}<File size={15} aria-hidden="true" />{/if}
@@ -165,34 +216,27 @@
       {/await}
     </div>
     <div class="review-pane-scroll" id={`${id}-tree`} tabindex="-1" {@attach navigateRows}>
-      {#await root}
-        <p class="review-pane-message" role="status">{t('files.loading')}</p>
-      {:then tree}
-        {#if !tree.commit}
-          <p class="review-pane-message">{t('files.noCommits')}</p>
-        {:else if tree.entries.length}
-          {@render treeRows(tree, tree.commit, tree.entries, [], directories(tree))}
-        {:else}
-          <p class="review-pane-message">{t('files.noFiles')}</p>
-        {/if}
-      {:catch error}
-        <p class="review-pane-message" role="alert">{errorMessage(error, t('files.treeFailed'))}</p>
-      {/await}
+      {#if root?.error}<p class="review-pane-message" role="alert">{root.error}</p>{/if}
+      {#if !root?.entries}
+        {#if !root?.error}<p class="review-pane-message" role="status">{t('files.loading')}</p>{/if}
+      {:else if root.entries.length}
+        {@render treeRows(root.entries, [])}
+      {:else}
+        <p class="review-pane-message">{disk ? t('files.noFilesOnDisk') : commit ? t('files.noFiles') : t('files.noCommits')}</p>
+      {/if}
     </div>
   </section>
 
   <section class="review-pane-detail" aria-label={t('files.preview')}>
-    {#await root then tree}
-      {#if tree.commit && selected?.tree === tree}
+    {#if selected}
         {@const current = selected}
         {@const name = textOf(current.entry.name)}
-        {@const content = current.entry.kind === 'submodule' ? null : client.file(checkoutId, current.path, bytesOf(tree.commit))}
         <header class="review-pane-header file-header">
           <nav aria-label={t('files.path')}>
             <ol class="breadcrumbs">
-              <li><button type="button" onclick={() => revealDirectory(tree, [])}>{t('files.root')}</button></li>
+              <li><button type="button" onclick={() => revealDirectory([])}>{t('files.root')}</button></li>
               {#each current.parents as parent, index (pathKey(parent.path))}
-                <li><button type="button" onclick={() => revealDirectory(tree, current.parents.slice(0, index + 1))}>{textOf(parent.name)}</button></li>
+                <li><button type="button" onclick={() => revealDirectory(current.parents.slice(0, index + 1))}>{textOf(parent.name)}</button></li>
               {/each}
               <li aria-current="page">{name}</li>
             </ol>
@@ -207,7 +251,7 @@
                 <!-- The preview reports the read error. -->
               {/await}
             {/if}
-            <code title={tree.commit}>{tree.commit.slice(0, 8)}</code>
+            {#if !disk && commit}<code title={commit}>{commit.slice(0, 8)}</code>{/if}
             {#if current.entry.kind === 'symlink'}<span>{t('files.symlink')}</span>{/if}
           </div>
         </header>
@@ -241,12 +285,9 @@
             {/await}
           {/if}
         </div>
-      {:else if tree.entries.length}
-        <p class="review-pane-message">{t('files.select')}</p>
-      {/if}
-    {:catch}
-      <!-- The tree reports the same failed request. -->
-    {/await}
+    {:else if root?.entries?.length}
+      <p class="review-pane-message">{t('files.select')}</p>
+    {/if}
   </section>
 </div>
 

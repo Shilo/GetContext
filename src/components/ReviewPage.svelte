@@ -2,14 +2,19 @@
   import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import type { WorkRow } from '../recent-work';
   import ReviewOutline from './ReviewOutline.svelte';
   import AiHelp from './AiHelp.svelte';
   import FileBlock from './FileBlock.svelte';
   import NotesMargin from './NotesMargin.svelte';
+  import ActionMenu from './ActionMenu.svelte';
+  import { useActions } from '../actions.svelte';
+  import { isTyped } from '../drafts.svelte';
+  import type { NoteDraft } from '../drafts.svelte';
+  import type { Notify } from '../notices.svelte';
   import { dismiss, findingTarget, openFindings, reviewInput, walkOrder } from '../ai-review';
-  import type { AiState, Ask, Finding } from '../ai-review';
+  import type { AiState, Ask, FileVersion, Finding } from '../ai-review';
   import type { AiReviewClient } from '../ai-review-client';
   import { newRequest } from '../next-step-client';
   import type { RouteInfo } from '../next-step-client';
@@ -33,10 +38,11 @@
   import '../ai-review.css';
 
   let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
-    notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
+    banner, fileActions, notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
     places: Map<string, ReadingPlace>;
-    drafts: SvelteMap<string, { target: NoteTarget; text: string; revision: number }>;
+    /** The note being written in each checkout, by checkout ID. */
+    drafts: SvelteMap<string, NoteDraft>;
     page: ReviewPage;
     /** Changes when a newer read of the page is shown. */
     revision: number;
@@ -48,11 +54,24 @@
     updated: number | undefined;
     onRefresh: () => void;
     onPage: (origin: string, version: number, update: (page: ReviewPage) => ReviewPage) => ReviewPage | undefined;
-    notify: (message: string) => void;
+    notify: Notify;
     tabs: Snippet<[ReviewMenu?]>;
     nextReview: WorkRow | undefined;
     onNextReview: () => void;
     actions?: Snippet;
+    /**
+     * Above the files, inside the scrolling page: a state of the whole
+     * checkout that needs an answer first, such as an unfinished merge.
+     * It brings its own box and disappears by rendering nothing.
+     */
+    banner?: Snippet;
+    /**
+     * More entries for a file's menu (the ⋯ in its header, or a right-click on
+     * it), as `button.menu-item`. `item.file` says where the change is and
+     * which version is shown; `line` is the line selected in the diff, if any.
+     * `close` closes the menu: call it first.
+     */
+    fileActions?: Snippet<[{ item: Entry; line: number | undefined; close: () => void }]>;
     /** This checkout's notes; undefined until they are read. */
     notes: readonly Note[] | undefined;
     notesClient: NotesClient;
@@ -100,7 +119,14 @@
   let menuPlace = $state('');
   let menuOpen = $state(false);
   let at = $state<string | undefined>(resume?.at);
-  let marking = $state<string>();
+  /** Marks are saved one after another, in the order they were asked for. */
+  let marking: Promise<void> = Promise.resolve();
+  /** Files whose diffs are being read, announced once for all of them. */
+  const reading = new SvelteSet<string>();
+  let fileMenu: ReturnType<typeof ActionMenu>;
+  let menuItem = $state.raw<Entry>();
+  let margin = $state<ReturnType<typeof NotesMargin>>();
+  let aiHelp = $state<ReturnType<typeof AiHelp>>();
   let frame = 0;
   // A jump moves the page itself; the spy leaves the jumped-to file named.
   let quietUntil = 0;
@@ -151,7 +177,7 @@
   const order = $derived(shown.order);
   const revised = $derived(order.filter(item => item.file.state === 'changedSinceSeen'));
   /** A file's version on the page: a finding is about the version Claude read. */
-  const versionOf = (file: PageFile) => `${file.source}|${file.status}|${file.identity?.after?.oid ?? ''}`;
+  const versionOf = (file: PageFile): FileVersion => ({ source: file.source, status: file.status, blob: file.identity?.after?.oid ?? null });
   const versions = $derived(new Map(list.flatMap((section) => [...section.files, ...section.generated])
     .map((item) => [item.path, versionOf(item.file)] as const)));
   const deletedPaths = $derived(new Set(list.flatMap((section) => section.files)
@@ -231,13 +257,17 @@
   }
 
   /** Marking folds the file where it stands, and the next unread file moves up under it. */
-  async function mark(item: Entry, reviewed: boolean) {
-    if (marking || !client.setViewed) return;
+  function mark(item: Entry, reviewed: boolean): Promise<void> {
     const started = revision;
+    marking = marking.then(() => saveMark(item, reviewed, started));
+    return marking;
+  }
+
+  async function saveMark(item: Entry, reviewed: boolean, started: number) {
+    if (gone || started !== revision || !client.setViewed) return;
     const origin = checkoutId;
     const apply = onPage;
     const save = client.setViewed;
-    marking = item.key;
     try {
       const identity = await blocks[item.key]?.identity() ?? item.file.identity;
       if (gone || started !== revision) return;
@@ -264,30 +294,46 @@
       }
     } catch {
       notify(t('review.markFailed'));
-    } finally {
-      marking = undefined;
     }
   }
 
+
+  /**
+   * M: reads on. A folded file opens first, so nothing is marked unseen; an
+   * open one is marked and the next unread file takes the keyboard.
+   */
+  async function markAndAdvance() {
+    const item = current;
+    if (!item) return;
+    if (!toRead(item.file) || item.file.source === 'conflict') return goUnread();
+    if (startHere) return jump(item.key, true);
+    await mark(item, true);
+    if (!gone && at !== item.key && at) await jump(at, true);
+  }
+
   /** J and K step through the files the page shows, in order. */
-  function keys(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
-    if (event.key !== 'j' && event.key !== 'k' && event.key !== 'n') return;
-    if (document.querySelector('dialog[open]')) return;
-    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return;
-    if (event.key === 'n') {
-      event.preventDefault();
-      goUnread();
-      return;
-    }
+  function step(by: 1 | -1) {
     const wraps = [...(scroller?.querySelectorAll<HTMLElement>('[data-wrap]') ?? [])]
       .filter((element) => !element.closest('.generated-files')).map((element) => element.dataset.wrap ?? '');
     if (!wraps.length) return;
-    event.preventDefault();
     const index = at ? wraps.indexOf(at) : -1;
-    const next = index < 0 ? (event.key === 'j' ? 0 : wraps.length - 1)
-      : Math.max(0, Math.min(wraps.length - 1, index + (event.key === 'j' ? 1 : -1)));
+    const next = index < 0 ? (by === 1 ? 0 : wraps.length - 1)
+      : Math.max(0, Math.min(wraps.length - 1, index + by));
     void jump(wraps[next], true);
+  }
+
+  useActions(() => [
+    { id: 'file.next', label: t('commands.nextFile'), shortcuts: ['J'], enabled: order.length > 0, keyOnly: true, run: () => step(1) },
+    { id: 'file.previous', label: t('commands.previousFile'), shortcuts: ['K'], enabled: order.length > 0, keyOnly: true, run: () => step(-1) },
+    { id: 'file.unread', label: t('commands.nextUnread'), shortcuts: ['N'], enabled: Boolean(destination), run: goUnread },
+    { id: 'file.mark', label: t('commands.markReviewed'), shortcuts: ['M'], once: true, enabled: unreadNow.length > 0, run: markAndAdvance },
+    { id: 'ai.review', label: t('commands.aiReview', { who: reviewer }), enabled: Boolean(aiTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('review') },
+    { id: 'ai.walk', label: t('commands.aiWalk', { who: reviewer }), enabled: Boolean(walkTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('walk') },
+  ]);
+
+  function showFileMenu(item: Entry, at: HTMLElement | MouseEvent) {
+    menuItem = item;
+    fileMenu.show(at);
   }
 
   /** The file at the top of the page is the one the file menu names. */
@@ -309,13 +355,39 @@
   /** A click on a line, or Enter on it, starts a note there; a second one lets it go. */
   function startNote(path: string, line: ViewerLine, keyboard = false) {
     const target = { path, side: line.side, line: line.line };
-    if (editing?.text.trim()) {
-      notify(t('notes.finishDraft'));
+    if (isTyped(editing)) {
+      if (sameTarget(compose, target)) margin?.focusField();
+      else notify(t('notes.finishDraft'));
       return;
     }
     composeByKeys = keyboard;
     if (sameTarget(compose, target)) drafts.delete(originId);
     else drafts.set(originId, { target, text: '', revision });
+  }
+
+  /** A saved note opens in place, as text that can be changed. */
+  function editNote(note: Note) {
+    if (isTyped(editing)) {
+      notify(t('notes.finishDraft'));
+      return;
+    }
+    composeByKeys = false;
+    const { path, side, line, id, text } = note;
+    drafts.set(originId, { target: { path, side, line }, text, revision, replaces: { id, text } });
+    void tick().then(() => margin?.focusField());
+  }
+
+  function closeNote() {
+    const target = compose;
+    drafts.delete(originId);
+    if (target && composeByKeys) blockOf(target.path)?.focusLines();
+  }
+
+  /** Escape gives the keyboard back to the page and keeps what was typed. */
+  function leaveNote() {
+    const block = compose && blockOf(compose.path);
+    if (block) block.focusLines();
+    else scroller?.focus({ preventScroll: true });
   }
 
   /** The block that shows a file's notes: its first, in page order. */
@@ -336,9 +408,15 @@
     const target = initial.target;
     const origin = checkoutId;
     const apply = onNotes;
+    const old = shownNotes.find((note) => note.id === initial.replaces?.id);
     try {
       const note = await notesClient.add(origin, target, text);
-      apply(origin, current => [...current, note]);
+      apply(origin, current => old && current.some(({ id }) => id === old.id)
+        ? current.map((entry) => entry.id === old.id ? note : entry) : [...current, note]);
+      // The new text is safe before the old goes. A leftover copy beats a lost note.
+      if (old) await notesClient.remove(origin, old.id).catch(() => { apply(origin, current => [...current, old]); });
+      // The finding was hidden by the note that kept its words, which has other words now.
+      if (old && fromClaude(old)) onAi(origin, (state) => dismiss(state, old));
       if (drafts.get(origin) === initial) drafts.delete(origin);
       if (gone) return true;
       if (composeByKeys) blockOf(target.path)?.focusLines();
@@ -389,6 +467,7 @@
     const store = notesClient;
     const destination = route;
     const open = client.open;
+    const report = notify;
     const sent = preview?.notes ?? [...shownNotes];
     try {
       const text = preview?.text ?? await prompt(sent);
@@ -416,6 +495,16 @@
       }
       const ids = sent.map((note) => note.id);
       const result = sentMessage(destination, sent.length, openError);
+      const restore = async () => {
+        try {
+          for (const note of sent) {
+            const again = await store.add(origin, note, note.text, fromClaude(note) ? 'claude' : undefined);
+            apply(origin, current => [...current, again]);
+          }
+        } catch (error) {
+          report(t('notes.saveFailed', { error: error instanceof Error ? error.message : String(error) }));
+        }
+      };
       try {
         await store.clear(origin, ids);
         apply(origin, current => current.filter((note) => !ids.includes(note.id)));
@@ -424,7 +513,8 @@
         return;
       }
       lit = undefined;
-      notify(result);
+      if (editing?.replaces && !isTyped(editing)) drafts.delete(originId);
+      report(result, { tone: 'success', action: { label: t('notes.restore'), run: () => void restore() } });
     } finally {
       sending = false;
     }
@@ -475,7 +565,7 @@
       const { input, paths, left } = await reviewInput(files, undefined, stopped);
       if (stopped()) {
         done();
-        if (!gone && aiStopped) notify(t('review.ai.stopped'));
+        if (!gone && aiStopped) notify(t('review.ai.stopped'), { tone: 'success' });
         return;
       }
       const help = await ai.run(origin, ask, input, paths, route.key, id);
@@ -484,7 +574,8 @@
       if (!outcome) {
         done();
         if (gone) return;
-        notify(aiStopped ? t('review.ai.stopped') : help.fallback ?? t('review.ai.unfinished', { tool: route.tool }));
+        if (aiStopped) notify(t('review.ai.stopped'), { tone: 'success' });
+        else notify(help.fallback ?? t('review.ai.unfinished', { tool: route.tool }));
         return;
       }
       if (outcome.kind === 'findings') {
@@ -533,7 +624,7 @@
   let gone = false;
   onDestroy(() => {
     gone = true;
-    if (!editing?.text.trim()) drafts.delete(originId);
+    if (!isTyped(editing)) drafts.delete(originId);
     places.set(originId, { revision, at, compact, folds: [...chosen] });
     cancelAnimationFrame(frame);
     if (aiRequest !== undefined && aiState?.busy) void stopClaude();
@@ -590,7 +681,7 @@
   }
 </script>
 
-<svelte:window onkeydown={keys} onresize={() => { layout += 1; }} />
+<svelte:window onresize={() => { layout += 1; }} />
 
 <div class={['review-page', { reading: unreadNow.length > 0 || hasNotes }]}>
   <div class="page-bar">
@@ -600,7 +691,7 @@
     } : undefined)}
     <span class="grow"></span>
     {#if (aiTool || walkTool) && (unreadNow.length || aiState?.busy)}
-      <AiHelp reviewTool={aiTool} {walkTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
+      <AiHelp bind:this={aiHelp} reviewTool={aiTool} {walkTool} toRead={unreadNow.length} busy={aiState?.busy} flagged={findings.length}
         total={aiState?.findings?.length ?? 0} reviewed={aiState?.findings !== undefined} walking={Boolean(walk)}
         noticed={aiNoticed} onAsk={(ask) => void askClaude(ask)} onStop={() => void stopClaude()}
         onNext={() => void nextFinding()} onNotice={onAiNotice} />
@@ -608,6 +699,7 @@
     {@render actions?.()}
   </div>
 
+  <p class="visually-hidden" role="status">{reading.size ? t('review.file.reading') : ''}</p>
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
     bind:this={scroller} onscroll={spy}>
     <div class={['sheet', { one: !hasNotes }]} {@attach (node) => {
@@ -616,6 +708,7 @@
       return () => node.removeEventListener('igc-layout', moved);
     }}>
     <div class={['page', { scanning: scan }]} bind:this={pageElement}>
+      {@render banner?.()}
       {#if !page.sections.length}
         <div class="blank">
           {#if hasNotes}
@@ -634,7 +727,8 @@
         <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
           current={item.key === current?.key} {client} {theme} {colorblind} open={fileOpen(item)} scrollRoot={scroller} {context} {notify}
           onLine={(line, keyboard) => startNote(item.path, line, keyboard)} marks={marks.get(item.path) ?? noMarks}
-          onFold={() => toggleFile(item)} onMark={(reviewed) => mark(item, reviewed)} />
+          onMenu={(at) => showFileMenu(item, at)} onReading={(now) => { if (now) reading.add(item.key); else reading.delete(item.key); }}
+          onFold={() => toggleFile(item)} onMark={(reviewed) => void mark(item, reviewed)} />
       {/snippet}
       {#snippet sectionBlock(section: Section)}
         {@const open = sectionOpen(section)}
@@ -668,6 +762,7 @@
                 {#each section.generated as item (item.key)}
                   <FileBlock bind:this={blocks[item.key]} {checkoutId} {item} scope={scopeOf(page, item.file)} {revision}
                     {client} {theme} {colorblind} open plain scrollRoot={scroller} {context} {notify}
+                    onMenu={(at) => showFileMenu(item, at)} onReading={(now) => { if (now) reading.add(item.key); else reading.delete(item.key); }}
                     onFold={() => fold(genKey, true, 'generated')} onMark={() => {}} />
                 {/each}
               {/if}
@@ -720,15 +815,15 @@
       {/if}
     </div>
     {#if hasNotes}
-      <NotesMargin notes={shownNotes} {findings} {reviewer} onKeep={(finding) => void keepFinding(finding)}
+      <NotesMargin bind:this={margin} notes={shownNotes} {findings} {reviewer} onKeep={(finding) => void keepFinding(finding)}
         onDismiss={(finding) => {
           onAi(checkoutId, (state) => dismiss(state, finding));
           // The card goes from under the pointer, so its line lets go too.
           if (lit && sameTarget(lit, findingTarget(finding, deletedPaths.has(finding.path)))) lit = undefined;
-        }} {compose} {route} {layout} {anchor} {sending}
+        }} {compose} replaces={editing?.replaces} {route} {layout} {anchor} {sending}
         draft={editing?.text ?? ''} stale={Boolean(editing && editing.revision !== revision)}
         onDraft={(text) => { if (editing) drafts.set(originId, { ...editing, text }); }}
-        onAdd={addNote} onCancel={() => { const target = compose; drafts.delete(originId); if (target && composeByKeys) blockOf(target.path)?.focusLines(); }}
+        onAdd={addNote} onCancel={closeNote} onLeave={leaveNote} onEdit={editNote}
         onRemove={removeNote} onSend={sendNotes} prompt={prompt} onLit={(target) => { lit = target; }} />
     {/if}
     </div>
@@ -744,6 +839,16 @@
     </div>
   {/if}
 </div>
+
+<ActionMenu bind:this={fileMenu} label={menuItem ? t('review.file.actionsFor', { name: menuItem.name }) : t('review.file.actions')}>
+  {#snippet children(close)}
+    {#if menuItem}
+      {@const item = menuItem}
+      <button class="menu-item" onclick={() => { close(); void blocks[item.key]?.copyPrompt(); }}><span>{t('review.file.copyPrompt')}</span></button>
+      {@render fileActions?.({ item, line: blocks[item.key]?.selectedLine(), close })}
+    {/if}
+  {/snippet}
+</ActionMenu>
 
 <dialog bind:this={menu} class="work-pop wide file-menu" id="file-menu" aria-label={t('review.menu.label')} style={menuPlace}
   onclose={() => { if (!menu.open) menuOpen = false; }} onkeydown={(event) => menuKeys(event, menu)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, Columns2, Search } from '@lucide/svelte';
+  import { Check, CircleCheck, Columns2, Search } from '@lucide/svelte';
   import DiffViewer from './DiffViewer.svelte';
   import type { HistoryPatch } from './review-pane';
   import { textOf, type ReviewClient, type ViewedState } from '../review-client';
@@ -21,6 +21,7 @@
   const metadata = $derived(item.patch.metadata);
   const viewed = $derived(updated ?? metadata.review_state);
   const patch = $derived(textOf(item.patch.bytes));
+  const name = $derived(textOf(item.change.path).replace(/^.*\//, ''));
   const patchState = $derived(metadata.too_large ? 'large' : metadata.binary ? 'binary' : !patch || metadata.line_endings_only ? 'empty' : 'text');
 
   // Marking is explicit: opening or scrolling marks nothing.
@@ -45,21 +46,25 @@
 <div class="history-patch">
   <div class="patch-actions">
     {#if metadata.review_identity && client.setViewed}
-      <button class="button" aria-pressed={viewed === 'seen'} disabled={saving} onclick={() => mark(viewed !== 'seen')}><Check /> {t('history.viewed')}</button>
+      {@const seen = viewed === 'seen'}
+      <button class={['button', { bordered: !seen }]} aria-pressed={seen} disabled={saving} onclick={() => mark(!seen)}
+        aria-label={seen ? t('review.file.unmarkLabel', { name }) : t('review.file.markLabel', { name })}>
+        {#if seen}<Check /> {t('review.file.reviewed')}{:else}<CircleCheck /> {t('review.file.mark')}{/if}
+      </button>
     {/if}
     {#if patchState === 'text'}
       <button class="button" aria-label={t('diff.find')} title={t('diff.find')} onclick={() => viewer?.openFind()}><Search /></button>
       <button class="button" aria-label={split ? t('diff.unified') : t('diff.split')} title={split ? t('diff.unified') : t('diff.split')} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
     {/if}
   </div>
-  {#if failed}<p role="status">{t('history.viewedFailed')}</p>{/if}
+  {#if failed}<p role="status">{t('review.markFailed')}</p>{/if}
   <DiffViewer {patch} path={textOf(item.change.path)} {theme} {colorblind} state={patchState} {split} bind:this={viewer} />
 </div>
 
 <style>
   .history-patch { height: 100%; min-height: 180px; display: grid; grid-template-rows: auto minmax(0, 1fr); }
   .history-patch:has(p[role='status']) { grid-template-rows: auto auto minmax(0, 1fr); }
-  .patch-actions { display: flex; justify-content: end; gap: 4px; padding-inline: 10px; }
+  .patch-actions { display: flex; justify-content: end; gap: 4px; padding: 4px 10px; }
   .patch-actions :global(svg) { width: 15px; height: 15px; }
   p { margin: 4px 12px; color: var(--muted); }
 </style>
