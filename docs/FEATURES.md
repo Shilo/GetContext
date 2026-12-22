@@ -84,7 +84,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
     - it survives the agent amending or rebasing;
     - a file the agent edits again comes back marked **"Changed since you read it"**. **Show only what is new** compares against the reviewed blob when Git already has it. For a missing blob, the page keeps the badge and shows the full diff. Per-line amber markers are prototype-only.
   - **Generated files fold.** Lockfiles and generated code sit under one line per group ("2 generated files") and are not counted as files to read. They are never hidden.
-  - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)).
+  - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)). Finished work whose commits no remote has stays listed as "To push", without counting as something to review.
   - First run: commits older than 24 h start as reviewed. Uncommitted work is always shown.
 - **AI help with reading, on a click:**
   - **Ask** names the configured reviewer. Choosing **Review changes** runs the user's agent CLI over the unread changes and puts its findings beside the lines. Each finding has **Add to notes** and **Dismiss**. The button names the CLI that will run.
@@ -114,6 +114,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
   | Committed, not pushed, on its own branch | **✦ Open pull request**. It says "N files not reviewed" when some are | Push only · Write the title and description myself |
   | Pull request open | Its number and checks, and **Open on GitHub** | |
   | Main folder with commits to push | **Push N commits** | |
+  | Everything committed, no remote | **Publish to GitHub…** | |
 
 - **Commit when each path has one version:**
   1. Clicking uses the configured writer from Settings → AI. The writer receives the included patch and writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled. Context from commit history and convention files is planned.
