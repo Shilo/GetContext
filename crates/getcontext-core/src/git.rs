@@ -7,10 +7,15 @@ pub mod clone;
 pub mod commit;
 mod isolation;
 mod review;
+mod runner;
 mod status;
 pub mod sync;
+mod text;
+pub mod write;
 
 pub use review::*;
+
+pub use text::shown_output;
 
 pub use status::{
     Branch, BranchHead, BranchOid, ChangeCode, Conflict, FileChange, IndexStage, Rename,
@@ -44,7 +49,15 @@ const NO_LAZY_FETCH: GitVersion = GitVersion {
     major: 2,
     minor: 45,
 };
-const STATUS_OPTIONS: &[&str] = &["--porcelain=v2", "-z", "--branch", "--untracked-files=all"];
+const STATUS_OPTIONS: &[&str] = &[
+    "--porcelain=v2",
+    "-z",
+    "--branch",
+    // Without the counts, `status.aheadBehind=false` looks like a gone upstream.
+    "--ahead-behind",
+    "--show-stash",
+    "--untracked-files=all",
+];
 const STATUS_SAFETY_KEYS: &str =
     r"^filter\..*\.(clean|process|required)$|^extensions\.partialclone$|^remote\..*\.promisor$";
 

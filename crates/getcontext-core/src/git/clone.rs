@@ -1,19 +1,20 @@
 //! Clone a remote into a new Windows checkout without replacing a destination.
 
-use super::sync::{SyncError, inherit_transport_environment, run_write};
-use super::{Git, background_command};
+use super::Git;
+use super::runner::{Transfer, run_transfer};
+use super::sync::{SyncError, transfer_result};
+use super::text::looks_secret;
+use super::write::user_command;
 use crate::discovery::canonical_folder;
 use serde::Serialize;
 use std::fs;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 use url::Url;
 use windows_sys::Win32::Storage::FileSystem::MoveFileW;
 
 pub const STAGING_PREFIX: &str = ".igc-clone-";
-const TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -98,8 +99,7 @@ impl Git {
             .executable
             .parent()
             .expect("Git executable has a parent");
-        let mut command = background_command(&self.executable, cwd);
-        inherit_transport_environment(&mut command);
+        let mut command = user_command(&self.executable, cwd);
         command
             .env("GIT_ALLOW_PROTOCOL", protocol)
             .args([
@@ -108,6 +108,7 @@ impl Git {
                 "-c",
                 "core.hooksPath=/dev/null",
                 "clone",
+                "--progress",
                 "--no-local",
                 "--template=",
                 "--no-recurse-submodules",
@@ -117,7 +118,10 @@ impl Git {
             ])
             .arg(remote)
             .arg(git_path(&checkout));
-        let result = run_write(&mut command, "clone", Instant::now(), TIMEOUT)
+        // No total limit: a large repository or a slow filter may take long.
+        // Only a transfer without any progress ends by itself.
+        let result = run_transfer(&mut command, &Transfer::default(), false)
+            .and_then(|finished| transfer_result(finished, "clone the repository"))
             .map_err(|error| (git_problem(error), false))
             .and_then(|_| {
                 finishing();
@@ -180,10 +184,10 @@ fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
 
 fn git_problem(error: SyncError) -> CloneProblem {
     match error {
-        SyncError::Authentication => CloneProblem::Authentication,
+        SyncError::Authentication { .. } => CloneProblem::Authentication,
         SyncError::HostKeyVerification => CloneProblem::HostKey,
-        SyncError::Transport => CloneProblem::Connection,
-        SyncError::Timeout { .. } => CloneProblem::TimedOut,
+        SyncError::Transport { .. } => CloneProblem::Connection,
+        SyncError::Stalled { .. } => CloneProblem::TimedOut,
         SyncError::PathTooLong => CloneProblem::PathTooLong,
         _ => CloneProblem::GitFailed,
     }
@@ -237,7 +241,10 @@ fn transport(remote: &str) -> Option<&'static str> {
         let path = !url.path().trim_matches('/').is_empty();
         return match scheme {
             "https"
-                if path && !authority.is_empty() && url.has_host() && !authority.contains('@') =>
+                if path
+                    && !authority.is_empty()
+                    && url.has_host()
+                    && https_user_only(authority) =>
             {
                 Some("https")
             }
@@ -269,9 +276,18 @@ fn transport(remote: &str) -> Option<&'static str> {
     .then_some("ssh")
 }
 
+/// Azure DevOps hands out `https://user@host/...`. A password or an access
+/// token there would end up readable in the clone's settings.
+fn https_user_only(authority: &str) -> bool {
+    authority.rsplit_once('@').is_none_or(|(user, _)| {
+        !user.is_empty() && !user.contains([':', '@']) && !looks_secret(user)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::background_command;
     use std::ops::ControlFlow;
 
     fn remote(git: &Git, folder: &Path) -> String {
@@ -418,12 +434,19 @@ mod tests {
     fn allows_supported_transport_and_rejects_credentials_helpers_and_path_traversal() {
         assert_eq!(transport("https://example.com/org/repo.git"), Some("https"));
         assert_eq!(
+            transport("https://org@dev.azure.com/org/project/_git/repo"),
+            Some("https")
+        );
+        assert_eq!(
             transport("ssh://git@example.com:2222/org/repo.git"),
             Some("ssh")
         );
         assert_eq!(transport("git@example.com:org/repo.git"), Some("ssh"));
         for remote in [
             "https://user:secret@example.com/r",
+            "https://user:@example.com/r",
+            "https://@example.com/r",
+            "https://ghp_0123456789abcdef0123@github.com/o/r",
             "https://example.com/r?token=secret",
             "ssh://git:secret@example.com/r",
             "ext::anything",

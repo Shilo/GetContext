@@ -9,6 +9,7 @@ use std::time::Duration;
 use getcontext_core::discovery::{
     self, CandidateKind, DiscoveryEvent, DiscoveryIssue, ScanLimits, ScanOutcome,
 };
+use getcontext_core::git::write::Operation;
 use getcontext_core::git::{BranchHead, BranchOid, ChangeCode, Git, GitError, Status, StatusEntry};
 use getcontext_core::repositories::{self, AgentTool, Repository as Inventory, ToolSignatures};
 use getcontext_core::store::{CachedRepository, Store};
@@ -73,7 +74,15 @@ pub struct CheckoutStatus {
     ahead: u64,
     behind: u64,
     has_remote: bool,
-    operation: Option<&'static str>,
+    /// A merge, rebase or similar that waits to be finished or aborted.
+    operation: Option<Operation>,
+    /// Another tool holds `index.lock` at this moment.
+    locked: bool,
+    /// The branch follows a remote branch that no longer exists.
+    upstream_gone: bool,
+    /// A push must first give this branch a remote branch of its own name.
+    publish: bool,
+    stash_count: u64,
     files: Vec<FileChange>,
 }
 
@@ -781,6 +790,8 @@ pub async fn checkout_status(
         .map_err(|error| error.to_string())?
 }
 
+/// For a read somebody is waiting for. It holds one of a few slots, so nothing
+/// that waits for a network, a hook or a person belongs in `action`.
 pub fn for_checkout<T>(
     app: &AppHandle,
     checkout_id: &str,
@@ -789,6 +800,20 @@ pub fn for_checkout<T>(
     let catalog = app.state::<Catalog>();
     let _slot = catalog.foreground_slots.take();
     with_checkout(app, checkout_id, action)
+}
+
+/// For a write the user clicked. Finding the checkout takes a read slot, the
+/// write itself takes none: a slow push, hook or signing prompt then never
+/// keeps a review from loading. The repository write guard orders the writes.
+pub fn for_checkout_write<T>(
+    app: &AppHandle,
+    checkout_id: &str,
+    action: impl FnOnce(&Git, &repositories::CheckoutIdentity) -> Result<T, String>,
+) -> Result<T, String> {
+    let (git, checkout) = for_checkout(app, checkout_id, |git, checkout| {
+        Ok((git.clone(), checkout.clone()))
+    })?;
+    action(&git, &checkout)
 }
 
 /// For reads nobody is waiting on. They share the discovery scan's slots, so
@@ -853,39 +878,43 @@ fn read_status(app: &AppHandle, checkout_id: &str) -> Result<CheckoutStatus, Str
 }
 
 pub(super) fn describe_status(git_dir: &Path, status: Status, has_remote: bool) -> CheckoutStatus {
+    let branch = status.branch.head.and_then(|head| match head {
+        BranchHead::Named(name) => Some(shown_git_path(&name)),
+        BranchHead::Detached => None,
+    });
+    let head = status.branch.oid.and_then(|oid| match oid {
+        BranchOid::Commit(value) => Some(value),
+        BranchOid::Initial => None,
+    });
     let upstream = status.branch.upstream.map(|bytes| shown_git_path(&bytes));
+    // Git leaves the counts out when the upstream ref does not exist, and also
+    // while the branch itself has no commit.
+    let upstream_gone =
+        upstream.is_some() && head.is_some() && status.branch.ahead_behind.is_none();
+    let followed = upstream
+        .as_deref()
+        .and_then(|upstream| upstream.split_once('/'))
+        .map(|(_remote, name)| name);
+    let publish = has_remote
+        && head.is_some()
+        && branch.is_some()
+        && (upstream_gone || followed != branch.as_deref());
     let [ahead, behind] = status.branch.ahead_behind.unwrap_or_default();
     CheckoutStatus {
-        branch: status.branch.head.and_then(|head| match head {
-            BranchHead::Named(name) => Some(shown_git_path(&name)),
-            BranchHead::Detached => None,
-        }),
-        head: status.branch.oid.and_then(|oid| match oid {
-            BranchOid::Commit(value) => Some(value),
-            BranchOid::Initial => None,
-        }),
+        branch,
+        head,
         upstream,
         ahead,
         behind,
         has_remote,
-        operation: operation(git_dir),
+        // An unreadable Git folder is not a safe place to write either.
+        operation: Operation::detect(git_dir).unwrap_or(Some(Operation::Other)),
+        locked: git_dir.join("index.lock").exists(),
+        upstream_gone,
+        publish,
+        stash_count: status.stash_count.unwrap_or_default(),
         files: status.entries.into_iter().filter_map(file_change).collect(),
     }
-}
-
-fn operation(git_dir: &Path) -> Option<&'static str> {
-    [
-        ("rebase-merge", "Rebase in progress"),
-        ("rebase-apply", "Rebase or patch application in progress"),
-        ("MERGE_HEAD", "Merge in progress"),
-        ("CHERRY_PICK_HEAD", "Cherry-pick in progress"),
-        ("REVERT_HEAD", "Revert in progress"),
-        ("BISECT_START", "Bisect in progress"),
-        ("sequencer", "Git operation in progress"),
-        ("index.lock", "Another tool is using Git here"),
-    ]
-    .into_iter()
-    .find_map(|(marker, description)| git_dir.join(marker).exists().then_some(description))
 }
 
 fn file_change(entry: StatusEntry) -> Option<FileChange> {
@@ -911,6 +940,8 @@ fn file_change(entry: StatusEntry) -> Option<FileChange> {
             code(conflict.worktree),
             "conflict",
         ),
+        // A repository inside this one. Git lists the folder, not its files.
+        StatusEntry::Untracked { path } if path.ends_with(b"/") => return None,
         StatusEntry::Untracked { path } => (path, None, "", "?", "untracked"),
         StatusEntry::Ignored { .. } => return None,
     };
@@ -1076,6 +1107,77 @@ mod tests {
                 ..repositories::Worktree::default()
             }],
         }
+    }
+
+    fn described(git_dir: &Path, porcelain: &str) -> serde_json::Value {
+        let status =
+            getcontext_core::git::parse_status(porcelain.replace('\n', "\0").as_bytes()).unwrap();
+        serde_json::to_value(describe_status(git_dir, status, true)).unwrap()
+    }
+
+    #[test]
+    fn status_says_when_a_push_must_publish() {
+        let git_dir = Path::new("no such folder");
+        let oid = format!("# branch.oid {}\n", "a".repeat(40));
+        let publish = |rest: &str| {
+            let status = described(git_dir, &format!("{oid}{rest}"));
+            (status["publish"].clone(), status["upstreamGone"].clone())
+        };
+        for (rest, expected) in [
+            ("# branch.head feat\n", (true, false)),
+            ("# branch.head (detached)\n", (false, false)),
+            (
+                "# branch.head feat\n# branch.upstream origin/feat\n# branch.ab +1 -2\n",
+                (false, false),
+            ),
+            (
+                "# branch.head t3/feat\n# branch.upstream origin/t3/feat\n# branch.ab +0 -0\n",
+                (false, false),
+            ),
+            (
+                "# branch.head feat\n# branch.upstream origin/main\n# branch.ab +1 -0\n",
+                (true, false),
+            ),
+            // A local branch as upstream.
+            (
+                "# branch.head feat\n# branch.upstream main\n# branch.ab +1 -0\n",
+                (true, false),
+            ),
+            (
+                "# branch.head feat\n# branch.upstream origin/feat\n",
+                (true, true),
+            ),
+        ] {
+            assert_eq!(
+                publish(rest),
+                (expected.0.into(), expected.1.into()),
+                "{rest}"
+            );
+        }
+        let unborn = described(
+            git_dir,
+            "# branch.oid (initial)\n# branch.head main\n# branch.upstream origin/main\n",
+        );
+        assert_eq!(unborn["publish"], false);
+        assert_eq!(unborn["upstreamGone"], false);
+    }
+
+    #[test]
+    fn status_separates_a_lock_from_an_operation_and_skips_nested_repositories() {
+        let git_dir = std::env::temp_dir().join(format!("igc-status-{}", std::process::id()));
+        std::fs::create_dir_all(&git_dir).unwrap();
+        std::fs::write(git_dir.join("index.lock"), "").unwrap();
+        let porcelain = "# stash 3\n? .claude/worktrees/x/\n? new.txt\n";
+        let locked = described(&git_dir, porcelain);
+        std::fs::write(git_dir.join("CHERRY_PICK_HEAD"), "").unwrap();
+        let picking = described(&git_dir, porcelain);
+        std::fs::remove_dir_all(&git_dir).unwrap();
+        assert_eq!(locked["locked"], true);
+        assert_eq!(locked["operation"], serde_json::Value::Null);
+        assert_eq!(locked["stashCount"], 3);
+        assert_eq!(locked["files"].as_array().unwrap().len(), 1);
+        assert_eq!(locked["files"][0]["path"], "new.txt");
+        assert_eq!(picking["operation"], "cherryPick");
     }
 
     #[test]

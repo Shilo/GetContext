@@ -1735,8 +1735,8 @@ fn worktree_io(error: io::Error) -> ReviewError {
 /// Commits listed on a work page. A branch with more keeps its base, and the
 /// files of unlisted commits go under "Earlier commits".
 pub const WORK_COMMIT_LIMIT: usize = 100;
-/// On the base branch itself, recent commits are the work.
-pub const RECENT_COMMIT_LIMIT: usize = 8;
+/// How far back the base branch is searched for the start of recent work.
+const RECENT_SEARCH_LIMIT: usize = 2000;
 const BASE_NAMES: [&str; 4] = ["main", "master", "trunk", "develop"];
 
 /// Where a piece of work starts: everything it changed is measured from `before`.
@@ -1755,9 +1755,13 @@ pub struct WorkBase {
 
 impl Git {
     /// Finds the base branch (origin's default, else main, master, trunk or
-    /// develop) and lists the commits the work added to it. On the base
-    /// branch itself, or with no base, the work is the run of first-parent
-    /// commits authored at or after `baseline`, up to RECENT_COMMIT_LIMIT.
+    /// develop) and lists the commits the work added to it. The local and the
+    /// remote base branch are both looked at, and the work starts where it
+    /// left the nearer one: a branch cut from a fresh `origin/main` does not
+    /// claim the commits that a stale local `main` lacks. On the base branch
+    /// itself, or with no base, the work is the run of first-parent commits
+    /// authored at or after `baseline`. At most WORK_COMMIT_LIMIT commits are
+    /// listed; `before` still covers the ones left out.
     pub fn work_base(&self, cwd: &Path, baseline: i64) -> Result<WorkBase> {
         let review = Review::new(self, cwd)?;
         let Some(head) = review.resolve(b"HEAD")? else {
@@ -1781,28 +1785,30 @@ impl Git {
                 names.push(name.as_bytes().to_vec());
             }
         }
-        let mut found = None;
-        'names: for name in &names {
+        let mut found: Option<(&Vec<u8>, Vec<String>)> = None;
+        for name in &names {
             for prefix in [&b"refs/heads/"[..], b"refs/remotes/origin/"] {
                 let full = [prefix, name.as_slice()].concat();
                 match review.resolve(&full) {
                     Ok(Some(oid)) => {
-                        found = Some((name.clone(), full, oid));
-                        break 'names;
+                        found.get_or_insert((name, Vec::new())).1.push(oid);
                     }
                     Ok(None) | Err(ReviewError::MissingRevision | ReviewError::InvalidRevision) => {
                     }
                     Err(error) => return Err(error),
                 }
             }
+            if found.is_some() {
+                break;
+            }
         }
-        if let Some((name, full, base)) = &found {
+        if let Some((name, tips)) = found {
             let local = [&b"refs/heads/"[..], name].concat();
-            let on_base = current.as_deref() == Some(full.as_slice())
-                || current.as_deref() == Some(local.as_slice());
-            if !on_base {
+            if current.as_deref() != Some(local.as_slice()) {
                 let mut command = review.command();
-                command.args(["merge-base", base, &head]);
+                // With several tips Git takes them as one history, so this is
+                // the nearest commit that either base branch has.
+                command.args(["merge-base", &head]).args(tips);
                 let output = run_bounded(&mut command, "merge-base", review.started, 128, None)?;
                 if !no_match(&output) {
                     let before = oid(trim_lf(&output.checked("merge-base", cwd)?))?;
@@ -1821,7 +1827,7 @@ impl Git {
                 }
             }
         }
-        let mut commits = review.log(&[&head], RECENT_COMMIT_LIMIT, true)?;
+        let mut commits = review.log(&[&head], RECENT_SEARCH_LIMIT, true)?;
         if let Some(stale) = commits
             .iter()
             .position(|commit| commit.authored_at < baseline)
@@ -1832,12 +1838,14 @@ impl Git {
             Some(oldest) => oldest.parents.first().cloned(),
             None => Some(head.clone()),
         };
+        let truncated = commits.len() > WORK_COMMIT_LIMIT;
+        commits.truncate(WORK_COMMIT_LIMIT);
         Ok(WorkBase {
             head: Some(head),
             base: None,
             before,
             commits,
-            truncated: false,
+            truncated,
         })
     }
 

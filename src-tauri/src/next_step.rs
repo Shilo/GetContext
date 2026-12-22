@@ -18,14 +18,15 @@ use std::time::{Duration, Instant};
 
 use getcontext_core::ai::{DraftKind, DraftRequest, MAX_DIFF_BYTES, ManualFallback, draft};
 use getcontext_core::git::Git;
-use getcontext_core::git::sync::{SyncAction, SyncCredentials, SyncError};
+use getcontext_core::git::sync::{SyncAction, SyncProgress, Transfer};
 use getcontext_core::repositories::CheckoutIdentity;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::ipc::JavaScriptChannelId;
+use tauri::{AppHandle, Manager, Webview};
 
-use super::actions::sync_error;
+use super::actions::{sync_error, with_transfer};
 use super::ai;
-use super::catalog::for_checkout;
+use super::catalog::{for_checkout, for_checkout_write};
 use super::commit::pending_patch;
 use super::review::blocking;
 
@@ -167,12 +168,12 @@ pub async fn draft_pull_request(
         }
         let head = |app: &AppHandle| {
             for_checkout(app, &checkout_id, |git, checkout| {
-                git.sync_target(&checkout.root)
-                    .map(|target| target.head)
+                git.checkout_state(&checkout.root)
+                    .map(|state| state.head.oid().map(str::to_owned))
                     .map_err(sync_error)
             })
         };
-        if head(&app)? != expected_head {
+        if head(&app)?.as_ref() != Some(&expected_head) {
             return Ok(Draft::fallback(STALE));
         }
         let (root, input) = for_checkout(&app, &checkout_id, |git, checkout| {
@@ -189,7 +190,7 @@ pub async fn draft_pull_request(
             }
             Ok((checkout.root.clone(), input.into_bytes()))
         })?;
-        let current = || head(&app).is_ok_and(|now| now == expected_head);
+        let current = || head(&app).is_ok_and(|now| now.as_ref() == Some(&expected_head));
         Ok(draft_with(
             &app,
             request,
@@ -208,14 +209,16 @@ pub fn cancel_draft(app: AppHandle, request: u64) {
     app.state::<ai::DraftRequests>().inner().0.cancel(request);
 }
 
-/// Pushes the checkout's branch: through its upstream, or to its push
-/// remote with an upstream recorded when it has none yet.
+/// Pushes the checkout's branch to the remote branch of the same name. When
+/// there is none yet, or the branch follows another one such as the base
+/// branch, this publishes it, which `set_upstream` has to allow.
 fn push(
     git: &Git,
     checkout: &CheckoutIdentity,
     expected_head: &str,
     expected_branch: &str,
     set_upstream: bool,
+    transfer: &Transfer,
 ) -> Result<(), String> {
     let target = git.sync_target(&checkout.root).map_err(sync_error)?;
     if target.head != expected_head
@@ -224,43 +227,46 @@ fn push(
     {
         return Err("The checkout changed. Refresh the review and try again.".into());
     }
-    let credentials = SyncCredentials::default();
-    if target.upstream.is_some() {
-        git.sync(&target, SyncAction::Push, &credentials)
+    if !target.needs_publish() {
+        git.sync(&target, SyncAction::Push, transfer)
             .map_err(sync_error)
     } else if !set_upstream {
         Err(
-            "The branch has no upstream. Refresh the review and confirm before publishing it."
+            "This branch has no remote branch of its own yet. Refresh the review and confirm before publishing it."
                 .into(),
         )
     } else {
-        git.publish(&target, &credentials).map(|_| ()).map_err(|error| match error {
-            SyncError::NoUpstream => "This repository has no remote to push to.".into(),
-            SyncError::UnsupportedUpstream => {
-                "The app can’t tell which remote to push this branch to. Push it from your agent or a terminal.".into()
-            }
-            other => sync_error(other),
-        })
+        git.publish(&target, transfer)
+            .map(|_| ())
+            .map_err(sync_error)
     }
 }
 
+/// Publishes or pushes the branch. `progress` is optional; `cancel_sync`
+/// stops it either way.
 #[tauri::command]
 pub async fn push_branch(
     app: AppHandle,
+    webview: Webview,
     checkout_id: String,
     expected_head: String,
     expected_branch: String,
     set_upstream: bool,
+    progress: Option<JavaScriptChannelId>,
 ) -> Result<(), String> {
+    let progress = progress.map(|id| id.channel_on::<_, SyncProgress>(webview));
     blocking(move || {
-        for_checkout(&app, &checkout_id, |git, checkout| {
-            push(
-                git,
-                checkout,
-                &expected_head,
-                &expected_branch,
-                set_upstream,
-            )
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            with_transfer(&checkout_id, progress.as_ref(), |transfer| {
+                push(
+                    git,
+                    checkout,
+                    &expected_head,
+                    &expected_branch,
+                    set_upstream,
+                    transfer,
+                )
+            })
         })
     })
     .await
@@ -293,6 +299,31 @@ pub struct PullRequest {
     draft: bool,
     /// "Checks passing", "Checks failing", "Checks running" or "No checks".
     checks: String,
+    /// The same as `checks`, for the UI to act on.
+    check_state: CheckState,
+    /// The last commit of the pull request. On a merged or closed one, a
+    /// branch at another commit has work the pull request never had.
+    head: Option<String>,
+}
+
+#[derive(Clone, Copy, Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum CheckState {
+    Passing,
+    Failing,
+    Pending,
+    None,
+}
+
+impl CheckState {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Passing => "Checks passing",
+            Self::Failing => "Checks failing",
+            Self::Pending => "Checks running",
+            Self::None => "No checks",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -307,6 +338,8 @@ struct GhPullRequest {
     #[serde(default)]
     is_draft: bool,
     #[serde(default)]
+    head_ref_oid: Option<String>,
+    #[serde(default)]
     status_check_rollup: Vec<GhCheck>,
 }
 
@@ -320,12 +353,12 @@ struct GhCheck {
     state: Option<String>,
 }
 
-const PR_FIELDS: &str = "number,title,body,url,state,isDraft,statusCheckRollup";
+const PR_FIELDS: &str = "number,title,body,url,state,isDraft,headRefOid,statusCheckRollup";
 
-fn checks_summary(checks: &[GhCheck]) -> &'static str {
+fn check_state(checks: &[GhCheck]) -> CheckState {
     let upper = |value: &Option<String>| value.as_deref().unwrap_or_default().to_ascii_uppercase();
     if checks.is_empty() {
-        return "No checks";
+        return CheckState::None;
     }
     let failing = checks.iter().any(|check| {
         matches!(
@@ -334,22 +367,24 @@ fn checks_summary(checks: &[GhCheck]) -> &'static str {
         ) || matches!(upper(&check.state).as_str(), "FAILURE" | "ERROR")
     });
     if failing {
-        return "Checks failing";
+        return CheckState::Failing;
     }
     let running = checks.iter().any(|check| {
         let status = upper(&check.status);
-        (!status.is_empty() && status != "COMPLETED") || upper(&check.state) == "PENDING"
+        (!status.is_empty() && status != "COMPLETED")
+            || matches!(upper(&check.state).as_str(), "PENDING" | "EXPECTED")
     });
     if running {
-        "Checks running"
+        CheckState::Pending
     } else {
-        "Checks passing"
+        CheckState::Passing
     }
 }
 
 fn parse_pull_request(stdout: &[u8]) -> Result<PullRequest, String> {
     let found: GhPullRequest = serde_json::from_slice(stdout)
         .map_err(|_| "gh answered in a form the app doesn’t know.")?;
+    let check_state = check_state(&found.status_check_rollup);
     Ok(PullRequest {
         number: found.number,
         title: found.title,
@@ -357,7 +392,9 @@ fn parse_pull_request(stdout: &[u8]) -> Result<PullRequest, String> {
         url: found.url,
         state: found.state.to_ascii_uppercase(),
         draft: found.is_draft,
-        checks: checks_summary(&found.status_check_rollup).into(),
+        checks: check_state.text().into(),
+        check_state,
+        head: found.head_ref_oid.filter(|oid| !oid.is_empty()),
     })
 }
 
@@ -614,14 +651,17 @@ pub async fn create_pull_request(
         }
         let root = checkout_root(&app, &checkout_id)?;
         let gh = ready_gh(&root)?;
-        for_checkout(&app, &checkout_id, |git, checkout| {
-            push(
-                git,
-                checkout,
-                &expected_head,
-                &expected_branch,
-                set_upstream,
-            )
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            with_transfer(&checkout_id, None, |transfer| {
+                push(
+                    git,
+                    checkout,
+                    &expected_head,
+                    &expected_branch,
+                    set_upstream,
+                    transfer,
+                )
+            })
         })?;
         let output = run_gh(
             &gh,
@@ -738,25 +778,25 @@ mod tests {
             conclusion: Some(conclusion.into()),
             state: None,
         };
-        assert_eq!(checks_summary(&[]), "No checks");
+        assert_eq!(check_state(&[]), CheckState::None);
         assert_eq!(
-            checks_summary(&[check("COMPLETED", "SUCCESS")]),
-            "Checks passing"
+            check_state(&[check("COMPLETED", "SUCCESS")]),
+            CheckState::Passing
         );
         assert_eq!(
-            checks_summary(&[check("COMPLETED", "SUCCESS"), check("IN_PROGRESS", "")]),
-            "Checks running"
+            check_state(&[check("COMPLETED", "SUCCESS"), check("IN_PROGRESS", "")]),
+            CheckState::Pending
         );
         assert_eq!(
-            checks_summary(&[check("IN_PROGRESS", ""), check("COMPLETED", "FAILURE")]),
-            "Checks failing"
+            check_state(&[check("IN_PROGRESS", ""), check("COMPLETED", "FAILURE")]),
+            CheckState::Failing
         );
         let status = GhCheck {
             status: None,
             conclusion: None,
             state: Some("PENDING".into()),
         };
-        assert_eq!(checks_summary(&[status]), "Checks running");
+        assert_eq!(check_state(&[status]), CheckState::Pending);
     }
 
     #[test]
@@ -767,7 +807,83 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.number, 7);
         assert_eq!(parsed.checks, "No checks");
+        assert_eq!(parsed.head, None);
+        // A finished pull request keeps its state and its last commit.
+        let merged = parse_pull_request(
+            br#"{"number":7,"title":"Add login","url":"https://github.com/o/r/pull/7","state":"MERGED","headRefOid":"abc","statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}"#,
+        )
+        .unwrap();
+        let json = serde_json::to_value(merged).unwrap();
+        assert_eq!(json["state"], "MERGED");
+        assert_eq!(json["head"], "abc");
+        assert_eq!(json["checkState"], "passing");
+        assert_eq!(json["checks"], "Checks passing");
         assert!(parse_pull_request(b"not json").is_err());
+    }
+
+    #[test]
+    fn a_push_for_a_pull_request_never_reaches_the_base_branch() {
+        let temp = std::env::temp_dir().join(format!("igc-push-{}", std::process::id()));
+        let root = temp.join("work");
+        std::fs::create_dir_all(&root).unwrap();
+        let git = Git::detect().unwrap();
+        let run = |args: &[&str]| {
+            let mut command = Command::new(git.executable());
+            for (name, _) in std::env::vars_os() {
+                if name.to_string_lossy().to_uppercase().starts_with("GIT_") {
+                    command.env_remove(name);
+                }
+            }
+            let output = command.current_dir(&root).args(args).output().unwrap();
+            assert!(output.status.success(), "{args:?}: {output:?}");
+            String::from_utf8(output.stdout).unwrap().trim().to_owned()
+        };
+        let commit = |subject: &str| {
+            let author = ["-c", "user.name=F", "-c", "user.email=f@example.invalid"];
+            let rest = [
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--allow-empty",
+                "-m",
+                subject,
+            ];
+            run(&[&author[..], &rest].concat());
+        };
+        run(&["init", "--bare", "--initial-branch=main", "../remote.git"]);
+        run(&["init", "--initial-branch=main"]);
+        run(&["remote", "add", "origin", "../remote.git"]);
+        commit("base");
+        run(&["push", "-u", "origin", "main"]);
+        run(&["checkout", "-b", "feat", "origin/main"]);
+        commit("feature");
+        let state = git.checkout_state(&root).unwrap();
+        let checkout = CheckoutIdentity {
+            root: state.root.clone(),
+            common_dir: state.common_dir.clone(),
+            git_dir: state.git_dir.clone(),
+            bare: false,
+        };
+        let head = state.head.oid().unwrap();
+        let attempt = |set_upstream| {
+            push(
+                &git,
+                &checkout,
+                head,
+                "feat",
+                set_upstream,
+                &Transfer::default(),
+            )
+        };
+        let refused = attempt(false);
+        let published = attempt(true);
+        let again = attempt(false);
+        let main = run(&["ls-remote", "origin", "refs/heads/main"]);
+        let feat = run(&["ls-remote", "origin", "refs/heads/feat"]);
+        let _ = std::fs::remove_dir_all(&temp);
+        assert!(refused.unwrap_err().contains("no remote branch of its own"));
+        assert_eq!((published, again), (Ok(()), Ok(())));
+        assert!(!main.starts_with(head) && feat.starts_with(head));
     }
 
     #[test]

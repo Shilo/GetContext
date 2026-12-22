@@ -1,18 +1,132 @@
-use std::collections::{VecDeque, hash_map::RandomState};
+use std::collections::{HashMap, VecDeque, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{LazyLock, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 
-use getcontext_core::git::sync::{SyncAction, SyncCredentials, SyncError, SyncTarget};
+use getcontext_core::git::sync::{
+    ReplacedCommits, SyncAction, SyncError, SyncProgress, SyncTarget, Transfer,
+};
 use serde::Deserialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, ipc::Channel};
 
-use super::catalog::{for_checkout, shown_path};
+use super::catalog::{for_checkout, for_checkout_write, shown_path};
 use super::review::blocking;
 
 const MAX_SYNC_REVIEWS: usize = 128;
 static SYNC_REVIEWS: LazyLock<Mutex<VecDeque<ReviewedSyncTarget>>> = LazyLock::new(Mutex::default);
+/// The remote commit whose loss was last listed for each checkout. A force
+/// push goes ahead only for that one.
+static REPLACED_REVIEWS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
+static RUNNING: LazyLock<Mutex<HashMap<String, Arc<Running>>>> = LazyLock::new(Mutex::default);
+
+/// A sync under way in one checkout.
+#[derive(Default)]
+struct Running {
+    cancel: AtomicBool,
+    finished: Mutex<bool>,
+    ended: Condvar,
+}
+
+struct RunningGuard<'a>(&'a str, Arc<Running>);
+
+impl Drop for RunningGuard<'_> {
+    fn drop(&mut self) {
+        lock(&RUNNING).remove(self.0);
+        *lock(&self.1.finished) = true;
+        self.1.ended.notify_all();
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+/// Runs a transfer that `cancel_sync` can stop.
+pub(super) fn with_transfer<T>(
+    checkout_id: &str,
+    progress: Option<&Channel<SyncProgress>>,
+    action: impl FnOnce(&Transfer) -> Result<T, String>,
+) -> Result<T, String> {
+    let running = Arc::new(Running::default());
+    {
+        let mut all = lock(&RUNNING);
+        if all.contains_key(checkout_id) {
+            return Err(SyncError::SyncInProgress.to_string());
+        }
+        all.insert(checkout_id.to_owned(), running.clone());
+    }
+    let guard = RunningGuard(checkout_id, running);
+    let report = |step: SyncProgress| {
+        if let Some(progress) = progress {
+            // The page may be gone. The sync goes on without it.
+            let _ = progress.send(step);
+        }
+    };
+    action(&Transfer {
+        cancel: Some(&guard.1.cancel),
+        progress: Some(&report),
+        ..Transfer::default()
+    })
+}
+
+/// Stops the checkout's transfer and returns when it has ended. A step that
+/// already changes local files or refs runs to its end.
+#[tauri::command]
+pub async fn cancel_sync(checkout_id: String) -> Result<(), String> {
+    blocking(move || {
+        cancel_transfer(&checkout_id);
+        Ok(())
+    })
+    .await
+}
+
+fn cancel_transfer(checkout_id: &str) {
+    let Some(running) = lock(&RUNNING).get(checkout_id).cloned() else {
+        return;
+    };
+    running.cancel.store(true, Ordering::Release);
+    let finished = lock(&running.finished);
+    let _finished = running
+        .ended
+        .wait_while(finished, |finished| !*finished)
+        .unwrap_or_else(|error| error.into_inner());
+}
+
+#[tauri::command]
+pub async fn fetch_checkout(
+    app: AppHandle,
+    checkout_id: String,
+    progress: Channel<SyncProgress>,
+) -> Result<(), String> {
+    blocking(move || {
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            with_transfer(&checkout_id, Some(&progress), |transfer| {
+                git.fetch(&checkout.root, transfer).map_err(sync_error)
+            })
+        })
+    })
+    .await
+}
+
+/// What a force push would drop from the remote. Reading it is what allows
+/// `sync_checkout` to force-push over exactly this state.
+#[tauri::command]
+pub async fn replaced_commits(
+    app: AppHandle,
+    checkout_id: String,
+) -> Result<ReplacedCommits, String> {
+    blocking(move || {
+        let replaced = for_checkout(&app, &checkout_id, |git, checkout| {
+            let target = git.sync_target(&checkout.root).map_err(sync_error)?;
+            git.replaced_commits(&target).map_err(sync_error)
+        })?;
+        lock(&REPLACED_REVIEWS).insert(checkout_id, replaced.oid.clone());
+        Ok(replaced)
+    })
+    .await
+}
 
 struct ReviewedSyncTarget {
     checkout_id: String,
@@ -81,6 +195,7 @@ pub async fn sync_checkout(
     checkout_id: String,
     action: SyncAction,
     reviewed_target: String,
+    progress: Channel<SyncProgress>,
 ) -> Result<(), String> {
     blocking(move || {
         let target = SYNC_REVIEWS
@@ -90,44 +205,33 @@ pub async fn sync_checkout(
             .find(|review| review.checkout_id == checkout_id && review.token == reviewed_target)
             .map(|review| review.target.clone())
             .ok_or("The sync review expired. Refresh the review and try again.")?;
-        for_checkout(&app, &checkout_id, |git, checkout| {
+        if action == SyncAction::ForcePush {
+            let remote = target
+                .upstream
+                .as_ref()
+                .and_then(|upstream| upstream.oid.as_ref());
+            if remote != lock(&REPLACED_REVIEWS).get(&checkout_id) {
+                return Err(sync_error(SyncError::ReviewedRemoteMoved));
+            }
+        }
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
             if target.common_dir != checkout.common_dir || target.root != checkout.root {
                 return Err("This checkout changed. Refresh the review and try again.".into());
             }
-            git.sync(&target, action, &SyncCredentials::default())
-                .map_err(sync_error)
+            with_transfer(&checkout_id, Some(&progress), |transfer| {
+                git.sync(&target, action, transfer).map_err(sync_error)
+            })
         })
     })
     .await
 }
 
+/// The finished sentence for the user. The prefix tells the UI to offer the
+/// ways out of a push that met other commits.
 pub(super) fn sync_error(error: SyncError) -> String {
     match error {
-        SyncError::NoUpstream | SyncError::UpstreamGone => {
-            "This branch needs a current upstream to sync.".into()
-        }
-        SyncError::Locked | SyncError::AppWriteInProgress => {
-            "Another tool is using Git here. Try again when it finishes.".into()
-        }
-        SyncError::Diverged => {
-            "Local and remote commits diverged. Review them before reconciling the branch.".into()
-        }
-        SyncError::LocalChanges => {
-            "Local changes would be overwritten. Review or commit them before pulling.".into()
-        }
-        SyncError::PushRejected => "The remote has changed. Pull before pushing.".into(),
-        SyncError::PathTooLong => "Git hit a Windows path length limit in this checkout.".into(),
-        SyncError::Authentication | SyncError::HostKeyVerification => {
-            "Git could not authenticate with the remote. Check your credentials and try again."
-                .into()
-        }
-        SyncError::OperationInProgress { operation } => {
-            format!("Finish the {operation} before syncing.")
-        }
-        SyncError::CheckoutChanged => {
-            "The checkout changed. Refresh the review and try again.".into()
-        }
-        _ => format!("Git sync could not finish ({error})."),
+        SyncError::PushRejected => format!("diverged: {error}"),
+        other => other.to_string(),
     }
 }
 
@@ -296,7 +400,40 @@ fn open(_path: &Path, _tool: HandoffTool) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::codex_link;
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn stopping_waits_for_the_transfer_and_frees_the_checkout() {
+        cancel_transfer("idle");
+        let (started, wait) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let sync = scope.spawn(move || {
+                with_transfer("busy", None, |transfer| {
+                    started.send(()).unwrap();
+                    let begun = Instant::now();
+                    while !transfer.cancel.unwrap().load(Ordering::Acquire) {
+                        assert!(begun.elapsed() < Duration::from_secs(10));
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                    Ok(Instant::now())
+                })
+            });
+            wait.recv().unwrap();
+            assert!(with_transfer("busy", None, |_| Ok(())).is_err());
+            cancel_transfer("busy");
+            let stopped = Instant::now();
+            assert!(sync.join().unwrap().unwrap() <= stopped);
+        });
+        assert_eq!(with_transfer("busy", None, |_| Ok(1)), Ok(1));
+    }
+
+    #[test]
+    fn only_a_push_that_met_other_commits_carries_the_prefix() {
+        assert!(sync_error(SyncError::PushRejected).starts_with("diverged: This branch"));
+        assert!(!sync_error(SyncError::Diverged).contains("diverged:"));
+    }
 
     #[test]
     fn the_codex_link_carries_only_the_folder() {
