@@ -76,7 +76,10 @@ test.describe('pull requests', () => {
   test('without a GitHub remote, only the push is offered', async ({ page }) => {
     await openFlow(page, { agent: { ahead: 1 }, gh: { 't3/nav': { gh: 'noGitHub' } } });
     await expect(step(page).getByRole('button', { name: 'Push 1 commit' })).toBeVisible();
-    await expect(step(page).getByRole('button')).toHaveCount(1);
+    // The arrow beside it holds the merges with the base branch, and nothing about pull requests.
+    await expect(step(page).getByRole('button')).toHaveCount(2);
+    await step(page).getByRole('button', { name: 'Other ways to do this' }).click();
+    await expect(page.getByRole('dialog', { name: 'Other ways to do this' }).getByRole('button')).toHaveText(['Update from main', 'Merge into main…']);
   });
 
   test('when gh fails, says why, tries again, and still pushes', async ({ page }) => {
