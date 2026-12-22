@@ -44,7 +44,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 - [ ] Everyday Git on real services and tools: publish a repository and a branch to GitHub, open an organization fork's pull request page, sign a commit with GPG and with SSH, and commit in a repository that uses Husky and lint-staged.
 - [ ] Third-party notices: run `npm run notices` before the release and check the files in the installed app. [Details](docs/STATUS.md#release-gates)
 - [ ] Code signing (Azure Artifact Signing price and eligibility are unconfirmed).
-- [x] Installer identity: the publisher is "ShiLogic" and the identifier is `dev.shilogic.getcontext`: the domain `shilogic.dev` reversed, then the app name. The owner chose `dev.shilogic` as the prefix for all their apps. It names the app-data folder, so a change after the first release needs a tested move of that folder.
+- [x] Installer identity: the publisher is always "Shilo" and the identifier is `dev.shilogic.getcontext`: the domain `shilogic.dev` reversed, then the app name. The owner chose `dev.shilogic` as the prefix for all their apps. It names the app-data folder, so a change after the first release needs a tested move of that folder.
 - [ ] Register `shilogic.dev` before the first release, because the identifier claims it. It was unregistered on December 22, 2026.
 - [ ] Native pass for startup and shell: window size and place after a restart and with a monitor gone, second launch, blocked reload and print keys, held updates while minimized, a network share, the state-data dialogs and opening links.
 
