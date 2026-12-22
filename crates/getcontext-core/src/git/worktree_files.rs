@@ -14,8 +14,8 @@ use super::branches::{
 };
 use super::room::hidden_message;
 use super::write::{
-    CheckoutState, CheckoutWrite, WriteError, canonicalize, git_line, object_id, read_error,
-    shown_path, try_lock_repo_write,
+    CheckoutState, CheckoutWrite, WriteError, WriteOutput, canonicalize, git_line, object_id,
+    read_error, shown_path, try_lock_repo_write,
 };
 use super::{ChangeCode, Git, GitVersion, RenameKind, StatusEntry};
 use serde::{Deserialize, Serialize};
@@ -738,98 +738,183 @@ impl Git {
 
     /// Sets every local change aside, untracked files included, and returns
     /// the new entry. Ignored files stay.
+    ///
+    /// `git stash push` saves the files first and then removes whatever is new
+    /// or changed at that moment, also what an agent wrote in between. So the
+    /// entry is put together here the way Git does it, and Git clears the
+    /// folder with a merge that stops when a file is not the saved one.
     pub fn stash_changes(&self, expected: &CheckoutState, message: Option<&str>) -> Result<String> {
+        const STEP: &str = "set the changes aside";
         let write = self.begin_write(expected, None)?;
         let head = expected.head.oid().ok_or(WriteError::UnbornBranch)?;
         let status = user_status(&write)?;
-        let mut intent = Vec::new();
+        let mut tracked = BTreeSet::new();
+        let mut untracked = BTreeSet::new();
         let mut any = false;
         for entry in &status.entries {
+            let path = lossy(entry.path());
             match entry {
-                StatusEntry::Unmerged { conflict } => {
+                StatusEntry::Unmerged { .. } => {
                     return refused(format!(
-                        "{} has a merge conflict. Resolve it before you set changes aside.",
-                        lossy(&conflict.path)
+                        "{path} has a merge conflict. Resolve it before you set changes aside."
                     ));
                 }
-                StatusEntry::Untracked { path } if path.ends_with(b"/") => {}
+                StatusEntry::Untracked { .. } if path.ends_with('/') => {}
+                StatusEntry::Ordinary { change } | StatusEntry::RenamedOrCopied { change, .. }
+                    if change.submodule.is_some() =>
+                {
+                    // Its folder stays as it is, so the entry could not be
+                    // restored next to it.
+                    if change.index != ChangeCode::Unchanged {
+                        return refused(format!(
+                            "{path} is a submodule with a staged change, which cannot be set aside. Nothing changed. Commit or unstage it first."
+                        ));
+                    }
+                }
                 StatusEntry::Ordinary { change } | StatusEntry::RenamedOrCopied { change, .. } => {
-                    any |= change.submodule.is_none();
+                    any = true;
+                    if let StatusEntry::RenamedOrCopied { rename, .. } = entry
+                        && rename.kind == RenameKind::Rename
+                    {
+                        tracked.insert(lossy(&rename.source));
+                    }
+                    // `git stash` fails on files that are only announced with
+                    // `git add -N`. As untracked files they can be saved.
                     if change.index == ChangeCode::Unchanged
                         && matches!(change.worktree, ChangeCode::Added | ChangeCode::Renamed)
                     {
-                        intent.push(lossy(&change.path));
+                        untracked.insert(path);
+                    } else {
+                        tracked.insert(path);
                     }
                 }
-                _ => any = true,
+                _ => {
+                    any = true;
+                    untracked.insert(path);
+                }
             }
         }
         if !any {
             return refused("There are no changes to set aside.");
         }
         self.fits_aside(&write, &status.entries)?;
-        if !intent.is_empty() {
-            // `git stash` fails on files that are only announced with
-            // `git add -N`. As untracked files it takes them.
-            write
-                .run_with_input(
-                    [
-                        "--literal-pathspecs",
-                        "restore",
-                        "--staged",
-                        "--pathspec-from-file=-",
-                        "--pathspec-file-nul",
-                    ],
-                    Some(nul_list(intent.iter())),
-                )?
-                .checked("prepare new files to be set aside")?;
-        }
         let text = message
             .unwrap_or_default()
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
         let text: String = text.chars().take(200).collect();
+        let branch = expected.head.branch().map_or("(no branch)".into(), |name| {
+            lossy(name.strip_prefix(b"refs/heads/").unwrap_or(name))
+        });
         let text = format!(
-            "{STASH_MARK}{}",
+            "On {branch}: {STASH_MARK}{}",
             if text.is_empty() { "Set aside" } else { &text }
         );
-        let known: BTreeSet<String> = stack(&write)?.into_iter().map(|(oid, _)| oid).collect();
-        let output = write.run([
-            "-c",
-            "submodule.recurse=false",
-            "stash",
-            "push",
-            "--include-untracked",
-            "--quiet",
-            "--message",
-            &text,
-        ])?;
-        // Another worktree can push at the same moment: ours is the new one
-        // with this text that starts from this commit.
-        let mut made = None;
-        for (oid, subject) in stack(&write)? {
-            if !known.contains(&oid)
-                && subject.ends_with(&text)
-                && parent(&write, &oid, 1)?.as_deref() == Some(head)
-            {
-                made = Some(oid);
-                break;
-            }
+
+        let temporary =
+            tempfile::tempdir().map_err(|error| cannot("prepare a temporary folder", &error))?;
+        let everything = temporary.path().join("everything");
+        let created = temporary.path().join("untracked");
+        let object = |output: WriteOutput| -> Result<String> {
+            Ok(object_id(git_line(&output.checked(STEP)?.stdout))?)
+        };
+        let add = |index: &Path, paths: &BTreeSet<String>| -> Result<String> {
+            let args = ["update-index", "-z", "--add", "--remove", "--stdin"];
+            write
+                .run_now(Some(index), args, Some(nul_list(paths.iter())))?
+                .checked(STEP)?;
+            object(write.run_now(Some(index), ["write-tree"], None)?)
+        };
+        // Like `git stash`, also work where Git does not know the user's name.
+        let known = write
+            .run_now(None, ["var", "GIT_COMMITTER_IDENT"], None)?
+            .success();
+        let commit = |tree: &str, parents: &[&str], message: &str| -> Result<String> {
+            let mut args = match known {
+                true => vec![],
+                false => vec!["-c", "user.name=git", "-c", "user.email=git@stash"],
+            };
+            args.extend(["commit-tree", tree, "-m", message]);
+            args.extend(parents.iter().flat_map(|parent| ["-p", *parent]));
+            object(write.run_now(None, args, None)?)
+        };
+        let staged = object(write.run(["write-tree"])?)?;
+        write
+            .run_now(Some(&everything), ["read-tree", &staged], None)?
+            .checked(STEP)?;
+        let edited = add(&everything, &tracked)?;
+        // Added to the whole first: a file that changes before it is saved is
+        // then not the one that the merge below expects.
+        let whole = add(&everything, &untracked)?;
+        let index = commit(&staged, &[head], &format!("index on {branch}"))?;
+        let mut parents = vec![head, &index];
+        let new;
+        if !untracked.is_empty() {
+            let tree = add(&created, &untracked)?;
+            new = commit(&tree, &[], &format!("untracked files on {branch}"))?;
+            parents.push(&new);
         }
-        match (made, output.checked("set the changes aside")) {
-            (Some(oid), Ok(_)) => Ok(oid),
-            (Some(_), Err(error)) => refused(format!(
-                "All changes were saved, but Git could not clear every file from the folder. Another program may have one open. The saved copy is in the list of changes set aside.\n\n{error}"
-            )),
-            (None, Ok(_)) => refused("Git found nothing to set aside."),
-            (None, Err(error)) => Err(error.into()),
+        let oid = commit(&edited, &parents, &text)?;
+
+        write.recheck()?;
+        self.replaceable(expected, tracked.union(&untracked))?;
+        let clear = |look: Option<&str>| {
+            let args = ["-c", "submodule.recurse=false", "read-tree"]
+                .into_iter()
+                .chain(look)
+                .chain(["-m", "-u", "--no-sparse-checkout", &whole, head]);
+            write.run_now(Some(&everything), args, None)
+        };
+        if let Err(error) = clear(Some("--dry-run"))?.checked("clear the folder") {
+            return refused(format!(
+                "Some files changed just now, so nothing was set aside. Look at them again and try once more.\n\n{error}"
+            ));
         }
+        write
+            .run(["stash", "store", "--message", &text, &oid])?
+            .checked(STEP)?;
+        // From here on everything is saved.
+        let cleared = clear(None).and_then(|output| {
+            output.checked("clear the folder")?;
+            // Entries without the size of the old file. Git takes a file of
+            // another size for a changed one, and line endings alone change it.
+            let entries = write.run_now(Some(&everything), ["ls-files", "--stage", "-z"], None)?;
+            let entries = entries.checked("clear the staged changes")?.stdout;
+            let entries = entries.split_inclusive(|byte| *byte == 0).filter(|entry| {
+                let path = entry
+                    .splitn(2, |byte| *byte == b'\t')
+                    .nth(1)
+                    .unwrap_or_default();
+                tracked.contains(&lossy(path.strip_suffix(b"\0").unwrap_or(path)))
+            });
+            write
+                .run_with_input(
+                    ["update-index", "-z", "--index-info"],
+                    Some(entries.collect::<Vec<_>>().concat()),
+                )?
+                .checked("clear the staged changes")?;
+            write
+                .run(["reset", "--mixed"])?
+                .checked("clear the staged changes")
+        });
+        let left = user_status(&write).map(|status| {
+            let left = status.entries.iter().map(|entry| lossy(entry.path()));
+            left.filter(|path| tracked.contains(path) || untracked.contains(path))
+                .collect::<Vec<_>>()
+        });
+        let detail = match (cleared, left) {
+            (Ok(_), Ok(left)) if left.is_empty() => return Ok(oid),
+            (Ok(_), Ok(left)) => counted(&left),
+            (Err(error), _) | (_, Err(error)) => error.to_string(),
+        };
+        refused(format!(
+            "All changes were saved, but the folder could not be cleared completely. Another program may have a file open or wrote one just now. The saved copy is in the list of changes set aside.\n\n{detail}"
+        ))
     }
 
-    /// Refuses what `git stash` would destroy or could not restore. It ends with
-    /// a hard reset, which clears the place of every file that is gone from the
-    /// folder, whatever is there now.
+    /// Refuses what setting aside would destroy or could not restore. It brings
+    /// back every file that is gone from the folder, whatever is there now.
     fn fits_aside(&self, write: &CheckoutWrite, entries: &[StatusEntry]) -> Result<()> {
         let root = &write.state().root;
         let hidden = self.hidden_edits(write.state())?;
@@ -1244,7 +1329,14 @@ pub(super) fn deletable(path: &Path) -> io::Result<()> {
             .access_mode(GENERIC_READ | DELETE)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    patient(|| options.open(path)).map(|_| ())
+    patient(|| options.open(path))?;
+    // Windows shares the file of a running program like that, but nothing can
+    // delete it. Only opening it for writing tells.
+    match patient(|| fs::OpenOptions::new().write(true).open(path)) {
+        // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        Err(error) if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Removes a file that is still the one that was looked at, then the folders

@@ -12,6 +12,7 @@ use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::TempDir;
 
 struct Fixture {
@@ -914,4 +915,211 @@ fn an_open_file_stops_a_restore_before_it_starts() {
     drop(held);
     fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
     assert_eq!(fixture.read("new.txt"), "mine\n");
+}
+
+#[test]
+fn an_open_file_stops_setting_aside_before_it_starts() {
+    let fixture = Fixture::with(&[("a.txt", "1\n"), ("m.txt", "1\n"), ("z.txt", "1\n")]);
+    for path in ["a.txt", "m.txt", "z.txt", "new.txt"] {
+        fixture.write(path, "mine\n");
+    }
+    let status = fixture.status();
+    for path in ["m.txt", "new.txt"] {
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(fixture.path(path))
+            .unwrap();
+        assert_eq!(
+            fixture.git.stash_changes(&fixture.state(), None),
+            Err(FileError::Write(WriteError::FileOpen { path: path.into() }))
+        );
+        assert_eq!(fixture.status(), status);
+        assert_eq!(fixture.run(&["stash", "list"]), "");
+    }
+    fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.status(), "");
+}
+
+/// Windows lets others open the file of a running program, but not delete it.
+/// Denies everyone these rights to a file or folder until it is dropped.
+struct Denied(PathBuf);
+
+impl Denied {
+    fn new(path: PathBuf, rights: &str) -> Self {
+        icacls(&path, &["/deny", &format!("*S-1-1-0:{rights}")]);
+        Self(path)
+    }
+}
+
+impl Drop for Denied {
+    fn drop(&mut self) {
+        icacls(&self.0, &["/remove:d", "*S-1-1-0"]);
+    }
+}
+
+fn icacls(path: &Path, args: &[&str]) {
+    let output = Command::new("icacls").arg(path).args(args).output();
+    assert!(output.unwrap().status.success());
+}
+
+#[test]
+fn missing_permission_stops_setting_aside_before_it_starts() {
+    let fixture = Fixture::with(&[("a.txt", "1\n"), ("deep/z.txt", "1\n")]);
+    fixture.write("a.txt", "mine\n");
+    fixture.write("deep/z.txt", "mine\n");
+    let status = fixture.status();
+    {
+        let _folder = Denied::new(fixture.path("deep"), "(DC)");
+        let _file = Denied::new(fixture.path("deep/z.txt"), "(DE)");
+        assert_eq!(
+            fixture.git.stash_changes(&fixture.state(), None),
+            Err(FileError::Write(WriteError::FileDenied {
+                path: "deep/z.txt".into()
+            }))
+        );
+        assert_eq!(fixture.status(), status);
+    }
+    {
+        // Nothing can be saved, as on a full disk.
+        let _objects = Denied::new(fixture.path(".git/objects"), "(OI)(CI)(WD,AD)");
+        let error = fixture.git.stash_changes(&fixture.state(), None);
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("insufficient permission"), "{error}");
+        assert_eq!(fixture.status(), status);
+    }
+    assert_eq!(fixture.run(&["stash", "list"]), "");
+    fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.status(), "");
+}
+
+#[test]
+fn sets_aside_where_git_stash_would() {
+    // Line endings that change with the settings, no name for commits, no
+    // branch, and a part of the repository that is not checked out.
+    let fixture = Fixture::with(&[
+        ("a.txt", "a\nb\n"),
+        ("in/b.txt", "1\n"),
+        ("out/c.txt", "1\n"),
+    ]);
+    fixture.run(&["sparse-checkout", "set", "--no-cone", "/*", "!/out/"]);
+    fixture.run(&["checkout", "-q", "--detach"]);
+    fixture.run(&["config", "core.autocrlf", "true"]);
+    fixture.run(&["config", "user.name", ""]);
+    assert!(!fixture.path("out/c.txt").exists());
+    fixture.write("a.txt", "a\r\nmine\r\n");
+    fixture.write("in/b.txt", "2\r\n");
+    fixture.run(&["add", "in/b.txt"]);
+    fixture.write("new.txt", "x\r\n");
+    let paths = ["a.txt", "in/b.txt", "new.txt", "out/c.txt"];
+    let before = fixture.picture(&paths);
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.status(), "");
+    assert_eq!(fixture.read("a.txt"), "a\r\nb\r\n");
+    assert!(!fixture.path("out/c.txt").exists());
+    fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
+    assert_eq!(fixture.picture(&paths), before);
+}
+
+#[test]
+fn setting_aside_leaves_submodules_as_they_are() {
+    let library = Fixture::with(&[("s.txt", "1\n")]);
+    let fixture = Fixture::with(&[("a.txt", "1\n")]);
+    let source = library.root.to_str().unwrap();
+    fixture.run(&[
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        source,
+        "sub",
+    ]);
+    fixture.write("a.txt", "mine\n");
+    let refused_unchanged = || {
+        let status = fixture.status();
+        let refusal = refusal(fixture.git.stash_changes(&fixture.state(), None));
+        assert!(
+            refusal.starts_with("sub is a submodule with a staged"),
+            "{refusal}"
+        );
+        assert_eq!(fixture.status(), status);
+        assert_eq!(fixture.run(&["stash", "list"]), "");
+    };
+    // A new submodule, then a new commit in it.
+    refused_unchanged();
+    fixture.run(&["commit", "-qm", "sub", "--", ".gitmodules", "sub"]);
+    library.write("s.txt", "2\n");
+    library.run(&["commit", "-qam", "next"]);
+    fixture.run_in(&fixture.path("sub"), &["pull", "-q"]);
+    let paths = ["a.txt", "sub/s.txt"];
+    let before = fixture.picture(&paths);
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.status(), " M sub");
+    fixture.git.apply_stash(&fixture.state(), &oid).unwrap();
+    assert_eq!(fixture.picture(&paths), before);
+    fixture.run(&["add", "sub"]);
+    refused_unchanged();
+}
+
+#[test]
+fn a_running_program_stops_an_action_before_it_starts() {
+    let fixture = Fixture::with(&[("a.txt", "1\n")]);
+    fixture.write("a.txt", "mine\n");
+    let system = std::env::var("SystemRoot").unwrap();
+    fs::copy(
+        Path::new(&system).join("System32\\PING.EXE"),
+        fixture.path("tool.exe"),
+    )
+    .unwrap();
+    let mut running = Command::new(fixture.path("tool.exe"))
+        .args(["-n", "60", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let status = fixture.status();
+    let aside = fixture.git.stash_changes(&fixture.state(), None);
+    let discarded = fixture.discard(&["a.txt", "tool.exe"]);
+    let after = fixture.status();
+    running.kill().unwrap();
+    running.wait().unwrap();
+    let error = aside.unwrap_err().to_string();
+    assert!(error.contains("has tool.exe open"), "{error}");
+    let error = discarded.unwrap_err().to_string();
+    assert!(error.contains("has tool.exe open"), "{error}");
+    assert_eq!(after, status);
+    assert_eq!(fixture.run(&["stash", "list"]), "");
+}
+
+#[test]
+fn setting_aside_keeps_what_an_agent_writes_meanwhile() {
+    let fixture = Fixture::with(&[("a.txt", "1\n"), ("clean.txt", "1\n")]);
+    fixture.write("a.txt", "mine\n");
+    let folder = fixture.path("agent");
+    fs::create_dir(&folder).unwrap();
+    let over = AtomicBool::new(false);
+    let (oid, count) = std::thread::scope(|scope| {
+        let agent = scope.spawn(|| {
+            let mut count = 0;
+            while !over.load(Ordering::Relaxed) {
+                fs::write(folder.join(format!("{count}.txt")), "new\n").unwrap();
+                count += 1;
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            count
+        });
+        let oid = fixture.git.stash_changes(&fixture.state(), None);
+        over.store(true, Ordering::Relaxed);
+        (oid.unwrap(), agent.join().unwrap())
+    });
+    let saved = fixture.run(&["ls-tree", "-r", "--name-only", &format!("{oid}^3")]);
+    let saved: Vec<_> = saved.lines().collect();
+    for index in 0..count {
+        let path = format!("agent/{index}.txt");
+        assert!(
+            fixture.path(&path).exists() != saved.contains(&path.as_str()),
+            "{path}"
+        );
+    }
+    assert_eq!(fixture.read("a.txt"), "1\n");
 }

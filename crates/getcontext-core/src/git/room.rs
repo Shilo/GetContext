@@ -126,11 +126,16 @@ impl Git {
             let full = native(&state.root, path);
             if fs::symlink_metadata(&full).is_ok_and(|metadata| metadata.is_file())
                 && let Err(error) = deletable(&full)
-                // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
                 && cfg!(windows)
-                && matches!(error.raw_os_error(), Some(32 | 33))
             {
-                return Err(WriteError::FileOpen { path: path.clone() });
+                let path = path.clone();
+                match error.raw_os_error() {
+                    // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+                    Some(32 | 33) => return Err(WriteError::FileOpen { path }),
+                    // ERROR_ACCESS_DENIED
+                    Some(5) => return Err(WriteError::FileDenied { path }),
+                    _ => {}
+                }
             }
         }
         Ok(())
