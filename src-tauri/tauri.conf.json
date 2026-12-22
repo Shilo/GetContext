@@ -1,7 +1,7 @@
 {
   "productName": "GetContext",
   "version": "0.1.0",
-  "identifier": "local.igc.desktop",
+  "identifier": "dev.shilogic.getcontext",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
