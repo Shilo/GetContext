@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { CheckoutStatus } from '../../src/client';
 import type { ConflictFile, MergeIntoPreview, MergePreview, MergeResult, OperationState } from '../../src/integrate-client';
-import { branch, callsTo, edited, openFlow } from './flow-mock';
+import { branch, callsTo, command, edited, openFlow } from './flow-mock';
 import type { FlowOptions } from './flow-mock';
 
 interface Fake {
@@ -91,11 +91,6 @@ const from = async (page: Page, entry: string) => {
   await page.locator('.branch-trigger').click();
   await page.getByRole('dialog', { name: 'Branch', exact: true }).getByRole('button', { name: entry }).click();
 };
-async function command(page: Page, name: string) {
-  await page.keyboard.press('Control+k');
-  await page.keyboard.type(name);
-  await page.keyboard.press('Enter');
-}
 const unfinished = (...paths: string[]): FlowOptions => ({ agent: { operation: 'merge', files: [...edited('src/nav.ts'), ...conflicted(...paths)] } });
 
 test.describe('updating from the base branch', () => {

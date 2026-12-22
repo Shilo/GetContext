@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { Checkout, CheckoutStatus, Invalidation, Repository } from '../../src/client';
 import type { HookRefusal } from '../../src/commit-client';
@@ -410,3 +411,11 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
 /** The calls made to these commands, in order. */
 export const callsTo = (page: Page, ...names: string[]) =>
   page.evaluate((wanted) => JSON.parse(JSON.stringify(window.flow.calls.filter(([name]) => wanted.includes(name)))) as [string, ...unknown[]][], names);
+
+/** Runs a command by name. A command shows up once the folder it is for has been read. */
+export async function command(page: Page, name: string) {
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(name);
+  await expect(page.locator('.command-list .picker-row').first()).toBeVisible();
+  await page.keyboard.press('Enter');
+}

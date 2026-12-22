@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { CloneResult } from '../../src/client';
-import { callsTo, edited, openFlow } from './flow-mock';
+import { callsTo, command, edited, openFlow } from './flow-mock';
 
 // Answers that arrive after the user went on, and text nobody sent yet.
 
@@ -12,11 +12,6 @@ const notices = (page: Page) => page.locator('.notice:not(.clone-notice)');
 const pullRequest = (page: Page) => page.getByRole('region', { name: 'Pull request', exact: true });
 const lastCommit = (page: Page) => page.getByRole('region', { name: 'Last commit' });
 
-async function command(page: Page, name: string) {
-  await page.keyboard.press('Control+k');
-  await page.keyboard.type(name);
-  await page.keyboard.press('Enter');
-}
 async function go(page: Page, id: 'agent' | 'forms') {
   await page.keyboard.press('Control+p');
   await page.keyboard.type(id === 'agent' ? 't3/nav' : 'claude/forms');

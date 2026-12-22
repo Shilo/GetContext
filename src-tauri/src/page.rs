@@ -182,6 +182,16 @@ pub(super) fn is_nested_repository(entry: &StatusEntry) -> bool {
     matches!(entry, StatusEntry::Untracked { .. }) && entry.path().ends_with(b"/")
 }
 
+/// Git lists a file twice that was taken out of the index and is still on
+/// disk: as deleted, and then as new. The first of the two stands for both.
+pub(super) fn listed_once(status: &Status) -> impl Iterator<Item = &StatusEntry> {
+    let mut listed = HashSet::new();
+    status
+        .entries
+        .iter()
+        .filter(move |entry| listed.insert(entry.path()))
+}
+
 /// A folder (a submodule) has no stamp: what changed inside does not show on it.
 fn stamp(root: &Path, path: &[u8]) -> Option<String> {
     let path = std::str::from_utf8(path).ok()?;
@@ -222,7 +232,7 @@ pub(super) fn build_page(
     let mut uncommitted = Vec::new();
     let mut nested_repositories = Vec::new();
     let mut compared = 0;
-    for entry in &status.entries {
+    for entry in listed_once(status) {
         if is_nested_repository(entry) {
             nested_repositories.push(entry.path().to_vec());
             continue;

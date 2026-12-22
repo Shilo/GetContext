@@ -16,7 +16,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use super::catalog::for_background_checkout;
-use super::page::{build_page, is_nested_repository};
+use super::page::{build_page, is_nested_repository, listed_once};
 use super::review::{blocking, review_baseline, string_error};
 
 const WORKERS: usize = 4;
@@ -149,9 +149,7 @@ fn summarize(
 ) -> Result<WorkSummary, String> {
     let root = &checkout.root;
     let (status, has_remote) = git.status_with_remote(root).map_err(string_error)?;
-    let entries: Vec<_> = status
-        .entries
-        .iter()
+    let entries: Vec<_> = listed_once(&status)
         .filter(|entry| {
             !matches!(entry, StatusEntry::Ignored { .. }) && !is_nested_repository(entry)
         })
@@ -179,11 +177,11 @@ fn summarize(
     Ok(WorkSummary {
         checkout_id: checkout_id.to_owned(),
         unpushed,
-        branch: status.branch.head.and_then(|head| match head {
+        branch: status.branch.head.clone().and_then(|head| match head {
             BranchHead::Named(name) => Some(String::from_utf8_lossy(&name).into_owned()),
             BranchHead::Detached => None,
         }),
-        head: status.branch.oid.and_then(|oid| match oid {
+        head: status.branch.oid.clone().and_then(|oid| match oid {
             BranchOid::Commit(value) => Some(value),
             BranchOid::Initial => None,
         }),
@@ -480,6 +478,14 @@ mod tests {
         assert_eq!(work.to_review, work_page.to_review);
         assert_eq!(work.first_uncommitted.as_deref(), Some("base.txt"));
         assert_eq!(work.subject.as_deref(), Some("Add a cart"));
+
+        // Taken out of the index and still on disk: Git lists it twice, the app once.
+        run(&linked, &["rm", "--cached", "--quiet", "base.txt"]);
+        let twice = page(&linked_checkout);
+        assert_eq!(file(&twice, "base.txt").status, "deleted");
+        assert_eq!(titles(&twice)[0].1, ["base.txt", "notes.md"]);
+        assert_eq!(summarize(&linked_checkout, "linked").uncommitted, 2);
+        run(&linked, &["reset", "--quiet"]);
 
         // Marking the diff the page shows takes the file off both counts.
         let before = work_page.before.clone();

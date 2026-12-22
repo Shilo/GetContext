@@ -21,33 +21,24 @@
   import type { CommitMemory } from './commit-client';
   import { clearText, commitWork, messageOf, offerMessage } from './commit-drafts';
   import AiSettings from './components/AiSettings.svelte';
-  import BranchCompare from './components/BranchCompare.svelte';
   import BranchDialogs from './components/BranchDialogs.svelte';
   import BranchList from './components/BranchList.svelte';
   import CheckoutHeader from './components/CheckoutHeader.svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
-  import CommitActions from './components/CommitActions.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import CreateRepository from './components/CreateRepository.svelte';
   import DivergedDialog from './components/DivergedDialog.svelte';
   import EmptyWorkspace from './components/EmptyWorkspace.svelte';
   import FileActions from './components/FileActions.svelte';
-  import FilesPane from './components/FilesPane.svelte';
-  import HistoryPane from './components/HistoryPane.svelte';
-  import HistoryReview from './components/HistoryReview.svelte';
   import MergeDialog from './components/MergeDialog.svelte';
   import MergeEntries from './components/MergeEntries.svelte';
   import MergeIntoDialog from './components/MergeIntoDialog.svelte';
-  import NextStep from './components/NextStep.svelte';
+  import type NextStep from './components/NextStep.svelte';
   import NoticeStack from './components/NoticeStack.svelte';
-  import OperationPanel from './components/OperationPanel.svelte';
-  import OperationStep from './components/OperationStep.svelte';
   import PublishRepository from './components/PublishRepository.svelte';
   import RevertDialog from './components/RevertDialog.svelte';
-  import ReviewPage from './components/ReviewPage.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
-  import SetAsideLine from './components/SetAsideLine.svelte';
   import SettingsPage from './components/SettingsPage.svelte';
   import About from './components/shell/About.svelte';
   import GitSetup from './components/shell/GitSetup.svelte';
@@ -285,6 +276,8 @@
   let createDialog: ReturnType<typeof CreateRepository>;
   let publishDialog: ReturnType<typeof PublishRepository>;
   let workMenu: ReturnType<typeof WorkMenu>;
+  /** What shows a repository. It loads with the first one. */
+  let workspace = $state.raw<typeof import('./workspace')>();
   let nextStepBox: ReturnType<typeof NextStep> | undefined = $state();
   let cleanupButton: HTMLButtonElement | undefined = $state();
   let workButton: HTMLButtonElement | undefined = $state();
@@ -331,6 +324,13 @@
   const mergeBase = $derived(status?.branch && status.head && targetPage?.base && status.branch !== targetPage.base && !isUnfinished(status)
     ? targetPage.base : undefined);
   const mergeWait = $derived(Boolean(running) || merging.checking(targetId));
+
+  const opensWorkspace = $derived(Boolean(target));
+  $effect(() => {
+    if (!opensWorkspace) return;
+    import('./workspace').then((parts) => { workspace = parts; })
+      .catch((error) => { if (!disposed) report(t('app.workspaceLoadFailed', { error: errorText(error) })); });
+  });
 
   // ── recent work ──────────────────────────────────────────────────────
   /** The open row stays listed after its last file is reviewed, until another checkout opens. */
@@ -1019,9 +1019,9 @@
         <button class="button" onclick={closeCleanup}><ArrowLeft /> {t('app.back')}</button>
         <p role="alert">{t('app.cleanupFailed')}</p>
       {/await}
-    {:else if page === 'compare' && target && status?.head}
+    {:else if page === 'compare' && target && status?.head && workspace}
       {#key target.checkout.id}
-        <BranchCompare checkoutId={target.checkout.id} head={status.head} base={targetPage?.base ?? null} client={reviewClient} {theme} {colorblind}
+        <workspace.BranchCompare checkoutId={target.checkout.id} head={status.head} base={targetPage?.base ?? null} client={reviewClient} {theme} {colorblind}
           onBack={() => showTab('Review')} />
       {/key}
     {:else if target}
@@ -1035,11 +1035,12 @@
         onTab={(value) => { tab = value; }}
       >
         {#snippet reviewPage(tabBar)}
-          {#if targetPage}
+          {#if targetPage && workspace}
+            {@const parts = workspace}
             {#key target.checkout.id}
               {@const id = target.checkout.id}
               {@const notify = notices.about(id)}
-              <ReviewPage
+              <parts.ReviewPage
                 checkoutId={id}
                 places={sessions.places}
                 drafts={drafts.notes}
@@ -1077,11 +1078,11 @@
                     </div>
                   {/if}
                   {#if status}
-                    <OperationPanel checkoutId={id} {status} {operations} busy={Boolean(running)} agent={target.checkout.tool} {notify}
+                    <parts.OperationPanel checkoutId={id} {status} {operations} busy={Boolean(running)} agent={target.checkout.tool} {notify}
                       about={{ repository: target.repository.name, branch: targetBranch ?? checkoutLabel(target.checkout), folder: target.checkout.path }}
                       onOpenInEditor={(path) => void workingFiles.open(id, path)} />
                   {/if}
-                  {#if status}<SetAsideLine checkoutId={id} branch={status.branch} files={workingFiles} busy={Boolean(running)} />{/if}
+                  {#if status}<parts.SetAsideLine checkoutId={id} branch={status.branch} files={workingFiles} busy={Boolean(running)} />{/if}
                 {/snippet}
                 {#snippet blankActions()}
                   <div class="blank-actions">
@@ -1096,7 +1097,7 @@
                 {/snippet}
                 {#snippet actions()}
                   {#if status && step}
-                    <NextStep bind:this={nextStepBox} checkoutId={id} repository={target.repository.name} folder={target.checkout.path} {status} page={targetPage} {step}
+                    <parts.NextStep bind:this={nextStepBox} checkoutId={id} repository={target.repository.name} folder={target.checkout.path} {status} page={targetPage} {step}
                       {gh} {assist} {aiNotice} {commitClient} client={nextClient} {drafts} {writes} {updated} onRefresh={showNewest}
                       bind:last={() => commits.get(id), (value) => commits.set(id, value)}
                       bind:opened={() => opened.get(id), (value) => opened.set(id, value)}
@@ -1119,13 +1120,13 @@
                         <button class="menu-item" onclick={() => { close(); workingFiles.askDiscard(id); }}><span>{t('commands.discard')}</span></button>
                       {/snippet}
                       {#snippet operation(at)}
-                        <OperationStep operation={at.operation} unfinished={operations.get(id)} busy={Boolean(running)} {updated} onRefresh={showNewest}
+                        <parts.OperationStep operation={at.operation} unfinished={operations.get(id)} busy={Boolean(running)} {updated} onRefresh={showNewest}
                           onFinish={(how) => void operations.finish(id, how)} />
                       {/snippet}
-                    </NextStep>
+                    </parts.NextStep>
                   {/if}
                 {/snippet}
-              </ReviewPage>
+              </parts.ReviewPage>
             {/key}
           {:else}
             <div class="page-bar">{@render tabBar()}</div>
@@ -1142,33 +1143,33 @@
         {/snippet}
         {#snippet otherView(view, checkout)}
           <!-- Not keyed by revision: both catch up in place, so what was selected or opened stays. -->
-          {#key `${checkout.id}\0${view}`}
+          {#if workspace}{@const parts = workspace}{#key `${checkout.id}\0${view}`}
             {#if view === 'History'}
-              <HistoryPane checkoutId={checkout.id} head={status?.head ?? null} client={reviewClient} notify={notices.about(checkout.id)}
+              <parts.HistoryPane checkoutId={checkout.id} head={status?.head ?? null} client={reviewClient} notify={notices.about(checkout.id)}
                 search={historyClient.search} file={followed} onFile={openFileHistory}>
                 {#snippet renderPatch(item)}
                   {#key item.patch}
-                    <HistoryReview {item} client={reviewClient} {theme} {colorblind}
+                    <parts.HistoryReview {item} client={reviewClient} {theme} {colorblind}
                       onMarked={(id) => sessions.reconcileMarks(id).catch(() => notices.about(id)(t('app.reviewMarksFailed')))} />
                   {/key}
                 {/snippet}
                 {#snippet commitActions({ commit, isHead, close })}
-                  <CommitActions checkoutId={checkout.id} {commit} {isHead} {status} {site} busy={Boolean(running)} client={historyClient}
+                  <parts.CommitActions checkoutId={checkout.id} {commit} {isHead} {status} {site} busy={Boolean(running)} client={historyClient}
                     notify={notices.about(checkout.id)} {close} onUndo={() => void undoLastCommit(commit)}
                     onCreateBranchFrom={(oid) => branches.askCreate(checkout.id, { start: { oid, subject: commit.subject || t('history.noSubject') } })}
                     onRevert={() => { if (status) void historyWrites.revert(checkout.id, { head: status.head, branch: status.branch }, commit); }} />
                 {/snippet}
-              </HistoryPane>
+              </parts.HistoryPane>
             {:else}
-              <FilesPane checkoutId={checkout.id} client={reviewClient} revision={sessions.revision(checkout.id)} files={status?.files ?? []} {theme}>
+              <parts.FilesPane checkoutId={checkout.id} client={reviewClient} revision={sessions.revision(checkout.id)} files={status?.files ?? []} {theme}>
                 {#snippet fileActions({ path, committed, close })}
                   <FileActions checkoutId={checkout.id} folder={checkout.path} {path} files={workingFiles} busy={Boolean(running)} {close}
                     onFileHistory={committed ? openFileHistory : undefined}
                     web={site && committed ? { label: t('history.viewOn', { site }), open: () => void openWeb({ kind: 'file', path, line: null }) } : undefined} />
                 {/snippet}
-              </FilesPane>
+              </parts.FilesPane>
             {/if}
-          {/key}
+          {/key}{/if}
         {/snippet}
       </ReviewPane>
     {:else}

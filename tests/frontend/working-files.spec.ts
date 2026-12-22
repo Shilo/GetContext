@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { callsTo, edited, openFlow, setAside } from './flow-mock';
+import { callsTo, command, edited, openFlow, setAside } from './flow-mock';
 
 const notices = (page: Page) => page.locator('.notice:not(.clone-notice)');
 /** The uncommitted version, which stands above the committed one. */
@@ -8,11 +8,6 @@ const block = (page: Page, path = 'src/nav.ts') => page.getByRole('region', { na
 const items = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Copy relative path' }).getByRole('button');
 const added = (path: string) => ({ path, index: '', worktree: '', kind: 'untracked' as const });
 
-async function command(page: Page, name: string) {
-  await page.keyboard.press('Control+k');
-  await page.keyboard.type(name);
-  await page.keyboard.press('Enter');
-}
 const fileMenu = async (page: Page, path: string) => {
   await block(page, path).locator('.file').click({ button: 'right', position: { x: 200, y: 10 } });
   return items(page);
