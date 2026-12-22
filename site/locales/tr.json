@@ -75,6 +75,10 @@
       "title": "Tıklamadan hiçbir şey değişmez",
       "body": "Hiçbir yazma, push, silme ya da AI isteği kendiliğinden olmaz."
     },
+    "everyday": {
+      "title": "Günlük Git işleri de burada",
+      "body": "Branch'ler, çakışmaları önceden gösteren merge, kenara koyma, atma, revert ve geçmiş. Git'in izin verdiği her yerde geri alma da var."
+    },
     "ai": {
       "title": "İstediğin AI'ı kullan",
       "body": "Claude Code, Codex, OpenCode ya da Windows Credential Manager'da saklanan bir DeepSeek veya OpenAI API anahtarı."

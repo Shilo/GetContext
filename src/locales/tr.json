@@ -11,18 +11,19 @@
     "addFolderFailed": "Klasör eklenemedi. {error}",
     "removeFolderFailed": "Klasör istemciden kaldırılamadı. {error}",
     "reviewMarksFailed": "İnceleme işaretleri güncellenemedi. Yeniden denemek için değişiklikleri yenile.",
-    "checkoutRemoved": "Bu checkout kaldırıldı. Başka bir checkout seç.",
+    "checkoutRemoved": "Bu klasör kaldırıldı. Başka bir klasör seç.",
+    "checkoutGone": "Şu klasör artık listende yok: {folder}. Bu yüzden başka bir klasör açıldı.",
     "titleBarFailed": "Başlık çubuğu değiştirilemedi.",
     "visibilityFailed": "Repo görünürlüğü güncellenemedi. {error}",
-    "pathCopied": "Checkout yolu kopyalandı.",
+    "pathCopied": "Klasör yolu kopyalandı.",
     "elsewhere": "{destination} — {message}",
     "pushed": "Commit'ler push edildi.",
-    "fetched": "Upstream fetch edildi.",
-    "updated": "Checkout güncellendi.",
+    "fetched": "En yeni branch'ler fetch edildi.",
+    "updated": "En yeni commit'ler pull edildi.",
     "cleanupTitle": "Projeler genelinde yer aç",
     "cleanup": "Temizlik",
     "settings": "Ayarlar",
-    "switchCheckoutTitle": "Checkout değiştir · {path}",
+    "switchCheckoutTitle": "Klasör değiştir · {path}",
     "inQualifier": "({qualifier} içinde)",
     "noBranch": "Branch yok",
     "push": "Push {n}",
@@ -58,7 +59,7 @@
       "failedTitle": "Çalışma alanın açılamadı",
       "findingTitle": "Repolar aranıyor",
       "findingText": "Repolar bulundukça burada görünür.",
-      "noneTitle": "Git checkout'u bulunamadı",
+      "noneTitle": "Git reposu bulunamadı",
       "startTitle": "Repolarını bul",
       "noneText": "Başka bir klasör seç ya da Ayarlar'daki tarama klasörlerini gözden geçir.",
       "openingPicker": "Seçici açılıyor…",
@@ -66,7 +67,11 @@
       "addFolderHelp": "Bir üst klasördeki yerel projeleri ve bağlı worktree'leri bul.",
       "clone": "Repoyu klonla",
       "cloneHelp": "Bir Git URL'sinden proje indir."
-    }
+    },
+    "aiStopped": "Değişiklikler yenilendiği için AI incelemesi durdu.",
+    "staleChanges": "En yeni değişiklikler okunamadı, bu görünüm güncel olmayabilir. {error}",
+    "undo": "Geri al",
+    "writeBusy": "Bu klasörde başka bir işlem hâlâ sürüyor. Bitince yeniden dene."
   },
   "settings": {
     "storage": "Depolama",
@@ -96,28 +101,52 @@
     "label": "Komutlar",
     "title": "Komutlar (Ctrl+K)",
     "search": "Komut ara",
-    "none": "Kullanılabilir komut yok.",
-    "switchCheckout": "Checkout değiştir",
-    "previousCheckout": "Önceki checkout",
+    "switchCheckout": "Klasör değiştir…",
+    "previousCheckout": "Önceki klasör",
     "nextReview": "İncelenecek sonraki klasör",
-    "addFolder": "Klasör ekle",
-    "cloneRepository": "Repoyu klonla",
+    "addFolder": "Klasör ekle…",
+    "cloneRepository": "Repoyu klonla…",
     "hideRepository": "Geçerli repoyu gizle",
     "refreshChanges": "Değişiklikleri yenile",
-    "compare": "Branch ile karşılaştır",
+    "compare": "Branch'leri karşılaştır…",
     "fetch": "Fetch",
-    "openIn": "Şurada aç",
+    "openIn": "Şurada aç…",
     "hideSidebar": "Kenar çubuğunu gizle",
     "showSidebar": "Kenar çubuğunu göster",
     "settings": "Ayarlar",
-    "freeUpSpace": "Yer aç"
+    "freeUpSpace": "Yer aç",
+    "nextFile": "Sonraki dosya",
+    "previousFile": "Önceki dosya",
+    "nextUnread": "Sonraki okunmamış dosya",
+    "markReviewed": "İncelendi işaretle ve sonraki dosyaya geç",
+    "aiReview": "Değişiklikleri {who} incelesin",
+    "aiWalk": "Okuma sırasını {who} önersin",
+    "commitAll": "Tüm dosyaları commit et",
+    "push": "Push",
+    "viewPullRequest": "Pull request'i GitHub'da aç",
+    "noMatch": "Eşleşen komut yok.",
+    "shortcuts": "Klavye kısayolları",
+    "closeShortcuts": "Klavye kısayollarını kapat",
+    "pull": "Pull",
+    "showReview": "İncelemeyi göster",
+    "showHistory": "Geçmişi göster",
+    "showFiles": "Repo dosyalarına göz at",
+    "viewBranchOn": "Bu branch'i {site} üzerinde aç",
+    "viewRepositoryOn": "Repoyu {site} üzerinde aç",
+    "switchBranch": "Branch değiştir ya da oluştur…",
+    "createBranch": "Branch oluştur…",
+    "renameBranch": "Branch'i yeniden adlandır…",
+    "discard": "Değişiklikleri at…",
+    "setAside": "Değişiklikleri kenara koy…",
+    "setAsideList": "Kenara konan değişiklikler…",
+    "fileMenu": "{name} için işlemler…"
   },
   "handoff": {
-    "copyPath": "Checkout yolunu kopyala",
-    "copyPathFor": "{tool} için checkout yolunu kopyala",
+    "copyPath": "Klasör yolunu kopyala",
+    "copyPathFor": "{tool} için klasör yolunu kopyala",
     "explorer": "Dosya Gezgini",
     "terminal": "Terminal",
-    "pathLabel": "Checkout yolu"
+    "pathLabel": "Klasör yolu"
   },
   "work": {
     "title": "Son işler",
@@ -220,28 +249,33 @@
     "more": {
       "one": "+{n} daha",
       "other": "+{n} daha"
-    }
+    },
+    "unpushedCount": {
+      "one": "{n} push edilecek",
+      "other": "{n} push edilecek"
+    },
+    "toPush": "Push edilecek"
   },
   "checkouts": {
     "detached": "Detached · {head}",
     "noCommits": "Commit yok"
   },
   "picker": {
-    "title": "Checkout değiştir",
-    "back": "Checkout'lara dön",
+    "title": "Klasör değiştir",
+    "back": "Klasörlere dön",
     "browse": "Repolara göz at",
     "commands": "Komutlar",
-    "search": "Tüm checkout'larda ara",
+    "search": "Tüm klasörlerde ara",
     "searchHint": "Git branch'ini değiştirmeden bir klasör aç",
     "repositories": "Repolar",
-    "matching": "Eşleşen checkout'lar",
-    "checkouts": "Checkout'lar",
+    "matching": "Eşleşen klasörler",
+    "checkouts": "Klasörler",
     "unavailable": "Kullanılamıyor",
     "noRepositories": "Göz atılacak repo yok.",
     "filesChanged": "Dosyalar az önce değişti",
-    "mainCheckout": "Ana checkout",
+    "mainCheckout": "Ana klasör",
     "help": "İncelemek için bir klasör aç. Git branch'i değişmez.",
-    "noMatches": "Eşleşen checkout yok."
+    "noMatches": "Eşleşen klasör yok."
   },
   "clone": {
     "title": "Repoyu klonla",
@@ -255,10 +289,10 @@
     "cancel": "İptal",
     "submit": "Klonla",
     "cloning": "Repo klonlanıyor…",
-    "finishing": "Checkout hazırlanıyor…",
+    "finishing": "Klasör hazırlanıyor…",
     "cloned": "Repo klonlandı",
-    "unlisted": "Klon diskte. Bu checkout'u uygulamada açmak için “Klasör ekle”yi kullan.",
-    "downloadedAt": "İndirilen checkout şuraya kaydedildi: {path}\\checkout. Orada açmak için “Klasör ekle”yi kullan.",
+    "unlisted": "Klon diskte. Uygulamada açmak için “Klasör ekle”yi kullan.",
+    "downloadedAt": "İndirilen dosyalar şurada: {path}\\checkout. Oradan açmak için “Klasör ekle”yi kullan.",
     "incompleteAt": "Şurada yarım bir klon kalmış olabilir: {path}. Silmeden önce Dosya Gezgini'nde kontrol et.",
     "interrupted": "Klonlama yarıda kesildi. Yeniden denemeden önce hedef klasörü kontrol et.",
     "pickerFailed": "Klasör seçici açılamadı. Üst klasör yolunu buraya gir.",
@@ -289,8 +323,8 @@
     "stateFailed": "Pencere durumu değiştirilemedi."
   },
   "compare": {
-    "back": "Değişiklikler",
-    "title": "Branch karşılaştırması",
+    "back": "İnceleme",
+    "title": "Şununla karşılaştır",
     "finding": "Branch'ler aranıyor…",
     "base": "Karşılaştırma tabanı",
     "chooseBase": "Bir taban branch seç",
@@ -325,8 +359,8 @@
     },
     "refreshChanges": "Değişiklikleri yenile",
     "unavailable": {
-      "title": "Checkout kullanılamıyor",
-      "text": "Klasörü yeniden bağla ya da başka bir checkout seç."
+      "title": "Klasör kullanılamıyor",
+      "text": "Klasörü yeniden bağla ya da başka bir klasör seç."
     },
     "responseIncomplete": "İnceleme yanıtı eksik.",
     "metadataIncomplete": "İnceleme meta verileri eksik.",
@@ -389,8 +423,8 @@
       "stopped": "Durduruldu. Hiçbir şey değişmedi.",
       "unfinished": "{tool} incelemeyi bitiremedi.",
       "omitted": {
-        "one": "{n} patch boyutu nedeniyle çıkarıldı. {reviewer} bu dosyaları checkout'ta okuyabilir.",
-        "other": "{n} patch boyutu nedeniyle çıkarıldı. {reviewer} bu dosyaları checkout'ta okuyabilir."
+        "one": "{n} patch boyutu nedeniyle çıkarıldı. {reviewer} bu dosyaları klasörde okuyabilirdi.",
+        "other": "{n} patch boyutu nedeniyle çıkarıldı. {reviewer} bu dosyaları klasörde okuyabilirdi."
       },
       "failed": "{tool} yanıt veremedi. {error}"
     },
@@ -481,7 +515,6 @@
       "unfold": "Bu dosyayı aç",
       "changedShort": "Değişti",
       "copyPrompt": "Prompt olarak kopyala",
-      "copyPromptFor": "{name} dosyasını prompt olarak kopyala",
       "onlyNewTitle": "Zaten okuduğun satırları gizle",
       "showWhole": "Değişikliğin tamamını göster",
       "showOnlyNew": "Yalnızca yenileri göster",
@@ -494,7 +527,12 @@
       "mark": "İncelendi işaretle",
       "onlyNewNote": "Yalnızca bu dosyayı incelemenden sonra değişenler.",
       "conflict": "Bu dosyada merge çakışması var.",
-      "conflictHelp": "Editöründe ya da ajan aracında çöz.",
+      "conflictHelp": "Bu sayfanın üst kısmında bir sürüm seç ya da dosyayı düzenle.",
+      "turned": {
+        "one": "{line}. satırda okuma yönünü değiştiren gizli karakterler var. Kod, göründüğü şeyi yapmıyor olabilir.",
+        "other": "{n} satırda okuma yönünü değiştiren gizli karakterler var, ilki {line}. satırda. Kod, göründüğü şeyi yapmıyor olabilir."
+      },
+      "turnedName": "Bu dosyanın adında okuma yönünü değiştiren gizli karakterler var. Gerçek adı gördüğünden farklı.",
       "diffFailed": "Diff açılamadı.",
       "retry": "Yeniden dene",
       "reading": "Diff okunuyor…",
@@ -502,12 +540,29 @@
       "lfs": "Git LFS dosyası.",
       "binary": "İkili dosya değişti.",
       "large": "Bu diff önizleme sınırını aşıyor. Dosyanın tamamı için klasörü bir editörde aç.",
+      "long": {
+        "one": "{n} satır değişti. Hepsini çizmek birkaç saniye sürer.",
+        "other": "{n} satır değişti. Hepsini çizmek birkaç saniye sürer."
+      },
+      "showLong": "Diff'i göster",
       "lineEndings": "Yalnızca satır sonları değişti.",
       "noText": "Gösterilecek metin değişikliği yok.",
       "cantCompare": "Bu dosya satır satır karşılaştırılamıyor.",
       "reviewedUnreadable": "İncelediğin sürüm okunamadı.",
       "contextCopied": "İnceleme bağlamı kopyalandı.",
-      "clipboardFailed": "Panoya erişilemedi."
+      "clipboardFailed": "Panoya erişilemedi.",
+      "actions": "Dosya işlemleri",
+      "actionsFor": "{name} için işlemler"
+    },
+    "nested": {
+      "text": {
+        "one": "İç içe {n} repo bu reponun parçası değil: {names}",
+        "other": "İç içe {n} repo bu reponun parçası değil: {names}"
+      },
+      "more": {
+        "one": "{n} tane daha",
+        "other": "{n} tane daha"
+      }
     }
   },
   "history": {
@@ -548,8 +603,66 @@
     "patchFailed": "Patch yüklenemedi.",
     "filesFailed": "Değişen dosyalar yüklenemedi.",
     "failed": "Commit geçmişi yüklenemedi.",
-    "viewed": "Görüldü",
-    "viewedFailed": "Görüldü durumu kaydedilemedi."
+    "actions": "Commit işlemleri",
+    "copyId": "Commit ID'sini kopyala",
+    "idCopied": "Commit ID'si kopyalandı.",
+    "idCopyFailed": "Panoya erişilemedi.",
+    "showMore": "Mesajın tamamını göster",
+    "showLess": "Daha az göster",
+    "search": "Commit ara",
+    "searchHint": "Mesaj, yazar ve commit ID'lerinde ara (Ctrl+F)",
+    "searching": "Aranıyor…",
+    "searchFailed": "Commit'lerde arama yapılamadı.",
+    "matches": {
+      "one": "{n} commit bulundu",
+      "other": "{n} commit bulundu"
+    },
+    "matchesSoFar": {
+      "one": "Şimdiye kadar {n} commit bulundu",
+      "other": "Şimdiye kadar {n} commit bulundu"
+    },
+    "noMatches": "Eşleşen commit yok.",
+    "searched": {
+      "one": "En yeni commit'te arama yapıldı.",
+      "other": "En yeni {n} commit'te arama yapıldı."
+    },
+    "keepSearching": "Aramaya devam et",
+    "moreMatches": "Daha fazla göster",
+    "file": {
+      "entry": "Dosya geçmişi",
+      "chip": "Geçmiş: {name}",
+      "clear": "Tüm commit'leri göster",
+      "none": "Bu dosya henüz hiçbir commit'te yok."
+    },
+    "copyMessage": "Mesajı kopyala",
+    "messageCopied": "Commit mesajı kopyalandı.",
+    "messageCopyFailed": "Mesaj kopyalanamadı.",
+    "viewOn": "{site} üzerinde aç",
+    "createBranch": "Buradan branch oluştur…",
+    "undoLast": "Son commit'i geri al",
+    "revert": "Bu commit'i revert et",
+    "why": {
+      "busy": "Başka bir işlem sürüyor",
+      "noBranch": "Bir branch'te değil",
+      "operation": "Git'in yarım kalan bir işlemi var",
+      "merge": "Bu bir merge commit'i",
+      "first": "Bu ilk commit",
+      "pushed": "Zaten push edildi",
+      "notThere": "Henüz push edilmedi"
+    },
+    "undone": "“{subject}” geri alındı. Değişiklikleri yeniden commit edilmemiş durumda, mesajı da commit formunda.",
+    "undoneOwnText": "“{subject}” geri alındı. Değişiklikleri yeniden commit edilmemiş durumda. Commit formunda senin yazdığın metin duruyor.",
+    "reverted": "“{subject}” yeni bir commit ile revert edildi.",
+    "revertUndone": "Revert commit'i artık yok. Yaptığı değişiklikler şimdi commit edilmemiş durumda.",
+    "revertConflicts": "“{subject}” revert edilirken çakışmalarda durdu. Onları çöz, sonra revert'i bitir.",
+    "revertHeading": "“{subject}” revert edilsin mi?",
+    "revertWillConflict": "Sonraki commit'ler bu dosyalarda aynı satırları değiştirdi. Devam edersen revert bitmeden önce çakışmaları çözmen gerekir.",
+    "revertAnyway": "Revert et ve çakışmaları çöz",
+    "close": "Kapat",
+    "moreFiles": {
+      "one": "ve {n} dosya daha",
+      "other": "ve {n} dosya daha"
+    }
   },
   "files": {
     "tab": "Repoya göz at",
@@ -600,7 +713,9 @@
     "binary": "İkili dosya · {size}",
     "empty": "Boş dosya.",
     "failed": "Dosya yüklenemedi.",
-    "select": "Önizlemek için bir dosya seç."
+    "select": "Önizlemek için bir dosya seç.",
+    "onDisk": "Diskteki dosyalar",
+    "noFilesOnDisk": "Bu klasörde henüz dosya yok."
   },
   "notes": {
     "send": {
@@ -680,7 +795,12 @@
     "promptTitle": "{tool} için kopyalanacak prompt",
     "promptTitleAgent": "Ajanın için kopyalanacak prompt",
     "promptText": "Bunu doğru sohbete yapıştır. Uygulama senin yerine göndermez.",
-    "close": "Kapat"
+    "close": "Kapat",
+    "edit": "Bu notu değiştir",
+    "editLabel": "{text}. Bu notu değiştir",
+    "lineChanged": "Bu satır nottan sonra değişti.",
+    "save": "Notu kaydet",
+    "restore": "Notları geri yükle"
   },
   "diff": {
     "state": {
@@ -712,26 +832,33 @@
   },
   "next": {
     "enablePullRequests": "Buradan pull request açmak için GitHub CLI'ı kur ve bir kez “gh auth login” çalıştır.",
-    "finishOperation": "Önce bu işlemi ajanında ya da bir terminalde bitir: {operation}",
     "resolveConflicts": "Önce çakışmaları çöz",
     "noBranchCommit": "Bu klasör bir branch'te değil, bu yüzden burada commit edilemez",
     "noBranch": "Bu klasör bir branch'te değil.",
     "publishCanceled": "Yayınlama iptal edildi.",
-    "writerChanged": "Checkout ya da yazar değişti. Commit etmeden önce dosyalarını kontrol et.",
+    "writerChanged": "Klasör ya da yazar değişti. Commit etmeden önce dosyalarını kontrol et.",
     "writingMessage": "Mesaj yazılıyor…",
     "committing": "Commit ediliyor…",
     "pushing": "Push ediliyor…",
     "writingPullRequest": "Başlık ve açıklama yazılıyor…",
     "openingPullRequest": "Pull request açılıyor…",
+    "readingPullRequest": "Pull request okunuyor…",
+    "inBrowser": "Push edildi. Pull request'i tarayıcındaki GitHub sayfasında tamamla, çünkü gh bir organizasyonun fork'undan pull request açamıyor.",
+    "inBrowserCopy": "Push edildi. Pull request'i tarayıcındaki GitHub sayfasında tamamla, çünkü gh bir organizasyonun fork'undan pull request açamıyor. Açıklama birlikte gönderilemeyecek kadar uzundu, buradan kopyala.",
     "saving": "Kaydediliyor…",
     "stoppedCommit": "Durduruldu. Hiçbir şey commit edilmedi.",
     "failedCommit": "{error} Hiçbir şey commit edilmedi.",
-    "pushed": {
-      "one": "{n} commit push edildi.",
-      "other": "{n} commit push edildi."
-    },
     "stoppedPublish": "Durduruldu. Hiçbir şey yayınlanmadı.",
     "branchChangedCheck": "Metin yazılırken branch değişti. Pull request'i açmadan önce kontrol et.",
+    "check": {
+      "secondLine": "Başlığın nerede bittiğini kontrol et, sonra pull request'i aç.",
+      "longSubject": "{tool} 72 karakterden uzun bir başlık yazdı. Kontrol et, sonra pull request'i aç.",
+      "longBody": "{tool} uzun bir açıklama yazdı. Kontrol et, sonra pull request'i aç.",
+      "extraText": "Bazı satırlar açıklamanın parçası gibi görünmüyor. Kontrol et, sonra pull request'i aç."
+    },
+    "fillTemplate": "Bu reponun bir pull request şablonu var. Doldur, sonra pull request'i aç.",
+    "changedOnGitHub": "Metin, uygulama son okuduğundan beri GitHub'da değişti. Bu, güncel metin.",
+    "changedWhileEditing": "Sen düzenlerken metin GitHub'da değişti. Yeniden kaydedersen seninki onun yerine geçer, iptal edersen GitHub'daki kalır.",
     "failedPublish": "{error} Hiçbir şey yayınlanmadı.",
     "stoppedUnchanged": "Durduruldu. Başlığın ve açıklaman değişmedi.",
     "draftFailed": "{tool} taslak yazamadı. Yeniden deneyebilirsin.",
@@ -739,7 +866,7 @@
     "targetChanged": "Yayınlamadan önce branch ya da taban değişti. Hiçbir şey yayınlanmadı.",
     "stop": "Durdur",
     "filesChanged": "Dosyalar az önce değişti",
-    "skipWaitHint": "Sonraki kayda ya da checkout değişimine kadar commit seçeneklerini göster",
+    "skipWaitHint": "Sonraki kayda ya da başka bir klasör açana kadar commit seçeneklerini göster",
     "skipWait": "Beklemeyi atla",
     "chooseVersions": "Commit etmeden önce stage'lenmiş ve çalışma sürümleri arasında seçim yap.",
     "commitToolWrites": "Mesajı {tool} yazar. Sonra düzenleyebilir ya da geri alabilirsin.",
@@ -765,6 +892,7 @@
     "toolWritesPullRequest": "Başlığı ve açıklamayı {tool} yazar.",
     "youWritePullRequest": "Başlığı ve açıklamayı sen yazarsın.",
     "openPullRequest": "Pull request aç",
+    "openAsDraft": "Taslak olarak aç",
     "otherWays": "Bunu yapmanın diğer yolları",
     "pushHint": "Bu branch'i remote'una push eder",
     "pushCommits": {
@@ -775,6 +903,13 @@
     "prStatus": "PR #{number} · {checks}",
     "prStatusDraft": "PR #{number} (taslak) · {checks}",
     "openOnGitHub": "GitHub'da aç",
+    "tryAgain": "Yeniden dene",
+    "checks": {
+      "passing": "Kontroller başarılı",
+      "failing": "Kontroller başarısız",
+      "pending": "Kontroller sürüyor",
+      "none": "Kontrol yok"
+    },
     "pullRequest": "Pull request",
     "prOpened": "PR #{number} açıldı: “{title}”.",
     "prUpdated": "PR #{number} güncellendi: “{title}”.",
@@ -792,21 +927,48 @@
     "mainButtonPushes": "Ana düğme branch'i push eder ve gh ile {base} branch'ine pull request açar.",
     "mainButtonOpens": "Ana düğme gh ile {base} branch'ine pull request açar.",
     "writesIt": "{tool} yazar",
-    "notice": "Uygulama, commit için seçili patch'i, pull request için branch'in commit konularını bu araca verir: {tool}. Veriler şuraya gider: {recipient}. Ödeme: {billing}.",
-    "noticeModel": "Uygulama, commit için seçili patch'i, pull request için branch'in commit konularını bu araca verir: {tool}. Veriler şuraya gider: {recipient} ({model}). Ödeme: {billing}.",
+    "notice": "Uygulama şu araca, commit için seçili patch'i ve son commit konularını, pull request için branch'in commit mesajlarını ve değişen dosyaların adlarını verir: {tool}. .env gibi genellikle gizli bilgi içeren dosyaların içeriği değil, yalnızca adı verilir. Veriler şuraya gider: {recipient}. Ödeme: {billing}.",
+    "noticeModel": "Uygulama şu araca, commit için seçili patch'i ve son commit konularını, pull request için branch'in commit mesajlarını ve değişen dosyaların adlarını verir: {tool}. .env gibi genellikle gizli bilgi içeren dosyaların içeriği değil, yalnızca adı verilir. Veriler şuraya gider: {recipient} ({model}). Ödeme: {billing}.",
     "noticeSettings": "Başka bir yazar seç ya da bunu kapat: Ayarlar › AI.",
     "cancel": "İptal",
     "continue": "Devam",
-    "publishHeading": "{branch} yayınlansın ve upstream'i ayarlansın mı?",
-    "publishBody": "Uygulama bu branch'i push eder ve upstream'ini bu reponun yerel Git config'ine kaydeder. Sonraki push ve pull işlemleri bu upstream'i kullanır.",
-    "publish": "Yayınla ve upstream ayarla",
+    "publishHeading": "{branch} yayınlansın mı?",
+    "publishBody": "Bu, branch'i remote'a push eder ve ikisini bu reponun Git ayarlarında birbirine bağlar. Sonraki push ve pull işlemleri oraya gider.",
+    "publish": "Branch'i yayınla",
     "formHeading": "{base} branch'ine pull request aç",
+    "formHeadingDraft": "{base} branch'ine taslak pull request aç",
     "editHeading": "Pull request'i düzenle",
     "formHint": "Uygulama şu branch'i push eder ve pull request'i gh ile açar: {branch}.",
     "titleLabel": "Başlık",
     "descriptionLabel": "Açıklama",
     "generatePullRequest": "Başlık ve açıklama oluştur",
-    "save": "Kaydet"
+    "save": "Kaydet",
+    "finish": {
+      "merge": "Önce merge'i ajanında ya da bir terminalde bitir",
+      "rebase": "Önce rebase'i ajanında ya da bir terminalde bitir",
+      "cherryPick": "Önce cherry-pick'i ajanında ya da bir terminalde bitir",
+      "revert": "Önce revert'i ajanında ya da bir terminalde bitir",
+      "bisect": "Önce bisect'i ajanında ya da bir terminalde bitir",
+      "patch": "Önce patch'leri uygulamayı ajanında ya da bir terminalde bitir",
+      "other": "Önce Git işlemini ajanında ya da bir terminalde bitir"
+    },
+    "noBranchCommits": {
+      "one": "{n} commit hiçbir branch'te değil",
+      "other": "{n} commit hiçbir branch'te değil"
+    },
+    "createBranch": "Branch oluştur…",
+    "showFirst": "Yeni değişiklikleri göster",
+    "showFirstHint": "Bu sayfayı açtığından beri dosyalar değişti. Commit etmeden önce onlara bak.",
+    "diverged": "{ahead} push, {behind} pull edilecek",
+    "chooseSync": "Nasıl eşitleneceğini seç…",
+    "publishBranch": "Branch'i yayınla",
+    "publishHint": "{branch} branch'ini aynı adlı bir remote branch'e push eder",
+    "publishOnly": "Yalnızca yayınla",
+    "published": "{branch} yayınlandı.",
+    "busy": "Bu klasörde başka bir eşitleme sürüyor. Bitince yeniden dene.",
+    "merged": "PR #{number} merge edildi",
+    "cleanUp": "Temizle…",
+    "publishRelink": "Bu branch şu anda şuna bağlı: {upstream}. Yayınlamak onu bunun yerine kendi remote branch'ine bağlar."
   },
   "commit": {
     "indexNeedsReview": "{oid} commit'i yerelde oluşturuldu. Yeniden commit etmeden önce stage'lenmiş değişiklikleri kontrol et.",
@@ -814,6 +976,19 @@
     "reviewIncomplete": "Commit incelemesi eksik.",
     "stopUnreached": "Durdurmak için yazara ulaşılamadı. Yanıtı yok sayılacak.",
     "generateFailed": "Mesaj oluşturulamadı. Aşağıya bir mesaj yaz.",
+    "check": {
+      "secondLine": "{tool} özetten sonra boş satır bırakmadı. Açıklamanın nerede başladığını kontrol et, sonra commit et.",
+      "longSubject": "{tool} 72 karakterden uzun bir özet yazdı. Kontrol et, sonra commit et.",
+      "longBody": "{tool} uzun bir açıklama yazdı. Kontrol et, sonra commit et.",
+      "extraText": "Bazı satırlar commit mesajının parçası gibi görünmüyor. Kontrol et, sonra commit et."
+    },
+    "secretsLeftOut": {
+      "one": "Şu dosya yeni ve genellikle gizli bilgi içerir, bu yüzden seçilmedi: {path}. Yine de commit etmek için işaretle.",
+      "other": "{n} yeni dosya genellikle gizli bilgi içerir (örneğin {path}), bu yüzden seçilmedi. Yine de commit etmek için işaretle."
+    },
+    "copyForAgent": "Ajanın için kopyala",
+    "copiedForAgent": "Kopyalandı. Ajanının sohbetine yapıştır.",
+    "copyFailed": "Metin kopyalanamadı.",
     "selectionChanged": "Seçili dosyalar değişti. Commit etmeden önce düzenlediğin mesajı kontrol et.",
     "lastCommit": "Son commit",
     "committed": {
@@ -855,10 +1030,6 @@
     "description": "Açıklama",
     "prepared": "Hazırlanan değişiklikler",
     "changesToCommit": "Commit edilecek değişiklikler",
-    "lastToStaged": "Son commit → stage'lenmiş",
-    "newFileContents": "Yeni dosya içeriği",
-    "stagedToWorking": "Stage'lenmiş → çalışma dosyası",
-    "lastToWorking": "Son commit → çalışma dosyası",
     "patchFor": "{path} için patch",
     "prepareAgain": "Yeniden hazırla",
     "reading": "Seçili değişiklikler okunuyor…",
@@ -870,6 +1041,51 @@
     "commitFiles": {
       "one": "{n} dosyayı commit et",
       "other": "{n} dosyayı commit et"
+    },
+    "attempt": "Commit denemesi",
+    "failedElsewhere": "Commit tamamlanamadı. Nedenini görmek için o klasörü aç.",
+    "dismissFailure": "Commit hatasını kapat",
+    "openForm": "Commit formunu aç",
+    "runningHook": "{hook} hook'u çalışıyor…",
+    "signing": "Commit imzalanıyor…",
+    "stopWarning": "Bir hook'u durdurmak dosyaları yarı değişmiş bırakabilir.",
+    "stopAnyway": "Yine de durdur",
+    "keepWaiting": "Beklemeye devam et",
+    "stopping": "Durduruluyor…",
+    "hide": "Gizle",
+    "leftBeforePush": "ondan önce başka bir klasör açtın. Hazır olduğunda push et.",
+    "selectReviewed": "İncelenenleri seç",
+    "needsFiles": "En az bir dosya seç.",
+    "needsLeavingOut": "Commit edilemeyen dosyaları dışarıda bırak.",
+    "needsAuthor": "Önce adını ve e-postanı ayarla.",
+    "needsSummary": "Commit etmek için bir özet yaz.",
+    "shortcut": "Ctrl+Enter",
+    "commitFormatted": "Biçimlendirilmiş sürümü commit et",
+    "problems": "Commit edilemeyen dosyalar",
+    "problemsHeading": {
+      "one": "{n} dosya burada commit edilemiyor:",
+      "other": "{n} dosya burada commit edilemiyor:"
+    },
+    "leaveOut": "Bunları dışarıda bırak",
+    "authorMissing": "Git, commit'lerin için bir ad ve e-posta istiyor. Yalnızca bu repo için kaydedilir.",
+    "authorName": "Ad",
+    "authorEmail": "E-posta",
+    "saveAuthor": "Bu repo için kaydet",
+    "unchanged": {
+      "one": "Şu dosyada Git'in kaydedeceği bir değişiklik yok, örneğin yalnızca satır sonları değişmiş: {path}.",
+      "other": "{n} dosyada Git'in kaydedeceği bir değişiklik yok, örneğin yalnızca satır sonları değişmiş."
+    },
+    "binary": "İkili",
+    "tooLarge": "Gösterilemeyecek kadar büyük",
+    "notUtf8": "UTF-8 metin değil",
+    "noPatch": "Bu dosya bütün olarak commit edilir. Burada gösterilecek metin yok.",
+    "moreLines": {
+      "one": "{n} satır daha. Dosyanın tamamı İnceleme'de.",
+      "other": "{n} satır daha. Dosyanın tamamı İnceleme'de."
+    },
+    "showAll": {
+      "one": "{n} dosyayı göster",
+      "other": "{n} dosyanın tümünü göster"
     }
   },
   "ai": {
@@ -901,10 +1117,10 @@
     "walkAgain": "Bana yeniden anlat",
     "walk": "Bana adım adım anlat",
     "walkHint": "{who} dosyaları okuma sırasına koyar ve her birinin ne yaptığını söyler",
-    "canRead": "{tool} inceleme ve okuma sırası sırasında bu checkout'u okuyabilir.",
+    "canRead": "{tool} inceleme ve okuma sırası sırasında bu klasörü okuyabilir.",
     "readsThis": "{tool} bunu okur",
-    "notice": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu checkout'taki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient}. Ödeme: {billing}.",
-    "noticeModel": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu checkout'taki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient} ({model}). Ödeme: {billing}.",
+    "notice": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu klasördeki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient}. .env gibi genellikle gizli bilgi içeren dosyaları dışarıda bırakır. Ödeme: {billing}.",
+    "noticeModel": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu klasördeki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient} ({model}). .env gibi genellikle gizli bilgi içeren dosyaları dışarıda bırakır. Ödeme: {billing}.",
     "noticeSettings": "Başka bir inceleyici seç ya da bunu kapat: Ayarlar › AI.",
     "cancel": "İptal",
     "continue": "Devam",
@@ -927,7 +1143,7 @@
     "openAiModel": "OpenAI modeli",
     "use": "Kullan",
     "reviewer": "İnceleyici",
-    "scope": "Yazar, seçili patch'i ya da commit konularını alır. İnceleme, checkout'taki diğer dosyaları salt okunur olarak okuyabilir. İkisi de yalnızca istendiğinde çalışır. Seçilen yol başarısız olursa uygulama durur.",
+    "scope": "Yazar, seçili patch'i ya da branch'in commit mesajlarını ve değişen dosyaların adlarını alır. İnceleme, klasördeki diğer dosyaları salt okunur olarak okuyabilir. .env gibi genellikle gizli bilgi içeren dosyalar dışarıda bırakılır. İkisi de yalnızca istendiğinde çalışır. Seçilen yol başarısız olursa uygulama durur.",
     "apiKeys": "API anahtarları",
     "keysKept": "Uygulamanın dosyalarında değil, Windows Credential Manager'da saklanır. Abonelikler aracın kendi oturumunu kullanır.",
     "keySaved": "Kaydedildi.",
@@ -949,7 +1165,7 @@
     "stopScan": "Taramayı durdur",
     "scanAgain": "Yeniden tara",
     "addFolder": "Klasör ekle",
-    "checkoutChanged": "Açık checkout değişti. Bir şey seçmeden önce yeniden tara.",
+    "checkoutChanged": "Açık klasör değişti. Bir şey seçmeden önce yeniden tara.",
     "skippedChecks": {
       "one": "{n} kontrol atlandı",
       "other": "{n} kontrol atlandı"
@@ -1135,7 +1351,7 @@
       "worktree": {
         "title": "Worktree'leri kaldır",
         "note": "Branch'ler kalır",
-        "consequence": "Bu çalışma klasörleri ve Git kayıtları kalıcı olarak kaldırılacak. Branch'ler kalır. Bu klasörleri kullanan oturumları kapat. Bir kesinti, yarısı kaldırılmış bir checkout bırakabilir."
+        "consequence": "Bu çalışma klasörleri ve Git kayıtları kalıcı olarak kaldırılacak. Branch'ler kalır. Bu klasörleri kullanan oturumları kapat. Bir kesinti, yarısı kaldırılmış bir klasör bırakabilir."
       },
       "branch": {
         "title": "Yerel branch'leri sil",
@@ -1185,7 +1401,7 @@
       "unknownBranch": "Kaynak bilinmiyor. Git bu branch'i hangi uygulamanın oluşturduğunu kaydetmez.",
       "unknownFolder": "Kaynak bilinmiyor. Git bu klasörü hangi uygulamanın oluşturduğunu kaydetmez.",
       "copyPath": "Yolu kopyala",
-      "reviewCheckout": "Checkout'u incele",
+      "reviewCheckout": "Klasörü incele",
       "showMore": {
         "one": "{n} tane daha göster",
         "other": "{n} tane daha göster"
@@ -1224,7 +1440,7 @@
       },
       "errors": {
         "outcome": "Sonuç doğrulanamadı. Projeyi kontrol et ve yeniden tara.",
-        "checkoutChanged": "Etkin checkout değişti. Yeniden tara.",
+        "checkoutChanged": "Etkin klasör değişti. Yeniden tara.",
         "stop": "İşlem grubu durdurulamadı. Süren işlemin bitmesini bekle."
       },
       "overview": "{title} ({n})",
@@ -1253,7 +1469,7 @@
       "mergedInto": "{base} branch'ine merge edildi",
       "outcomeUnknown": "Sonuç bilinmiyor",
       "skipped": "Atlandı",
-      "checkoutChanged": "Açık checkout değişti. İptal et ve yeniden tara.",
+      "checkoutChanged": "Açık klasör değişti. İptal et ve yeniden tara.",
       "stopAfterCurrent": "Geçerli öğeden sonra durdur",
       "editSelection": "Seçimi düzenle",
       "cancel": "İptal",
@@ -1262,5 +1478,483 @@
       "restoring": "Geri yükleniyor…",
       "recreateBranch": "Branch'i yeniden oluştur"
     }
+  },
+  "shell": {
+    "network": "Ağ klasörü: birkaç dakikada bir kontrol edilir",
+    "copyCommand": "Komutu kopyala",
+    "copied": "Kopyalandı",
+    "copyFailed": "Kopyalanamadı. Bunun yerine metni seç.",
+    "cancel": "İptal",
+    "git": {
+      "missingTitle": "GetContext için Git gerekli",
+      "missingText": "Bu bilgisayarda Git for Windows bulunamadı.",
+      "oldTitle": "Git sürümü çok eski",
+      "oldText": "Bu bilgisayardaki Git sürümü: {version}. GetContext için en az şu sürüm gerekli: {minimum}.",
+      "brokenTitle": "Git başlamıyor",
+      "brokenText": "Git bulundu, ama yanıt vermedi. Yeniden kurmak genellikle işe yarar.",
+      "install": "Kurmak ya da güncellemek için bunu bir terminalde çalıştır, sonra buraya dön:",
+      "retry": "Yeniden kontrol et",
+      "checking": "Kontrol ediliyor…",
+      "download": "git-scm.com'dan indir",
+      "stillThere": "Git hâlâ hazır değil. Yeni bir kurulum bir dakika sürebilir."
+    },
+    "trust": {
+      "heading": "Git'in okumadığı klasörler",
+      "text": "Bu klasörlerin sahibi başka bir Windows kullanıcısı, örneğin yönetici olarak oluşturuldukları için. Yalnızca içeriğine güvendiğin klasörlere güven: bir repo, Git'in çalıştıracağı programları belirleyebilir.",
+      "action": "Bu klasöre güven…",
+      "actionLabel": "{path} klasörüne güven…",
+      "confirmTitle": "Bu klasöre güvenilsin mi?",
+      "confirmText": "Bu, global Git ayarlarını değiştirir. Yani bu bilgisayarda Git kullanan her program bu klasöre güvenir. Çalıştırılacak satır:",
+      "confirm": "Klasöre güven"
+    },
+    "missing": {
+      "heading": "Eksik repolar",
+      "text": "Bunlar artık eski yerlerinde değil. Biri bağlı olmayan bir sürücüdeyse sürücüyü bağla ve yeniden tara.",
+      "action": "Unut…",
+      "actionLabel": "{path} reposunu unut…",
+      "confirmTitle": "{name} unutulsun mu?",
+      "confirmText": "Bu, repoyu inceleme işaretleri ve notlarıyla birlikte GetContext'ten kaldırır. Diskten hiçbir şey silinmez. Repo geri gelirse tarama onu yeniden bulur, ama işaretler ve notlar olmadan.",
+      "confirm": "Repoyu unut"
+    },
+    "about": {
+      "heading": "Hakkında",
+      "updates": "Güncellemeleri kontrol et",
+      "updatesHint": "Sürümler sayfasını tarayıcında açar",
+      "license": "Ücretsiz ve açık kaynak (MIT)",
+      "source": "Kaynak kodu",
+      "licenseText": "Lisans",
+      "notices": "Üçüncü taraf bildirimleri",
+      "rustNotices": "Rust bildirimleri",
+      "diagnostics": "Sorun bildir",
+      "diagnosticsHint": "Sürümler, sayılar ve son hatalar. Dosya içeriği, diff ya da anahtar yok.",
+      "copyDiagnostics": "Tanılama bilgilerini kopyala",
+      "openLogs": "Log klasörünü aç"
+    }
+  },
+  "branch": {
+    "menu": "Branch",
+    "menuTitle": "Branch · {branch}",
+    "compare": "Branch'leri karşılaştır…",
+    "noRemote": "Bu reponun fetch yapılacak bir remote'u yok.",
+    "find": "Branch bul ya da oluştur",
+    "found": {
+      "one": "{n} branch",
+      "other": "{n} branch"
+    },
+    "reading": "Branch'ler okunuyor…",
+    "openIn": "{folder} klasöründe aç",
+    "openInMain": "Ana klasörde aç",
+    "opensFolder": "Bu branch'in bulunduğu klasörü açar · {path}",
+    "unlistedFolder": "Uygulamanın göstermediği bir klasörde açık: {path}. Bir branch aynı anda tek bir klasörde olabilir.",
+    "inUse": "Şurada açık: {path}. Bunu oradan yap.",
+    "toPull": {
+      "one": "{n} pull edilecek",
+      "other": "{n} pull edilecek"
+    },
+    "remoteTitle": "Remote branch'ler",
+    "checkOutHint": "{branch} branch'ini burada oluşturur ve şuna bağlar: {remote}",
+    "createNamed": "“{branch}” branch'ini oluştur",
+    "createHint": "Geçerli commit'ten başlar. Değişen dosyaların da birlikte gelir.",
+    "showRemote": {
+      "one": "{n} remote branch'i göster",
+      "other": "{n} remote branch'i göster"
+    },
+    "moreHidden": {
+      "one": "{n} tane daha. Bulmak için yaz.",
+      "other": "{n} tane daha. Bulmak için yaz."
+    },
+    "truncated": "Yalnızca en yeni 1.000 branch listelenir.",
+    "actions": "Branch işlemleri",
+    "actionsFor": "{branch} için işlemler",
+    "newFrom": "Buradan branch oluştur…",
+    "copyName": "Adı kopyala",
+    "nameCopied": "Branch adı kopyalandı.",
+    "rename": "Yeniden adlandır…",
+    "delete": "Sil…",
+    "deleteCurrent": "Bu branch'tesin. Silmek için başka bir branch'e geç.",
+    "switched": "{branch} branch'ine geçildi.",
+    "created": "{branch} oluşturuldu.",
+    "cameAlong": {
+      "one": "{n} değişen dosya birlikte geldi.",
+      "other": "{n} değişen dosya birlikte geldi."
+    },
+    "renamed": "Branch yeniden adlandırıldı: {old} → {branch}.",
+    "deleted": "{branch} silindi.",
+    "restored": "{branch} geri geldi.",
+    "aside": "Değişikliklerin kenara kondu.",
+    "asideOn": "{branch} üzerindeki değişikliklerin kenara kondu.",
+    "createHeading": "Branch oluştur",
+    "startsHere": "Geçerli commit'ten başlar.",
+    "startsAt": "{branch} branch'inin en yeni commit'inden başlar.",
+    "startsAtCommit": "“{subject}” commit'inden başlar.",
+    "willCome": {
+      "one": "Değişen {n} dosyan da birlikte gelir.",
+      "other": "Değişen {n} dosyan da birlikte gelir."
+    },
+    "name": "Ad",
+    "savedAs": "Adı şu olacak: {branch}",
+    "nameFirst": "Önce bir ad gir",
+    "createButton": "Branch oluştur",
+    "renameHeading": "{branch} branch'ini yeniden adlandır",
+    "renameRemote": "Yalnızca bu bilgisayardaki branch yeniden adlandırılır. {upstream} adını korur.",
+    "renameButton": "Yeniden adlandır",
+    "deleteHeading": "{branch} silinsin mi?",
+    "unmerged": {
+      "one": "Bu commit başka hiçbir branch'te ve hiçbir remote'ta yok:",
+      "other": "Bu {n} commit başka hiçbir branch'te ve hiçbir remote'ta yok:"
+    },
+    "deleteUndo": "Bunu, ardından çıkan mesajdan geri alabilirsin.",
+    "deleteButton": "Branch'i sil",
+    "blockedHeading": "Değişikliklerin engel oluyor",
+    "blocked": {
+      "one": "{branch} branch'ine geçmek değişen bu dosyanın üzerine yazardı, bu yüzden henüz hiçbir şey yapılmadı:",
+      "other": "{branch} branch'ine geçmek değişen bu {n} dosyanın üzerine yazardı, bu yüzden henüz hiçbir şey yapılmadı:"
+    },
+    "asideHelp": {
+      "one": "Kenara koymak, değişen dosyanı ayrı bir yere kaldırır.",
+      "other": "Kenara koymak, değişen {n} dosyanın tümünü ayrı bir yere kaldırır."
+    },
+    "asideHelpOn": "{branch} branch'ine döndüğünde bu çalışmayı geri yükleyebilirsin.",
+    "asideAndSwitch": "Kenara koy ve geç"
+  },
+  "sync": {
+    "pushing": "Push ediliyor…",
+    "pulling": "Pull ediliyor…",
+    "fetching": "Fetch ediliyor…",
+    "stopping": "Durduruluyor…",
+    "stop": "Durdur",
+    "stopped": "Durduruldu.",
+    "reverting": "Revert ediliyor…",
+    "undoing": "Geri alınıyor…",
+    "switching": "Geçiliyor…",
+    "updatingFiles": "Dosyalar güncelleniyor…",
+    "merging": "Merge ediliyor…",
+    "working": "Çalışıyor…",
+    "checking": "Merge kontrol ediliyor…"
+  },
+  "diverged": {
+    "heading": "Hem branch'in hem de remote değişti",
+    "counts": "Yalnızca burada: {ahead}. Yalnızca {upstream} üzerinde: {behind}.",
+    "help": "Remote'taki commit'leri branch'ine merge et ya da remote branch'in üzerine seninkini yaz.",
+    "helpNoMerge": "İkisini de korumak için ajanında ya da bir terminalde merge ya da rebase yap. Ya da remote branch'in üzerine seninkini yaz.",
+    "merge": "Remote değişikliklerini merge et",
+    "replace": "Remote'un üzerine yaz…",
+    "reading": "Remote'taki commit'ler okunuyor…",
+    "lost": {
+      "one": "Force push, bu commit'i şuradan kaldırır: {upstream}",
+      "other": "Force push, bu {n} commit'i şuradan kaldırır: {upstream}"
+    },
+    "more": "Burada listelenenden daha fazla commit var.",
+    "confirm": "Bunları remote'tan kaldır. Bu uygulama bunu geri alamaz.",
+    "replaceNow": "Force push"
+  },
+  "setup": {
+    "optional": "(isteğe bağlı)",
+    "create": {
+      "command": "Repo oluştur…",
+      "heading": "Repo oluştur",
+      "folder": "Klasör",
+      "folderMissing": "Önce bir klasör seç.",
+      "name": "İçindeki yeni klasör",
+      "inFolder": "Reponun yeri:",
+      "keepsFiles": "Bu klasördeki dosyalar olduğu gibi kalır ve yeni olarak görünür. Reponun yeri:",
+      "submit": "Repo oluştur",
+      "busy": "Oluşturuluyor…",
+      "here": "Burada bir repo oluştur",
+      "hereHelp": "Bu klasörü Git ile izlemeye başla.",
+      "noneFound": "Şurada repo yok: {path}.",
+      "insideOther": "{path}, şu reponun parçası: {inside}. Bunun yerine o klasörü ekle."
+    },
+    "publish": {
+      "command": "GitHub'da yayınla…",
+      "stepHint": "Bu repo yalnızca bu bilgisayarda",
+      "heading": "Bu repoyu GitHub'da yayınla",
+      "checking": "GitHub hesabın kontrol ediliyor…",
+      "checkAgain": "Yeniden kontrol et",
+      "account": "Hesap: {account}, {host} üzerinde.",
+      "name": "Repo adı",
+      "nameMissing": "Repo için bir ad gir.",
+      "nameLong": "Ad çok uzun. GitHub en fazla 100 karaktere izin verir.",
+      "nameCharacters": "Yalnızca aksansız harf, rakam, tire, nokta ve alt çizgi kullan.",
+      "nameReserved": "GitHub bu ada izin vermiyor. Başka bir ad seç.",
+      "visibility": "Kimler görebilir",
+      "private": "Özel",
+      "privateHint": "Yalnızca sen ve davet ettiklerin",
+      "public": "Herkese açık",
+      "publicHint": "İnternetteki herkes",
+      "description": "Açıklama",
+      "pushes": "{branch} branch'ini tüm commit'leriyle push eder. Diğer branch'ler bu bilgisayarda kalır.",
+      "left": {
+        "one": "Commit edilmemiş {n} dosya dahil değil.",
+        "other": "Commit edilmemiş {n} dosya dahil değil."
+      },
+      "defaultBranch": "GitHub ilk push edilen branch'i varsayılan yapar, yani varsayılan şu olacak: {branch}. İstediğin bu değilse önce ana branch'ine geç.",
+      "submit": "Özel olarak yayınla",
+      "submitPublic": "Herkese açık yayınla",
+      "busy": "Yayınlanıyor…",
+      "pushAgain": "Yeniden push et",
+      "done": "Yayınlandı: {url}."
+    }
+  },
+  "working": {
+    "open": "Editörde aç",
+    "openAtLine": "Editörde aç, satır {line}",
+    "reveal": "Dosya Gezgini'nde göster",
+    "copyPath": "Yolu kopyala",
+    "copyRelativePath": "Göreli yolu kopyala",
+    "pathCopied": "Yol kopyalandı.",
+    "ignoreFile": "Bu dosyayı yok say",
+    "ignoreExtension": "Yok say: {pattern}",
+    "ignoreFolder": "Bu klasörü yok say",
+    "ignoreHint": ".gitignore dosyasına ekler: {what}",
+    "ignored": ".gitignore dosyasına eklendi.",
+    "discardChanges": "Değişiklikleri at",
+    "discardHint": "Son commit'teki hâline döner. Senin sürümün Geri Dönüşüm Kutusu'na gider.",
+    "discardedOne": "Değişiklikler atıldı: {file}.",
+    "discarded": {
+      "one": "{n} dosyadaki değişiklikler atıldı.",
+      "other": "{n} dosyadaki değişiklikler atıldı."
+    },
+    "inBin": {
+      "one": "Senin sürümün Geri Dönüşüm Kutusu'nda.",
+      "other": "Senin sürümlerin Geri Dönüşüm Kutusu'nda."
+    },
+    "notesGone": {
+      "one": "{n} not da kaldırıldı.",
+      "other": "{n} not da kaldırıldı."
+    },
+    "notesKept": "Değişiklikleri atılan dosyaların notları kaldırılamadı. {error}",
+    "undone": {
+      "one": "{n} dosya geri geldi.",
+      "other": "{n} dosya geri geldi."
+    },
+    "discardHeading": "Değişiklikleri at",
+    "discardHelp": "Seçtiğin dosyalar son commit'teki hâline döner, yeni dosyalar kaldırılır. Senin sürümlerin Geri Dönüşüm Kutusu'na gider.",
+    "chooseFiles": "Değişiklikleri atılacak dosyalar",
+    "allFiles": {
+      "one": "{n} dosya",
+      "other": "{n} dosyanın tümü"
+    },
+    "nothingToDiscard": "Burada uygulamanın atabileceği bir değişiklik yok.",
+    "chooseFirst": "Önce dosya seç",
+    "discardFiles": {
+      "one": "{n} dosyada değişiklikleri at",
+      "other": "{n} dosyada değişiklikleri at"
+    }
+  },
+  "aside": {
+    "heading": "Değişiklikleri kenara koy",
+    "help": {
+      "one": "Değişen dosyanı ayrı bir yere kaldırır ve son commit'e döner. Daha sonra burada geri yükleyebilirsin. Git buna stash der.",
+      "other": "Değişen {n} dosyanın tümünü ayrı bir yere kaldırır ve son commit'e döner. Daha sonra burada geri yükleyebilirsin. Git buna stash der."
+    },
+    "name": "Ad (isteğe bağlı)",
+    "namePlaceholder": "Bu ne?",
+    "justNow": "az önce",
+    "button": "Kenara koy",
+    "done": {
+      "one": "{n} dosya kenara kondu.",
+      "other": "{n} dosya kenara kondu."
+    },
+    "line": {
+      "one": "Kenara kondu ({when}): {n} dosya",
+      "other": "Kenara kondu ({when}): {n} dosya"
+    },
+    "lineNamed": {
+      "one": "Kenara kondu ({when}): {name}, {n} dosya",
+      "other": "Kenara kondu ({when}): {name}, {n} dosya"
+    },
+    "more": {
+      "one": "{n} tane daha…",
+      "other": "{n} tane daha…"
+    },
+    "restore": "Geri yükle",
+    "delete": "Sil",
+    "restored": {
+      "one": "{n} dosya geri yüklendi.",
+      "other": "{n} dosya geri yüklendi."
+    },
+    "kept": "Dosyalar geri yüklendi, ama stage'lenmiş olanlar stage'e dönmedi. Kenara koyduğun kopya hâlâ duruyor.",
+    "deleted": {
+      "one": "Kenara konan {n} dosya silindi.",
+      "other": "Kenara konan {n} dosya silindi."
+    },
+    "back": "Değişiklikler yeniden kenara kondu.",
+    "listHeading": "Kenara konan değişiklikler",
+    "listHelp": "Bu reponun tüm klasörleri bu listeyi paylaşır. Geri yüklemek dosyaları bu klasöre getirir.",
+    "reading": "Liste okunuyor…",
+    "none": "Bu repoda kenara konan bir şey yok.",
+    "unnamed": "Adsız",
+    "otherTool": "başka bir araçla oluşturuldu",
+    "close": "Kapat"
+  },
+  "merge": {
+    "updateFrom": "{base} ile güncelle",
+    "into": "{base} branch'ine merge et…",
+    "branchInto": "{current} branch'ine merge et…",
+    "chooseBranch": "{current} branch'ine bir branch merge et…",
+    "undoMerge": "Son merge'i geri al",
+    "undone": "Merge geri alındı.",
+    "cleanUp": "Temizle…",
+    "updated": {
+      "one": "{source} ile güncellendi: {n} commit.",
+      "other": "{source} ile güncellendi: {n} commit."
+    },
+    "merged": {
+      "one": "{source}, {target} branch'ine merge edildi: {n} commit.",
+      "other": "{source}, {target} branch'ine merge edildi: {n} commit."
+    },
+    "staged": "{source} içindeki tüm değişiklikler tek commit olarak stage'lendi. Mesajı kontrol et ve commit et.",
+    "upToDate": "{source} ile zaten güncel.",
+    "needsLook": "{source} buradan senin kararın olmadan merge edilemiyor, bu yüzden hiçbir şey değişmedi. Bu klasörü aç ve yeniden dene.",
+    "targetBusy": "{target} branch'inin açık olduğu klasörde başka bir işlem sürüyor. Bitince yeniden dene.",
+    "heading": "Merge et: {source} → {target}",
+    "updateHeading": "{branch} branch'ini {source} ile güncelle",
+    "chooseHeading": "{current} branch'ine bir branch merge et",
+    "searchBranches": "Branch ara",
+    "readingBranches": "Branch'ler okunuyor…",
+    "noBranches": "Başka branch yok.",
+    "noMatch": "Eşleşen branch yok.",
+    "reading": "Merge kontrol ediliyor…",
+    "conflicts": {
+      "one": "{n} dosya iki tarafta da değişti ve Git kendi başına merge edemiyor:",
+      "other": "{n} dosya iki tarafta da değişti ve Git kendi başına merge edemiyor:"
+    },
+    "conflictsHelp": "Yine de başlatırsan merge, bunlar burada ya da ajanın tarafından çözülene kadar bekler. İstediğin zaman abort edebilirsin.",
+    "dirty": {
+      "one": "Bu klasördeki {n} dosya engel oluyor:",
+      "other": "Bu klasördeki {n} dosya engel oluyor:"
+    },
+    "dirtyHelp": "Onları commit et, kenara koy ya da taşı, sonra yeniden dene.",
+    "dirtyThere": {
+      "one": "{target} branch'inin klasöründeki {n} dosya engel oluyor:",
+      "other": "{target} branch'inin klasöründeki {n} dosya engel oluyor:"
+    },
+    "dirtyThereHelp": "Önce onları o klasörde commit et ya da kenara koy.",
+    "setAside": "Kenara koy ve yeniden dene",
+    "startAnyway": "Yine de başlat",
+    "merge": "Merge et",
+    "cancel": "İptal",
+    "close": "Kapat",
+    "tryAgain": "Yeniden dene",
+    "arriving": {
+      "one": "{n} commit gelecek:",
+      "other": "{n} commit gelecek:"
+    },
+    "moreCommits": "ve {n} tane daha",
+    "folder": "Şu klasörü değiştirir: {path}",
+    "noFolder": "{target} hiçbir klasörde açık değil, bu yüzden yalnızca branch ilerler.",
+    "leftOut": {
+      "one": "Commit edilmemiş {n} dosya burada kalır ve dahil edilmez.",
+      "other": "Commit edilmemiş {n} dosya burada kalır ve dahil edilmez."
+    },
+    "staysLocal": "Hiçbir şey push edilmez.",
+    "how": "Nasıl merge edilsin",
+    "keep": "Commit'leri koru",
+    "keepHelp": "{target} her commit'i olduğu gibi alır.",
+    "one": "Tek commit yap",
+    "oneHelp": "Tüm değişiklikler {target} branch'inde bir mesajla stage'lenir. Kontrol edip commit etmek sana kalır.",
+    "oneHelpHere": "Tüm değişiklikler burada bir mesajla stage'lenir. Kontrol edip commit etmek sana kalır.",
+    "squashConflicts": "Tek commit için merge çakışmasız olmalı.",
+    "squashNeedsFolder": "Tek commit için {target} branch'inin bu uygulamadaki bir klasörde açık olması gerekir.",
+    "updateFirst": "Önce bu branch'i {target} ile güncelle",
+    "prepareOne": "Tek commit olarak stage'le",
+    "openFolder": "O klasörü aç",
+    "intoUpToDate": "{target}, {source} içindeki her şeyi zaten içeriyor.",
+    "waiting": "Merge bitmedi. Kalanları çözmek için bu klasörü aç."
+  },
+  "operation": {
+    "title": {
+      "merge": "Merge ediliyor: {source} → {target}",
+      "rebase": "Rebase ediliyor: {source} → {target}",
+      "rebaseStep": "Rebase ediliyor: {source} → {target}, adım {step} / {steps}",
+      "cherryPick": "Commit kopyalanıyor: {source}",
+      "revert": "Commit revert ediliyor: {source}",
+      "patch": "Patch'ler uygulanıyor",
+      "patchStep": "Patch'ler uygulanıyor, adım {step} / {steps}",
+      "bisect": "Soruna yol açan commit aranıyor",
+      "conflicts": "Çakışan dosyalar",
+      "other": "Bir Git işlemi bitmedi"
+    },
+    "kind": {
+      "bothModified": "İki tarafta da değişti",
+      "bothBinary": "İki tarafta da değişti, metin dosyası değil",
+      "bothAdded": "İki tarafta da eklendi",
+      "deletedHere": "{this} tarafında silindi, {other} tarafında değişti",
+      "deletedThere": "{this} tarafında değişti, {other} tarafında silindi",
+      "other": "Çakışıyor"
+    },
+    "left": {
+      "one": "Çözülecek {n} dosya",
+      "other": "Çözülecek {n} dosya"
+    },
+    "readyHelp": "Tüm dosyalar çözüldü. Sonucu incele, sonra bitir.",
+    "help": "Editörünü kullan, bir sürüm seç ya da çakışmaları ajanına ver.",
+    "noneLeft": "Çakışma yok. Sonucu incele, sonra bitir.",
+    "reading": "Git'in ne yaptığı okunuyor…",
+    "readFailed": "Bitmemiş işlem okunamadı.",
+    "tryAgain": "Yeniden dene",
+    "markers": "Hâlâ çakışma işaretleri var",
+    "noMarkers": "Çakışma işareti kalmadı",
+    "choose": "Seçim gerekiyor",
+    "resolved": "Çözüldü",
+    "useSide": "{side} tarafındaki sürümü kullan",
+    "deleteLike": "Dosyayı sil, {side} tarafındaki gibi",
+    "keepFile": "Dosyayı şimdiki hâliyle tut",
+    "keepDeleted": "Dosya silinmiş kalsın",
+    "markResolved": "Çözüldü işaretle",
+    "openInEditor": "Editörde aç",
+    "chooseVersion": "Sürüm seç…",
+    "actionsFor": "{name} için seçenekler",
+    "actions": "Diğer seçenekler",
+    "files": "Çakışan dosyalar",
+    "replaces": "Seçtiğin sürüm dosyanın yerine geçer. Dosyayı biri düzenlediyse o kopya Geri Dönüşüm Kutusu'na gider.",
+    "copyPrompt": "Prompt'u kopyala",
+    "copyPromptFor": "{tool} için prompt'u kopyala",
+    "promptCopied": "Prompt kopyalandı. {tool} sohbetine yapıştır.",
+    "promptCopiedAgent": "Prompt kopyalandı. Ajanının sohbetine yapıştır.",
+    "copyFailed": "Prompt kopyalanamadı. Yeniden dene.",
+    "finish": {
+      "merge": "Merge'i bitir",
+      "rebase": "Rebase'e devam et",
+      "cherryPick": "Commit'i bitir",
+      "revert": "Revert'i bitir",
+      "patch": "Patch'lere devam et"
+    },
+    "skip": "Bu commit'i atla",
+    "abort": {
+      "merge": "Merge'i abort et…",
+      "rebase": "Rebase'i abort et…",
+      "cherryPick": "Kopyalamayı abort et…",
+      "revert": "Revert'i abort et…",
+      "patch": "Patch'leri abort et…",
+      "bisect": "Aramayı sonlandır…"
+    },
+    "abortHeading": {
+      "merge": "Merge abort edilsin mi?",
+      "rebase": "Rebase abort edilsin mi?",
+      "cherryPick": "Commit'i kopyalama abort edilsin mi?",
+      "revert": "Revert abort edilsin mi?",
+      "patch": "Patch'leri uygulama abort edilsin mi?",
+      "bisect": "Arama sonlandırılsın mı?"
+    },
+    "abortBody": "{branch}, bu işlem başlamadan önceki yerine döner. Çakışan dosyalarda senin ya da ajanının çözdükleri kaybolur ve uygulama bunu geri alamaz.",
+    "abortBodyHere": "Bu klasör, bu işlem başlamadan önceki hâline döner. Çakışan dosyalarda senin ya da ajanının çözdükleri kaybolur ve uygulama bunu geri alamaz.",
+    "abortBisect": "Git şuraya döner: {branch}. İyi ve kötü commit işaretleri kaldırılır.",
+    "abortStart": "başladığı yer",
+    "abortNow": "Abort et",
+    "endNow": "Aramayı sonlandır",
+    "keepGoing": "Olduğu gibi bırak",
+    "finished": {
+      "merge": "Merge bitti.",
+      "rebase": "Rebase bitti.",
+      "cherryPick": "Commit kopyalandı.",
+      "revert": "Revert bitti.",
+      "patch": "Patch'ler uygulandı.",
+      "other": "Bitti."
+    },
+    "aborted": "Abort edildi. Branch eski yerine döndü.",
+    "searchEnded": "Arama sonlandırıldı.",
+    "changed": "Bu klasör sen baktığından beri değişti. Yenile ve yeniden dene."
   }
 }

@@ -75,6 +75,10 @@
       "title": "Tak ada yang berubah tanpa klik kamu",
       "body": "Tidak ada penulisan, push, penghapusan, atau permintaan AI yang terjadi dengan sendirinya."
     },
+    "everyday": {
+      "title": "Git sehari-hari juga ada di sini",
+      "body": "Branch, merge dengan konflik ditampilkan lebih dulu, sisihkan, buang, revert, dan riwayat, dengan pembatalan di mana pun Git mengizinkannya."
+    },
     "ai": {
       "title": "Pakai AI pilihan kamu",
       "body": "Claude Code, Codex, OpenCode, atau API key DeepSeek atau OpenAI yang disimpan di Windows Credential Manager."

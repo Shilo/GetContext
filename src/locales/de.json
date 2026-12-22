@@ -11,18 +11,19 @@
     "addFolderFailed": "Ordner konnte nicht hinzugefügt werden. {error}",
     "removeFolderFailed": "Ordner konnte nicht aus dem Client entfernt werden. {error}",
     "reviewMarksFailed": "Review-Markierungen konnten nicht aktualisiert werden. Aktualisiere die Änderungen, um es erneut zu versuchen.",
-    "checkoutRemoved": "Dieser Checkout wurde entfernt. Wähle einen anderen Checkout.",
+    "checkoutRemoved": "Dieser Ordner wurde entfernt. Wähle einen anderen Ordner.",
+    "checkoutGone": "{folder} ist nicht mehr in deiner Liste, daher ist jetzt ein anderer Ordner geöffnet.",
     "titleBarFailed": "Titelleiste konnte nicht geändert werden.",
     "visibilityFailed": "Sichtbarkeit des Repositorys konnte nicht aktualisiert werden. {error}",
-    "pathCopied": "Checkout-Pfad kopiert.",
+    "pathCopied": "Ordnerpfad kopiert.",
     "elsewhere": "{destination} — {message}",
     "pushed": "Commits gepusht.",
-    "fetched": "Upstream gefetcht.",
-    "updated": "Checkout aktualisiert.",
+    "fetched": "Neueste Branches gefetcht.",
+    "updated": "Neueste Commits gepullt.",
     "cleanupTitle": "Speicher in allen Projekten freigeben",
     "cleanup": "Aufräumen",
     "settings": "Einstellungen",
-    "switchCheckoutTitle": "Checkout wechseln · {path}",
+    "switchCheckoutTitle": "Ordner wechseln · {path}",
     "inQualifier": "(in {qualifier})",
     "noBranch": "Kein Branch",
     "push": "Push {n}",
@@ -58,7 +59,7 @@
       "failedTitle": "Arbeitsbereich konnte nicht geöffnet werden",
       "findingTitle": "Repositorys werden gesucht",
       "findingText": "Repositorys erscheinen, sobald sie gefunden werden.",
-      "noneTitle": "Keine Git-Checkouts gefunden",
+      "noneTitle": "Keine Git-Repositorys gefunden",
       "startTitle": "Finde deine Repositorys",
       "noneText": "Wähle einen anderen Ordner oder prüfe deine Scan-Ordner in den Einstellungen.",
       "openingPicker": "Auswahl wird geöffnet…",
@@ -66,7 +67,11 @@
       "addFolderHelp": "Lokale Projekte und verknüpfte Worktrees in einem übergeordneten Ordner finden.",
       "clone": "Repository klonen",
       "cloneHelp": "Ein Projekt von einer Git-URL herunterladen."
-    }
+    },
+    "aiStopped": "Das KI-Review wurde abgebrochen, weil die Änderungen aktualisiert wurden.",
+    "staleChanges": "Die neuesten Änderungen konnten nicht gelesen werden, die Ansicht ist daher vielleicht veraltet. {error}",
+    "undo": "Rückgängig",
+    "writeBusy": "In diesem Ordner läuft noch eine andere Aktion. Versuch es erneut, wenn sie fertig ist."
   },
   "settings": {
     "storage": "Speicher",
@@ -96,28 +101,52 @@
     "label": "Befehle",
     "title": "Befehle (Ctrl+K)",
     "search": "Befehle suchen",
-    "none": "Keine Befehle verfügbar.",
-    "switchCheckout": "Checkout wechseln",
-    "previousCheckout": "Vorheriger Checkout",
+    "switchCheckout": "Ordner wechseln…",
+    "previousCheckout": "Vorheriger Ordner",
     "nextReview": "Nächster Ordner zum Prüfen",
-    "addFolder": "Ordner hinzufügen",
-    "cloneRepository": "Repository klonen",
+    "addFolder": "Ordner hinzufügen…",
+    "cloneRepository": "Repository klonen…",
     "hideRepository": "Aktuelles Repository ausblenden",
     "refreshChanges": "Änderungen aktualisieren",
-    "compare": "Mit Branch vergleichen",
+    "compare": "Branches vergleichen…",
     "fetch": "Fetch",
-    "openIn": "Öffnen in",
+    "openIn": "Öffnen in…",
     "hideSidebar": "Seitenleiste ausblenden",
     "showSidebar": "Seitenleiste einblenden",
     "settings": "Einstellungen",
-    "freeUpSpace": "Speicher freigeben"
+    "freeUpSpace": "Speicher freigeben",
+    "nextFile": "Nächste Datei",
+    "previousFile": "Vorherige Datei",
+    "nextUnread": "Nächste ungelesene Datei",
+    "markReviewed": "Als geprüft markieren und zur nächsten Datei",
+    "aiReview": "Änderungen von {who} prüfen lassen",
+    "aiWalk": "{who} nach einer Lesereihenfolge fragen",
+    "commitAll": "Alle Dateien committen",
+    "push": "Push",
+    "viewPullRequest": "Pull Request auf GitHub ansehen",
+    "noMatch": "Keine passenden Befehle.",
+    "shortcuts": "Tastenkürzel",
+    "closeShortcuts": "Tastenkürzel schließen",
+    "pull": "Pull",
+    "showReview": "Review anzeigen",
+    "showHistory": "Verlauf anzeigen",
+    "showFiles": "Repository-Dateien durchsuchen",
+    "viewBranchOn": "Diesen Branch auf {site} ansehen",
+    "viewRepositoryOn": "Repository auf {site} ansehen",
+    "switchBranch": "Branch wechseln oder erstellen…",
+    "createBranch": "Branch erstellen…",
+    "renameBranch": "Branch umbenennen…",
+    "discard": "Änderungen verwerfen…",
+    "setAside": "Änderungen beiseitelegen…",
+    "setAsideList": "Beiseitegelegte Änderungen…",
+    "fileMenu": "Aktionen für {name}…"
   },
   "handoff": {
-    "copyPath": "Checkout-Pfad kopieren",
-    "copyPathFor": "Checkout-Pfad für {tool} kopieren",
+    "copyPath": "Ordnerpfad kopieren",
+    "copyPathFor": "Ordnerpfad für {tool} kopieren",
     "explorer": "Datei-Explorer",
     "terminal": "Terminal",
-    "pathLabel": "Checkout-Pfad"
+    "pathLabel": "Ordnerpfad"
   },
   "work": {
     "title": "Letzte Arbeit",
@@ -220,28 +249,33 @@
     "more": {
       "one": "+{n} weitere",
       "other": "+{n} weitere"
-    }
+    },
+    "unpushedCount": {
+      "one": "{n} zu pushen",
+      "other": "{n} zu pushen"
+    },
+    "toPush": "Zu pushen"
   },
   "checkouts": {
     "detached": "Detached · {head}",
     "noCommits": "Keine Commits"
   },
   "picker": {
-    "title": "Checkout wechseln",
-    "back": "Zurück zu den Checkouts",
+    "title": "Ordner wechseln",
+    "back": "Zurück zu den Ordnern",
     "browse": "Repositorys durchsuchen",
     "commands": "Befehle",
-    "search": "Alle Checkouts durchsuchen",
+    "search": "Alle Ordner durchsuchen",
     "searchHint": "Einen Ordner öffnen, ohne seinen Git-Branch zu wechseln",
     "repositories": "Repositorys",
-    "matching": "Passende Checkouts",
-    "checkouts": "Checkouts",
+    "matching": "Passende Ordner",
+    "checkouts": "Ordner",
     "unavailable": "Nicht verfügbar",
     "noRepositories": "Keine Repositorys zum Durchsuchen.",
     "filesChanged": "Dateien gerade geändert",
-    "mainCheckout": "Haupt-Checkout",
+    "mainCheckout": "Hauptordner",
     "help": "Öffne einen Ordner, um ihn zu prüfen. Sein Git-Branch bleibt unverändert.",
-    "noMatches": "Keine passenden Checkouts."
+    "noMatches": "Keine passenden Ordner."
   },
   "clone": {
     "title": "Repository klonen",
@@ -255,10 +289,10 @@
     "cancel": "Abbrechen",
     "submit": "Klonen",
     "cloning": "Repository wird geklont…",
-    "finishing": "Checkout wird vorbereitet…",
+    "finishing": "Ordner wird vorbereitet…",
     "cloned": "Repository geklont",
-    "unlisted": "Der Klon liegt auf der Festplatte. Öffne diesen Checkout in der App mit „Ordner hinzufügen“.",
-    "downloadedAt": "Heruntergeladener Checkout gespeichert unter {path}\\checkout. Öffne ihn dort mit „Ordner hinzufügen“.",
+    "unlisted": "Der Klon liegt auf der Festplatte. Öffne ihn in der App mit „Ordner hinzufügen“.",
+    "downloadedAt": "Der Download liegt in {path}\\checkout. Öffne ihn von dort mit „Ordner hinzufügen“.",
     "incompleteAt": "Unter {path} kann ein unvollständiger Klon zurückbleiben. Prüfe ihn im Datei-Explorer, bevor du ihn entfernst.",
     "interrupted": "Das Klonen wurde unterbrochen. Prüfe den Zielordner, bevor du es erneut versuchst.",
     "pickerFailed": "Ordnerauswahl konnte nicht geöffnet werden. Gib den Pfad des übergeordneten Ordners hier ein.",
@@ -289,8 +323,8 @@
     "stateFailed": "Fensterzustand konnte nicht geändert werden."
   },
   "compare": {
-    "back": "Änderungen",
-    "title": "Branch-Vergleich",
+    "back": "Review",
+    "title": "Vergleichen mit",
     "finding": "Branches werden gesucht…",
     "base": "Vergleichsbasis",
     "chooseBase": "Basis-Branch wählen",
@@ -325,8 +359,8 @@
     },
     "refreshChanges": "Änderungen aktualisieren",
     "unavailable": {
-      "title": "Checkout nicht verfügbar",
-      "text": "Verbinde den Ordner neu oder wähle einen anderen Checkout."
+      "title": "Ordner nicht verfügbar",
+      "text": "Verbinde den Ordner neu oder wähle einen anderen Ordner."
     },
     "responseIncomplete": "Die Review-Antwort ist unvollständig.",
     "metadataIncomplete": "Die Review-Metadaten sind unvollständig.",
@@ -389,8 +423,8 @@
       "stopped": "Abgebrochen. Nichts wurde geändert.",
       "unfinished": "{tool} konnte das Review nicht abschließen.",
       "omitted": {
-        "one": "{n} Patch wegen der Größe ausgelassen. {reviewer} konnte diese Dateien im Checkout lesen.",
-        "other": "{n} Patches wegen der Größe ausgelassen. {reviewer} konnte diese Dateien im Checkout lesen."
+        "one": "{n} Patch wegen der Größe ausgelassen. {reviewer} konnte diese Dateien im Ordner lesen.",
+        "other": "{n} Patches wegen der Größe ausgelassen. {reviewer} konnte diese Dateien im Ordner lesen."
       },
       "failed": "{tool} konnte nicht antworten. {error}"
     },
@@ -481,7 +515,6 @@
       "unfold": "Datei aufklappen",
       "changedShort": "Geändert",
       "copyPrompt": "Als Prompt kopieren",
-      "copyPromptFor": "{name} als Prompt kopieren",
       "onlyNewTitle": "Bereits gelesene Zeilen ausblenden",
       "showWhole": "Ganze Änderung anzeigen",
       "showOnlyNew": "Nur Neues anzeigen",
@@ -494,7 +527,12 @@
       "mark": "Als geprüft markieren",
       "onlyNewNote": "Nur was sich geändert hat, seit du diese Datei geprüft hast.",
       "conflict": "Diese Datei hat einen Merge-Konflikt.",
-      "conflictHelp": "Löse ihn in deinem Editor oder Agent-Tool.",
+      "conflictHelp": "Wähle oben auf dieser Seite eine Version oder bearbeite die Datei.",
+      "turned": {
+        "one": "Zeile {line} enthält versteckte Zeichen, die die Leserichtung ändern. Der Code tut vielleicht nicht das, was er zu sagen scheint.",
+        "other": "{n} Zeilen, die erste ist Zeile {line}, enthalten versteckte Zeichen, die die Leserichtung ändern. Der Code tut vielleicht nicht das, was er zu sagen scheint."
+      },
+      "turnedName": "Der Name dieser Datei enthält versteckte Zeichen, die die Leserichtung ändern. Ihr echter Name weicht von dem ab, was du siehst.",
       "diffFailed": "Diff konnte nicht geöffnet werden.",
       "retry": "Wiederholen",
       "reading": "Diff wird gelesen…",
@@ -502,12 +540,29 @@
       "lfs": "Git-LFS-Datei.",
       "binary": "Binärdatei geändert.",
       "large": "Dieser Diff überschreitet das Vorschaulimit. Öffne den Ordner in einem Editor, um die ganze Datei zu sehen.",
+      "long": {
+        "one": "{n} Zeile geändert. Alle anzuzeigen dauert ein paar Sekunden.",
+        "other": "{n} Zeilen geändert. Alle anzuzeigen dauert ein paar Sekunden."
+      },
+      "showLong": "Diff anzeigen",
       "lineEndings": "Nur Zeilenenden geändert.",
       "noText": "Keine Textänderungen zum Anzeigen.",
       "cantCompare": "Diese Datei lässt sich nicht zeilenweise vergleichen.",
       "reviewedUnreadable": "Die geprüfte Version konnte nicht gelesen werden.",
       "contextCopied": "Review-Kontext kopiert.",
-      "clipboardFailed": "Kein Zugriff auf die Zwischenablage."
+      "clipboardFailed": "Kein Zugriff auf die Zwischenablage.",
+      "actions": "Dateiaktionen",
+      "actionsFor": "Aktionen für {name}"
+    },
+    "nested": {
+      "text": {
+        "one": "{n} verschachteltes Repository gehört nicht zu diesem: {names}",
+        "other": "{n} verschachtelte Repositorys gehören nicht zu diesem: {names}"
+      },
+      "more": {
+        "one": "und {n} weiteres",
+        "other": "und {n} weitere"
+      }
     }
   },
   "history": {
@@ -548,8 +603,66 @@
     "patchFailed": "Patch konnte nicht geladen werden.",
     "filesFailed": "Geänderte Dateien konnten nicht geladen werden.",
     "failed": "Commit-Verlauf konnte nicht geladen werden.",
-    "viewed": "Angesehen",
-    "viewedFailed": "Angesehen-Status konnte nicht gespeichert werden."
+    "actions": "Commit-Aktionen",
+    "copyId": "Commit-ID kopieren",
+    "idCopied": "Commit-ID kopiert.",
+    "idCopyFailed": "Kein Zugriff auf die Zwischenablage.",
+    "showMore": "Ganze Nachricht anzeigen",
+    "showLess": "Weniger anzeigen",
+    "search": "Commits durchsuchen",
+    "searchHint": "Nachrichten, Autoren und Commit-IDs durchsuchen (Ctrl+F)",
+    "searching": "Suche läuft…",
+    "searchFailed": "Commits konnten nicht durchsucht werden.",
+    "matches": {
+      "one": "{n} Commit gefunden",
+      "other": "{n} Commits gefunden"
+    },
+    "matchesSoFar": {
+      "one": "Bisher {n} Commit gefunden",
+      "other": "Bisher {n} Commits gefunden"
+    },
+    "noMatches": "Keine passenden Commits.",
+    "searched": {
+      "one": "Neuester Commit durchsucht.",
+      "other": "Die neuesten {n} Commits durchsucht."
+    },
+    "keepSearching": "Weitersuchen",
+    "moreMatches": "Mehr anzeigen",
+    "file": {
+      "entry": "Dateiverlauf",
+      "chip": "Verlauf von {name}",
+      "clear": "Alle Commits anzeigen",
+      "none": "Noch kein Commit enthält diese Datei."
+    },
+    "copyMessage": "Nachricht kopieren",
+    "messageCopied": "Commit-Nachricht kopiert.",
+    "messageCopyFailed": "Nachricht konnte nicht kopiert werden.",
+    "viewOn": "Auf {site} ansehen",
+    "createBranch": "Branch ab hier erstellen…",
+    "undoLast": "Letzten Commit rückgängig machen",
+    "revert": "Diesen Commit zurücknehmen",
+    "why": {
+      "busy": "Eine andere Aktion läuft",
+      "noBranch": "Auf keinem Branch",
+      "operation": "Git ist mitten in einem Vorgang",
+      "merge": "Ist ein Merge",
+      "first": "Ist der erste Commit",
+      "pushed": "Schon gepusht",
+      "notThere": "Noch nicht gepusht"
+    },
+    "undone": "„{subject}“ rückgängig gemacht. Die Änderungen sind wieder nicht committet, und die Nachricht steht im Commit-Formular.",
+    "undoneOwnText": "„{subject}“ rückgängig gemacht. Die Änderungen sind wieder nicht committet. Das Commit-Formular behält den Text, den du dort geschrieben hast.",
+    "reverted": "„{subject}“ mit einem neuen Commit zurückgenommen.",
+    "revertUndone": "Der Commit zum Zurücknehmen ist weg. Seine Änderungen sind jetzt nicht committet.",
+    "revertConflicts": "Das Zurücknehmen von „{subject}“ ist bei Konflikten stehen geblieben. Löse sie und schließe das Zurücknehmen dann ab.",
+    "revertHeading": "„{subject}“ zurücknehmen?",
+    "revertWillConflict": "Spätere Commits haben dieselben Zeilen in diesen Dateien geändert. Wenn du fortfährst, musst du die Konflikte lösen, bevor das Zurücknehmen abgeschlossen ist.",
+    "revertAnyway": "Zurücknehmen und Konflikte lösen",
+    "close": "Schließen",
+    "moreFiles": {
+      "one": "und {n} weitere Datei",
+      "other": "und {n} weitere Dateien"
+    }
   },
   "files": {
     "tab": "Repo durchsuchen",
@@ -600,7 +713,9 @@
     "binary": "Binärdatei · {size}",
     "empty": "Leere Datei.",
     "failed": "Datei konnte nicht geladen werden.",
-    "select": "Wähle eine Datei für die Vorschau."
+    "select": "Wähle eine Datei für die Vorschau.",
+    "onDisk": "Dateien auf der Festplatte",
+    "noFilesOnDisk": "Dieser Ordner hat noch keine Dateien."
   },
   "notes": {
     "send": {
@@ -680,7 +795,12 @@
     "promptTitle": "Prompt zum Kopieren für {tool}",
     "promptTitleAgent": "Prompt zum Kopieren für deinen Agenten",
     "promptText": "Füge ihn in die richtige Unterhaltung ein. Die App sendet ihn nicht für dich.",
-    "close": "Schließen"
+    "close": "Schließen",
+    "edit": "Diese Notiz ändern",
+    "editLabel": "{text}. Diese Notiz ändern",
+    "lineChanged": "Diese Zeile hat sich seit der Notiz geändert.",
+    "save": "Notiz speichern",
+    "restore": "Notizen wiederherstellen"
   },
   "diff": {
     "state": {
@@ -712,26 +832,33 @@
   },
   "next": {
     "enablePullRequests": "Um Pull Requests von hier zu öffnen, installiere GitHub CLI und führe einmal „gh auth login“ aus.",
-    "finishOperation": "Schließe zuerst den Vorgang ({operation}) in deinem Agenten oder einem Terminal ab",
     "resolveConflicts": "Löse zuerst die Konflikte",
     "noBranchCommit": "Dieser Ordner ist auf keinem Branch, daher kann hier nicht committet werden",
     "noBranch": "Dieser Ordner ist auf keinem Branch.",
     "publishCanceled": "Veröffentlichen wurde abgebrochen.",
-    "writerChanged": "Checkout oder Schreiber hat sich geändert. Prüfe deine Dateien vor dem Commit.",
+    "writerChanged": "Ordner oder Schreiber hat sich geändert. Prüfe deine Dateien vor dem Commit.",
     "writingMessage": "Nachricht wird geschrieben…",
     "committing": "Wird committet…",
     "pushing": "Wird gepusht…",
     "writingPullRequest": "Titel und Beschreibung werden geschrieben…",
     "openingPullRequest": "Pull Request wird geöffnet…",
+    "readingPullRequest": "Pull Request wird gelesen…",
+    "inBrowser": "Gepusht. Schließe den Pull Request auf der GitHub-Seite in deinem Browser ab, denn gh kann aus dem Fork einer Organisation keinen öffnen.",
+    "inBrowserCopy": "Gepusht. Schließe den Pull Request auf der GitHub-Seite in deinem Browser ab, denn gh kann aus dem Fork einer Organisation keinen öffnen. Die Beschreibung war zu lang zum Mitschicken, also kopiere sie von hier.",
     "saving": "Wird gespeichert…",
     "stoppedCommit": "Abgebrochen. Nichts wurde committet.",
     "failedCommit": "{error} Nichts wurde committet.",
-    "pushed": {
-      "one": "{n} Commit gepusht.",
-      "other": "{n} Commits gepusht."
-    },
     "stoppedPublish": "Abgebrochen. Nichts wurde veröffentlicht.",
     "branchChangedCheck": "Der Branch hat sich geändert, während der Text geschrieben wurde. Prüfe ihn, bevor du den Pull Request öffnest.",
+    "check": {
+      "secondLine": "Prüfe, wo der Titel endet, und öffne dann den Pull Request.",
+      "longSubject": "{tool} hat einen Titel mit mehr als 72 Zeichen geschrieben. Prüfe ihn und öffne dann den Pull Request.",
+      "longBody": "{tool} hat eine lange Beschreibung geschrieben. Prüfe sie und öffne dann den Pull Request.",
+      "extraText": "Einige Zeilen sehen nicht nach einem Teil der Beschreibung aus. Prüfe sie und öffne dann den Pull Request."
+    },
+    "fillTemplate": "Dieses Repository hat eine Pull-Request-Vorlage. Füll sie aus und öffne dann den Pull Request.",
+    "changedOnGitHub": "Der Text hat sich auf GitHub geändert, seit die App ihn zuletzt gelesen hat. Das ist der aktuelle Text.",
+    "changedWhileEditing": "Der Text hat sich auf GitHub geändert, während du ihn bearbeitet hast. Speichere erneut, um ihn zu ersetzen, oder brich ab, um ihn zu behalten.",
     "failedPublish": "{error} Nichts wurde veröffentlicht.",
     "stoppedUnchanged": "Abgebrochen. Titel und Beschreibung sind unverändert.",
     "draftFailed": "{tool} konnte keinen Entwurf schreiben. Du kannst es erneut versuchen.",
@@ -739,7 +866,7 @@
     "targetChanged": "Branch oder Basis hat sich vor dem Veröffentlichen geändert. Nichts wurde veröffentlicht.",
     "stop": "Stopp",
     "filesChanged": "Dateien gerade geändert",
-    "skipWaitHint": "Commit-Optionen bis zum nächsten Speichern oder Checkout-Wechsel anzeigen",
+    "skipWaitHint": "Commit-Optionen anzeigen, bis wieder gespeichert wird oder du einen anderen Ordner öffnest",
     "skipWait": "Nicht warten",
     "chooseVersions": "Wähle vor dem Commit zwischen gestagter und Arbeitsversion.",
     "commitToolWrites": "{tool} schreibt die Nachricht. Du kannst sie danach bearbeiten oder rückgängig machen.",
@@ -765,6 +892,7 @@
     "toolWritesPullRequest": "{tool} schreibt Titel und Beschreibung.",
     "youWritePullRequest": "Du schreibst Titel und Beschreibung.",
     "openPullRequest": "Pull Request öffnen",
+    "openAsDraft": "Als Entwurf öffnen",
     "otherWays": "Andere Möglichkeiten",
     "pushHint": "Pusht diesen Branch zu seinem Remote",
     "pushCommits": {
@@ -775,6 +903,13 @@
     "prStatus": "PR #{number} · {checks}",
     "prStatusDraft": "PR #{number} (Entwurf) · {checks}",
     "openOnGitHub": "Auf GitHub öffnen",
+    "tryAgain": "Erneut versuchen",
+    "checks": {
+      "passing": "Checks erfolgreich",
+      "failing": "Checks fehlgeschlagen",
+      "pending": "Checks laufen",
+      "none": "Keine Checks"
+    },
     "pullRequest": "Pull Request",
     "prOpened": "PR #{number} „{title}“ geöffnet.",
     "prUpdated": "PR #{number} „{title}“ aktualisiert.",
@@ -792,21 +927,48 @@
     "mainButtonPushes": "Der Hauptbutton pusht den Branch und öffnet mit gh einen Pull Request auf {base}.",
     "mainButtonOpens": "Der Hauptbutton öffnet mit gh einen Pull Request auf {base}.",
     "writesIt": "{tool} schreibt sie",
-    "notice": "Die App gibt {tool} den ausgewählten Patch für einen Commit oder die Commit-Betreffs des Branches für einen Pull Request. Das geht an {recipient}. Bezahlt wird über {billing}.",
-    "noticeModel": "Die App gibt {tool} den ausgewählten Patch für einen Commit oder die Commit-Betreffs des Branches für einen Pull Request. Das geht an {recipient} ({model}). Bezahlt wird über {billing}.",
+    "notice": "Die App gibt {tool} für einen Commit den ausgewählten Patch und die Betreffs der letzten Commits, für einen Pull Request die Commit-Nachrichten des Branches und die Namen der geänderten Dateien. Dateien, die meist Secrets enthalten, etwa .env, werden ohne ihren Inhalt genannt. Das geht an {recipient}. Bezahlt wird über {billing}.",
+    "noticeModel": "Die App gibt {tool} für einen Commit den ausgewählten Patch und die Betreffs der letzten Commits, für einen Pull Request die Commit-Nachrichten des Branches und die Namen der geänderten Dateien. Dateien, die meist Secrets enthalten, etwa .env, werden ohne ihren Inhalt genannt. Das geht an {recipient} ({model}). Bezahlt wird über {billing}.",
     "noticeSettings": "Wähle einen anderen Schreiber oder schalte das aus, unter Einstellungen › KI.",
     "cancel": "Abbrechen",
     "continue": "Weiter",
-    "publishHeading": "{branch} veröffentlichen und Upstream setzen?",
-    "publishBody": "Die App pusht diesen Branch und speichert seinen Upstream in der lokalen Git-Konfiguration dieses Repositorys. Künftige Pushes und Pulls verwenden diesen Upstream.",
-    "publish": "Veröffentlichen und Upstream setzen",
+    "publishHeading": "{branch} veröffentlichen?",
+    "publishBody": "Das pusht den Branch zum Remote und verknüpft die beiden in den Git-Einstellungen dieses Repositorys, damit spätere Pushes und Pulls dorthin gehen.",
+    "publish": "Branch veröffentlichen",
     "formHeading": "Pull Request auf {base} öffnen",
+    "formHeadingDraft": "Pull Request als Entwurf auf {base} öffnen",
     "editHeading": "Pull Request bearbeiten",
     "formHint": "Die App pusht {branch} und öffnet den Pull Request mit gh.",
     "titleLabel": "Titel",
     "descriptionLabel": "Beschreibung",
     "generatePullRequest": "Titel und Beschreibung generieren",
-    "save": "Speichern"
+    "save": "Speichern",
+    "finish": {
+      "merge": "Schließe zuerst den Merge in deinem Agenten oder einem Terminal ab",
+      "rebase": "Schließe zuerst den Rebase in deinem Agenten oder einem Terminal ab",
+      "cherryPick": "Schließe zuerst den Cherry-Pick in deinem Agenten oder einem Terminal ab",
+      "revert": "Schließe zuerst das Zurücknehmen in deinem Agenten oder einem Terminal ab",
+      "bisect": "Schließe zuerst den Bisect in deinem Agenten oder einem Terminal ab",
+      "patch": "Schließe zuerst das Anwenden der Patches in deinem Agenten oder einem Terminal ab",
+      "other": "Schließe zuerst den Git-Vorgang in deinem Agenten oder einem Terminal ab"
+    },
+    "noBranchCommits": {
+      "one": "{n} Commit ist auf keinem Branch",
+      "other": "{n} Commits sind auf keinem Branch"
+    },
+    "createBranch": "Branch erstellen…",
+    "showFirst": "Neue Änderungen anzeigen",
+    "showFirstHint": "Seit du diese Seite geöffnet hast, haben sich Dateien geändert. Sieh sie dir vor dem Commit an.",
+    "diverged": "{ahead} zu pushen, {behind} zu pullen",
+    "chooseSync": "Sync-Weg wählen…",
+    "publishBranch": "Branch veröffentlichen",
+    "publishHint": "Pusht {branch} auf einen gleichnamigen Remote-Branch",
+    "publishOnly": "Nur veröffentlichen",
+    "published": "{branch} veröffentlicht.",
+    "busy": "In diesem Ordner läuft schon ein Sync. Versuch es erneut, wenn er fertig ist.",
+    "merged": "PR #{number} gemergt",
+    "cleanUp": "Aufräumen…",
+    "publishRelink": "Dieser Branch ist derzeit mit {upstream} verknüpft. Beim Veröffentlichen wird er stattdessen mit seinem eigenen Remote-Branch verknüpft."
   },
   "commit": {
     "indexNeedsReview": "Commit {oid} lokal erstellt. Prüfe die gestagten Änderungen, bevor du erneut committest.",
@@ -814,6 +976,19 @@
     "reviewIncomplete": "Das Commit-Review ist unvollständig.",
     "stopUnreached": "Der Schreiber konnte zum Stoppen nicht erreicht werden. Seine Antwort wird ignoriert.",
     "generateFailed": "Nachricht konnte nicht generiert werden. Schreib unten eine.",
+    "check": {
+      "secondLine": "{tool} hat nach der Zusammenfassung keine Leerzeile gelassen. Prüfe, wo die Beschreibung beginnt, und committe dann.",
+      "longSubject": "{tool} hat eine Zusammenfassung mit mehr als 72 Zeichen geschrieben. Prüfe sie und committe dann.",
+      "longBody": "{tool} hat eine lange Beschreibung geschrieben. Prüfe sie und committe dann.",
+      "extraText": "Einige Zeilen sehen nicht nach einem Teil der Commit-Nachricht aus. Prüfe sie und committe dann."
+    },
+    "secretsLeftOut": {
+      "one": "{path} ist neu und enthält meist Secrets, daher ist die Datei nicht ausgewählt. Hak sie an, um sie trotzdem zu committen.",
+      "other": "{n} neue Dateien enthalten meist Secrets, etwa {path}, daher sind sie nicht ausgewählt. Hak sie an, um sie trotzdem zu committen."
+    },
+    "copyForAgent": "Für deinen Agenten kopieren",
+    "copiedForAgent": "Kopiert. In den Chat deines Agenten einfügen.",
+    "copyFailed": "Text konnte nicht kopiert werden.",
     "selectionChanged": "Die ausgewählten Dateien haben sich geändert. Prüfe deine bearbeitete Nachricht vor dem Commit.",
     "lastCommit": "Letzter Commit",
     "committed": {
@@ -855,10 +1030,6 @@
     "description": "Beschreibung",
     "prepared": "Vorbereitete Änderungen",
     "changesToCommit": "Zu committende Änderungen",
-    "lastToStaged": "Letzter Commit → gestagt",
-    "newFileContents": "Neuer Dateiinhalt",
-    "stagedToWorking": "Gestagt → Arbeitsdatei",
-    "lastToWorking": "Letzter Commit → Arbeitsdatei",
     "patchFor": "Patch für {path}",
     "prepareAgain": "Erneut vorbereiten",
     "reading": "Ausgewählte Änderungen werden gelesen…",
@@ -870,6 +1041,51 @@
     "commitFiles": {
       "one": "{n} Datei committen",
       "other": "{n} Dateien committen"
+    },
+    "attempt": "Commit-Versuch",
+    "failedElsewhere": "Der Commit ist fehlgeschlagen. Öffne den Ordner, um den Grund zu sehen.",
+    "dismissFailure": "Commit-Fehlermeldung schließen",
+    "openForm": "Commit-Formular öffnen",
+    "runningHook": "Hook {hook} läuft…",
+    "signing": "Commit wird signiert…",
+    "stopWarning": "Einen Hook zu stoppen kann halb geänderte Dateien hinterlassen.",
+    "stopAnyway": "Trotzdem stoppen",
+    "keepWaiting": "Weiter warten",
+    "stopping": "Wird gestoppt…",
+    "hide": "Ausblenden",
+    "leftBeforePush": "du hast vorher einen anderen Ordner geöffnet. Pushe, wenn du so weit bist.",
+    "selectReviewed": "Geprüfte auswählen",
+    "needsFiles": "Wähle mindestens eine Datei aus.",
+    "needsLeavingOut": "Lass die Dateien weg, die nicht committet werden können.",
+    "needsAuthor": "Gib zuerst Namen und E-Mail an.",
+    "needsSummary": "Schreib eine Zusammenfassung, um zu committen.",
+    "shortcut": "Ctrl+Enter",
+    "commitFormatted": "Formatierte Version committen",
+    "problems": "Dateien, die nicht committet werden können",
+    "problemsHeading": {
+      "one": "{n} Datei kann hier nicht committet werden:",
+      "other": "{n} Dateien können hier nicht committet werden:"
+    },
+    "leaveOut": "Diese weglassen",
+    "authorMissing": "Git braucht für deine Commits einen Namen und eine E-Mail-Adresse. Sie werden nur für dieses Repository gespeichert.",
+    "authorName": "Name",
+    "authorEmail": "E-Mail",
+    "saveAuthor": "Für dieses Repository speichern",
+    "unchanged": {
+      "one": "{path} hat keine Änderung, die Git speichern würde, etwa nur andere Zeilenenden.",
+      "other": "{n} Dateien haben keine Änderung, die Git speichern würde, etwa nur andere Zeilenenden."
+    },
+    "binary": "Binärdatei",
+    "tooLarge": "Zu groß für die Anzeige",
+    "notUtf8": "Kein UTF-8-Text",
+    "noPatch": "Diese Datei wird als Ganzes committet. Hier gibt es keinen Text anzuzeigen.",
+    "moreLines": {
+      "one": "{n} weitere Zeile. Das Review zeigt die ganze Datei.",
+      "other": "{n} weitere Zeilen. Das Review zeigt die ganze Datei."
+    },
+    "showAll": {
+      "one": "{n} Datei anzeigen",
+      "other": "Alle {n} Dateien anzeigen"
     }
   },
   "ai": {
@@ -901,10 +1117,10 @@
     "walkAgain": "Noch mal durchgehen",
     "walk": "Mit mir durchgehen",
     "walkHint": "{who} ordnet die Dateien in eine Lesereihenfolge und sagt, was jede tut",
-    "canRead": "{tool} kann diesen Checkout bei Review und Lesereihenfolge lesen.",
+    "canRead": "{tool} kann diesen Ordner bei Review und Lesereihenfolge lesen.",
     "readsThis": "{tool} liest das",
-    "notice": "Die App gibt {tool} eine Liste ungelesener Dateien und die Patches, die passen. Es kann andere Dateien in diesem Checkout lesen, nur lesend, und sendet das Gelesene an {recipient}. Bezahlt wird über {billing}.",
-    "noticeModel": "Die App gibt {tool} eine Liste ungelesener Dateien und die Patches, die passen. Es kann andere Dateien in diesem Checkout lesen, nur lesend, und sendet das Gelesene an {recipient} ({model}). Bezahlt wird über {billing}.",
+    "notice": "Die App gibt {tool} eine Liste ungelesener Dateien und die Patches, die hineinpassen. Es kann andere Dateien in diesem Ordner lesen, ohne sie zu ändern, und sendet das Gelesene an {recipient}. Dateien, die meist Secrets enthalten, etwa .env, lässt es aus. Bezahlt wird über {billing}.",
+    "noticeModel": "Die App gibt {tool} eine Liste ungelesener Dateien und die Patches, die hineinpassen. Es kann andere Dateien in diesem Ordner lesen, ohne sie zu ändern, und sendet das Gelesene an {recipient} ({model}). Dateien, die meist Secrets enthalten, etwa .env, lässt es aus. Bezahlt wird über {billing}.",
     "noticeSettings": "Wähle einen anderen Reviewer oder schalte das aus, unter Einstellungen › KI.",
     "cancel": "Abbrechen",
     "continue": "Weiter",
@@ -927,7 +1143,7 @@
     "openAiModel": "OpenAI-Modell",
     "use": "Verwenden",
     "reviewer": "Reviewer",
-    "scope": "Der Schreiber erhält den ausgewählten Patch oder die Commit-Betreffs. Das Review kann andere Dateien im Checkout lesen, nur lesend. Beides läuft nur auf Anfrage. Schlägt der gewählte Weg fehl, bricht die App ab.",
+    "scope": "Der Schreiber erhält den ausgewählten Patch oder die Commit-Nachrichten des Branches und die Namen der geänderten Dateien. Das Review kann andere Dateien im Ordner lesen, ohne sie zu ändern. Dateien, die meist Secrets enthalten, etwa .env, werden ausgelassen. Beides läuft nur auf Anfrage. Schlägt der gewählte Weg fehl, bricht die App ab.",
     "apiKeys": "API-Schlüssel",
     "keysKept": "Gespeichert im Windows Credential Manager, nie in den Dateien der App. Abos nutzen die Anmeldung des Tools selbst.",
     "keySaved": "Gespeichert.",
@@ -949,7 +1165,7 @@
     "stopScan": "Scan stoppen",
     "scanAgain": "Erneut scannen",
     "addFolder": "Ordner hinzufügen",
-    "checkoutChanged": "Der geöffnete Checkout hat sich geändert. Scanne erneut, bevor du etwas auswählst.",
+    "checkoutChanged": "Der geöffnete Ordner hat sich geändert. Scanne erneut, bevor du etwas auswählst.",
     "skippedChecks": {
       "one": "{n} Prüfung übersprungen",
       "other": "{n} Prüfungen übersprungen"
@@ -1135,7 +1351,7 @@
       "worktree": {
         "title": "Worktrees entfernen",
         "note": "Branches bleiben erhalten",
-        "consequence": "Diese Arbeitsordner und ihre Git-Registrierungen werden endgültig entfernt. Die Branches bleiben. Schließe alle Sitzungen, die diese Ordner nutzen. Eine Unterbrechung kann einen teilweise entfernten Checkout hinterlassen."
+        "consequence": "Diese Arbeitsordner und ihre Git-Registrierungen werden endgültig entfernt. Die Branches bleiben. Schließe alle Sitzungen, die diese Ordner nutzen. Eine Unterbrechung kann einen teilweise entfernten Ordner hinterlassen."
       },
       "branch": {
         "title": "Lokale Branches löschen",
@@ -1185,7 +1401,7 @@
       "unknownBranch": "Herkunft unbekannt. Git speichert nicht, welche App diesen Branch erstellt hat.",
       "unknownFolder": "Herkunft unbekannt. Git speichert nicht, welche App diesen Ordner erstellt hat.",
       "copyPath": "Pfad kopieren",
-      "reviewCheckout": "Checkout prüfen",
+      "reviewCheckout": "Ordner prüfen",
       "showMore": {
         "one": "{n} weiteren anzeigen",
         "other": "{n} weitere anzeigen"
@@ -1224,7 +1440,7 @@
       },
       "errors": {
         "outcome": "Ergebnis konnte nicht bestätigt werden. Prüfe das Projekt und scanne erneut.",
-        "checkoutChanged": "Der aktive Checkout hat sich geändert. Scanne erneut.",
+        "checkoutChanged": "Der aktive Ordner hat sich geändert. Scanne erneut.",
         "stop": "Der Vorgang konnte nicht gestoppt werden. Warte, bis die aktuelle Aktion fertig ist."
       },
       "overview": "{title} ({n})",
@@ -1253,7 +1469,7 @@
       "mergedInto": "Gemergt in {base}",
       "outcomeUnknown": "Ergebnis unbekannt",
       "skipped": "Übersprungen",
-      "checkoutChanged": "Der geöffnete Checkout hat sich geändert. Brich ab und scanne erneut.",
+      "checkoutChanged": "Der geöffnete Ordner hat sich geändert. Brich ab und scanne erneut.",
       "stopAfterCurrent": "Nach aktuellem Eintrag stoppen",
       "editSelection": "Auswahl bearbeiten",
       "cancel": "Abbrechen",
@@ -1262,5 +1478,483 @@
       "restoring": "Wird wiederhergestellt…",
       "recreateBranch": "Branch neu erstellen"
     }
+  },
+  "shell": {
+    "network": "Netzwerkordner: wird alle paar Minuten geprüft",
+    "copyCommand": "Befehl kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen. Markiere stattdessen den Text.",
+    "cancel": "Abbrechen",
+    "git": {
+      "missingTitle": "GetContext braucht Git",
+      "missingText": "Git for Windows wurde auf diesem PC nicht gefunden.",
+      "oldTitle": "Git ist zu alt",
+      "oldText": "Auf diesem PC ist Git {version} installiert. GetContext braucht {minimum} oder neuer.",
+      "brokenTitle": "Git startet nicht",
+      "brokenText": "Git wurde gefunden, hat aber nicht geantwortet. Meist hilft eine Neuinstallation.",
+      "install": "Führe das in einem Terminal aus, um Git zu installieren oder zu aktualisieren, und komm dann zurück:",
+      "retry": "Erneut prüfen",
+      "checking": "Wird geprüft…",
+      "download": "Von git-scm.com herunterladen",
+      "stillThere": "Git ist noch nicht bereit. Nach einer Neuinstallation kann es eine Minute dauern."
+    },
+    "trust": {
+      "heading": "Ordner, die Git nicht liest",
+      "text": "Diese Ordner gehören einem anderen Windows-Benutzer, zum Beispiel weil sie als Administrator erstellt wurden. Vertraue nur Ordnern, deren Inhalt du vertraust: Ein Repository kann Programme angeben, die Git ausführt.",
+      "action": "Diesem Ordner vertrauen…",
+      "actionLabel": "Ordner vertrauen: {path}…",
+      "confirmTitle": "Diesem Ordner vertrauen?",
+      "confirmText": "Das ändert deine globalen Git-Einstellungen, sodass jedes Programm, das auf diesem PC Git nutzt, dem Ordner vertraut. Diese Zeile wird ausgeführt:",
+      "confirm": "Ordner vertrauen"
+    },
+    "missing": {
+      "heading": "Fehlende Repositorys",
+      "text": "Diese sind nicht mehr dort, wo sie waren. Liegt eines auf einem Laufwerk, das nicht verbunden ist, verbinde es und scanne erneut.",
+      "action": "Vergessen…",
+      "actionLabel": "{path} vergessen…",
+      "confirmTitle": "{name} vergessen?",
+      "confirmText": "Das entfernt das Repository samt Review-Markierungen und Notizen aus GetContext. Auf der Festplatte wird nichts gelöscht. Taucht das Repository wieder auf, findet ein Scan es erneut, aber ohne sie.",
+      "confirm": "Repository vergessen"
+    },
+    "about": {
+      "heading": "Info",
+      "updates": "Nach Updates suchen",
+      "updatesHint": "Öffnet die Release-Seite in deinem Browser",
+      "license": "Kostenlos und Open Source (MIT)",
+      "source": "Quellcode",
+      "licenseText": "Lizenz",
+      "notices": "Hinweise zu Drittanbietern",
+      "rustNotices": "Hinweise zu Rust",
+      "diagnostics": "Problem melden",
+      "diagnosticsHint": "Versionen, Anzahlen und letzte Fehler. Keine Dateiinhalte, Diffs oder Schlüssel.",
+      "copyDiagnostics": "Diagnose kopieren",
+      "openLogs": "Log-Ordner öffnen"
+    }
+  },
+  "branch": {
+    "menu": "Branch",
+    "menuTitle": "Branch · {branch}",
+    "compare": "Branches vergleichen…",
+    "noRemote": "Dieses Repository hat kein Remote für einen Fetch.",
+    "find": "Branch suchen oder erstellen",
+    "found": {
+      "one": "{n} Branch",
+      "other": "{n} Branches"
+    },
+    "reading": "Branches werden gelesen…",
+    "openIn": "In {folder} öffnen",
+    "openInMain": "Im Hauptordner öffnen",
+    "opensFolder": "Öffnet den Ordner mit diesem Branch · {path}",
+    "unlistedFolder": "Ausgecheckt in {path}, einem Ordner, den die App nicht anzeigt. Ein Branch kann immer nur in einem Ordner sein.",
+    "inUse": "Ausgecheckt in {path}. Mach das von dort aus.",
+    "toPull": {
+      "one": "{n} zu pullen",
+      "other": "{n} zu pullen"
+    },
+    "remoteTitle": "Remote-Branches",
+    "checkOutHint": "Erstellt {branch} hier und verknüpft ihn mit {remote}",
+    "createNamed": "Branch „{branch}“ erstellen",
+    "createHint": "Startet beim aktuellen Commit. Deine geänderten Dateien kommen mit.",
+    "showRemote": {
+      "one": "{n} Remote-Branch anzeigen",
+      "other": "{n} Remote-Branches anzeigen"
+    },
+    "moreHidden": {
+      "one": "Noch {n}. Tippe, um ihn zu finden.",
+      "other": "Noch {n}. Tippe, um sie zu finden."
+    },
+    "truncated": "Nur die 1.000 neuesten Branches werden aufgeführt.",
+    "actions": "Branch-Aktionen",
+    "actionsFor": "Aktionen für {branch}",
+    "newFrom": "Branch ab hier erstellen…",
+    "copyName": "Namen kopieren",
+    "nameCopied": "Branch-Name kopiert.",
+    "rename": "Umbenennen…",
+    "delete": "Löschen…",
+    "deleteCurrent": "Du bist auf diesem Branch. Wechsle zu einem anderen, um ihn zu löschen.",
+    "switched": "Zu {branch} gewechselt.",
+    "created": "{branch} erstellt.",
+    "cameAlong": {
+      "one": "{n} geänderte Datei ist mitgekommen.",
+      "other": "{n} geänderte Dateien sind mitgekommen."
+    },
+    "renamed": "{old} in {branch} umbenannt.",
+    "deleted": "{branch} gelöscht.",
+    "restored": "{branch} ist wieder da.",
+    "aside": "Deine Änderungen sind beiseitegelegt.",
+    "asideOn": "Deine Änderungen auf {branch} sind beiseitegelegt.",
+    "createHeading": "Branch erstellen",
+    "startsHere": "Startet beim aktuellen Commit.",
+    "startsAt": "Startet beim neuesten Commit von {branch}.",
+    "startsAtCommit": "Startet beim Commit „{subject}“.",
+    "willCome": {
+      "one": "Deine {n} geänderte Datei kommt mit.",
+      "other": "Deine {n} geänderten Dateien kommen mit."
+    },
+    "name": "Name",
+    "savedAs": "Heißt dann {branch}",
+    "nameFirst": "Gib zuerst einen Namen ein",
+    "createButton": "Branch erstellen",
+    "renameHeading": "{branch} umbenennen",
+    "renameRemote": "Nur der Branch auf diesem PC wird umbenannt. {upstream} behält seinen Namen.",
+    "renameButton": "Umbenennen",
+    "deleteHeading": "{branch} löschen?",
+    "unmerged": {
+      "one": "Dieser Commit ist auf keinem anderen Branch und auf keinem Remote:",
+      "other": "Diese {n} Commits sind auf keinem anderen Branch und auf keinem Remote:"
+    },
+    "deleteUndo": "Du kannst das über die Meldung rückgängig machen, die danach erscheint.",
+    "deleteButton": "Branch löschen",
+    "blockedHeading": "Deine Änderungen sind im Weg",
+    "blocked": {
+      "one": "Der Wechsel zu {branch} würde diese geänderte Datei überschreiben, daher ist noch nichts passiert:",
+      "other": "Der Wechsel zu {branch} würde diese {n} geänderten Dateien überschreiben, daher ist noch nichts passiert:"
+    },
+    "asideHelp": {
+      "one": "Beim Beiseitelegen wird deine geänderte Datei weggelegt.",
+      "other": "Beim Beiseitelegen werden alle {n} geänderten Dateien weggelegt."
+    },
+    "asideHelpOn": "Du kannst diese Arbeit wiederherstellen, wenn du wieder auf {branch} bist.",
+    "asideAndSwitch": "Beiseitelegen und wechseln"
+  },
+  "sync": {
+    "pushing": "Wird gepusht…",
+    "pulling": "Wird gepullt…",
+    "fetching": "Wird gefetcht…",
+    "stopping": "Wird gestoppt…",
+    "stop": "Stopp",
+    "stopped": "Gestoppt.",
+    "reverting": "Wird zurückgenommen…",
+    "undoing": "Wird rückgängig gemacht…",
+    "switching": "Wird gewechselt…",
+    "updatingFiles": "Dateien werden aktualisiert…",
+    "merging": "Wird gemergt…",
+    "working": "In Arbeit…",
+    "checking": "Merge wird geprüft…"
+  },
+  "diverged": {
+    "heading": "Dein Branch und das Remote haben sich beide geändert",
+    "counts": "Nur hier: {ahead}. Nur auf {upstream}: {behind}.",
+    "help": "Merge die Commits vom Remote in deinen Branch oder ersetze den Remote-Branch durch deinen.",
+    "helpNoMerge": "Um beides zu behalten, führe in deinem Agenten oder einem Terminal einen Merge oder Rebase aus. Oder ersetze den Remote-Branch durch deinen.",
+    "merge": "Remote-Änderungen mergen",
+    "replace": "Remote ersetzen…",
+    "reading": "Commits vom Remote werden gelesen…",
+    "lost": {
+      "one": "Ein Force-Push entfernt diesen Commit von {upstream}:",
+      "other": "Ein Force-Push entfernt diese {n} Commits von {upstream}:"
+    },
+    "more": "Es gibt mehr Commits, als hier aufgeführt sind.",
+    "confirm": "Vom Remote entfernen. Diese App kann das nicht rückgängig machen.",
+    "replaceNow": "Force-Push"
+  },
+  "setup": {
+    "optional": "(optional)",
+    "create": {
+      "command": "Repository erstellen…",
+      "heading": "Repository erstellen",
+      "folder": "Ordner",
+      "folderMissing": "Wähle zuerst einen Ordner.",
+      "name": "Neuer Ordner darin",
+      "inFolder": "Das Repository entsteht in",
+      "keepsFiles": "Die Dateien in diesem Ordner bleiben, wie sie sind, und erscheinen als neu. Das Repository entsteht in",
+      "submit": "Repository erstellen",
+      "busy": "Wird erstellt…",
+      "here": "Hier ein Repository erstellen",
+      "hereHelp": "Diesen Ordner ab jetzt mit Git verfolgen.",
+      "noneFound": "In {path} gibt es kein Repository.",
+      "insideOther": "{path} gehört zum Repository {inside}. Füge stattdessen dessen Ordner hinzu."
+    },
+    "publish": {
+      "command": "Auf GitHub veröffentlichen…",
+      "stepHint": "Dieses Repository gibt es nur auf diesem PC",
+      "heading": "Dieses Repository auf GitHub veröffentlichen",
+      "checking": "Dein GitHub-Konto wird geprüft…",
+      "checkAgain": "Erneut prüfen",
+      "account": "Für das Konto {account} auf {host}.",
+      "name": "Repository-Name",
+      "nameMissing": "Gib einen Namen für das Repository ein.",
+      "nameLong": "Der Name ist zu lang. GitHub erlaubt 100 Zeichen.",
+      "nameCharacters": "Verwende nur Buchstaben ohne Akzente und Umlaute, Ziffern, Bindestriche, Punkte und Unterstriche.",
+      "nameReserved": "GitHub erlaubt diesen Namen nicht. Wähle einen anderen.",
+      "visibility": "Wer es sehen kann",
+      "private": "Privat",
+      "privateHint": "Nur du und Personen, die du einlädst",
+      "public": "Öffentlich",
+      "publicHint": "Alle im Internet",
+      "description": "Beschreibung",
+      "pushes": "Pusht den Branch {branch} mit all seinen Commits. Andere Branches bleiben auf diesem PC.",
+      "left": {
+        "one": "{n} nicht committete Datei ist nicht enthalten.",
+        "other": "{n} nicht committete Dateien sind nicht enthalten."
+      },
+      "defaultBranch": "GitHub macht den ersten gepushten Branch zum Standard-Branch, das wird also {branch}. Wechsle vorher zu deinem Haupt-Branch, wenn du das nicht willst.",
+      "submit": "Als privat veröffentlichen",
+      "submitPublic": "Als öffentlich veröffentlichen",
+      "busy": "Wird veröffentlicht…",
+      "pushAgain": "Erneut pushen",
+      "done": "Veröffentlicht auf {url}."
+    }
+  },
+  "working": {
+    "open": "Im Editor öffnen",
+    "openAtLine": "Im Editor bei Zeile {line} öffnen",
+    "reveal": "Im Explorer anzeigen",
+    "copyPath": "Pfad kopieren",
+    "copyRelativePath": "Relativen Pfad kopieren",
+    "pathCopied": "Pfad kopiert.",
+    "ignoreFile": "Diese Datei ignorieren",
+    "ignoreExtension": "{pattern} ignorieren",
+    "ignoreFolder": "Diesen Ordner ignorieren",
+    "ignoreHint": "Trägt {what} in .gitignore ein",
+    "ignored": "In .gitignore eingetragen.",
+    "discardChanges": "Änderungen verwerfen",
+    "discardHint": "Setzt auf den letzten Commit zurück. Deine Version kommt in den Papierkorb.",
+    "discardedOne": "{file} verworfen.",
+    "discarded": {
+      "one": "{n} Datei verworfen.",
+      "other": "{n} Dateien verworfen."
+    },
+    "inBin": {
+      "one": "Deine Version ist im Papierkorb.",
+      "other": "Deine Versionen sind im Papierkorb."
+    },
+    "notesGone": {
+      "one": "{n} Notiz wurde ebenfalls entfernt.",
+      "other": "{n} Notizen wurden ebenfalls entfernt."
+    },
+    "notesKept": "Die Notizen zu den verworfenen Dateien konnten nicht entfernt werden. {error}",
+    "undone": {
+      "one": "{n} Datei ist wieder da.",
+      "other": "{n} Dateien sind wieder da."
+    },
+    "discardHeading": "Änderungen verwerfen",
+    "discardHelp": "Die gewählten Dateien werden auf den letzten Commit zurückgesetzt, neue Dateien werden entfernt. Deine Versionen kommen in den Papierkorb.",
+    "chooseFiles": "Dateien zum Verwerfen",
+    "allFiles": {
+      "one": "{n} Datei",
+      "other": "Alle {n} Dateien"
+    },
+    "nothingToDiscard": "Hier gibt es keine Änderungen, die die App verwerfen kann.",
+    "chooseFirst": "Wähle zuerst Dateien",
+    "discardFiles": {
+      "one": "{n} Datei verwerfen",
+      "other": "{n} Dateien verwerfen"
+    }
+  },
+  "aside": {
+    "heading": "Änderungen beiseitelegen",
+    "help": {
+      "one": "Legt deine geänderte Datei weg und geht zum letzten Commit zurück. Du kannst sie später hier wiederherstellen. Git nennt das einen Stash.",
+      "other": "Legt alle {n} geänderten Dateien weg und geht zum letzten Commit zurück. Du kannst sie später hier wiederherstellen. Git nennt das einen Stash."
+    },
+    "name": "Name (optional)",
+    "namePlaceholder": "Was ist es?",
+    "justNow": "gerade eben",
+    "button": "Beiseitelegen",
+    "done": {
+      "one": "{n} Datei beiseitegelegt.",
+      "other": "{n} Dateien beiseitegelegt."
+    },
+    "line": {
+      "one": "Beiseitegelegt ({when}): {n} Datei",
+      "other": "Beiseitegelegt ({when}): {n} Dateien"
+    },
+    "lineNamed": {
+      "one": "Beiseitegelegt ({when}): {name}, {n} Datei",
+      "other": "Beiseitegelegt ({when}): {name}, {n} Dateien"
+    },
+    "more": {
+      "one": "Noch {n}…",
+      "other": "Noch {n}…"
+    },
+    "restore": "Wiederherstellen",
+    "delete": "Löschen",
+    "restored": {
+      "one": "{n} Datei wiederhergestellt.",
+      "other": "{n} Dateien wiederhergestellt."
+    },
+    "kept": "Die Dateien sind wiederhergestellt, aber nicht, was davon gestagt war. Die beiseitegelegte Kopie ist noch da.",
+    "deleted": {
+      "one": "{n} beiseitegelegte Datei gelöscht.",
+      "other": "{n} beiseitegelegte Dateien gelöscht."
+    },
+    "back": "Die Änderungen sind wieder beiseitegelegt.",
+    "listHeading": "Beiseitegelegte Änderungen",
+    "listHelp": "Alle Ordner dieses Repositorys teilen sich diese Liste. Beim Wiederherstellen kommen die Dateien in diesen Ordner.",
+    "reading": "Liste wird gelesen…",
+    "none": "In diesem Repository ist nichts beiseitegelegt.",
+    "unnamed": "Ohne Namen",
+    "otherTool": "von einem anderen Tool erstellt",
+    "close": "Schließen"
+  },
+  "merge": {
+    "updateFrom": "Aus {base} aktualisieren",
+    "into": "In {base} mergen…",
+    "branchInto": "In {current} mergen…",
+    "chooseBranch": "Branch in {current} mergen…",
+    "undoMerge": "Letzten Merge rückgängig machen",
+    "undone": "Der Merge wurde rückgängig gemacht.",
+    "cleanUp": "Aufräumen…",
+    "updated": {
+      "one": "Aus {source} aktualisiert: {n} Commit.",
+      "other": "Aus {source} aktualisiert: {n} Commits."
+    },
+    "merged": {
+      "one": "{source} in {target} gemergt: {n} Commit.",
+      "other": "{source} in {target} gemergt: {n} Commits."
+    },
+    "staged": "Alle Änderungen aus {source} sind als ein Commit gestagt. Prüfe die Nachricht und committe.",
+    "upToDate": "Schon auf dem Stand von {source}.",
+    "needsLook": "{source} kann hier nicht ohne eine Entscheidung gemergt werden, daher wurde nichts geändert. Öffne diesen Ordner und versuch es erneut.",
+    "targetBusy": "Im Ordner mit {target} läuft gerade etwas anderes. Versuch es erneut, wenn es fertig ist.",
+    "heading": "{source} in {target} mergen",
+    "updateHeading": "{branch} aus {source} aktualisieren",
+    "chooseHeading": "Branch in {current} mergen",
+    "searchBranches": "Branches durchsuchen",
+    "readingBranches": "Branches werden gelesen…",
+    "noBranches": "Keine anderen Branches.",
+    "noMatch": "Keine passenden Branches.",
+    "reading": "Merge wird geprüft…",
+    "conflicts": {
+      "one": "{n} Datei wurde auf beiden Seiten geändert, und Git kann sie nicht selbst mergen:",
+      "other": "{n} Dateien wurden auf beiden Seiten geändert, und Git kann sie nicht selbst mergen:"
+    },
+    "conflictsHelp": "Wenn du trotzdem startest, wartet der Merge, bis diese Konflikte hier oder von deinem Agenten gelöst sind. Du kannst ihn jederzeit abbrechen.",
+    "dirty": {
+      "one": "{n} Datei in diesem Ordner ist im Weg:",
+      "other": "{n} Dateien in diesem Ordner sind im Weg:"
+    },
+    "dirtyHelp": "Committe sie, leg sie beiseite oder verschieb sie und versuch es dann erneut.",
+    "dirtyThere": {
+      "one": "{n} Datei im Ordner von {target} ist im Weg:",
+      "other": "{n} Dateien im Ordner von {target} sind im Weg:"
+    },
+    "dirtyThereHelp": "Committe sie zuerst in jenem Ordner oder leg sie dort beiseite.",
+    "setAside": "Beiseitelegen und erneut versuchen",
+    "startAnyway": "Trotzdem starten",
+    "merge": "Mergen",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "tryAgain": "Erneut versuchen",
+    "arriving": {
+      "one": "{n} Commit kommt dazu:",
+      "other": "{n} Commits kommen dazu:"
+    },
+    "moreCommits": "und noch {n}",
+    "folder": "Ändert den Ordner {path}",
+    "noFolder": "{target} ist in keinem Ordner ausgecheckt, daher bewegt sich nur der Branch.",
+    "leftOut": {
+      "one": "{n} nicht committete Datei bleibt hier und ist nicht enthalten.",
+      "other": "{n} nicht committete Dateien bleiben hier und sind nicht enthalten."
+    },
+    "staysLocal": "Nichts wird gepusht.",
+    "how": "Art des Merges",
+    "keep": "Commits behalten",
+    "keepHelp": "{target} bekommt jeden Commit unverändert.",
+    "one": "Zu einem Commit zusammenfassen",
+    "oneHelp": "Alle Änderungen werden in {target} mit einer Nachricht gestagt, damit du sie prüfen und committen kannst.",
+    "oneHelpHere": "Alle Änderungen werden hier mit einer Nachricht gestagt, damit du sie prüfen und committen kannst.",
+    "squashConflicts": "Ein einzelner Commit geht nur bei einem Merge ohne Konflikte.",
+    "squashNeedsFolder": "Ein einzelner Commit geht nur, wenn {target} in einem Ordner in dieser App ausgecheckt ist.",
+    "updateFirst": "Diesen Branch zuerst aus {target} aktualisieren",
+    "prepareOne": "Als einen Commit stagen",
+    "openFolder": "Ordner öffnen",
+    "intoUpToDate": "{target} enthält schon alles aus {source}.",
+    "waiting": "Der Merge ist nicht abgeschlossen. Öffne diesen Ordner, um den Rest zu lösen."
+  },
+  "operation": {
+    "title": {
+      "merge": "Merge von {source} in {target}",
+      "rebase": "Rebase von {source} auf {target}",
+      "rebaseStep": "Rebase von {source} auf {target}, Schritt {step} von {steps}",
+      "cherryPick": "Commit {source} wird kopiert",
+      "revert": "Commit {source} wird zurückgenommen",
+      "patch": "Patches werden angewendet",
+      "patchStep": "Patches werden angewendet, Schritt {step} von {steps}",
+      "bisect": "Suche nach dem Commit, der ein Problem verursacht hat",
+      "conflicts": "Dateien mit Konflikten",
+      "other": "Ein Git-Vorgang ist nicht abgeschlossen"
+    },
+    "kind": {
+      "bothModified": "Auf beiden Seiten geändert",
+      "bothBinary": "Auf beiden Seiten geändert, keine Textdatei",
+      "bothAdded": "Auf beiden Seiten hinzugefügt",
+      "deletedHere": "Gelöscht in {this}, geändert in {other}",
+      "deletedThere": "Geändert in {this}, gelöscht in {other}",
+      "other": "Im Konflikt"
+    },
+    "left": {
+      "one": "{n} Datei zu lösen",
+      "other": "{n} Dateien zu lösen"
+    },
+    "readyHelp": "In allen Dateien sind die Konflikte gelöst. Prüfe das Ergebnis und schließe dann ab.",
+    "help": "Nutze deinen Editor, wähle eine Version oder gib die Konflikte an deinen Agenten.",
+    "noneLeft": "Keine Konflikte. Prüfe das Ergebnis und schließe dann ab.",
+    "reading": "Git-Vorgang wird gelesen…",
+    "readFailed": "Der nicht abgeschlossene Vorgang konnte nicht gelesen werden.",
+    "tryAgain": "Erneut versuchen",
+    "markers": "Enthält noch Konfliktmarker",
+    "noMarkers": "Keine Marker mehr",
+    "choose": "Auswahl nötig",
+    "resolved": "Gelöst",
+    "useSide": "Version aus {side} verwenden",
+    "deleteLike": "Datei löschen, wie in {side}",
+    "keepFile": "Datei behalten, wie sie jetzt ist",
+    "keepDeleted": "Datei gelöscht lassen",
+    "markResolved": "Als gelöst markieren",
+    "openInEditor": "Im Editor öffnen",
+    "chooseVersion": "Version wählen…",
+    "actionsFor": "Optionen für {name}",
+    "actions": "Weitere Optionen",
+    "files": "Dateien mit Konflikten",
+    "replaces": "Eine gewählte Version ersetzt die Datei. Wurde die Datei von jemandem bearbeitet, kommt diese Kopie in den Papierkorb.",
+    "copyPrompt": "Prompt kopieren",
+    "copyPromptFor": "Prompt für {tool} kopieren",
+    "promptCopied": "Prompt kopiert. In {tool} einfügen.",
+    "promptCopiedAgent": "Prompt kopiert. In deinen Agenten einfügen.",
+    "copyFailed": "Prompt konnte nicht kopiert werden. Versuch es erneut.",
+    "finish": {
+      "merge": "Merge abschließen",
+      "rebase": "Rebase fortsetzen",
+      "cherryPick": "Commit abschließen",
+      "revert": "Zurücknehmen abschließen",
+      "patch": "Patches fortsetzen"
+    },
+    "skip": "Diesen Commit überspringen",
+    "abort": {
+      "merge": "Merge abbrechen…",
+      "rebase": "Rebase abbrechen…",
+      "cherryPick": "Kopieren abbrechen…",
+      "revert": "Zurücknehmen abbrechen…",
+      "patch": "Patches abbrechen…",
+      "bisect": "Suche beenden…"
+    },
+    "abortHeading": {
+      "merge": "Merge abbrechen?",
+      "rebase": "Rebase abbrechen?",
+      "cherryPick": "Kopieren des Commits abbrechen?",
+      "revert": "Zurücknehmen abbrechen?",
+      "patch": "Anwenden der Patches abbrechen?",
+      "bisect": "Suche beenden?"
+    },
+    "abortBody": "{branch} geht auf den Stand von vor diesem Vorgang zurück. Was du oder dein Agent in den Dateien mit Konflikten gelöst hat, geht verloren, und die App kann das nicht rückgängig machen.",
+    "abortBodyHere": "Dieser Ordner geht auf den Stand von vor diesem Vorgang zurück. Was du oder dein Agent in den Dateien mit Konflikten gelöst hat, geht verloren, und die App kann das nicht rückgängig machen.",
+    "abortBisect": "Git geht zurück zu {branch}. Die Markierungen für gute und schlechte Commits werden entfernt.",
+    "abortStart": "dem Ausgangspunkt",
+    "abortNow": "Abbrechen",
+    "endNow": "Suche beenden",
+    "keepGoing": "Weitermachen",
+    "finished": {
+      "merge": "Merge abgeschlossen.",
+      "rebase": "Rebase abgeschlossen.",
+      "cherryPick": "Commit kopiert.",
+      "revert": "Zurücknehmen abgeschlossen.",
+      "patch": "Patches angewendet.",
+      "other": "Abgeschlossen."
+    },
+    "aborted": "Abgebrochen. Der Branch ist wieder dort, wo er war.",
+    "searchEnded": "Die Suche ist beendet.",
+    "changed": "Dieser Ordner hat sich geändert, seit du ihn angesehen hast. Aktualisiere und versuch es erneut."
   }
 }

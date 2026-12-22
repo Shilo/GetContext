@@ -75,6 +75,10 @@
       "title": "클릭하지 않으면 아무것도 바뀌지 않아요",
       "body": "쓰기, 푸시, 삭제, AI 요청 중 어느 것도 저절로 일어나지 않아요."
     },
+    "everyday": {
+      "title": "일상적인 Git 작업도 여기서",
+      "body": "브랜치, 충돌을 먼저 보여 주는 병합, 따로 보관, 버리기, 리버트, 기록까지. Git에서 가능한 경우에는 되돌릴 수도 있어요."
+    },
     "ai": {
       "title": "원하는 AI를 그대로",
       "body": "Claude Code, Codex, OpenCode 또는 Windows Credential Manager에 보관된 DeepSeek이나 OpenAI API 키."
