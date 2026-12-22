@@ -3,6 +3,7 @@ import type { Checkout, CheckoutStatus, Invalidation, Repository } from '../../s
 import type { GhState, PullRequest } from '../../src/next-step-client';
 import type { Note } from '../../src/notes';
 import type { LocalBranch, RemoteBranch } from '../../src/branch-client';
+import type { WorkSummary } from '../../src/recent-work';
 import type { Stash } from '../../src/worktree-client';
 
 /** One checkout of the fake app, changed while a test runs through `change`. */
@@ -33,6 +34,8 @@ export interface Flow {
   branches: LocalBranch[];
   remotes: RemoteBranch[];
   stashes: Stash[];
+  /** What the folder list holds. A test adds the repositories it creates. */
+  repositories: Repository[];
   clipboard: string | undefined;
 }
 
@@ -62,6 +65,14 @@ export interface FlowOptions {
   branches?: LocalBranch[];
   remotes?: RemoteBranch[];
   stashes?: Stash[];
+  /** What Recent work says of a checkout, over the usual one file to review. */
+  work?: Record<string, Partial<WorkSummary>>;
+  /** Repositories inside each checkout that Git leaves out. */
+  nested?: string[];
+  /** Starts without folders. */
+  empty?: boolean;
+  /** What the folder picker answers. */
+  folder?: string;
 }
 
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -103,7 +114,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const waiting = new Map<string, () => void>();
     const flow: Flow = {
       calls: [], fail: options.fail ?? {}, hold: Object.fromEntries((options.hold ?? []).map((name) => [name, true])), gh: options.gh ?? {}, checkouts,
-      stored: [], branches: options.branches ?? [], remotes: options.remotes ?? [], stashes: options.stashes ?? [], clipboard: undefined,
+      stored: [], branches: options.branches ?? [], remotes: options.remotes ?? [], stashes: options.stashes ?? [], repositories: options.empty ? [] : [repository], clipboard: undefined,
       release: (name) => { delete flow.hold[name]; waiting.get(name)?.(); waiting.delete(name); },
       change: (id, status, rest = {}) => {
         checkouts[id] = { ...checkouts[id], ...rest, status: { ...checkouts[id].status, ...status } };
@@ -125,16 +136,16 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { flow.clipboard = text; } } });
 
     window.__IGC_TEST_TRANSPORT__ = {
-      getRoots: async () => [{ id: 1, path: 'C:\\Projects' }],
-      chooseFolder: async () => null,
+      getRoots: async () => options.empty ? [] : [{ id: 1, path: 'C:\\Projects' }],
+      chooseFolder: async () => options.folder ?? null,
       cloneRepository: () => new Promise(() => {}),
-      addRoot: async () => ({ id: 1, path: 'C:\\Projects' }),
+      addRoot: async (path) => ({ id: options.folder ? 2 : 1, path: options.folder ? path : 'C:\\Projects' }),
       removeRoot: async () => true,
       getPreferences: async () => preferences,
       setPreference: async (key, value) => { preferences[key] = value; },
-      listRepositories: async () => [repository],
+      listRepositories: async () => flow.repositories,
       setRepositoryHidden: async () => {},
-      scanRoot: async () => ({ complete: true, count: 1 }),
+      scanRoot: async (id) => ({ complete: true, count: flow.repositories.filter(({ rootIds }) => rootIds.includes(id)).length }),
       checkoutStatus: async (id) => { await act('status', id); return checkouts[id].status; },
       watch: async (listener) => { invalidate = listener; return () => {}; },
     };
@@ -159,7 +170,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
           ...commits.map((subject, index) => ({ kind: 'commit' as const, commit: commitRow(subject, index), files: [file(index ? `src/older-${index}.ts` : 'src/nav.ts', 'committed')] })),
         ];
         const toReview = sections.flatMap((section) => section.files).filter((entry) => entry.state !== 'seen').length;
-        return { head: status.head ?? '', base, before: '5'.repeat(40), sections, toReview, truncated: false };
+        return { head: status.head ?? '', base, before: '5'.repeat(40), sections, toReview, truncated: false, nestedRepositories: (options.nested ?? []).map(encode) };
       },
       history: async (id) => ({ tip: checkouts[id].status.head ?? '', commits: checkouts[id].commits.map(commitRow), next_offset: null }),
       refs: async () => ({ refs: ['develop', 'main', 't3/nav'].map((name) => ({ name: encode(`refs/heads/${name}`), oid: '5'.repeat(40) })), has_more: false }),
@@ -203,7 +214,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
         for (const id of ids) {
           const { status, commits } = checkouts[id];
           update({ checkoutId: id, branch: status.branch, head: status.head, toReview: id === 'main' ? 0 : 1, uncommitted: status.files.length,
-            firstUncommitted: status.files[0]?.path ?? null, subject: commits[0] ?? null, lastChanged: now - 600 });
+            firstUncommitted: status.files[0]?.path ?? null, subject: commits[0] ?? null, lastChanged: now - 600, ...options.work?.[id] });
         }
         return true;
       },
@@ -328,6 +339,12 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
         return { state: 'complete' as const, receipt: { oid: oidOf(subject), subject, message, hookWarnings: [] } };
       },
       rewrite: async () => null,
+      undoLast: async (id, oid) => {
+        await act('undoLast', id, oid);
+        const { status, commits } = checkouts[id];
+        flow.change(id, { head: oidOf(commits[1] ?? 'parent'), ahead: Math.max(0, status.ahead - 1), files: [{ path: 'src/nav.ts', index: 'M', worktree: '', kind: 'ordinary' }] }, { commits: commits.slice(1) });
+        return { oid, parent: oidOf(commits[1] ?? 'parent'), message: `${commits[0]}\n\nWhy it was made.` };
+      },
     };
 
     const route = { key: 'claude-subscription', tool: options.assist ?? 'Claude Code', recipient: 'Anthropic', billing: 'your Claude subscription', model: null,

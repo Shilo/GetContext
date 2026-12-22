@@ -56,12 +56,12 @@ describe('the catalog', () => {
 
   it('tells when an added folder holds no repository, unless the scan had trouble', async () => {
     const empty = vi.fn();
-    const add = async (scanRoot: ConstructorParameters<typeof Catalog>[0]['scanRoot']) => {
-      const { host, list } = catalog({ chooseFolder: async () => 'C:/code1', scanRoot });
+    const add = async (scanRoot: ConstructorParameters<typeof Catalog>[0]['scanRoot'], known: Repository[] = []) => {
+      const { host, list } = catalog({ chooseFolder: async () => 'C:/code1', scanRoot, listRepositories: async () => known });
       Object.assign(host, { empty });
       await list.chooseFolder();
     };
-    await add(async (id, update) => { update({ kind: 'repository', repository: repo('new', [id]) }); return { count: 1, complete: true }; });
+    await add(async (id, update) => { update({ kind: 'repository', repository: repo('new', [id]) }); return { count: 1, complete: true }; }, [repo('new', [1])]);
     await add(async () => { throw new Error('Access denied.'); });
     expect(empty).not.toHaveBeenCalled();
     await add(async () => ({ count: 0, complete: true }));
