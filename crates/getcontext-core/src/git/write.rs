@@ -677,6 +677,7 @@ impl CheckoutWrite<'_> {
     ) -> Result<WriteOutput, WriteError> {
         self.recheck()?;
         let mut command = self.git.user_command(&self.state)?;
+        no_console_prompt(&mut command);
         command.args(args);
         Ok(written(run_local(&mut command, input, &mut |_| {})?))
     }
@@ -777,6 +778,17 @@ pub(super) fn user_command(executable: &Path, cwd: &Path) -> Command {
         "core.quotepath=off",
     ]);
     command
+}
+
+/// Helpers get a console that nobody sees, and Windows' own ssh-keygen would
+/// ask for the passphrase of a signing key there and wait forever. The program
+/// the user set in SSH_ASKPASS asks instead. Without one, signing fails.
+pub(super) fn no_console_prompt(command: &mut Command) {
+    command.env("SSH_ASKPASS_REQUIRE", "force");
+    // Windows' OpenSSH needs a program to be named. This one only fails.
+    if std::env::var_os("SSH_ASKPASS").is_none_or(|program| program.is_empty()) {
+        command.env("SSH_ASKPASS", "false");
+    }
 }
 
 /// Failures that read the same after any local command.

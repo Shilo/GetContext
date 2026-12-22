@@ -30,6 +30,8 @@ pub fn shown_output(raw: &str) -> String {
 pub(super) fn shown_lines(raw: &str, limit: usize) -> String {
     let lines: Vec<String> = raw
         .split(['\n', '\r'])
+        // GnuPG's status lines are for programs. It says the same in words.
+        .filter(|line| !line.starts_with("[GNUPG:] "))
         .map(|line| redact(strip_controls(line).trim_end()))
         .collect();
     let lines: Vec<&String> = lines
@@ -204,6 +206,12 @@ mod tests {
 
     #[test]
     fn strips_controls_and_keeps_the_last_lines() {
+        assert_eq!(
+            shown_output(
+                "error: gpg failed to sign the data:\n[GNUPG:] BEGIN_SIGNING H10\ngpg: signing failed: No secret key\n[GNUPG:] FAILURE sign 17\n"
+            ),
+            "error: gpg failed to sign the data:\ngpg: signing failed: No secret key"
+        );
         assert_eq!(
             shown_output("\n\u{1b}[31mred\u{1b}[0m\u{7}\n\u{1b}]8;;https://x\u{7}link\u{202e}\n\n"),
             "red\nlink"

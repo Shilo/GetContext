@@ -290,3 +290,19 @@ fn takes_input_and_reads_without_locks() {
     let error = failed.checked("switch branches").unwrap_err().to_string();
     assert!(error.starts_with("Git could not switch branches.\n\nfatal: "));
 }
+
+#[test]
+fn a_helper_never_asks_on_the_console_nobody_sees() {
+    let fixture = Fixture::new();
+    fixture.commit("one");
+    let state = fixture.git.checkout_state(&fixture.root).unwrap();
+    let write = fixture.git.begin_write(&state, None).unwrap();
+    let shown = write
+        .run([
+            "-c",
+            "alias.asks=!echo \"$SSH_ASKPASS_REQUIRE ${SSH_ASKPASS:+set}\"",
+            "asks",
+        ])
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&shown.stdout).trim(), "force set");
+}

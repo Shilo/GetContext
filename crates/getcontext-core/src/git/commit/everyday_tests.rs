@@ -573,6 +573,61 @@ fn stopping_a_hook_ends_it_and_names_what_it_changed() {
     assert!(!f.path.join(".git/index.lock").exists());
 }
 
+/// The real signers: the one that comes with Git, and the one of Windows, which
+/// asks for a passphrase on a console that nobody sees.
+#[cfg(windows)]
+#[test]
+fn a_signing_key_with_a_passphrase_gives_a_reason_instead_of_waiting() {
+    let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let keygen = windows.join("System32/OpenSSH/ssh-keygen.exe");
+    if !keygen.is_file() {
+        return; // An optional part of Windows.
+    }
+    let f = seeded();
+    let key = f.path.join(".git/signing-key");
+    let made = Command::new(&keygen)
+        .args(["-q", "-t", "ed25519", "-N", "secret words", "-f"])
+        .arg(&key)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let head = f.head();
+    f.git(&["config", "commit.gpgsign", "true"]);
+    f.git(&["config", "gpg.format", "ssh"]);
+    f.git(&["config", "user.signingkey", key.to_str().unwrap()]);
+    f.write("a", b"selected\n");
+    for program in ["ssh-keygen", keygen.to_str().unwrap()] {
+        f.git(&["config", "gpg.ssh.program", program]);
+        let preview = f.worktree(&["a"]);
+        let (stop, signed) = (AtomicBool::new(false), AtomicBool::new(false));
+        let error = thread::scope(|scope| {
+            let commit = scope.spawn(|| {
+                let watch = CommitWatch {
+                    stop: &stop,
+                    step: &|_| {},
+                };
+                let outcome = f.git.apply_commit_watched(&preview.snapshot, "x", &watch);
+                signed.store(true, Ordering::Release);
+                outcome.unwrap_err()
+            });
+            let started = Instant::now();
+            while !signed.load(Ordering::Acquire) && started.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(20));
+            }
+            stop.store(true, Ordering::Release);
+            commit.join().unwrap().to_string()
+        });
+        assert!(
+            error.contains("Nothing was committed"),
+            "{program}: {error}"
+        );
+        assert!(error.contains("SSH agent"), "{program}: {error}");
+        assert!(!error.contains("commit-tree"), "{program}: {error}");
+        assert_eq!(f.head(), head);
+        assert_eq!(f.status(), " M a\n");
+    }
+}
+
 #[test]
 fn a_formatting_hook_asks_for_one_more_click_even_for_a_staged_version() {
     let f = seeded();

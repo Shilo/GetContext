@@ -1,7 +1,7 @@
 //! Explicit, checkout-scoped commit confirmations and in-process ownership receipts.
 
-use super::text::shown_lines;
-use super::write::shown_path;
+use super::text::{shown_lines, shown_output};
+use super::write::{no_console_prompt, shown_path};
 use super::{
     Afterwards, BranchOid, Git, GitError, GitVersion, RenameKind, StatusEntry, background_command,
     hook_command, os_string, pipe_reader, run, run_bounded, run_unlimited, run_with_stdin,
@@ -191,6 +191,10 @@ pub enum CommitError {
         output: String,
         code: Option<i32>,
     },
+    /// Signing is on, and the signed commit could not be made.
+    NotSigned {
+        output: String,
+    },
     /// The user stopped a hook or the signature. `changed` names selected
     /// files that are different now.
     Stopped {
@@ -254,6 +258,17 @@ impl fmt::Display for CommitError {
             ),
             Self::HookFailed { hook, output, .. } => {
                 write!(f, "The {hook} hook stopped this commit:\n\n{output}")
+            }
+            Self::NotSigned { output } => {
+                write!(
+                    f,
+                    "Git could not make the signed commit. Nothing was committed.\n\n{output}"
+                )?;
+                // What ssh-keygen says when nobody could enter one.
+                if output.contains("incorrect passphrase supplied to decrypt private key") {
+                    f.write_str("\n\nThis SSH key has a passphrase, and the app cannot ask for it. Add the key to your SSH agent, then try again.")?;
+                }
+                Ok(())
             }
             Self::Stopped { step, changed } => {
                 write!(f, "You stopped {step}. Nothing was committed.")?;
@@ -1430,7 +1445,9 @@ impl Repo {
         if let Some(parent) = parent {
             command.args(["-p", parent]);
         }
-        if self.bool_config(git, "commit.gpgSign")? == Some(true) {
+        let sign = self.bool_config(git, "commit.gpgSign")? == Some(true);
+        if sign {
+            no_console_prompt(&mut command);
             command.arg("-S");
             (watch.step)(CommitStep::Signing);
         }
@@ -1444,6 +1461,12 @@ impl Repo {
             Afterwards::LeaveRunning,
         )
         .map_err(|error| stopped(error, "the signature"))?;
+        if sign && !output.status.success() {
+            return Err(CommitError::NotSigned {
+                output: shown_output(&String::from_utf8_lossy(&output.stderr)),
+            }
+            .into());
+        }
         let oid = self.oid(output.checked("commit-tree", &self.root)?)?;
         let object = self.query(git, &["cat-file", "commit", &oid])?;
         let message_start = object
