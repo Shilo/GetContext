@@ -166,6 +166,9 @@ fn fields<const N: usize>(line: &[u8]) -> Option<[String; N]> {
 struct Place {
     oid: String,
     checkout: Option<String>,
+    /// `checkout` is a bare repository, where HEAD names the branch but no files
+    /// belong to it.
+    bare: bool,
 }
 
 impl Git {
@@ -223,6 +226,7 @@ impl Git {
             truncated: false,
         };
         let mut apart = Vec::new();
+        let mut bare = HashMap::new();
         for line in git_lines(&heads) {
             let Some([full, oid, subject, date, checkout, head, upstream]) = fields(line) else {
                 continue;
@@ -231,6 +235,10 @@ impl Git {
             if head == "*" {
                 list.current = Some(name.clone());
             }
+            let is_bare = !checkout.is_empty()
+                && *bare
+                    .entry(checkout.clone())
+                    .or_insert_with(|| self.bare_place(&checkout));
             let known = |name: &str| name.starts_with(HEADS) || name.starts_with(REMOTES);
             let tip = tips.get(upstream.as_bytes());
             let upstream_gone = tip.is_none() && known(&upstream);
@@ -253,7 +261,7 @@ impl Git {
                 ahead: 0,
                 behind: 0,
                 checkout_id: None,
-                checkout_path: (!checkout.is_empty()).then(|| folder(&checkout)),
+                checkout_path: (!checkout.is_empty() && !is_bare).then(|| folder(&checkout)),
                 main: false,
             });
         }
@@ -369,11 +377,13 @@ impl Git {
         if expected.head.branch() == Some(full(name).as_bytes()) {
             return Ok(());
         }
-        let place = place(&write, name)?.ok_or_else(|| missing(name))?;
-        if let Some(path) = place.checkout {
+        let place = self.place(&write, name)?.ok_or_else(|| missing(name))?;
+        if let Some(path) = place.checkout
+            && !place.bare
+        {
             return refused(elsewhere(name, &path));
         }
-        switch(&mut write, &["--no-guess", name], name, &place.oid)
+        self.switch(&mut write, &["--no-guess", name], name, &place.oid)
     }
 
     /// Creates a branch at `start`, or at HEAD. With `switch_to`, the checkout
@@ -393,7 +403,7 @@ impl Git {
             let mut args = vec!["--no-track", "--create", name];
             args.extend(start.as_deref());
             let target = start.as_deref().or(head).unwrap_or_default().to_owned();
-            switch(&mut write, &args, name, &target)?;
+            self.switch(&mut write, &args, name, &target)?;
         } else {
             let start = start.as_deref().or(head).ok_or(WriteError::UnbornBranch)?;
             write
@@ -439,7 +449,7 @@ impl Git {
                 "{remote}/{name} no longer exists here. Fetch and try again."
             ));
         };
-        switch(
+        self.switch(
             &mut write,
             &["--create", name, "--track", &tracking],
             name,
@@ -457,9 +467,10 @@ impl Git {
     ) -> Result<()> {
         let write = self.begin_write(expected, None)?;
         let current = expected.head.branch() == Some(full(name).as_bytes());
-        match place(&write, name)? {
+        match self.place(&write, name)? {
             Some(Place {
                 checkout: Some(path),
+                bare: false,
                 ..
             }) if !current => return refused(elsewhere(name, &path)),
             None if !current => return Err(missing(name)),
@@ -498,7 +509,7 @@ impl Git {
                 "{name} is the branch you are on. Switch to another one before you delete it."
             ));
         }
-        let place = place(&write, name)?.ok_or_else(|| missing(name))?;
+        let place = self.place(&write, name)?.ok_or_else(|| missing(name))?;
         if let Some(path) = place.checkout {
             return refused(elsewhere(name, &path));
         }
@@ -546,6 +557,91 @@ impl Git {
         require_name(&write, &branch.name, None)?;
         let oid = commit(&write, &branch.oid)?;
         restore(&write, &branch.name, &oid, &branch.settings)
+    }
+
+    /// Runs `git switch`. `target` is the commit it goes to, empty on an unborn
+    /// branch.
+    fn switch(
+        &self,
+        write: &mut CheckoutWrite,
+        args: &[&str],
+        name: &str,
+        target: &str,
+    ) -> Result<()> {
+        if args.last().is_some_and(|name| name.starts_with('-')) {
+            // A repository from elsewhere can hold such a name.
+            return refused(format!(
+                "Git would read the name {name} as an option. Rename the branch in a terminal first."
+            ));
+        }
+        let before = write.state().head.clone();
+        if let Some(head) = before.oid()
+            && !target.is_empty()
+        {
+            let changed = self.changed(write.state(), head, target)?;
+            self.paths_fit(write.state(), &changed.added)?;
+        }
+        // `git switch` overwrites ignored files, such as a local .env that the
+        // other branch tracks, unless it is told not to.
+        let output = write.run(
+            [
+                "-c",
+                "submodule.recurse=false",
+                "switch",
+                "--no-overwrite-ignore",
+            ]
+            .into_iter()
+            .chain(args.iter().copied()),
+        )?;
+        let kept: Vec<String> = output
+            .output
+            .lines()
+            .filter_map(|line| line.split_once("unable to unlink old '"))
+            .filter_map(|(_, rest)| rest.rsplit_once('\''))
+            .map(|(path, _)| path.to_owned())
+            .collect();
+        let failure = output.checked("switch branches").err();
+        // A failing post-checkout hook sets the exit code of a finished switch.
+        let head = &write.refresh()?.head;
+        if head.branch() == Some(full(name).as_bytes()) {
+            if kept.is_empty() {
+                return Ok(());
+            }
+            return refused(format!(
+                "You are on {name} now, but another program has {} open, so the old content stayed and shows up as a change. Close that program, then discard the change.",
+                counted(&kept)
+            ));
+        }
+        match failure {
+            Some(WriteError::LocalChanges) => Err(in_the_way(write, &before, target)?),
+            Some(error) => Err(error.into()),
+            None => Err(WriteError::CheckoutChanged.into()),
+        }
+    }
+
+    fn place(&self, write: &CheckoutWrite, name: &str) -> Result<Option<Place>> {
+        let full = full(name);
+        let output = write
+            .query([
+                "for-each-ref",
+                "--format=%(refname)%00%(objectname)%00%(worktreepath)",
+                &full,
+            ])?
+            .unwrap_or_default();
+        // The pattern also matches the branches below `name/`.
+        for line in git_lines(&output) {
+            let fields: Vec<_> = line.split(|byte| *byte == 0).collect();
+            if let [found, oid, path] = fields.as_slice()
+                && *found == full.as_bytes()
+            {
+                return Ok(Some(Place {
+                    oid: object_id(oid)?,
+                    checkout: (!path.is_empty()).then(|| folder(&lossy(path))),
+                    bare: !path.is_empty() && self.bare_place(&lossy(path)),
+                }));
+            }
+        }
+        Ok(None)
     }
 
     /// Why a new branch cannot have this name, or None when it can.
@@ -654,48 +750,6 @@ fn require_name(write: &CheckoutWrite, name: &str, renamed: Option<&str>) -> Res
     }
 }
 
-/// Runs `git switch`. `target` is the commit it goes to, empty on an unborn
-/// branch.
-fn switch(write: &mut CheckoutWrite, args: &[&str], name: &str, target: &str) -> Result<()> {
-    let before = write.state().head.clone();
-    // `git switch` overwrites ignored files, such as a local .env that the
-    // other branch tracks, unless it is told not to.
-    let output = write.run(
-        [
-            "-c",
-            "submodule.recurse=false",
-            "switch",
-            "--no-overwrite-ignore",
-        ]
-        .into_iter()
-        .chain(args.iter().copied()),
-    )?;
-    let kept: Vec<String> = output
-        .output
-        .lines()
-        .filter_map(|line| line.split_once("unable to unlink old '"))
-        .filter_map(|(_, rest)| rest.rsplit_once('\''))
-        .map(|(path, _)| path.to_owned())
-        .collect();
-    let failure = output.checked("switch branches").err();
-    // A failing post-checkout hook sets the exit code of a finished switch.
-    let head = &write.refresh()?.head;
-    if head.branch() == Some(full(name).as_bytes()) {
-        if kept.is_empty() {
-            return Ok(());
-        }
-        return refused(format!(
-            "You are on {name} now, but another program has {} open, so the old content stayed and shows up as a change. Close that program, then discard the change.",
-            counted(&kept)
-        ));
-    }
-    match failure {
-        Some(WriteError::LocalChanges) => Err(in_the_way(write, &before, target)?),
-        Some(error) => Err(error.into()),
-        None => Err(WriteError::CheckoutChanged.into()),
-    }
-}
-
 /// Git refused to overwrite something. Finds out what, because Git's own list
 /// is cut off and does not tell ignored files apart.
 fn in_the_way(write: &CheckoutWrite, before: &HeadState, target: &str) -> Result<BranchError> {
@@ -798,30 +852,6 @@ pub(super) fn names(output: &[u8]) -> BTreeSet<String> {
         .filter(|name| !name.is_empty())
         .map(lossy)
         .collect()
-}
-
-fn place(write: &CheckoutWrite, name: &str) -> Result<Option<Place>> {
-    let full = full(name);
-    let output = write
-        .query([
-            "for-each-ref",
-            "--format=%(refname)%00%(objectname)%00%(worktreepath)",
-            &full,
-        ])?
-        .unwrap_or_default();
-    // The pattern also matches the branches below `name/`.
-    for line in git_lines(&output) {
-        let fields: Vec<_> = line.split(|byte| *byte == 0).collect();
-        if let [found, oid, path] = fields.as_slice()
-            && *found == full.as_bytes()
-        {
-            return Ok(Some(Place {
-                oid: object_id(oid)?,
-                checkout: (!path.is_empty()).then(|| folder(&lossy(path))),
-            }));
-        }
-    }
-    Ok(None)
 }
 
 /// The commits that only `name` has among all branches and remote branches.

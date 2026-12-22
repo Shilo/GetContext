@@ -8,6 +8,7 @@ use super::write::{CheckoutState, WriteError, git_line, read_error, shown_path};
 use super::{Git, background_command, run_bounded};
 use std::collections::BTreeSet;
 use std::fs;
+use std::path::Path;
 use std::time::Instant;
 
 /// Enough for the index of a repository with more than a million files.
@@ -224,6 +225,20 @@ impl Git {
             }
         }
         Ok(edited)
+    }
+
+    /// Whether this place of a branch, as `%(worktreepath)` gives it, is a bare
+    /// repository. Its HEAD names a branch, but no folder has it checked out,
+    /// and Git does not count it either.
+    pub(super) fn bare_place(&self, path: &str) -> bool {
+        let path = Path::new(path);
+        match fs::symlink_metadata(path.join(".git")) {
+            Ok(metadata) if metadata.is_dir() => self
+                .write_query(path, ["rev-parse", "--is-bare-repository"], Instant::now())
+                .is_ok_and(|answer| answer.is_some_and(|answer| git_line(&answer) == b"true")),
+            Ok(_) => false,
+            Err(_) => path.join("HEAD").is_file() && path.join("objects").is_dir(),
+        }
     }
 }
 
