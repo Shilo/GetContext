@@ -784,3 +784,40 @@ fn the_base_branch_lists_everything_since_the_baseline_and_says_when_it_cannot()
     assert_eq!((work(0).before, work(0).truncated), (None, true));
     assert_eq!(work(5000).commits.len(), 0);
 }
+
+#[test]
+fn a_pull_request_is_described_by_messages_files_and_the_repositorys_template() {
+    let repo = Repo::new();
+    repo.write("kept.txt", b"one\n");
+    repo.write(
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        b"## Why\r\n\r\n## Tests\r\n",
+    );
+    repo.commit("base");
+    repo.run(&["checkout", "-b", "feat"]);
+    repo.write("kept.txt", b"one\ntwo\n");
+    repo.write("server/.env", b"TOKEN=hunter2\n");
+    repo.run(&["add", "-A"]);
+    repo.run(&["commit", "-m", "Add a line\n\nReaders asked for it."]);
+    let work = repo.git.work_base(&repo.path, 0).unwrap();
+    let input = repo
+        .git
+        .pull_request_input(&repo.path, &work, 64 * 1024)
+        .unwrap();
+    assert_eq!(
+        input,
+        "Commits on this branch, newest first:\n- Add a line\n  \n  Readers asked for it.\n\nFiles changed (2):\n- kept.txt (+1 -0)\n- server/.env (contents withheld)\n"
+    );
+    assert!(
+        repo.git
+            .pull_request_input(&repo.path, &work, 160)
+            .unwrap()
+            .len()
+            <= 160
+    );
+    let head = work.head.unwrap();
+    assert_eq!(
+        repo.git.pull_request_template(&repo.path, &head).unwrap(),
+        Some("## Why\n\n## Tests".into())
+    );
+}

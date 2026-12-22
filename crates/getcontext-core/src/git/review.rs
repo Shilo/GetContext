@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+mod pull_request;
+
 pub const REVIEW_FILE_LIMIT: usize = 2 * 1024 * 1024;
 pub const REVIEW_PATCH_LIMIT: usize = 4 * 1024 * 1024;
 pub const REVIEW_HISTORY_LIMIT: usize = 500;
