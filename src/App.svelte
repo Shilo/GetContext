@@ -844,7 +844,7 @@
                 {/snippet}
               </HistoryPane>
             {:else}
-              <FilesPane checkoutId={checkout.id} client={reviewClient} revision={sessions.revision(checkout.id)} files={status?.files ?? []} />
+              <FilesPane checkoutId={checkout.id} client={reviewClient} revision={sessions.revision(checkout.id)} files={status?.files ?? []} {theme} />
             {/if}
           {/key}
         {/snippet}

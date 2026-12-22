@@ -290,10 +290,14 @@
     background: var(--surface-1, light-dark(#fbfbfe, #1a1c25));
     --diffs-bg-override: var(--editor);
     --diffs-font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
+    /* === and => read as the characters they are. */
+    font-variant-ligatures: none;
     --diffs-font-size: 14px;
     --diffs-line-height: 21px;
     /* A scrollbar only under code with a line too long to fit, not an empty strip under every file. */
     --diffs-overflow-override: auto;
+    /* No empty strip between a file’s header and its first line. */
+    --diffs-gap-block: 0px;
     --diffs-scrollbar-gutter-override: 0px;
     --viewer-focus: light-dark(#4c50ba, #a9adff);
     --viewer-add-hue: 155;

@@ -14,6 +14,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && npm run check:locales",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:viewer": "node --test src/diff/browser/viewer.browser.mjs",
     "tauri": "tauri",
     "notices": "node scripts/notices.mjs",
     "site:build": "node scripts/site.mjs build",

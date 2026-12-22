@@ -28,7 +28,7 @@ Run from the repo root.
 - Dev: `npm run dev` (Vite, port 1420) or `npm run tauri dev`
 - Type check: `npm run check` (fails on warnings)
 - Unit tests: `npm test [-- <file filter>]` and `cargo test --locked --manifest-path crates/getcontext-core/Cargo.toml`
-- UI tests: `npm run test:e2e` (Playwright against Vite, `tests/frontend/`)
+- UI tests: `npm run test:e2e` (Playwright against Vite, `tests/frontend/`), and `npm run test:viewer` for the diff viewer's production build
 - Native smoke: `node tests/e2e/native.mjs [--review | --cleanup]`; read [tests/e2e/README.md](../tests/e2e/README.md) first
 - Installer: `npm run tauri build -- --bundles nsis`
 - Website: `npm run site:build`, `npm run site:serve` and `npm run site:shots`; read [WEBSITE.md](WEBSITE.md) first

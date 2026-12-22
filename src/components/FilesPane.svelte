@@ -2,6 +2,8 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '@lucide/svelte';
+  import CodeFile from './CodeFile.svelte';
+  import type { ViewerOptions } from '../diff/viewer';
   import { onDisk, onlyOnDisk } from './disk-tree';
   import { navigateRows, childPath, errorMessage, formatSize, imageMimeType, pathKey, refLabel } from './review-pane';
   import { bytesOf, textOf, type BinaryResponse, type FileMetadata, type ReviewClient, type ReviewRef, type TreeEntry } from '../review-client';
@@ -10,13 +12,14 @@
   import type { WhisperKey } from 'whisper-i18n';
   import './review-pane.css';
 
-  let { checkoutId, client, revision, files }: {
+  let { checkoutId, client, revision, files, theme }: {
     checkoutId: string;
     client: ReviewClient;
     /** Changes when a newer read of the checkout is shown. Open folders and the open file stay. */
     revision: number;
     /** The checkout's uncommitted changes, which make HEAD's tree the files on disk. */
     files: readonly FileChange[];
+    theme: ViewerOptions['theme'];
   } = $props();
 
   interface Directory {
@@ -278,7 +281,7 @@
               {:else if !file.bytes.length}
                 <p class="review-pane-message">{t('files.empty')}</p>
               {:else}
-                <pre class="review-pane-code">{textOf(file.bytes)}</pre>
+                <CodeFile path={textOf(current.path)} text={textOf(file.bytes)} {theme} />
               {/if}
             {:catch error}
               <p class="review-pane-message" role="alert">{errorMessage(error, t('files.failed'))}</p>

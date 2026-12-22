@@ -55,7 +55,6 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] Have a native speaker read each of the app's nine translations (`src/locales`). They were written by AI in one pass; [TRANSLATING](src/locales/TRANSLATING.md) has the terms.
 - [ ] Errors and other text from the Rust core reach the screen in English in every language. Localizing them needs codes and variables from the core instead of finished sentences.
 - [ ] The website's link previews and search results are English only. Separate pages per language would fix that at the cost of ten copies of the page.
-- [ ] A file heading shortens the file name while its three hover tools, invisible until hovered, still hold 88 px. The page's "Changed" capture shows it (`src/lib/mon…`).
 - [ ] The live demo cannot follow a theme change without restarting, because the app reads its theme once at startup.
 - [ ] The demo's first screen fetches about 930 kB compressed. It loads only after a click, but the diff viewer is the bulk of it.
 - [ ] A web version of the whole app is not viable ([research 18](docs/research/18-web-version.md)). After the first release, decide whether to test demand for reviewing your own work in the browser with a vote link, before writing any code ([§8](docs/research/18-web-version.md#8-recommendation)). If it is built, use the snapshot route, where the user's own `git` writes one file and the page only displays it ([§12.3](docs/research/18-web-version.md#123-the-route-that-gets-closest-git-is-the-helper)). A [throwaway prototype](docs/spikes/web-snapshot/README.md) showed the route works end to end and what a real version must change.
@@ -80,7 +79,6 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] Four places where a code inventory found the docs ahead of the code: Discard to the Recycle Bin, permanent worktree removal, the persistent `cat-file --batch` process and agent detection from commit trailers ([research 18 §10](docs/research/18-web-version.md#10-side-findings-in-this-repository)). Confirm each and correct the doc or the code.
 - [ ] Which of the remaining Phase 0 spikes in [CONCERNS §6](docs/CONCERNS.md) are now covered by STATUS: the watcher storm test, streaming discovery and blob hashing under `core.autocrlf=true`.
 - [ ] `git::commit::tests::late_index_sharing_reports_published_commit_and_preserves_index` (unchanged since before the AI routes) waits at most 15 s for a Git hook. It passes alone in 13 s, but takes 60 to 65 s and fails under the full parallel suite on a busy machine. Make its wait robust to load, or run it serially.
-- [ ] The first Playwright test in a run times out on `page.goto` while Vite compiles cold; it passes on a warm server. Warm the dev server before the first test.
 
 ## Later (deferred by the owner)
 

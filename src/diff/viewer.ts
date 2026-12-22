@@ -1,6 +1,7 @@
 import { CodeView } from '@pierre/diffs';
 import type { CodeViewOptions, FileDiffMetadata, SelectedLineRange, SelectionSide, SupportedLanguages } from '@pierre/diffs';
 import type { WorkerPoolManager } from '@pierre/diffs/worker';
+import { highlightLanguage } from './language';
 import { parseDiff } from './patch';
 import type { DiffInput } from './patch';
 import { rowLines, selectionText } from './selection';
@@ -40,12 +41,6 @@ export interface ViewerControls {
   destroy(): void;
 }
 
-const languages: Readonly<Record<string, SupportedLanguages>> = {
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript',
-  ts: 'typescript', mts: 'typescript', cts: 'typescript',
-  rs: 'rust', py: 'python', json: 'json',
-};
-
 const diffThemes = {
   light: 'github-light-high-contrast',
   dark: 'github-dark-high-contrast',
@@ -67,12 +62,50 @@ const noteCSS = `
 [data-line][data-igc-note="flag"]::after { content: "✦ " var(--igc-ai-finding); margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
 `;
 
-function highlightLanguage(diff: FileDiffMetadata): SupportedLanguages {
-  const lineCount = diff.deletionLines.length + diff.additionLines.length;
-  const charCount = diff.deletionCharacterCount + diff.additionCharacterCount;
-  if (lineCount > 2_000 || charCount > 160_000) return 'text';
-  const extension = /\.([a-z]+)$/i.exec(diff.name)?.[1].toLowerCase() ?? '';
-  return Object.hasOwn(languages, extension) ? languages[extension] : 'text';
+/** The pool that colors `language`, or nothing: the code then stays plain. */
+async function highlightPool(language: SupportedLanguages, signal: AbortSignal): Promise<WorkerPoolManager | undefined> {
+  if (language === 'text' || typeof Worker === 'undefined') return;
+  try {
+    const { createHighlightPool } = await import('./worker');
+    return signal.aborted ? undefined : createHighlightPool(diffThemes);
+  } catch {
+    // Keep showing the code when highlighting cannot start.
+  }
+}
+
+/** Shows a whole file with line numbers. Returns how to change the theme and take it down. */
+export async function mountFile(
+  root: HTMLElement, path: string, text: string, theme: ViewerOptions['theme'], onReady: () => void, signal: AbortSignal,
+): Promise<{ setTheme(theme: ViewerOptions['theme']): void; destroy(): void } | undefined> {
+  const language = highlightLanguage(path, text.split('\n').length, text.length);
+  const pool = await highlightPool(language, signal);
+  if (signal.aborted) return;
+  const codeOptions = (themeType: ViewerOptions['theme']): CodeViewOptions<undefined, undefined> => ({
+    theme: diffThemes,
+    themeType,
+    preferredHighlighter: 'shiki-js',
+    disableFileHeader: true,
+    pointerEventsOnScroll: true,
+    onPostRender: (container, _instance, phase) => {
+      if (phase !== 'unmount' && container.shadowRoot?.querySelector('[data-line]')) onReady();
+    },
+  });
+  const view = new CodeView<undefined, undefined>(codeOptions(theme), pool);
+  function destroy() {
+    try {
+      view.cleanUp();
+    } finally {
+      pool?.terminate();
+    }
+  }
+  try {
+    view.setup(root);
+    view.setItems([{ id: path, type: 'file', file: { name: path, contents: text, lang: pool ? language : 'text' } }]);
+  } catch (error) {
+    destroy();
+    throw error;
+  }
+  return { setTheme: (next) => view.setOptions(codeOptions(next)), destroy };
 }
 
 export async function mountViewer(
@@ -87,17 +120,13 @@ export async function mountViewer(
   const fileDiff = parseDiff(input);
   if (!fileDiff || signal.aborted) return;
 
-  let pool: WorkerPoolManager | undefined;
-  const language = highlightLanguage(fileDiff);
-  if (language !== 'text' && typeof Worker !== 'undefined') {
-    try {
-      const { createHighlightPool } = await import('./worker');
-      if (signal.aborted) return;
-      pool = createHighlightPool(diffThemes);
-    } catch {
-      // Keep rendering the patch when highlighting cannot start.
-    }
-  }
+  const language = highlightLanguage(
+    fileDiff.name,
+    fileDiff.deletionLines.length + fileDiff.additionLines.length,
+    fileDiff.deletionCharacterCount + fileDiff.additionCharacterCount,
+  );
+  const pool = await highlightPool(language, signal);
+  if (signal.aborted) return;
 
   fileDiff.lang = pool ? language : 'text';
   let options = getOptions();

@@ -6,6 +6,7 @@ const url = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: './tests/frontend',
+  globalSetup: './tests/frontend/warm-up.ts',
   workers: process.env.CI ? undefined : 4,
   use: { baseURL: url, channel: 'msedge' },
   webServer: {
