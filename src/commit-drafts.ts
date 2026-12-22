@@ -11,6 +11,8 @@ export interface CommitWork {
   drafted?: DraftedText;
   /** Text the app filled in, from a squash merge. */
   suggested?: string;
+  /** A new message for the last commit that was typed and not saved. */
+  rewrite?: { oid: string; text: string };
   /** A commit is running. The step appears once it takes noticeably long. */
   running?: { step?: CommitStep; stopping?: boolean };
   /** Why the last attempt failed, until the form shows it. */

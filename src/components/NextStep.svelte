@@ -99,6 +99,8 @@
   let formDraft = $state(false);
   /** The template the app filled in. On its own it is not worth keeping. */
   let formTemplate = '';
+  /** What the open form is about. The checkout can move to another branch under it. */
+  let formAbout: { about: string | number | null; suggested: string } = { about: null, suggested: '' };
   /** The text on GitHub when the user started to edit it. */
   let original: { title: string; body: string } | undefined;
   /** What gh said when "Try again" was pressed, until it answers anew. */
@@ -203,7 +205,7 @@
     const snapshot = status;
     withNotice(route, () => {
       if (gone) return;
-      if (step.kind !== 'commit' || snapshot !== status || route.key !== commitRoute?.key) {
+      if (step.kind !== 'commit' || snapshot !== status || updated !== undefined || route.key !== commitRoute?.key) {
         notify(t('next.writerChanged'));
         return;
       }
@@ -282,11 +284,14 @@
     try {
       const now = await client.readPullRequest(folder, known.number);
       if (gone || checkoutId !== folder) return;
-      original = { title: now.title, body: now.body };
+      const kept = drafts.pullRequest(folder, known.number);
+      // Text kept from an older version is checked against GitHub's again when it is saved.
+      original = kept?.original ?? { title: now.title, body: now.body };
       formMode = 'edit';
-      formTitle = now.title;
-      formBody = now.body;
-      formError = sameText(now, known) ? '' : t('next.changedOnGitHub');
+      formAbout = { about: known.number, suggested: '' };
+      formTitle = kept?.title ?? now.title;
+      formBody = kept?.body ?? now.body;
+      formError = kept || sameText(now, known) ? '' : t('next.changedOnGitHub');
       form.showModal();
     } catch (failure) {
       notify(message(failure));
@@ -300,6 +305,7 @@
     const kept = drafts.pullRequest(checkoutId, status.branch);
     const from = text ?? kept ?? { title: suggestedTitle(), body: '' };
     formMode = 'create';
+    formAbout = { about: status.branch, suggested: suggestedTitle() };
     formTemplate = '';
     formTitle = from.title;
     formBody = from.body;
@@ -321,9 +327,14 @@
 
   /** Closing the form keeps what was typed. An untouched suggestion is not worth keeping. */
   function keepForm() {
-    if (formMode !== 'create') return;
-    const typed = formTitle !== suggestedTitle() || (formBody.trim() && formBody.trim() !== formTemplate);
-    drafts.setPullRequest(checkoutId, status.branch, typed ? { title: formTitle, body: formBody, error: formError } : undefined);
+    const { about, suggested } = formAbout;
+    if (formMode === 'edit') {
+      const changed = original && !sameText({ title: formTitle, body: formBody }, original);
+      drafts.setPullRequest(checkoutId, about, changed ? { title: formTitle, body: formBody, original } : undefined);
+      return;
+    }
+    const typed = formTitle !== suggested || (formBody.trim() && formBody.trim() !== formTemplate);
+    drafts.setPullRequest(checkoutId, about, typed ? { title: formTitle, body: formBody, error: formError } : undefined);
   }
 
   /** The newest commit's subject, when the branch has one commit: the title GitHub would suggest. */
@@ -504,6 +515,7 @@
       }
       const changed = await client.editPullRequest(checkoutId, current.number, formTitle.trim(), formBody);
       opened = { pullRequest: changed, wrote: 'You', edited: true };
+      original = { title: formTitle, body: formBody };
       form.close();
       onPullRequest();
     } catch (failure) {

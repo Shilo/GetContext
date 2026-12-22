@@ -16,6 +16,8 @@ export interface PullRequestDraft {
   body: string;
   /** Why it was not published, shown with the text. */
   error?: string;
+  /** The text on GitHub that an edit started from. */
+  original?: { title: string; body: string };
 }
 
 /** Whether the reader typed something that would be lost. */
@@ -30,15 +32,15 @@ export const isTyped = (draft: NoteDraft | undefined): boolean =>
 export class Drafts {
   /** The one note being written in each checkout, by checkout ID. */
   readonly notes = new SvelteMap<string, NoteDraft>();
-  /** By checkout and branch: a description belongs to the branch it describes. */
+  /** By checkout, and the branch a description is for or the number of the pull request it changes. */
   readonly #pullRequests = new SvelteMap<string, PullRequestDraft>();
 
-  pullRequest(checkoutId: string, branch: string | null): PullRequestDraft | undefined {
-    return this.#pullRequests.get(JSON.stringify([checkoutId, branch]));
+  pullRequest(checkoutId: string, about: string | number | null): PullRequestDraft | undefined {
+    return this.#pullRequests.get(JSON.stringify([checkoutId, about]));
   }
 
-  setPullRequest(checkoutId: string, branch: string | null, draft: PullRequestDraft | undefined) {
-    const key = JSON.stringify([checkoutId, branch]);
+  setPullRequest(checkoutId: string, about: string | number | null, draft: PullRequestDraft | undefined) {
+    const key = JSON.stringify([checkoutId, about]);
     if (draft && (draft.title.trim() || draft.body.trim())) this.#pullRequests.set(key, draft);
     else this.#pullRequests.delete(key);
   }
