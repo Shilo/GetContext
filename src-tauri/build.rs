@@ -104,6 +104,15 @@ fn main() {
             "diagnostics_text",
             "report_ui_error",
             "open_app_link",
+            "search_history",
+            "commit_details",
+            "revert_commit",
+            "web_links",
+            "open_web",
+            "folder_kind",
+            "create_repository",
+            "publish_target",
+            "publish_repository",
         ]),
     ))
     .expect("build Tauri app metadata");

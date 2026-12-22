@@ -168,7 +168,7 @@ fn transfers() -> std::sync::MutexGuard<'static, HashSet<PathBuf>> {
 }
 
 /// The `remote.*` and `branch.*` settings, in Git's order.
-struct RemoteConfig(Vec<(Vec<u8>, Vec<u8>)>);
+pub(super) struct RemoteConfig(Vec<(Vec<u8>, Vec<u8>)>);
 
 impl RemoteConfig {
     fn all<'a>(&'a self, key: &'a [u8]) -> impl Iterator<Item = &'a [u8]> {
@@ -188,7 +188,7 @@ impl RemoteConfig {
             .filter(|value| !value.is_empty())
     }
 
-    fn remotes(&self) -> Vec<&[u8]> {
+    pub(super) fn remotes(&self) -> Vec<&[u8]> {
         let mut names = Vec::new();
         for (key, _) in &self.0 {
             if let Some(name) = key
@@ -202,18 +202,18 @@ impl RemoteConfig {
         names
     }
 
-    fn followed_remote(&self, branch: &[u8]) -> Option<&[u8]> {
+    pub(super) fn followed_remote(&self, branch: &[u8]) -> Option<&[u8]> {
         self.value(&[b"branch.", branch, b".remote"])
             .filter(|remote| *remote != b".")
     }
 
-    fn push_remote(&self, branch: &[u8]) -> Option<&[u8]> {
+    pub(super) fn push_remote(&self, branch: &[u8]) -> Option<&[u8]> {
         self.value(&[b"branch.", branch, b".pushremote"])
             .or_else(|| self.value(&[b"remote.pushdefault"]))
     }
 
     /// The repository's only remote, or `origin`.
-    fn default_remote(&self) -> Result<&[u8], SyncError> {
+    pub(super) fn default_remote(&self) -> Result<&[u8], SyncError> {
         match self.remotes().as_slice() {
             [] => Err(SyncError::NoRemote),
             [only] => Ok(only),
@@ -651,7 +651,7 @@ impl Git {
         Ok(())
     }
 
-    fn remote_config(&self, root: &Path) -> Result<RemoteConfig, SyncError> {
+    pub(super) fn remote_config(&self, root: &Path) -> Result<RemoteConfig, SyncError> {
         let output = self
             .write_query(
                 root,

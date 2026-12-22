@@ -14,6 +14,11 @@ pub const REVIEW_PATCH_LIMIT: usize = 4 * 1024 * 1024;
 pub const REVIEW_HISTORY_LIMIT: usize = 500;
 const LIST_LIMIT: usize = 8 * 1024 * 1024;
 const REF_LIMIT: usize = 2000;
+/// Longest message body sent with a commit row.
+const BODY_LIMIT: usize = 8 * 1024;
+const ROW_FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b";
+const ROW_FORMAT_WITHOUT_BODY: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00";
+pub(super) const ROW_FIELDS: usize = 7;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewRange {
@@ -36,6 +41,9 @@ pub struct ReviewCommit {
     pub author_email: String,
     pub authored_at: i64,
     pub subject: String,
+    /// The message after the subject, trimmed. A long one ends in "…". Empty
+    /// also when the messages of a whole list are too large to read at once.
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -232,6 +240,10 @@ pub enum ReviewError {
     WorktreeChanged,
     MultipleChanges,
     UnexpectedOutput(&'static str),
+    /// Windows could not open or read a file of the checkout.
+    Unreadable(String),
+    /// A newer search took this one's place.
+    SearchReplaced,
 }
 
 impl From<GitError> for ReviewError {
@@ -244,24 +256,43 @@ impl std::fmt::Display for ReviewError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Git(error) => error.fmt(f),
-            Self::InvalidRevision => f.write_str("Invalid Git ref or full object ID"),
-            Self::InvalidPath => f.write_str("Invalid repository-relative path"),
-            Self::InvalidLimit => f.write_str("Invalid review page size or offset"),
-            Self::MissingRevision => f.write_str("Git revision is unavailable"),
+            Self::InvalidRevision => {
+                f.write_str("This is not a branch, tag or commit the app can open.")
+            }
+            Self::InvalidPath => {
+                f.write_str("The app cannot open a file with this name on this computer.")
+            }
+            Self::InvalidLimit => {
+                f.write_str("This place in the history cannot be opened. Refresh and try again.")
+            }
+            Self::MissingRevision => f.write_str(
+                "This commit or branch is not on this computer anymore. Refresh and try again.",
+            ),
             Self::UnrelatedHistories => {
-                f.write_str("The selected branches have no common ancestor")
+                f.write_str("These branches have no commit in common, so they cannot be compared.")
             }
-            Self::MissingPath => f.write_str("The selected path no longer exists"),
-            Self::NotDirectory => f.write_str("The selected Git object is not a directory"),
-            Self::NotFile => f.write_str("The selected Git object is not a file"),
-            Self::UnsafeWorktreePath => {
-                f.write_str("The worktree path crosses a link, reparse point, or special file")
-            }
+            Self::MissingPath => f.write_str(
+                "This file or folder does not exist here anymore. Refresh and try again.",
+            ),
+            Self::NotDirectory => f.write_str("This is not a folder."),
+            Self::NotFile => f.write_str("This is not a file."),
+            Self::UnsafeWorktreePath => f.write_str(
+                "This path goes through a link to another place, so the app does not open it.",
+            ),
             Self::WorktreeChanged => {
-                f.write_str("The file changed during review. Refresh and retry.")
+                f.write_str("The file changed while it was read. Refresh and try again.")
             }
-            Self::MultipleChanges => f.write_str("The selection contains multiple changes"),
-            Self::UnexpectedOutput(label) => write!(f, "Unexpected Git {label} output"),
+            Self::MultipleChanges => {
+                f.write_str("This file has several changes at once. Refresh and try again.")
+            }
+            Self::UnexpectedOutput(label) => {
+                write!(
+                    f,
+                    "Git answered in a form the app does not know (git {label})."
+                )
+            }
+            Self::Unreadable(reason) => write!(f, "The app could not read this file: {reason}"),
+            Self::SearchReplaced => f.write_str("A newer search replaced this one."),
         }
     }
 }
@@ -291,37 +322,7 @@ impl Git {
         let tip = review.resolve(revision)?;
         let mut commits = Vec::new();
         if let Some(tip) = &tip {
-            let bytes = review.query(
-                &[
-                    "log",
-                    "--no-show-signature",
-                    "--no-notes",
-                    "--no-decorate",
-                    "--encoding=UTF-8",
-                    "-z",
-                    "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
-                    &format!("--skip={offset}"),
-                    &format!("--max-count={}", limit + 1),
-                    tip,
-                    "--",
-                ],
-                LIST_LIMIT,
-            )?;
-            let fields = records(&bytes, b'\0', "log")?;
-            let (rows, remainder) = fields.as_chunks::<6>();
-            if !remainder.is_empty() {
-                return Err(ReviewError::UnexpectedOutput("log"));
-            }
-            for row in rows {
-                commits.push(ReviewCommit {
-                    oid: oid(row[0])?,
-                    parents: parse_parents(row[1])?,
-                    author_name: display(row[2]),
-                    author_email: display(row[3]),
-                    authored_at: number(row[4], "log")?,
-                    subject: display(row[5]),
-                });
-            }
+            commits = review.log(&[&format!("--skip={offset}"), tip], limit + 1, false)?;
         }
         let next_offset = (commits.len() > limit).then_some(offset + limit);
         commits.truncate(limit);
@@ -538,20 +539,20 @@ impl Git {
     }
 }
 
-struct Review<'a> {
+pub(super) struct Review<'a> {
     git: &'a Git,
     cwd: &'a Path,
     started: Instant,
 }
 
 impl<'a> Review<'a> {
-    fn new(git: &'a Git, cwd: &'a Path) -> Result<Self> {
+    pub(super) fn new(git: &'a Git, cwd: &'a Path) -> Result<Self> {
         let started = Instant::now();
         git.check_old_partial_clone(cwd, started)?;
         Ok(Self { git, cwd, started })
     }
 
-    fn command(&self) -> Command {
+    pub(super) fn command(&self) -> Command {
         let mut command = background_command(&self.git.executable, self.cwd);
         command.args([
             "--no-replace-objects",
@@ -569,7 +570,7 @@ impl<'a> Review<'a> {
         Ok(run_bounded(command, label, self.started, cap, None)?.checked(label, self.cwd)?)
     }
 
-    fn query(&self, args: &[&str], cap: usize) -> Result<Vec<u8>> {
+    pub(super) fn query(&self, args: &[&str], cap: usize) -> Result<Vec<u8>> {
         let mut command = self.command();
         command.args(args);
         self.output(&mut command, args[0], cap)
@@ -720,7 +721,7 @@ impl<'a> Review<'a> {
         Ok(output != b"false\n")
     }
 
-    fn resolve(&self, revision: &[u8]) -> Result<Option<String>> {
+    pub(super) fn resolve(&self, revision: &[u8]) -> Result<Option<String>> {
         // The only revision suffix is the peel added here.
         if revision.is_empty()
             || revision.starts_with(b"-")
@@ -1244,25 +1245,25 @@ fn split_at<'a>(
     Ok((&bytes[..at], &bytes[at + 1..]))
 }
 
-fn trim_lf(bytes: &[u8]) -> &[u8] {
+pub(super) fn trim_lf(bytes: &[u8]) -> &[u8] {
     bytes.strip_suffix(b"\n").unwrap_or(bytes)
 }
 
-fn parse_parents(bytes: &[u8]) -> Result<Vec<String>> {
+pub(super) fn parse_parents(bytes: &[u8]) -> Result<Vec<String>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
     bytes.split(|byte| *byte == b' ').map(oid).collect()
 }
 
-fn oid(bytes: &[u8]) -> Result<String> {
+pub(super) fn oid(bytes: &[u8]) -> Result<String> {
     if !matches!(bytes.len(), 40 | 64) || !bytes.iter().all(u8::is_ascii_hexdigit) {
         return Err(ReviewError::UnexpectedOutput("object ID"));
     }
     Ok(std::str::from_utf8(bytes).unwrap().to_ascii_lowercase())
 }
 
-fn number<T: std::str::FromStr>(bytes: &[u8], label: &'static str) -> Result<T> {
+pub(super) fn number<T: std::str::FromStr>(bytes: &[u8], label: &'static str) -> Result<T> {
     std::str::from_utf8(bytes)
         .ok()
         .and_then(|text| text.parse().ok())
@@ -1276,7 +1277,7 @@ fn parse_mode(bytes: &[u8], label: &'static str) -> Result<u32> {
         .ok_or(ReviewError::UnexpectedOutput(label))
 }
 
-fn display(bytes: &[u8]) -> String {
+pub(super) fn display(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
@@ -1284,7 +1285,7 @@ fn git_path(bytes: &[u8]) -> Result<OsString> {
     os_string(bytes).ok_or(ReviewError::InvalidPath)
 }
 
-fn validate_path(path: &[u8]) -> Result<()> {
+pub(super) fn validate_path(path: &[u8]) -> Result<()> {
     if path.contains(&0)
         || path.split(|byte| *byte == b'/').any(|component| {
             matches!(component, b"" | b"." | b"..") || component.eq_ignore_ascii_case(b".git")
@@ -1733,12 +1734,7 @@ fn validate_worktree_component(name: &[u8]) -> Result<()> {
 }
 
 fn worktree_io(error: io::Error) -> ReviewError {
-    GitError::Io {
-        command: "worktree file".into(),
-        stage: "open or read file",
-        message: error.to_string(),
-    }
-    .into()
+    ReviewError::Unreadable(error.to_string())
 }
 
 /// Commits listed on a work page. A branch with more keeps its base, and the
@@ -1996,47 +1992,72 @@ impl Review<'_> {
         Ok(Some(trim_lf(&output.stdout).to_vec()))
     }
 
-    fn log(
+    pub(super) fn log(
         &self,
         revisions: &[&str],
         limit: usize,
         first_parent: bool,
     ) -> Result<Vec<ReviewCommit>> {
-        let mut args = vec![
+        let count = format!("--max-count={limit}");
+        let read = |format| {
+            let mut command = self.log_command(format);
+            if first_parent {
+                command.arg("--first-parent");
+            }
+            command.arg(&count).args(revisions).arg("--");
+            self.output(&mut command, "log", LIST_LIMIT)
+        };
+        // Bodies are an extra: huge ones must not keep the history closed.
+        let bytes = match read(ROW_FORMAT) {
+            Err(ReviewError::Git(GitError::OutputLimit { .. })) => read(ROW_FORMAT_WITHOUT_BODY)?,
+            read => read?,
+        };
+        let fields = records(&bytes, b'\0', "log")?;
+        let (rows, remainder) = fields.as_chunks::<ROW_FIELDS>();
+        if !remainder.is_empty() {
+            return Err(ReviewError::UnexpectedOutput("log"));
+        }
+        rows.iter().map(commit_row).collect()
+    }
+
+    fn log_command(&self, format: &str) -> Command {
+        let mut command = self.command();
+        command.args([
             "log",
             "--no-show-signature",
             "--no-notes",
             "--no-decorate",
             "--encoding=UTF-8",
             "-z",
-            "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
-        ];
-        if first_parent {
-            args.push("--first-parent");
-        }
-        let count = format!("--max-count={limit}");
-        args.push(&count);
-        args.extend_from_slice(revisions);
-        args.push("--");
-        let bytes = self.query(&args, LIST_LIMIT)?;
-        let fields = records(&bytes, b'\0', "log")?;
-        let (rows, remainder) = fields.as_chunks::<6>();
-        if !remainder.is_empty() {
-            return Err(ReviewError::UnexpectedOutput("log"));
-        }
-        rows.iter()
-            .map(|row| {
-                Ok(ReviewCommit {
-                    oid: oid(row[0])?,
-                    parents: parse_parents(row[1])?,
-                    author_name: display(row[2]),
-                    author_email: display(row[3]),
-                    authored_at: number(row[4], "log")?,
-                    subject: display(row[5]),
-                })
-            })
-            .collect()
+            format,
+        ]);
+        command
     }
+
+    /// `git log` with the fields [`commit_row`] reads.
+    pub(super) fn row_command(&self) -> Command {
+        self.log_command(ROW_FORMAT)
+    }
+}
+
+pub(super) fn commit_row(row: &[&[u8]; ROW_FIELDS]) -> Result<ReviewCommit> {
+    Ok(ReviewCommit {
+        oid: oid(row[0])?,
+        parents: parse_parents(row[1])?,
+        author_name: display(row[2]),
+        author_email: display(row[3]),
+        authored_at: number(row[4], "log")?,
+        subject: display(row[5]),
+        body: capped(display(row[6]).trim(), BODY_LIMIT),
+    })
+}
+
+/// At most `limit` bytes of `text`. A cut text ends in "…".
+pub(super) fn capped(text: &str, limit: usize) -> String {
+    if text.len() <= limit {
+        return text.to_owned();
+    }
+    format!("{}…", text[..text.floor_char_boundary(limit)].trim_end())
 }
 
 /// Lockfiles and generated code. They fold on the page and are not counted

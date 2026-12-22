@@ -9,14 +9,14 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use getcontext_core::cleanup::volume;
-use getcontext_core::git::{BranchHead, BranchOid, Git, StatusEntry};
+use getcontext_core::git::{Branch, BranchHead, BranchOid, Git, StatusEntry};
 use getcontext_core::repositories::CheckoutIdentity;
 use getcontext_core::store::Store;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use super::catalog::for_background_checkout;
-use super::page::build_page;
+use super::page::{build_page, is_nested_repository};
 use super::review::{blocking, review_baseline, string_error};
 
 const WORKERS: usize = 4;
@@ -24,6 +24,8 @@ const CHECKOUT_LIMIT: usize = 500;
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 /// Files whose modification time is read to date a checkout's last change.
 const DATED_FILES: usize = 400;
+/// More commits than this are not counted.
+const UNPUSHED_LIMIT: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,6 +40,8 @@ pub struct WorkSummary {
     note_count: i64,
     uncommitted: usize,
     first_uncommitted: Option<String>,
+    /// Commits that are on no remote branch yet. 0 without a remote.
+    unpushed: usize,
     subject: Option<String>,
     /// Seconds since the Unix epoch.
     last_changed: Option<i64>,
@@ -144,11 +148,13 @@ fn summarize(
     baseline: i64,
 ) -> Result<WorkSummary, String> {
     let root = &checkout.root;
-    let status = git.status(root).map_err(string_error)?;
+    let (status, has_remote) = git.status_with_remote(root).map_err(string_error)?;
     let entries: Vec<_> = status
         .entries
         .iter()
-        .filter(|entry| !matches!(entry, StatusEntry::Ignored { .. }))
+        .filter(|entry| {
+            !matches!(entry, StatusEntry::Ignored { .. }) && !is_nested_repository(entry)
+        })
         .collect();
 
     let mut last_changed = modified(&checkout.git_dir.join("logs").join("HEAD"));
@@ -164,8 +170,15 @@ fn summarize(
         last_changed = latest.commits.first().map(|commit| commit.authored_at);
     }
 
+    let unpushed = if has_remote {
+        unpushed(git, root, &status.branch)?
+    } else {
+        0
+    };
+
     Ok(WorkSummary {
         checkout_id: checkout_id.to_owned(),
+        unpushed,
         branch: status.branch.head.and_then(|head| match head {
             BranchHead::Named(name) => Some(String::from_utf8_lossy(&name).into_owned()),
             BranchHead::Detached => None,
@@ -196,6 +209,26 @@ fn summarize(
         subject,
         last_changed,
     })
+}
+
+/// The status already has the count when the branch follows a remote branch of
+/// its own. Any other branch, such as a new one that follows the base branch,
+/// takes one more read.
+fn unpushed(git: &Git, root: &Path, branch: &Branch) -> Result<usize, String> {
+    if !matches!(branch.oid, Some(BranchOid::Commit(_))) {
+        return Ok(0);
+    }
+    if let (Some(BranchHead::Named(name)), Some(upstream), Some([ahead, _])) =
+        (&branch.head, &branch.upstream, branch.ahead_behind)
+        && upstream
+            .strip_suffix(&name[..])
+            .is_some_and(|remote| remote.ends_with(b"/"))
+    {
+        return Ok(usize::try_from(ahead)
+            .unwrap_or(usize::MAX)
+            .min(UNPUSHED_LIMIT));
+    }
+    git.unpushed(root, UNPUSHED_LIMIT).map_err(string_error)
 }
 
 fn modified(path: &Path) -> Option<i64> {
@@ -458,6 +491,45 @@ mod tests {
         assert_eq!(file(&committed, "base.txt").source, PageSource::Committed);
         assert_eq!(file(&committed, "base.txt").state, ReviewState::Seen);
         assert_eq!(committed.to_review, 3);
+
+        // Without a remote there is nothing to push. A new branch counts the
+        // commits no remote has, one with its own remote branch those ahead.
+        let unpushed = || summarize(&linked_checkout, "linked").unpushed;
+        assert_eq!(unpushed(), 0);
+        run(
+            &main,
+            &["remote", "add", "origin", "https://example.invalid/r"],
+        );
+        run(&main, &["update-ref", "refs/remotes/origin/main", "main"]);
+        assert_eq!(unpushed(), 3);
+        run(&linked, &["branch", "--set-upstream-to=origin/main"]);
+        assert_eq!(unpushed(), 3);
+        run(
+            &main,
+            &[
+                "update-ref",
+                "refs/remotes/origin/t3/coupons",
+                "t3/coupons~1",
+            ],
+        );
+        run(&linked, &["branch", "--set-upstream-to=origin/t3/coupons"]);
+        assert_eq!(unpushed(), 1);
+        run(&linked, &["branch", "--unset-upstream"]);
+        run(&main, &["remote", "remove", "origin"]);
+
+        // A repository in a folder of this one is named, but not a file.
+        let nested = linked.join("tools");
+        fs::create_dir(&nested).unwrap();
+        run(&nested, &["init", "-b", "main"]);
+        fs::write(nested.join("own.txt"), "its own\n").unwrap();
+        let with_nested = page(&linked_checkout);
+        assert_eq!(with_nested.nested_repositories, [b"tools/".to_vec()]);
+        assert_eq!(titles(&with_nested), titles(&committed));
+        let summary = summarize(&linked_checkout, "linked");
+        assert_eq!((summary.to_review, summary.uncommitted), (3, 1));
+        assert_eq!(summary.first_uncommitted.as_deref(), Some("notes.md"));
+        fs::remove_dir_all(&nested).unwrap();
+        assert!(page(&linked_checkout).nested_repositories.is_empty());
 
         // An edit after the review brings the file back. Git has the reviewed
         // version, as it was committed, so the page can show only what is new.

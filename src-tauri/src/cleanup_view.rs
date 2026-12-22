@@ -332,7 +332,7 @@ fn registrations_for(
 ) -> Result<Vec<Registration>, String> {
     let selected = &repo.selected;
     let root = plain_directory(&selected.root)
-        .map_err(|issue| format!("The catalog checkout path could not be verified ({issue:?})."))?;
+        .map_err(|_| "The folder could not be read. Refresh the list and try again.")?;
     if root != selected.root {
         return Err("The catalog checkout path changed.".into());
     }

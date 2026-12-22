@@ -34,6 +34,9 @@ pub struct ReviewPage {
     /// What uncommitted files are compared with. None is the empty tree.
     pub before: Option<String>,
     pub sections: Vec<PageSection>,
+    /// Folders in this checkout that are repositories or worktrees of their
+    /// own. Their files belong to them, so commits leave them out too.
+    pub nested_repositories: Vec<Vec<u8>>,
     /// Files to read: not generated and not reviewed. Recent work shows this.
     pub to_review: usize,
     pub truncated: bool,
@@ -166,6 +169,12 @@ pub async fn review_blob(
     .await
 }
 
+/// Git lists every new file by itself. It ends only on a slash where another
+/// repository starts.
+pub(super) fn is_nested_repository(entry: &StatusEntry) -> bool {
+    matches!(entry, StatusEntry::Untracked { .. }) && entry.path().ends_with(b"/")
+}
+
 pub(super) fn build_page(
     git: &Git,
     checkout: &CheckoutIdentity,
@@ -191,8 +200,13 @@ pub(super) fn build_page(
 
     // Uncommitted, in status order.
     let mut uncommitted = Vec::new();
+    let mut nested_repositories = Vec::new();
     let mut compared = 0;
     for entry in &status.entries {
+        if is_nested_repository(entry) {
+            nested_repositories.push(entry.path().to_vec());
+            continue;
+        }
         let (source, status_name, old_path) = match entry {
             StatusEntry::Ignored { .. } => continue,
             StatusEntry::Untracked { .. } => (PageSource::Untracked, "added", None),
@@ -367,6 +381,7 @@ pub(super) fn build_page(
         base,
         before,
         sections,
+        nested_repositories,
         to_review,
         truncated,
     })

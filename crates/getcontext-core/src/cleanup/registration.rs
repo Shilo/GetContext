@@ -23,7 +23,7 @@ impl std::fmt::Display for RegistrationParseError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "Invalid worktree registration record {}",
+            "Git listed the worktrees in a form the app does not know (entry {}).",
             self.record
         )
     }
