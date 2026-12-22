@@ -450,6 +450,19 @@ export function installDemo(params: URLSearchParams) {
   let nextPrepare = 1;
   const receiptOf = (commit: Commit): CommitReceipt => ({ oid: commit.oid, subject: commit.subject, message: commit.message, hookWarnings: [] });
 
+  function takeBack(checkout: DemoCheckout, last: Commit) {
+    const parent = treeAt(checkout.repository, last.parents[0] ?? null);
+    for (const [path, content] of Object.entries(last.files)) {
+      // An edit made after the commit stays as it is.
+      if (!checkout.working.has(path)) checkout.working.set(path, content);
+      if (!parent.has(path)) checkout.untracked.add(path);
+    }
+    checkout.made.pop();
+    checkout.head = last.parents[0]!;
+    checkout.ahead = Math.max(0, checkout.ahead - 1);
+    checkout.lastChanged = now();
+  }
+
   const commits: Required<CommitClient> = {
     async prepare(checkoutId, files) {
       await wait(120, 220);
@@ -470,7 +483,8 @@ export function installDemo(params: URLSearchParams) {
         })),
       };
     },
-    async confirm(checkoutId, confirmation, message) {
+    async confirm(checkoutId, confirmation, message, onStep) {
+      onStep?.({ step: 'saving' });
       await wait(300, 500);
       const checkout = find(checkoutId);
       const selection = prepared.get(confirmation);
@@ -499,15 +513,7 @@ export function installDemo(params: URLSearchParams) {
       const last = checkout.made.at(-1);
       if (!last || last.oid !== oid || checkout.head !== oid) throw new Error('This commit is no longer available to edit or undo.');
       if (message === undefined) {
-        const parent = treeAt(checkout.repository, last.parents[0] ?? null);
-        for (const [path, content] of Object.entries(last.files)) {
-          checkout.working.set(path, content);
-          if (!parent.has(path)) checkout.untracked.add(path);
-        }
-        checkout.made.pop();
-        checkout.head = last.parents[0]!;
-        checkout.ahead = Math.max(0, checkout.ahead - 1);
-        checkout.lastChanged = now();
+        takeBack(checkout, last);
         return null;
       }
       const [subject, ...rest] = message.replace(/\r\n/g, '\n').trim().split('\n');
@@ -515,6 +521,19 @@ export function installDemo(params: URLSearchParams) {
       last.message = [last.subject, rest.join('\n').trim()].filter(Boolean).join('\n\n');
       return receiptOf(last);
     },
+    stop: async () => {},
+    async undoLast(checkoutId, head) {
+      await wait(250, 400);
+      const checkout = find(checkoutId);
+      const last = checkout.made.at(-1);
+      if (!last || last.oid !== head || checkout.head !== head || !checkout.ahead) {
+        throw new Error('The live demo can undo only commits you make in it, before you push them.');
+      }
+      takeBack(checkout, last);
+      return { oid: last.oid, parent: last.parents[0]!, message: last.message };
+    },
+    // The sample repositories already have an author.
+    setIdentity: async () => {},
   };
 
   // Settings › AI: the routes the app offers, each with who receives the text and who pays.

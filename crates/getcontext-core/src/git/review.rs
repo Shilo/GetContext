@@ -917,7 +917,16 @@ impl<'a> Review<'a> {
                 None => (None, None),
             }
         } else {
-            (self.read_side(change.after.as_ref())?, None)
+            let after = match (self.read_side(change.after.as_ref()), current) {
+                // Git names the version of a renamed worktree file by its
+                // contents, before any object with that name exists.
+                (Err(ReviewError::MissingRevision), Some((contents, file))) => {
+                    file.verify()?;
+                    Some(contents)
+                }
+                (after, _) => after?,
+            };
+            (after, None)
         };
         let bytes = if limited { Vec::new() } else { bytes.to_vec() };
         let mut patch = make_patch(change, before, after, bytes, worktree_oid.as_deref());
@@ -1039,7 +1048,7 @@ fn no_match(output: &super::Output) -> bool {
     output.status.code() == Some(1) && output.stdout.is_empty() && output.stderr.is_empty()
 }
 
-fn diff_options(command: &mut Command) {
+pub(super) fn diff_options(command: &mut Command) {
     command.args([
         "--raw",
         "-z",
@@ -1090,7 +1099,7 @@ fn add_selection(command: &mut Command, path: &[u8], old_path: Option<&[u8]>) ->
     Ok(())
 }
 
-fn parse_raw(mut bytes: &[u8], patch: bool) -> Result<(Vec<ReviewChange>, &[u8])> {
+pub(super) fn parse_raw(mut bytes: &[u8], patch: bool) -> Result<(Vec<ReviewChange>, &[u8])> {
     let mut changes = Vec::new();
     while !bytes.is_empty() {
         let (header, rest) = split_at(bytes, b'\0', "diff")?;

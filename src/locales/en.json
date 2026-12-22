@@ -792,8 +792,8 @@
     "mainButtonPushes": "The main button pushes the branch and opens a pull request on {base} with gh.",
     "mainButtonOpens": "The main button opens a pull request on {base} with gh.",
     "writesIt": "{tool} writes it",
-    "notice": "The app gives {tool} the selected patch for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient}. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} the selected patch for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient} ({model}). It’s paid by {billing}.",
+    "notice": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient}. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient} ({model}). It’s paid by {billing}.",
     "noticeSettings": "Choose another writer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",
@@ -855,10 +855,6 @@
     "description": "Description",
     "prepared": "Prepared changes",
     "changesToCommit": "Changes to commit",
-    "lastToStaged": "Last commit → staged",
-    "newFileContents": "New file contents",
-    "stagedToWorking": "Staged → working file",
-    "lastToWorking": "Last commit → working file",
     "patchFor": "Patch for {path}",
     "prepareAgain": "Prepare again",
     "reading": "Reading selected changes…",
@@ -870,6 +866,51 @@
     "commitFiles": {
       "one": "Commit {n} file",
       "other": "Commit {n} files"
+    },
+    "attempt": "Commit attempt",
+    "failedElsewhere": "The commit in {repository} didn’t go through. Open that folder to see why.",
+    "dismissFailure": "Dismiss the commit failure",
+    "openForm": "Open commit form",
+    "runningHook": "Running the {hook} hook…",
+    "signing": "Signing the commit…",
+    "stopWarning": "Stopping a hook can leave files half-changed.",
+    "stopAnyway": "Stop anyway",
+    "keepWaiting": "Keep waiting",
+    "stopping": "Stopping…",
+    "hide": "Hide",
+    "leftBeforePush": "you opened another folder first. Push when you’re ready.",
+    "selectReviewed": "Select reviewed",
+    "needsFiles": "Select at least one file.",
+    "needsLeavingOut": "Leave out the files that can’t be committed.",
+    "needsAuthor": "Set your name and email first.",
+    "needsSummary": "Write a summary to commit.",
+    "shortcut": "Ctrl+Enter",
+    "commitFormatted": "Commit the formatted version",
+    "problems": "Files that can’t be committed",
+    "problemsHeading": {
+      "one": "{n} file can’t be committed here:",
+      "other": "{n} files can’t be committed here:"
+    },
+    "leaveOut": "Leave these out",
+    "authorMissing": "Git needs a name and email for your commits. They’re saved for this repository only.",
+    "authorName": "Name",
+    "authorEmail": "Email",
+    "saveAuthor": "Save for this repository",
+    "unchanged": {
+      "one": "{path} has no change Git would store, such as line endings only.",
+      "other": "{n} files have no change Git would store, such as line endings only."
+    },
+    "binary": "Binary",
+    "tooLarge": "Too large to show",
+    "notUtf8": "Not UTF-8 text",
+    "noPatch": "This file is committed whole. There’s no text to show here.",
+    "moreLines": {
+      "one": "{n} more line. Review shows the whole file.",
+      "other": "{n} more lines. Review shows the whole file."
+    },
+    "showAll": {
+      "one": "Show {n} file",
+      "other": "Show all {n} files"
     }
   },
   "ai": {

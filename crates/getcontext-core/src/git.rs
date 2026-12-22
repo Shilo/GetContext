@@ -33,6 +33,8 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -101,6 +103,10 @@ pub enum GitError {
         command: String,
         millis: u64,
     },
+    /// The user stopped a step that has no time limit.
+    Stopped {
+        command: String,
+    },
     NotRepository {
         cwd: PathBuf,
     },
@@ -156,8 +162,14 @@ impl fmt::Display for GitError {
                 message,
             } => write!(f, "Git {command}: {stage}: {message}"),
             Self::Timeout { command, millis } => {
-                write!(f, "Git {command} timed out after {millis} ms")
+                let seconds = millis.div_ceil(1000);
+                write!(
+                    f,
+                    "Git {command} took longer than {seconds} {} and was stopped",
+                    if seconds == 1 { "second" } else { "seconds" }
+                )
             }
+            Self::Stopped { command } => write!(f, "You stopped {command}"),
             Self::NotRepository { cwd } => {
                 write!(f, "{} is not in a Git repository", cwd.display())
             }
@@ -169,12 +181,13 @@ impl fmt::Display for GitError {
                 )
             }
             Self::Failed {
-                command,
-                code,
-                stderr,
-            } => {
-                write!(f, "Git {command} failed (exit {code:?}): {stderr}")
+                command, stderr, ..
+            } if stderr.is_empty() => {
+                write!(f, "Git {command} failed without saying why")
             }
+            Self::Failed {
+                command, stderr, ..
+            } => write!(f, "Git {command} failed: {stderr}"),
             Self::InvalidStatus { error } => error.fmt(f),
         }
     }
@@ -683,6 +696,41 @@ fn background_command(executable: &Path, cwd: &Path) -> Command {
     command
 }
 
+/// The environment a hook gets from native Git: the user's own, without the
+/// limits of the app's reads. Only variables that would point Git at another
+/// repository or change its configuration are dropped.
+fn hook_command(executable: &Path, cwd: &Path) -> Command {
+    let mut command = Command::new(executable);
+    command.current_dir(cwd);
+    for (name, _) in env::vars_os() {
+        let upper = name.to_string_lossy().to_ascii_uppercase();
+        if upper.starts_with("GIT_CONFIG")
+            || matches!(
+                upper.as_str(),
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES"
+                    | "GIT_COMMON_DIR"
+                    | "GIT_DIR"
+                    | "GIT_GRAFT_FILE"
+                    | "GIT_IMPLICIT_WORK_TREE"
+                    | "GIT_INDEX_FILE"
+                    | "GIT_NAMESPACE"
+                    | "GIT_NO_REPLACE_OBJECTS"
+                    | "GIT_OBJECT_DIRECTORY"
+                    | "GIT_PREFIX"
+                    | "GIT_REPLACE_REF_BASE"
+                    | "GIT_SHALLOW_FILE"
+                    | "GIT_WORK_TREE"
+            )
+        {
+            command.env_remove(name);
+        }
+    }
+    // Nobody can answer a terminal prompt or an editor here.
+    command.envs([("GIT_TERMINAL_PROMPT", "0"), ("GIT_EDITOR", ":")]);
+    command.arg("--no-pager");
+    command
+}
+
 struct Output {
     status: ExitStatus,
     stdout: Vec<u8>,
@@ -818,28 +866,148 @@ fn run_with_stdin(
     )
 }
 
-fn run_foreground(
+/// How much of the end of each stream [`run_unlimited`] keeps.
+const KEPT_OUTPUT: usize = 256 * 1024;
+/// How long output may trail behind a finished step.
+const TRAILING_OUTPUT: Duration = Duration::from_millis(500);
+
+/// What happens to programs a finished step left behind.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Afterwards {
+    EndTree,
+    /// Native Git leaves a hook's formatter daemon, a signing agent or a
+    /// background job running. So does the app, until it exits.
+    LeaveRunning,
+}
+
+/// Closing the Windows job of a step would end the programs it left behind.
+static LEFT_RUNNING: Mutex<Vec<isolation::Process>> = Mutex::new(Vec::new());
+
+/// Runs a step of a write the user clicked: a hook, a signature or a clean
+/// filter. These take as long as they need, so nothing but `stop` ends one
+/// early. Stopping ends every program the step started and returns once they
+/// are gone. Only the end of long output is kept, and output held open by a
+/// background program is not waited for.
+fn run_unlimited(
     command: &mut Command,
     label: &str,
-    started: Instant,
+    stdin: Option<Vec<u8>>,
+    stop: &AtomicBool,
+    afterwards: Afterwards,
 ) -> Result<Output, GitError> {
-    run_process(
-        command,
-        label,
-        started,
-        TIMEOUT,
-        DEFAULT_READ_LIMIT,
-        None,
-        Capture::Foreground,
-    )
+    let io_error = |stage, error: io::Error| GitError::Io {
+        command: label.to_owned(),
+        stage,
+        message: error.to_string(),
+    };
+    let stopped = || GitError::Stopped {
+        command: label.to_owned(),
+    };
+    if stop.load(Ordering::Acquire) {
+        return Err(stopped());
+    }
+    let input = if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    };
+    let mut process =
+        isolation::spawn(command, input, true).map_err(|(stage, error)| io_error(stage, error))?;
+    let stdout = tail_reader(process.child.stdout.take().expect("stdout was piped"))
+        .map_err(|error| io_error("start stdout reader", error))?;
+    let stderr = tail_reader(process.child.stderr.take().expect("stderr was piped"))
+        .map_err(|error| io_error("start stderr reader", error))?;
+    if let Some(bytes) = stdin {
+        let mut pipe = process.child.stdin.take().expect("stdin was piped");
+        // A step that exits early closes the pipe; its status says why.
+        thread::Builder::new()
+            .spawn(move || {
+                let _ = pipe.write_all(&bytes);
+            })
+            .map_err(|error| io_error("start stdin writer", error))?;
+    }
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = process
+            .child
+            .try_wait()
+            .map_err(|error| io_error("wait", error))?
+        {
+            break status;
+        }
+        if stop.load(Ordering::Acquire) {
+            process.finish().map_err(|error| io_error("stop", error))?;
+            return Err(stopped());
+        }
+        // Quick steps answer quickly; long ones cost nothing to wait for.
+        let pause = if started.elapsed() < Duration::from_secs(1) {
+            5
+        } else {
+            50
+        };
+        thread::sleep(Duration::from_millis(pause));
+    };
+    let finished = Instant::now();
+    while !(stdout.reader.is_finished() && stderr.reader.is_finished())
+        && finished.elapsed() < TRAILING_OUTPUT
+    {
+        thread::sleep(Duration::from_millis(5));
+    }
+    if afterwards == Afterwards::LeaveRunning {
+        LEFT_RUNNING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(process);
+    }
+    Ok(Output {
+        status,
+        stdout: stdout.take(),
+        stderr: stderr.take(),
+        stdout_limited: false,
+    })
+}
+
+struct Tail {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    reader: thread::JoinHandle<()>,
+}
+
+impl Tail {
+    fn take(&self) -> Vec<u8> {
+        let mut bytes = self
+            .bytes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let start = bytes.len().saturating_sub(KEPT_OUTPUT);
+        bytes.split_off(start)
+    }
+}
+
+/// Reads until the pipe closes, so a program is never blocked by its output.
+fn tail_reader(mut pipe: impl Read + Send + 'static) -> io::Result<Tail> {
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let kept = Arc::clone(&bytes);
+    let reader = thread::Builder::new().spawn(move || {
+        let mut chunk = [0; 16 * 1024];
+        while let Ok(read) = pipe.read(&mut chunk) {
+            if read == 0 {
+                break;
+            }
+            let mut kept = kept.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            kept.extend_from_slice(&chunk[..read]);
+            if kept.len() > 2 * KEPT_OUTPUT {
+                let excess = kept.len() - KEPT_OUTPUT;
+                kept.drain(..excess);
+            }
+        }
+    })?;
+    Ok(Tail { bytes, reader })
 }
 
 enum Capture {
     Complete,
     Partial,
     Redirected(Stdio),
-    /// A user-triggered write can run configured hooks and signing helpers.
-    Foreground,
 }
 
 fn run_process(
@@ -864,14 +1032,13 @@ fn run_process(
         return Err(timed_out());
     }
     let allow_partial_stdout = matches!(capture, Capture::Partial);
-    let allow_children = matches!(capture, Capture::Foreground);
     let input = match capture {
         Capture::Redirected(input) => input,
         _ if stdin.is_some() => Stdio::piped(),
         _ => Stdio::null(),
     };
-    let mut process = isolation::spawn(command, input, allow_children)
-        .map_err(|(stage, error)| io_error(stage, error))?;
+    let mut process =
+        isolation::spawn(command, input, false).map_err(|(stage, error)| io_error(stage, error))?;
     let child = &mut process.child;
 
     let result = (|| {

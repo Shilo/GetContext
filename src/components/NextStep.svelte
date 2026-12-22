@@ -4,11 +4,12 @@
   import CommitBox from './CommitBox.svelte';
   import { openMenu, menuKeys } from './menu';
   import type { CheckoutStatus } from '../client';
-  import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
+  import { groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory } from '../commit-client';
   import type { Step } from '../next-step';
   import { newRequest, noticed, splitDraft, usable } from '../next-step-client';
   import type { Assist, GhState, NextStepClient, PullRequestMemory, RouteInfo } from '../next-step-client';
+  import { textOf } from '../review-client';
   import type { ReviewPage } from '../review-client';
   import { formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
@@ -68,6 +69,8 @@
   const commitRoute = $derived(usable(assist?.commitDraft));
   // Review shows the working tree. A staged version may contain different text.
   const mixedVersions = $derived(groupFiles(status).some(file => file.staged && file.working));
+  const reviewed = $derived(page.sections.flatMap((section) => section.kind === 'uncommitted'
+    ? section.files.filter((file) => file.state === 'seen').map((file) => textOf(file.path)) : []));
   const prRoute = $derived(usable(assist?.pullRequestDraft));
   const commitTool = $derived(commitRoute?.tool ?? null);
   const prTool = $derived(prRoute?.tool ?? null);
@@ -172,7 +175,7 @@
   /** The agent CLI writes the message from exactly the files committed, then the app commits. */
   async function aiCommit(thenPush: boolean, route: RouteInfo) {
     // The notice can close after the user left this folder: send nothing.
-    if (gone) return;
+    if (gone || commitBox.isBusy()) return;
     const snapshot = status;
     const files = groupFiles(snapshot);
     const id = startRequest();
@@ -181,6 +184,11 @@
     try {
       const preview = await commitClient.prepare(checkoutId, selectionOf(files, files.map((file) => file.path)), snapshot);
       if (!wanted(id, folder)) return;
+      // Something needs the user first: send nothing, and let the form say what.
+      if (preview.id === null || preview.identity) {
+        commitBox.start({ push: thenPush });
+        return;
+      }
       const draft = await client.draftCommit(folder, preview.id, route.key, id);
       if (gone || checkoutId !== folder) return;
       if (!draft.text || !wanted(id, folder)) {
@@ -188,25 +196,13 @@
         return;
       }
       busy = 'next.committing';
-      const outcome = await commitClient.confirm(checkoutId, preview.id, draft.text);
-      if (outcome.state !== 'complete') {
-        notify(commitRecovery(outcome));
-        onComplete('commit');
-        return;
-      }
-      last = { receipt: outcome.receipt, files: preview.files.length, wrote: route.tool, pushed: false, notice: '', canUndo: Boolean(snapshot.head) };
-      if (thenPush) {
-        busy = 'next.pushing';
-        const failed = await push(outcome.receipt.oid, snapshot.branch);
-        last = { ...last, ...(failed ? { pushError: failed } : { pushed: true }) };
-      }
-      onComplete('commit');
+      // The form keeps the message and says why when this doesn't end in a commit.
+      await commitBox.commitDrafted(preview, draft.text, snapshot, route.tool, thenPush ? () => { busy = 'next.pushing'; } : undefined);
     } catch (failure) {
-      onComplete('commit');
-      // Preparing or committing failed (the files changed, say). Nothing was
+      // Preparing or drafting failed (the files changed, say). Nothing was
       // committed, so the form opens on what is there now.
       if (!gone) {
-        busy = '';
+        onComplete('commit');
         commitBox.start({ push: thenPush, fallback: t('next.failedCommit', { error: message(failure) }) });
       }
     } finally {
@@ -454,7 +450,7 @@
 </span>
 
 <CommitBox bind:this={commitBox} {checkoutId} {repository} {folder} {status} client={commitClient} bind:last
-  writer={commitRoute} next={client} authorize={withNotice}
+  writer={commitRoute} next={client} authorize={withNotice} {notify} {reviewed}
   onComplete={() => onComplete('commit')} onPush={push} />
 
 {#if opened && !opened.dismissed}

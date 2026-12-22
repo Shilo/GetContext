@@ -2,6 +2,7 @@
 // every publish, and Vite does not type check or run it, so drift would ship a broken demo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient } from '../src/client';
+import { createCommitClient, groupFiles, selectionOf } from '../src/commit-client';
 import { createAiSettingsClient, createNextStepClient } from '../src/next-step-client';
 import { createNotesClient } from '../src/notes-client';
 import { createReviewClient } from '../src/review-client';
@@ -98,5 +99,22 @@ describe('the live demo', () => {
     const first = await commitIds();
     await install(new Date('2027-03-02T07:05:43Z'));
     expect(await commitIds()).toEqual(first);
+  });
+
+  it('takes back the last commit with its message, and only that one', async () => {
+    await install(new Date('2026-12-14T18:30:00Z'));
+    const id = 'storefront-checkout-redesign';
+    const commits = createCommitClient();
+    const read = async () => (await answer(createReviewClient().snapshot!(id)))[0];
+    const before = await read();
+    const files = groupFiles(before);
+    const preview = await answer(commits.prepare(id, selectionOf(files, files.map((file) => file.path)), before));
+    await answer(commits.confirm(id, preview.id!, 'Take me back\n\nWhy.'));
+    const { head } = await read();
+    expect(await answer(commits.undoLast!(id, head!))).toEqual({ oid: head, parent: before.head, message: 'Take me back\n\nWhy.' });
+    expect(await read()).toMatchObject({ head: before.head, files: before.files });
+    const refused = expect(commits.undoLast!(id, before.head!)).rejects.toThrow('can undo only commits you make in it');
+    await vi.runAllTimersAsync();
+    await refused;
   });
 });
