@@ -8,6 +8,9 @@
   import { ArrowLeft, HardDrive, PanelLeft, Settings2 } from '@lucide/svelte';
   import { Actions, isTyping, provideActions } from './actions.svelte';
   import { createAiReviewClient } from './ai-review-client';
+  import { createBranchClient } from './branch-client';
+  import { suggestName } from './branches';
+  import { Branches, changedPaths } from './branches.svelte';
   import type { AiState } from './ai-review';
   import { Catalog } from './catalog.svelte';
   import { CheckoutSessions } from './checkout-session.svelte';
@@ -18,12 +21,15 @@
   import type { CommitMemory } from './commit-client';
   import AiSettings from './components/AiSettings.svelte';
   import BranchCompare from './components/BranchCompare.svelte';
+  import BranchDialogs from './components/BranchDialogs.svelte';
+  import BranchList from './components/BranchList.svelte';
   import CheckoutHeader from './components/CheckoutHeader.svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
   import CommandPalette from './components/CommandPalette.svelte';
   import DivergedDialog from './components/DivergedDialog.svelte';
   import EmptyWorkspace from './components/EmptyWorkspace.svelte';
+  import FileActions from './components/FileActions.svelte';
   import FilesPane from './components/FilesPane.svelte';
   import HistoryPane from './components/HistoryPane.svelte';
   import HistoryReview from './components/HistoryReview.svelte';
@@ -31,6 +37,7 @@
   import NoticeStack from './components/NoticeStack.svelte';
   import ReviewPage from './components/ReviewPage.svelte';
   import ReviewPane from './components/ReviewPane.svelte';
+  import SetAsideLine from './components/SetAsideLine.svelte';
   import SettingsPage from './components/SettingsPage.svelte';
   import About from './components/shell/About.svelte';
   import GitSetup from './components/shell/GitSetup.svelte';
@@ -38,6 +45,7 @@
   import UntrustedFolders from './components/shell/UntrustedFolders.svelte';
   import ShortcutSheet from './components/ShortcutSheet.svelte';
   import UpstreamDialog from './components/UpstreamDialog.svelte';
+  import WorkingFilesDialogs from './components/WorkingFilesDialogs.svelte';
   import WorkMenu from './components/WorkMenu.svelte';
   import WorkSidebar from './components/WorkSidebar.svelte';
   import { Drafts } from './drafts.svelte';
@@ -57,6 +65,9 @@
   import type { GitReport } from './shell-client';
   import { Sync } from './sync.svelte';
   import { WorkQueue } from './work-queue.svelte';
+  import { canDiscard } from './working-files';
+  import { WorkingFiles } from './working-files.svelte';
+  import { createWorktreeClient } from './worktree-client';
   import { errorText, WriteRunner } from './write-runner.svelte';
   import type { WriteKind } from './write-runner.svelte';
   import { t } from 'whisper-i18n/svelte';
@@ -127,6 +138,18 @@
   /** Each checkout's notes on lines, read from the store when it is first shown. */
   const notesBy = new SvelteMap<string, Note[]>();
   const notesRead = new Set<string>();
+  const workingFiles = new WorkingFiles({
+    client: createWorktreeClient(), writes, notices, notesClient, notes: notesBy, drafts,
+    status: (id) => sessions.status(id),
+    current: () => targetId,
+  });
+  const branches = new Branches({
+    client: createBranchClient(), writes,
+    notify: (id) => notices.about(id),
+    status: (id) => sessions.status(id),
+    current: () => targetId,
+    setAside: (id, seen) => workingFiles.putAside(id, seen),
+  });
   /** What Claude said about each checkout: on screen only, never stored. */
   const aiBy = new SvelteMap<string, AiState>();
   /** Each checkout's last commit, so its Undo survives a tab switch and an empty page. */
@@ -260,6 +283,13 @@
     const id = targetId;
     const branch = status?.branch ?? null;
     if (desktop && id && status?.hasRemote) untrack(() => pullRequests.ensure(id, branch));
+  });
+
+  // The status counts what is set aside, so the list is read only when that number changes.
+  $effect(() => {
+    const id = targetId;
+    const count = status?.stashCount;
+    if (desktop && id && count !== undefined) untrack(() => workingFiles.ensure(id, count));
   });
 
   // The remote state on screen is pinned now, so a click acts on what was shown.
@@ -603,6 +633,16 @@
     tab = value;
   }
 
+  /** For work on no branch, named after its newest commit or else its folder. */
+  function createBranchHere() {
+    if (!target) return;
+    const newest = targetPage?.sections.find((section) => section.kind === 'commit');
+    const name = status?.branch ? '' : suggestName(newest?.kind === 'commit' ? newest.commit.subject : undefined, target.checkout.path);
+    branches.askCreate(target.checkout.id, { name });
+  }
+
+  const canOpen = (id: string) => choices.some(({ checkout, repository }) => checkout.id === id && checkout.available && repository.available);
+
   // ── sync ─────────────────────────────────────────────────────────────
   /** Links the branch to a remote branch of its own name, after asking. */
   async function publish(id: string) {
@@ -642,6 +682,16 @@
       { id: 'git.push', label: t('commands.push'), enabled: linked && (headerAction === 'push' || (!reviewing && step?.kind === 'push')), run: () => runSync('push') },
       { id: 'git.diverged', label: t('next.chooseSync'), enabled: linked && diverged, run: () => runSync('diverged') },
       { id: 'git.fetch', label: t('commands.fetch'), enabled: Boolean(status?.hasRemote && !running), run: () => { if (targetId) void sync.fetch(targetId); } },
+      { id: 'branch.switch', label: t('commands.switchBranch'), keywords: 'checkout new', enabled: Boolean(status), run: () => header.branches() },
+      { id: 'branch.create', label: t('commands.createBranch'), keywords: 'new', enabled: Boolean(status && !running), run: createBranchHere },
+      { id: 'branch.rename', label: t('commands.renameBranch'), enabled: Boolean(status?.branch && status.head && !running),
+        run: () => { if (targetId) return branches.askRenameCurrent(targetId); } },
+      { id: 'files.discard', label: t('commands.discard'), keywords: 'revert undo all', enabled: Boolean(status?.files.some(canDiscard) && !running && updated === undefined),
+        run: () => { if (targetId) workingFiles.askDiscard(targetId); } },
+      { id: 'files.setAside', label: t('commands.setAside'), keywords: 'stash', enabled: Boolean(status?.head && status.files.length && !running && updated === undefined),
+        run: () => { if (targetId) workingFiles.askSetAside(targetId); } },
+      { id: 'files.setAsideList', label: t('commands.setAsideList'), keywords: 'stash restore', enabled: Boolean(status?.stashCount || workingFiles.stashes(targetId)?.length),
+        run: () => { if (targetId) workingFiles.showList(targetId); } },
       { id: 'branch.compare', label: t('commands.compare'), enabled: Boolean(status?.head), run: () => { page = 'compare'; } },
       { id: 'checkout.openIn', label: t('commands.openIn'), enabled: has, run: () => header.openIn() },
       { id: 'repository.add', label: t('commands.addFolder'), enabled: desktop && !catalog.choosing, run: () => catalog.chooseFolder() },
@@ -677,7 +727,13 @@
     onSwitch={() => picker.show(target?.repository.id)}
     onFetch={() => { if (targetId) void sync.fetch(targetId); }} onCompare={() => { page = 'compare'; }}
     onSync={runSync} onStop={() => { if (targetId) void sync.stop(targetId); }}
-    onSettings={showSettings} onCommands={() => palette.show()} />
+    onSettings={showSettings} onCommands={() => palette.show()}>
+    {#snippet branchList(menu)}
+      {#if targetId}
+        <BranchList checkoutId={targetId} {...menu} {branches} busy={Boolean(running)} {canOpen} onOpen={selectCheckout} notify={notices.about(targetId)} />
+      {/if}
+    {/snippet}
+  </CheckoutHeader>
 
   {#if firstRun}
     <div class="welcome-rail"></div>
@@ -796,6 +852,11 @@
                       <button class="button bordered" onclick={() => refresh(id)}>{t('app.tryAgain')}</button>
                     </div>
                   {/if}
+                  {#if status}<SetAsideLine checkoutId={id} branch={status.branch} files={workingFiles} busy={Boolean(running)} />{/if}
+                {/snippet}
+                {#snippet fileActions({ item, line, close })}
+                  <FileActions checkoutId={id} folder={target.checkout.path} path={item.path} {line} deleted={item.file.status === 'deleted'}
+                    change={item.section === 'uncommitted' ? status?.files.find((file) => file.path === item.path) : undefined} files={workingFiles} busy={Boolean(running)} {close} />
                 {/snippet}
                 {#snippet actions()}
                   {#if status && step}
@@ -812,8 +873,14 @@
                       onNotice={(route) => acceptNotice('aiNotice', route)}
                       approveUpstream={(now) => upstreamDialog.approve(now)}
                       onDiverged={() => divergedDialog.show()}
+                      onCreateBranch={createBranchHere}
                       onCleanup={target.checkout.main ? undefined : showCleanup}
-                      {notify} />
+                      {notify}>
+                      {#snippet folderMenu(close)}
+                        <button class="menu-item" onclick={() => { close(); workingFiles.askSetAside(id); }}><span>{t('commands.setAside')}</span></button>
+                        <button class="menu-item" onclick={() => { close(); workingFiles.askDiscard(id); }}><span>{t('commands.discard')}</span></button>
+                      {/snippet}
+                    </NextStep>
                   {/if}
                 {/snippet}
               </ReviewPage>
@@ -844,7 +911,11 @@
                 {/snippet}
               </HistoryPane>
             {:else}
-              <FilesPane checkoutId={checkout.id} client={reviewClient} revision={sessions.revision(checkout.id)} files={status?.files ?? []} />
+              <FilesPane checkoutId={checkout.id} client={reviewClient} revision={sessions.revision(checkout.id)} files={status?.files ?? []}>
+                {#snippet fileActions({ path, close })}
+                  <FileActions checkoutId={checkout.id} folder={checkout.path} {path} files={workingFiles} busy={Boolean(running)} {close} />
+                {/snippet}
+              </FilesPane>
             {/if}
           {/key}
         {/snippet}
@@ -876,6 +947,8 @@
   <CommandPalette bind:this={palette} {actions} />
   <ShortcutSheet bind:this={shortcuts} {actions} />
   <UpstreamDialog bind:this={upstreamDialog} />
+  <BranchDialogs {branches} changed={status ? changedPaths(status) : 0} writing={Boolean(running)} />
+  <WorkingFilesDialogs files={workingFiles} branch={status?.branch ?? null} writing={Boolean(running)} />
   <DivergedDialog bind:this={divergedDialog} {status} replacement={() => sync.replacement(targetId ?? '')}
     onReplace={async (reviewed) => {
       const id = targetId;

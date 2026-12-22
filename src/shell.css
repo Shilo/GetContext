@@ -219,7 +219,7 @@ kbd {
 @media (max-width: 1091px) { .shell:not(.side-collapsed):has(.margin) .notice-stack { bottom: calc(38vh + 12px); } }
 @media (max-width: 879px) { .shell:has(.margin) .notice-stack { bottom: calc(38vh + 12px); } }
 .notice { position: static; max-width: min(480px, 100%); box-shadow: var(--shadow); }
-.notice span { overflow-wrap: anywhere; }
+.notice span { overflow-wrap: anywhere; white-space: pre-line; max-height: 40vh; overflow-y: auto; }
 .icon-button { display: grid; place-items: center; padding: 4px; margin-inline-start: auto; }
 .text-button { padding: 2px; color: var(--accent); }
 .text-button:hover { text-decoration: underline; text-underline-offset: .19em; }
