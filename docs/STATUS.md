@@ -16,14 +16,14 @@ The app gained the Git actions that accepting, rejecting and shipping agents' wo
 | Installer | 6.02 MB. It holds the app, the license and both third-party notice files. Installed, reinstalled and uninstalled on this PC, open and closed. |
 | Permanent ID | The identifier is `dev.shilogic.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. Data and keys saved under the former ID are not carried over: no release used it. |
 
-Optimized build, measured back to back with `main` on the same busy computer:
+Optimized builds of `main` and this branch, timed in turns on a quiet computer, three rounds and 21 warm starts each. The branch is a little slower and larger on every line:
 
 | | `main` | This branch | Budget |
 | --- | ---: | ---: | ---: |
-| Warm start to the saved workspace, p50 | 297 ms | 386 ms (275 ms when quiet) | 1,000 ms |
-| Hot checkout status, p50 | 128 ms | 129 ms (76 ms when quiet) | 100 ms |
+| Warm start to the saved workspace, p50 | 331 ms | 402 ms | 1,000 ms |
+| Hot checkout status, p50 | 115 ms | 134 ms | 100 ms, missed by both |
 | First screen, gzip | 128 kB | 141 kB | 150 kB |
-| Idle private memory | 96.2 MiB | 100.4 MiB | 95.0 MiB, missed by both |
+| Idle private memory | 95.6 MiB | 102.0 MiB | 95.0 MiB, missed by both |
 | Scrolling 30 files | not measured | 60 fps | none |
 
 The most useful finding came from running the real app: its own background status reads kept files open, which made Discard and Set aside fail halfway on Windows. Reads and file-changing writes now take turns.
@@ -37,7 +37,7 @@ Before merging, three separate passes tried to break the branch. Each fix has a 
 | No action may lose or half-finish work | Each action ran during constant reads, with files held open, denied or read-only, while an agent kept writing, and with Git or the app killed midway | Set aside no longer uses `git stash push`, which deleted files created meanwhile and stopped halfway on an open file. Discard, its undo and conflict choices look at each file once more before replacing it. A stopped undo or revert names the changed files. An abort can go on after it was cut off |
 | Signing and hooks | GPG and SSH signing for commit, merge, squash and revert; Husky, lint-staged and commitlint | A signing key with a passphrase nobody can enter fails at once with a plain reason |
 | Installer and shell | Install, reinstall, uninstall with and without data, second launch, window place, reload and print keys, held updates, data dialogs, links, a network share on this PC | Uninstalling an open app removes all its data. The window comes back when its monitor is gone. R, F5 and Ctrl+R read a network folder at once. A build from a linked worktree names its own commit (checked by building) |
-| AI, live | Commit and pull request drafts on the Claude, Codex and OpenCode logins and a DeepSeek key, two reviews, and stopping mid-answer | A stopped run removes its folder. Pull request text no longer mentions withheld files (a prompt change, checked live) |
+| AI, live | Commit and pull request drafts on the Claude, Codex and OpenCode logins and a DeepSeek key, reviews with Claude and OpenCode, and stopping mid-answer | A stopped run removes its folder. Pull request text no longer mentions withheld files (a prompt change, checked live) |
 | GitHub, live | On a private test repository: publish, push, pull, pull requests with every check state, sign-in failures and stopping them; `native.mjs --ui` | A fork of a fork opens its pull request on the right project. Quitting leaves no frozen `git.exe` |
 
 Known limits:
