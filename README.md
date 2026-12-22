@@ -22,7 +22,7 @@ Choose **Clone repository** from the empty workspace or **Ctrl+K** to download a
 1. In **Recent work**, choose **To review** for folders with unread changes from the last three days. Choose **Uncommitted** for local edits of any age, including files you already reviewed. The two counts are folders. The number beside a folder counts files in the selected filter. Hover for the last activity, tool and both counts. When either list exceeds eight folders, filter by project, path or tool. Press Enter to open a unique match or focus the first of several matches. Escape clears the filter.
 2. Open a row to read local edits followed by commits. Click the active **Review ▾** tab to find a path, see progress or show **Unread only**. With the tab focused, press **Enter** or **↓**. **N** opens the next unread file without marking anything. **J** and **K** step between files. Apply the refresh cue when ready to see incoming edits.
 3. Click or tap a line to write a note. With the diff focused, use the arrow keys and press **Enter**. Switch projects and return to the same file and draft while the app stays open. **Add note** saves it locally. **Notes to share** keeps feedback reachable even after the last file is reviewed. Preview the prompt, copy it and paste it into the right conversation. If the coding tool fails to open, the notes stay available.
-4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. Click the repository and branch or press **Ctrl+P** to search all checkouts by repository, branch, tool or path. Choosing one opens its existing folder and leaves Git branches alone.
+4. **Mark reviewed** records the file version and folds its diff. Just reading leaves the mark alone. **Ctrl+Shift+J** opens the next recent folder with unread work, skipping folders still changing. Click the repository and branch or press **Ctrl+P** to search all checkouts by repository, branch, tool or path. Choosing one opens its folder. The branch menu beside it switches branches.
 
 A large review opens as a file list when more than eight files are unread. Open **Review ▾** and choose **Revisit** to jump to a file changed since you read it, or **Expand unread diffs** to read continuously. **Partial results** means some folders could not be checked. Use **Retry** before relying on the counts.
 
@@ -35,6 +35,18 @@ A large review opens as a file list when more than eight files are unread. Open 
 - After a recent save, **Skip wait** reveals commit options without writing. A new save, switching checkouts or completing a commit resets it.
 
 **Settings → AI** controls the writer and reviewer. Open **Ask** beside the reviewer’s name to choose a review or guided reading order. The first use of a route explains what data goes where and who pays. The reviewer can read other files in the checkout. No model runs just because you open a project.
+
+## Accept, reject or send back
+
+- **Branches:** click the branch name to switch, create, check out a remote branch, rename, delete or merge. Local changes come along. A branch that is open in another folder opens that folder.
+- **Accept:** open a pull request, or merge the branch into its base here, with its commits kept or as one. The app predicts conflicts before it starts.
+- **Reject:** right-click a file to discard its changes. Your version goes to the Recycle Bin and **Undo** brings it back. Undo the last commit until it is pushed, or revert any commit from **History**.
+- **Later:** **Set changes aside** keeps unfinished work with its branch (Git calls this a stash).
+- **Conflicts:** pick a side per file, open the file in your editor, or copy one prompt for your agent. Then continue or abort, whoever started the merge or rebase.
+- **History:** search by text, author or commit ID, follow one file, copy an ID or view a commit on GitHub.
+- **New project:** create a repository in a folder that has none, and publish it to GitHub with GitHub CLI.
+
+Partial-file commits, rebasing by hand, tags and a merge editor are left out on purpose. Ask your agent or use a terminal for those.
 
 ## Free up space
 

@@ -27,7 +27,9 @@ import { storefront, storefrontNotes } from './data/storefront';
 import { api } from './data/api';
 import { clonedRepository, designTokens } from './data/tokens';
 import { createCleanup } from './cleanup';
-import { createWorking } from './working';
+import { createHistory } from './history';
+import { createIntegrate } from './integrate';
+import { createWorking, reach } from './working';
 
 /** Latency like the desktop app's: reads take a moment, AI takes a little longer. */
 const wait = (min: number, max = min) => new Promise<void>((resolve) => setTimeout(resolve, min + Math.random() * (max - min)));
@@ -77,17 +79,22 @@ export function installDemo(params: URLSearchParams) {
     return {
       id: repository.id, name: repository.name, path: repository.path, rootIds: repository.rootIds,
       available: true, hidden: repository.hidden,
-      checkouts: repository.checkouts.map((item) => ({ ...item.checkout, head: item.head })),
+      checkouts: repository.checkouts.map((item) => ({ ...item.checkout, head: item.head || null })),
     };
   }
 
+  const inConflict = ({ merge }: DemoCheckout, path: string) => Boolean(merge?.clashes.has(path) && !merge.settled.has(path));
+
   function statusOf(checkout: DemoCheckout): CheckoutStatus {
-    const files: FileChange[] = sorted(checkout.working).map(([path, content]) => checkout.untracked.has(path)
+    const { merge } = checkout;
+    const files: FileChange[] = sorted(checkout.working).map(([path, content]) => inConflict(checkout, path)
+      ? { path, index: 'U', worktree: 'U', kind: 'conflict' } : checkout.staged.has(path)
+      ? { path, index: content === null ? 'D' : checkout.untracked.has(path) ? 'A' : 'M', worktree: '', kind: 'ordinary' } : checkout.untracked.has(path)
       ? { path, index: '?', worktree: '?', kind: 'untracked' }
       : { path, index: '', worktree: content === null ? 'D' : 'M', kind: 'ordinary' });
     return {
-      branch: checkout.checkout.branch, head: checkout.head, upstream: checkout.upstream, ahead: checkout.ahead,
-      behind: checkout.behind, hasRemote: checkout.hasRemote, operation: null, locked: false, upstreamGone: false,
+      branch: checkout.checkout.branch, head: checkout.head || null, upstream: checkout.upstream, ahead: checkout.ahead,
+      behind: checkout.behind, hasRemote: checkout.hasRemote, operation: merge ? 'merge' : null, locked: false, upstreamGone: false,
       publish: checkout.hasRemote && checkout.checkout.branch !== null && checkout.upstream !== `origin/${checkout.checkout.branch}`,
       stashCount: checkout.repository.stashes.length, files,
     };
@@ -111,9 +118,10 @@ export function installDemo(params: URLSearchParams) {
 
   /** The commits a checkout added since its base, newest first. */
   function ownCommits(checkout: DemoCheckout): Commit[] {
+    const shared = reach(checkout.repository, checkout.fork);
     const commits: Commit[] = [];
     let oid: string | undefined = checkout.head;
-    while (oid && oid !== checkout.fork) {
+    while (oid && !shared.has(oid)) {
       const commit = checkout.repository.commits.get(oid);
       if (!commit) break;
       commits.push(commit);
@@ -137,7 +145,7 @@ export function installDemo(params: URLSearchParams) {
     if (checkout.working.size) {
       sections.push({ kind: 'uncommitted', files: sorted(checkout.working).map(([path, content]) => {
         listed.add(path);
-        return file(path, checkout.untracked.has(path) ? 'untracked' : 'base', base.get(path) ?? null, content, false);
+        return file(path, inConflict(checkout, path) ? 'conflict' : checkout.untracked.has(path) ? 'untracked' : 'base', base.get(path) ?? null, content, false);
       }) });
     }
     for (const commit of ownCommits(checkout)) {
@@ -150,7 +158,7 @@ export function installDemo(params: URLSearchParams) {
       if (files.length) sections.push({ kind: 'commit', commit: rowOf(commit), files });
     }
     const toReview = sections.reduce((total, section) => total + section.files.filter((item) => !item.generated && item.state !== 'seen').length, 0);
-    return { head: checkout.head, base: checkout.base, before: checkout.fork, sections, toReview, truncated: false };
+    return { head: checkout.head || null, base: checkout.base, before: checkout.fork || null, sections, toReview, truncated: false, nestedRepositories: [] };
   }
 
   const rowOf = (commit: Commit) => ({
@@ -179,11 +187,12 @@ export function installDemo(params: URLSearchParams) {
     const page = pageOf(checkout);
     const files = page.sections.flatMap((section) => section.files);
     return {
-      checkoutId: checkout.checkout.id, branch: checkout.checkout.branch, head: checkout.head,
+      checkoutId: checkout.checkout.id, branch: checkout.checkout.branch, head: checkout.head || null,
       toReview: page.toReview, revised: files.filter((item) => item.state === 'changedSinceSeen').length,
       noteCount: notes.filter((note) => note.checkoutId === checkout.checkout.id).length,
       uncommitted: checkout.working.size, firstUncommitted: sorted(checkout.working)[0]?.[0] ?? null,
       subject: checkout.repository.commits.get(checkout.head)?.subject ?? null, lastChanged: checkout.lastChanged,
+      unpushed: !checkout.hasRemote ? 0 : checkout.upstream ? checkout.ahead : ownCommits(checkout).length,
     };
   }
 
@@ -319,15 +328,9 @@ export function installDemo(params: URLSearchParams) {
       await wait(120, 260);
       const checkout = find(checkoutId);
       const tip = revision ? resolve(checkout, revision) : checkout.head;
-      const commits: Commit[] = [];
-      for (let oid: string | undefined = tip; oid;) {
-        const commit = checkout.repository.commits.get(oid);
-        if (!commit) break;
-        commits.push(commit);
-        oid = commit.parents[0];
-      }
+      const commits = [...reach(checkout.repository, tip)].map((oid) => checkout.repository.commits.get(oid)!).sort((a, b) => b.at - a.at);
       const page = commits.slice(offset, offset + 50);
-      return { tip, commits: page.map(rowOf), next_offset: offset + 50 < commits.length ? offset + 50 : null };
+      return { tip: tip || null, commits: page.map(rowOf), next_offset: offset + 50 < commits.length ? offset + 50 : null };
     },
     async refs(checkoutId) {
       await wait(60, 120);
@@ -495,7 +498,7 @@ export function installDemo(params: URLSearchParams) {
       if (!parent.has(path)) checkout.untracked.add(path);
     }
     checkout.made.pop();
-    checkout.head = last.parents[0]!;
+    checkout.head = last.parents[0] ?? '';
     checkout.ahead = Math.max(0, checkout.ahead - 1);
     checkout.lastChanged = now();
   }
@@ -536,6 +539,7 @@ export function installDemo(params: URLSearchParams) {
       for (const path of selection.paths) {
         checkout.working.delete(path);
         checkout.untracked.delete(path);
+        checkout.staged.delete(path);
       }
       checkout.head = commit.oid;
       checkout.ahead += 1;
@@ -563,7 +567,7 @@ export function installDemo(params: URLSearchParams) {
       await wait(250, 400);
       const checkout = find(checkoutId);
       const last = checkout.made.at(-1);
-      if (!last || last.oid !== head || checkout.head !== head || !checkout.ahead) {
+      if (!last || last.oid !== head || checkout.head !== head || !checkout.ahead || !last.parents.length) {
         throw new Error('The live demo can undo only commits you make in it, before you push them.');
       }
       takeBack(checkout, last);
@@ -687,14 +691,21 @@ export function installDemo(params: URLSearchParams) {
       await wait(250, 450);
       return find(checkoutId).gh;
     },
-    async createPullRequest(checkoutId, head, branch, _base, title, body, setUpstream): Promise<PullRequest> {
+    pullRequestTemplate: async () => null,
+    async readPullRequest(checkoutId, number) {
+      await wait(250, 450);
+      const { gh } = find(checkoutId);
+      if (gh.gh !== 'ready' || gh.pullRequest?.number !== number) throw new Error(`Pull request #${number} isn’t open here.`);
+      return gh.pullRequest;
+    },
+    async createPullRequest(checkoutId, head, branch, _base, title, body, setUpstream, draft): Promise<PullRequest> {
       await wait(1100, 1500);
       const checkout = find(checkoutId);
       if (checkout.head !== head) throw new Error('The branch moved. Nothing was published.');
       publish(checkout, branch, setUpstream);
       const number = nextPullRequest++;
       const pullRequest: PullRequest = {
-        number, title, body, state: 'OPEN', draft: false, checks: 'Checks running',
+        number, title, body, state: 'OPEN', draft, checkState: 'pending',
         url: `https://github.com/example/${checkout.repository.name}/pull/${number}`, head,
       };
       checkout.gh = { gh: 'ready', pullRequest };
@@ -722,7 +733,7 @@ export function installDemo(params: URLSearchParams) {
     },
     add: async (checkoutId, target, text, from) => {
       await wait(60, 120);
-      const note = { id: nextNote++, path: target.path, side: target.side, line: target.line, text: text.trim(), from: from ?? null };
+      const note = { id: nextNote++, path: target.path, side: target.side, line: target.line, text: text.trim(), from: from ?? null, hash: target.hash };
       notes.push({ checkoutId, ...note });
       return note;
     },
@@ -786,6 +797,20 @@ export function installDemo(params: URLSearchParams) {
   const working = createWorking(find);
   window.__IGC_TEST_BRANCHES__ = working.branches;
   window.__IGC_TEST_WORKTREE__ = working.worktree;
+  window.__IGC_TEST_INTEGRATE__ = createIntegrate(find, resolve);
+  const past = createHistory({
+    find, rowOf,
+    around: (path) => repositories.find((repository) => `${path}\\`.toLowerCase().startsWith(`${repository.path}\\`.toLowerCase()))?.path,
+    add(path, create) {
+      const root = roots.find((item) => item.path.toLowerCase() === path.toLowerCase()) ?? { id: nextRoot++, path };
+      const repository = create(root.id);
+      repositories.push(repository);
+      if (!roots.includes(root)) roots = [...roots, root];
+      return { root, repository: catalogEntry(repository) };
+    },
+  });
+  window.__IGC_TEST_HISTORY__ = past.history;
+  window.__IGC_TEST_SETUP__ = past.setup;
   window.__IGC_TEST_AI_SETTINGS__ = settings;
   window.__IGC_TEST_NEXT__ = next;
   window.__IGC_TEST_NOTES__ = notesClient;

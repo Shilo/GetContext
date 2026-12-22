@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CheckoutStatus, FileChange } from './client';
 import { ENABLE_PULL_REQUESTS, headerSync, isWriting, nextStep, SETTLE_MS } from './next-step';
 import type { StepInput } from './next-step';
-import { noticed, splitDraft, withNotice } from './next-step-client';
+import { noticed, sameText, splitDraft, withNotice, withTemplate } from './next-step-client';
 import type { PullRequest } from './next-step-client';
 
 const file = (path: string, kind: FileChange['kind'] = 'ordinary'): FileChange => ({ path, index: '', worktree: 'M', kind });
@@ -16,7 +16,7 @@ const status = (change: Partial<CheckoutStatus> = {}): CheckoutStatus => {
     && (merged.upstreamGone || merged.upstream !== `origin/${merged.branch}`);
   return { ...merged, publish, ...change };
 };
-const pullRequest: PullRequest = { number: 12, title: 'Cart', body: '', url: 'https://github.com/o/r/pull/12', state: 'OPEN', draft: false, checks: 'Checks passing' };
+const pullRequest: PullRequest = { number: 12, title: 'Cart', body: '', url: 'https://github.com/o/r/pull/12', state: 'OPEN', draft: false, checkState: 'passing' };
 const input = (change: Partial<StepInput> = {}): StepInput => ({
   status: status(), branchCommits: 2, unread: 0, base: 'main', writing: false, anyway: false,
   gh: { gh: 'ready', pullRequest: null }, ...change,
@@ -65,6 +65,23 @@ describe('the next step', () => {
     expect(nextStep(input({ gh: undefined, base: null, status: status({ branch: 'main', upstream: 'origin/main', ahead: 1 }) })).kind).toBe('push');
   });
 
+  it('offers only the push, and no word on pull requests, without a GitHub remote', () => {
+    const gh = { gh: 'noGitHub' } as const;
+    expect(nextStep(input({ gh }))).toEqual({ kind: 'publish', branch: 't3/cart' });
+    expect(nextStep(input({ gh, status: status({ upstream: 'origin/t3/cart', ahead: 1 }) }))).toEqual({ kind: 'push', commits: 1 });
+    expect(nextStep(input({ gh, status: status({ upstream: 'origin/t3/cart' }) }))).toEqual({ kind: 'none' });
+  });
+
+  it('shows why gh failed instead of offering a second pull request, and leaves the push to the header', () => {
+    const gh = { gh: 'unavailable', reason: 'No network.' } as const;
+    const all = input({ gh });
+    expect(nextStep(all)).toEqual({ kind: 'unavailable', reason: 'No network.' });
+    expect(headerSync(all.status, nextStep(all), gh)).toBe('publish');
+    const tracked = input({ gh, status: status({ upstream: 'origin/t3/cart', ahead: 1 }) });
+    expect(headerSync(tracked.status, nextStep(tracked), gh)).toBe('push');
+    expect(nextStep(input({ gh, branchCommits: 0 }))).toEqual({ kind: 'none' });
+  });
+
   it('ends at Push, and says how to enable pull requests, without gh', () => {
     for (const gh of [{ gh: 'missing' }, { gh: 'signedOut' }] as const) {
       expect(nextStep(input({ gh }))).toEqual({ kind: 'publish', branch: 't3/cart', enable: ENABLE_PULL_REQUESTS });
@@ -84,7 +101,7 @@ describe('the next step', () => {
     const onMain = (change: Partial<CheckoutStatus>) => nextStep(input({ base: null, branchCommits: 0, gh: undefined, status: status({ branch: 'main', ...change }) }));
     expect(onMain({})).toEqual({ kind: 'publish', branch: 'main' });
     expect(onMain({ upstream: 'origin/main', upstreamGone: true })).toEqual({ kind: 'publish', branch: 'main' });
-    expect(onMain({ hasRemote: false })).toEqual({ kind: 'none' });
+    expect(onMain({ hasRemote: false })).toEqual({ kind: 'publishRepository' });
     const other = status({ upstream: 'origin/main', ahead: 2 });
     expect(nextStep(input({ status: other, gh: { gh: 'missing' } })).kind).toBe('publish');
     // Opening the pull request publishes the branch on the way.
@@ -107,7 +124,18 @@ describe('the next step', () => {
     expect(nextStep(input({ status: status({ branch: null, operation: 'rebase' }) }))).toEqual({ kind: 'operation', operation: 'rebase', conflicts: 0 });
     expect(nextStep(input({ status: status({ operation: 'merge', files: [file('a'), file('b', 'conflict')] }) }))).toEqual({ kind: 'operation', operation: 'merge', conflicts: 1 });
     expect(nextStep(input({ status: status({ files: [file('b', 'conflict')] }) }))).toEqual({ kind: 'operation', operation: null, conflicts: 1 });
-    expect(nextStep(input({ status: status({ hasRemote: false }) }))).toEqual({ kind: 'none' });
+  });
+
+  it('offers to publish the repository when it has no remote and everything is committed', () => {
+    const local = (change: Partial<StepInput>, over: Partial<CheckoutStatus> = {}) =>
+      nextStep(input({ gh: undefined, status: status({ hasRemote: false, ...over }), ...change }));
+    expect(local({})).toEqual({ kind: 'publishRepository' });
+    expect(local({}, { files: [file('a')] }).kind).toBe('commit');
+    expect(local({}, { head: null })).toEqual({ kind: 'none' });
+    expect(local({ branchCommits: 0 })).toEqual({ kind: 'none' });
+    // A branch that follows a local one has nowhere to pull from or push to.
+    const following = status({ hasRemote: false, upstream: 'main', ahead: 2 });
+    expect(headerSync(following, nextStep(input({ status: following, gh: undefined })), undefined)).toBeUndefined();
   });
 
   it('is not held up by a lock', () => {

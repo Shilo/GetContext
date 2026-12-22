@@ -24,10 +24,13 @@ use super::actions::with_transfer;
 use super::catalog::{self, Catalog, Repository, for_checkout, for_checkout_write, shown_path};
 use super::history::is_host;
 use super::live;
-use super::next_step::{GH_READ_TIMEOUT, GH_WRITE_TIMEOUT, gh_failure, push, ready_gh, run_gh};
+use super::next_step::{GH_READ_TIMEOUT, GH_WRITE_TIMEOUT, find_gh, gh_failure, push, run_gh};
 use super::review::{blocking, string_error};
 
-const PURPOSE: &str = "publish a repository";
+const INSTALL: &str =
+    "Install GitHub CLI (gh) and sign in with “gh auth login” to publish a repository from here.";
+const SIGN_IN: &str =
+    "Sign in to GitHub CLI with “gh auth login” to publish a repository from here.";
 /// GitHub's limit.
 const MAX_DESCRIPTION: usize = 350;
 
@@ -131,6 +134,10 @@ fn account(gh: &Path, cwd: &Path) -> Result<(String, String), String> {
         html_url: String,
     }
     let output = gh_run(gh, cwd, &["api", "user"], GH_READ_TIMEOUT)?;
+    // `gh` exits with 4 when it needs a sign-in.
+    if output.status.code() == Some(4) {
+        return Err(SIGN_IN.into());
+    }
     if !output.status.success() {
         return Err(gh_failure(&output, "read your account"));
     }
@@ -171,7 +178,7 @@ fn suggested_name(checkout: &CheckoutIdentity) -> String {
 pub async fn publish_target(app: AppHandle, checkout_id: String) -> Result<PublishTarget, String> {
     blocking(move || {
         let checkout = for_checkout(&app, &checkout_id, |_, checkout| Ok(checkout.clone()))?;
-        let gh = ready_gh(&checkout.root, PURPOSE)?;
+        let gh = find_gh(std::env::var_os("PATH")).ok_or(INSTALL)?;
         let (account, host) = account(&gh, &checkout.root)?;
         held(&SHOWN).insert(checkout_id, (account.clone(), host.clone()));
         Ok(PublishTarget {
@@ -200,7 +207,7 @@ pub async fn publish_repository(
         };
         check_request(&request)?;
         for_checkout_write(&app, &checkout_id, |git, checkout| {
-            let gh = ready_gh(&checkout.root, PURPOSE)?;
+            let gh = find_gh(std::env::var_os("PATH")).ok_or(INSTALL)?;
             let shown = held(&SHOWN).get(&checkout_id).cloned();
             with_transfer(&checkout_id, None, |transfer| {
                 publish(git, checkout, &gh, &seen, &request, shown, transfer)

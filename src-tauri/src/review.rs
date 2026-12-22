@@ -2,6 +2,7 @@ use getcontext_core::git::{
     HistoryPage, LocalDiff, PatchMetadata, ReviewChange, ReviewIdentity, ReviewRange, ReviewRefs,
     ReviewTree,
 };
+use getcontext_core::secrets::looks_secret;
 use getcontext_core::store::{BlobReview, ReviewState, Store};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -168,6 +169,8 @@ pub async fn review_patch(
                 #[serde(flatten)]
                 patch: PatchMetadata,
                 review_state: Option<ReviewState>,
+                /// Its name says it holds secrets: never sent to a reviewer.
+                withheld: bool,
             }
             let review_state = if let Some(identity) = &result.metadata.review_identity {
                 let repo = super::catalog::raw_path(&checkout.common_dir);
@@ -181,6 +184,7 @@ pub async fn review_patch(
                 &ReviewedPatch {
                     patch: result.metadata,
                     review_state,
+                    withheld: looks_secret(&path) || old_path.as_deref().is_some_and(looks_secret),
                 },
                 result.bytes,
             )

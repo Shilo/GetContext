@@ -1,6 +1,6 @@
 <script lang="ts">
   // "Open in": hands the checkout's folder to another tool.
-  import { ChevronDown, Clipboard, FolderOpen, SquareTerminal } from '../icons';
+  import { ChevronDown, Clipboard, ExternalLink, FolderOpen, SquareTerminal } from '../icons';
   import { t } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';
   import type { Checkout } from '../client';
@@ -9,7 +9,13 @@
   import { errorText } from '../write-runner.svelte';
   import { menuKeys, openMenu } from './menu';
 
-  let { checkout, client, notify }: { checkout: Checkout; client: Pick<ReviewClient, 'open'>; notify: Notify } = $props();
+  let { checkout, client, notify, web }: {
+    checkout: Checkout;
+    client: Pick<ReviewClient, 'open'>;
+    notify: Notify;
+    /** The repository's website, when the app knows one. */
+    web?: { label: string; url: string; open: () => void };
+  } = $props();
 
   let dialog: HTMLDialogElement;
   /** The checkout the menu was opened for. */
@@ -59,6 +65,7 @@
     <button class="picker-row" onclick={() => open('cursor')}><FolderOpen /> Cursor</button>
     <button class="picker-row" onclick={() => open('explorer')}><FolderOpen /> {t('handoff.explorer')}</button>
     <button class="picker-row" onclick={() => open('terminal')}><SquareTerminal /> {t('handoff.terminal')}</button>
+    {#if web}<button class="picker-row" title={web.url} onclick={() => { dialog.close(); web.open(); }}><ExternalLink /> {web.label}</button>{/if}
     <input class="handoff-path path" aria-label={t('handoff.pathLabel')} readonly value={shown?.path ?? ''} />
   </div>
 </dialog>

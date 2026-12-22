@@ -12,6 +12,8 @@ export interface CatalogHost {
   /** Repositories came, changed or went. */
   changed(): void;
   report(text: string): void;
+  /** The folder the user just added holds no repository. */
+  empty?(root: RootFolder): void;
   /** Free up space is open: scans run gently. */
   paused(): boolean;
 }
@@ -86,7 +88,11 @@ export class Catalog {
     this.host.changed();
   }
 
-  /** A finished clone brings its own folder. */
+  holdsAny(rootId: number): boolean {
+    return this.repositories.some((repository) => repository.rootIds.includes(rootId));
+  }
+
+  /** A finished clone or a new repository brings its own folder. */
   addCloned(root: RootFolder, repository: Repository) {
     this.#revision += 1;
     if (!this.roots.some(({ id }) => id === root.id)) this.roots = [...this.roots, root];
@@ -103,6 +109,8 @@ export class Catalog {
       const root = await this.client.addRoot(path);
       if (!this.roots.some(({ id }) => id === root.id)) this.roots = [...this.roots, root];
       await this.scan(root.id);
+      const scan = this.scans.get(root.id);
+      if (scan && !scan.running && !scan.warning && !this.holdsAny(root.id)) this.host.empty?.(root);
     } catch (error) {
       this.host.report(t('app.addFolderFailed', { error: errorText(error) }));
     } finally {

@@ -86,10 +86,7 @@ pub struct RouteInfo {
 
 pub fn describe(route: &Route, installed: bool, has_key: bool) -> RouteInfo {
     let blocked = if !installed {
-        Some(format!(
-            "{} isn’t installed where the app looks for it.",
-            route.tool()
-        ))
+        Some(missing(route))
     } else if route.credential().is_some() && !has_key {
         Some("Add the API key in Settings › AI.".into())
     } else {
@@ -330,41 +327,75 @@ fn load_key(credential: Credential) -> Result<Secret, &'static str> {
     }
 }
 
-/// The user's message for a failure. Names the tool, never its output.
+/// Which installs the app looks for (getcontext_core::ai). It never searches
+/// PATH, so a copy somewhere else is not found.
+fn missing(route: &Route) -> String {
+    let tool = route.tool();
+    let ways = match route {
+        Route::ClaudeSubscription | Route::ClaudeApiKey => {
+            "its own installer, WinGet, a global npm install or Scoop"
+        }
+        Route::CodexChatGpt | Route::CodexApiKey => {
+            "a global npm install, OpenAI’s install script, WinGet or Scoop"
+        }
+        _ => "the .local\\bin and .opencode\\bin folders of your profile, or Scoop",
+    };
+    format!(
+        "The app found no {tool} from {ways}. Install it that way, or choose another tool in Settings › AI."
+    )
+}
+
+/// The user's message for a failure: what happened, whether the change was
+/// sent, and one next step. Names the tool, never its output.
 pub fn fallback_text(route: &Route, reason: ManualFallback) -> String {
     let tool = route.tool();
+    let recipient = route.recipient();
+    const OTHER: &str = "choose another in Settings › AI";
     match reason {
         ManualFallback::Cancelled => "Stopped. Your changes weren’t sent after that.".into(),
-        ManualFallback::DiffTooLarge => format!("The change is larger than {tool} gets in one request."),
-        ManualFallback::LauncherMissing => format!("{tool} isn’t installed where the app looks for it."),
+        ManualFallback::ConsentRequired => format!("Nothing was sent, because the notice about {tool} wasn’t accepted. Try again to read it."),
+        ManualFallback::UnsupportedProvider => format!("{tool} can’t do this from the app, so nothing was sent. To use another tool, {OTHER}."),
+        ManualFallback::UnsupportedPlatform => format!("The app runs {tool} only on Windows for now, so nothing was sent. To use an API key instead, {OTHER}."),
+        ManualFallback::InvalidDiff => "There is no text in this change to send, so nothing was sent. Write it yourself.".into(),
+        ManualFallback::DiffTooLarge => format!("The change is larger than {tool} gets in one request, so nothing was sent. Try again with fewer files."),
+        ManualFallback::LauncherMissing => missing(route),
+        ManualFallback::UnverifiedLauncher => format!("The app found {tool}, but its file leads outside the folder its installer uses, so the app didn’t run it and nothing was sent. Reinstall {tool} and try again."),
+        ManualFallback::OlderVersion => format!("This {tool} is older than the app supports, so nothing was sent. Update {tool} and try again."),
+        ManualFallback::NewerVersion => format!("This {tool} is a newer major version than this app supports, so nothing was sent. Update GetContext, or {OTHER}."),
+        ManualFallback::UnreadableVersion => format!("{tool} didn’t say which version it is, so nothing was sent. Reinstall {tool} and try again."),
+        ManualFallback::NotStarted => format!("The app couldn’t prepare a separate folder and process for {tool}, so nothing was sent. Try again, and restart the app if it keeps happening."),
+        ManualFallback::ManagedSettings => format!("{tool} has settings on this computer that the app can’t turn off for its own run, such as an organization’s policy, so nothing was sent. To use another tool, {OTHER}."),
+        ManualFallback::IsolationUnverified => format!("{tool} ran, but the app couldn’t confirm that it kept to the tools it was given, so the answer was discarded. Try again, or {OTHER}."),
+        ManualFallback::TurnLimit => format!("{tool} read many files without reaching an answer, so the app stopped waiting for one. Try again with fewer unread files."),
         ManualFallback::AuthenticationRequired => match route {
-            Route::ClaudeSubscription => "Run claude auth login and choose your Claude subscription, then try again.".into(),
-            Route::CodexChatGpt => "Run codex login and sign in with ChatGPT, then try again.".into(),
-            _ => format!("{tool} isn’t signed in."),
+            Route::ClaudeSubscription => "Claude Code isn’t signed in, so nothing was sent. Run “claude auth login” and choose your Claude account, then try again.".into(),
+            Route::CodexChatGpt => "Codex isn’t signed in, so nothing was sent. Run “codex login” and sign in with ChatGPT, then try again.".into(),
+            _ => format!("{tool} isn’t signed in. Sign in there and try again."),
         },
         ManualFallback::UnsupportedAuthentication => match route {
-            Route::ClaudeSubscription => "Claude Code isn’t using a Claude subscription here, so the app sent nothing.".into(),
-            Route::CodexChatGpt => "Codex is signed in with an API key, not ChatGPT, so the app sent nothing. Choose “Codex · OpenAI API key” to use a key.".into(),
-            _ => format!("{tool} reported a different account than the one chosen, so the app sent nothing."),
+            Route::ClaudeSubscription => "Claude Code isn’t using a Claude plan here, so nothing was sent. Run “claude auth login” and choose your Claude account, or choose the API key route in Settings › AI.".into(),
+            Route::CodexChatGpt => "Codex is signed in with an API key, not ChatGPT, so nothing was sent. Choose “Codex · OpenAI API key” in Settings › AI to use a key.".into(),
+            _ => format!("{tool} reported a different account than the one chosen, so nothing was sent. Sign in there again, or {OTHER}."),
         },
-        ManualFallback::CredentialMissing => "Add the API key in Settings › AI.".into(),
-        ManualFallback::InvalidCredentials => format!("{} refused the key or sign-in. Check it in Settings › AI.", route.recipient()),
-        ManualFallback::ModelUnavailable => format!("{} doesn’t offer that model to this account. Choose another in Settings › AI.", route.recipient()),
-        ManualFallback::RateLimited => format!("{} says a usage, rate or balance limit was reached.", route.recipient()),
-        ManualFallback::NetworkFailed => format!("The app couldn’t reach {}.", route.recipient()),
+        ManualFallback::CredentialMissing => "There is no API key for this yet, so nothing was sent. Add it in Settings › AI.".into(),
+        ManualFallback::InvalidCredentials => format!("{recipient} refused the key or sign-in. Check it in Settings › AI."),
+        ManualFallback::ModelUnavailable => format!("{recipient} doesn’t offer that model to this account. Choose another in Settings › AI."),
+        ManualFallback::RateLimited => format!("{recipient} says a usage, rate or balance limit was reached. Try again later, or {OTHER}."),
+        ManualFallback::ProviderFailed => format!("{recipient} answered with an error. Try again in a moment."),
+        ManualFallback::NetworkFailed => {
+            let who = if matches!(route, Route::Api { .. }) { "The app" } else { &tool };
+            format!("{who} got no answer from {recipient}. Check your internet connection and try again.")
+        }
         ManualFallback::RecipientUnverified => format!(
-            "Your {tool} settings send this provider’s requests to their own endpoint, so the app can’t say who would receive the text, and sent nothing. Choose another model in Settings › AI."
+            "Your {tool} settings send this provider’s requests to their own endpoint, or can’t be read, so the app can’t say who would receive the text, and nothing was sent. Choose another model in Settings › AI."
         ),
         ManualFallback::TurnedOffInTool => format!(
-            "Your own {tool} settings turn this model or its provider off, so the app sent nothing. Choose another model in Settings › AI."
+            "Your own {tool} settings turn this model or its provider off, so nothing was sent. Choose another model in Settings › AI."
         ),
-        ManualFallback::TimedOut => format!("{tool} took too long, so the app stopped it."),
-        ManualFallback::UnsupportedVersion => format!("This {tool} version is older than the one the app verified."),
-        ManualFallback::UnverifiedLauncher | ManualFallback::IsolationUnverified => {
-            format!("The app couldn’t confirm that {tool} ran without tools it shouldn’t have, so its answer was not used.")
-        }
-        ManualFallback::InvalidResponse => format!("{tool}’s answer wasn’t in the expected form, so it was not used."),
-        _ => format!("{tool} couldn’t answer this time."),
+        ManualFallback::TimedOut => format!("{tool} took too long, so the app stopped it. Try again, or select fewer files."),
+        ManualFallback::OutputTooLarge => format!("{tool} wrote far more than the app reads, so its answer was discarded. Try again."),
+        ManualFallback::InvalidResponse => format!("{tool}’s answer wasn’t text the app can use, so it was discarded. Try again."),
+        ManualFallback::CliFailed => format!("{tool} stopped with an error and gave no answer. Check that it works in a terminal, then try again."),
     }
 }
 
@@ -492,7 +523,12 @@ mod tests {
             Some("Add the API key in Settings › AI.")
         );
         let missing = describe(&Route::ClaudeSubscription, false, true);
-        assert!(missing.blocked.unwrap().contains("isn’t installed"));
+        assert!(
+            missing
+                .blocked
+                .unwrap()
+                .contains("found no Claude Code from")
+        );
     }
 
     #[test]
@@ -555,5 +591,71 @@ mod tests {
             )
             .contains("API key")
         );
+    }
+
+    #[test]
+    fn every_failure_ends_with_a_next_step_and_says_when_nothing_was_sent() {
+        use ManualFallback::*;
+        let routes = [
+            Route::ClaudeSubscription,
+            Route::CodexApiKey,
+            Route::from_key("opencode:opencode-go/deepseek-v4.1-flash").unwrap(),
+            Route::from_key("api:deepseek:deepseek-flash").unwrap(),
+        ];
+        let not_sent = [
+            UnsupportedProvider,
+            UnverifiedLauncher,
+            OlderVersion,
+            NewerVersion,
+            UnreadableVersion,
+            NotStarted,
+            ManagedSettings,
+            UnsupportedAuthentication,
+            CredentialMissing,
+            RecipientUnverified,
+            TurnedOffInTool,
+        ];
+        let sent = [
+            IsolationUnverified,
+            TurnLimit,
+            LauncherMissing,
+            InvalidCredentials,
+            ModelUnavailable,
+            RateLimited,
+            ProviderFailed,
+            NetworkFailed,
+            TimedOut,
+            OutputTooLarge,
+            InvalidResponse,
+            CliFailed,
+        ];
+        for route in &routes {
+            for reason in not_sent.iter().chain(&sent) {
+                let text = fallback_text(route, *reason);
+                let last = text.trim_end_matches('.').rsplit(". ").next().unwrap();
+                assert!(
+                    [
+                        "Try",
+                        "Choose",
+                        "To use",
+                        "Add",
+                        "Check",
+                        "Update",
+                        "Reinstall",
+                        "Install",
+                        "Sign",
+                        "Run"
+                    ]
+                    .iter()
+                    .any(|verb| last.starts_with(verb)),
+                    "{reason:?}: {text}"
+                );
+                assert_eq!(
+                    text.contains("nothing was sent"),
+                    not_sent.contains(reason),
+                    "{reason:?}: {text}"
+                );
+            }
+        }
     }
 }

@@ -328,7 +328,7 @@ formatDiscount for the discount row.`,
     id: 'storefront-fix-cart-totals', path: 'C:\\Users\\dev\\.codex\\worktrees\\7f3a\\storefront',
     branch: 'codex/fix-cart-totals', tool: 'codex', head: fix, fork: main, base: 'main', lastChanged: hoursAgo(3.4),
     gh: { gh: 'ready', pullRequest: {
-      number: 128, title: 'Keep cart stepper quantities whole', state: 'OPEN', draft: false, checks: 'Checks running',
+      number: 128, title: 'Keep cart stepper quantities whole', state: 'OPEN', draft: false, checkState: 'pending',
       body: 'Rounds fractional quantities down and treats a cleared field as one item.', url: 'https://github.com/example/storefront/pull/128',
     } },
     ai: {

@@ -10,6 +10,7 @@
   import type { PageStatus } from '../review-client';
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import type { Notify } from '../notices.svelte';
+  import { lineText } from '../notes';
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
     onFold, onMark, onMenu, onReading, notify, onLine, marks }: {
@@ -56,9 +57,15 @@
   let onlyNew = $state(false);
   let compare = $state.raw<{ oldText: string; newText: string }>();
   let comparing = $state(false);
+  let conflictTexts = $state.raw<{ oldText: string; newText: string }>();
+  let conflictRead = 0;
   let viewer: ReturnType<typeof DiffViewer> | undefined = $state();
 
+  /** Line endings differ between the object store and the folder. */
+  const plainText = (bytes: Uint8Array) => textOf(bytes).replace(/\r\n/g, '\n');
+
   const file = $derived(item.file);
+  const conflict = $derived(item.file.source === 'conflict' ? conflictTexts : undefined);
   const seen = $derived(file.state === 'seen');
   const changed = $derived(file.state === 'changedSinceSeen');
   const patch = $derived(result ? textOf(result.bytes) : '');
@@ -94,7 +101,7 @@
   });
 
   $effect(() => {
-    if (!near || !open || !scope || file.source === 'conflict') return;
+    if (!near || !open || (!scope && file.source !== 'conflict')) return;
     void retry;
     untrack(() => { void load(); });
   });
@@ -125,6 +132,7 @@
 
   function load(): Promise<BinaryResponse<PatchMetadata> | undefined> {
     const target = scope;
+    if (file.source === 'conflict') void readConflict();
     if (!target || file.source === 'conflict') return Promise.resolve(undefined);
     if (loading) return loading;
     error = '';
@@ -147,6 +155,18 @@
     });
     loading = request;
     return request;
+  }
+
+  /** A file in conflict has no diff in Git. The folder's version, with its markers, is shown against the last commit. */
+  async function readConflict() {
+    const started = conflictRead += 1;
+    const path = bytesOf(item.path);
+    const [before, now] = await Promise.all([client.file(checkoutId, path, bytesOf('HEAD')), client.file(checkoutId, path)]
+      .map((read) => read.catch(() => undefined)));
+    if (started !== conflictRead) return;
+    // Deleted or unreadable in the folder: the note says what to do.
+    const readable = now && !now.metadata.binary && !now.metadata.too_large && !before?.metadata.binary && !before?.metadata.too_large;
+    conflictTexts = readable ? { oldText: before ? plainText(before.bytes) : '', newText: plainText(now.bytes) } : undefined;
   }
 
   async function preview(path: number[]) {
@@ -179,6 +199,12 @@
     return viewer?.linePosition(line);
   }
 
+  /** The text of a line in the diff that was read, which a note remembers by its hash. */
+  export function lineTextAt(line: ViewerLine): string | undefined {
+    if (conflict) return conflict.newText.split('\n')[line.line - 1];
+    return lineText(patch, line.side, line.line);
+  }
+
   /** Puts the keyboard back in the diff, after a note. */
   export function focusLines() {
     wrap?.querySelector<HTMLElement>('.viewport')?.focus({ preventScroll: true });
@@ -186,7 +212,7 @@
 
   // "Only what is new" numbers removed lines on the reviewed version, which is
   // not the version notes speak of.
-  const noteLine = (line: ViewerLine, keyboard?: boolean) => { if (!(onlyNew && line.side === 'deletions')) onLine?.(line, keyboard); };
+  const noteLine = (line: ViewerLine, keyboard?: boolean) => { if (!((onlyNew || conflict) && line.side === 'deletions')) onLine?.(line, keyboard); };
 
   /** The wrapper the page scrolls to. */
   export function element(): HTMLElement {
@@ -212,9 +238,7 @@
         notify(t('review.file.cantCompare'));
         return;
       }
-      // Line endings differ between the object store and the folder.
-      const text = (bytes: Uint8Array) => textOf(bytes).replace(/\r\n/g, '\n');
-      compare = { oldText: text(before.bytes), newText: text(now.bytes) };
+      compare = { oldText: plainText(before.bytes), newText: plainText(now.bytes) };
       onlyNew = true;
     } catch {
       notify(t('review.file.reviewedUnreadable'));
@@ -293,6 +317,9 @@
       {#if onlyNew && compare}
         <p class="only-new" role="status">{t('review.file.onlyNewNote')}</p>
         <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />
+      {:else if conflict}
+        <p class="only-new"><b>{t('review.file.conflict')}</b> {t('review.file.conflictHelp')}</p>
+        <DiffViewer fit patch="" path={item.path} compare={conflict} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />
       {:else}
         <DiffViewer fit {patch} path={item.path} {theme} {colorblind} {split} state={viewState}
           onLine={onLine && !plain ? noteLine : undefined} {marks}

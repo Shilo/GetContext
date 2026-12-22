@@ -32,10 +32,9 @@
       <div class="notice" data-tone={notice.tone}>
         <span>{notice.checkoutId && notice.checkoutId !== current
           ? t('app.elsewhere', { destination: nameOf(notice.checkoutId), message: notice.text }) : notice.text}</span>
-        {#if notice.action}
-          {@const action = notice.action}
-          <button class="text-action" onclick={() => { dismiss(notice.id); action.run(); }}>{action.label}</button>
-        {/if}
+        {#each [notice.action, notice.second] as action, index (index)}
+          {#if action}<button class="text-action" onclick={() => { dismiss(notice.id); action.run(); }}>{action.label}</button>{/if}
+        {/each}
         <button class="icon-button" aria-label={t('app.dismiss')} onclick={() => dismiss(notice.id)}><X /></button>
       </div>
     {/each}

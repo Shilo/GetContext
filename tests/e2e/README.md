@@ -6,11 +6,16 @@ For the larger review fixture, set `IGC_REVIEW_FLEET=1` for the `--review` proce
 
 The focused `--review` mode uses two generated repositories, a detached linked checkout, a local Git identity and a fresh app database and WebView2 profile. It checks the first screen's embedded assets, finds all three folders with edits, selects the working version of a partially staged file and confirms one local commit. It checks HEAD, the excluded file, History and Files. The initial commits predate the first-run baseline. A note saved through IPC in the generated-only folder must reappear under Notes to share after reload. Remove it through the UI and verify that the shortcut disappears. It uses no remote or agent. Use a dedicated temporary root for TMP and TEMP. Fixture cleanup checks generated files, stashes and unique commits and removes the linked checkout through Git.
 
+The focused `--everyday` mode covers everyday Git on one generated repository with a local bare remote: create a branch, ignore, discard and Undo, set aside and restore, undo the last commit, merge into the base, a predicted conflict that is aborted and then finished, revert, delete a branch and Undo, and push. It checks every step with Git itself and ends with `git fsck`. Discard leaves its copy of one small generated file in the Recycle Bin.
+
 The focused `--cleanup` mode uses an isolated app profile, a generated main repository, two linked checkouts, a second repository with a split index, an unmatched agent folder and a synthetic Codex ownership record. It starts from the workspace Cleanup shortcut, then checks history through Settings after reload. It exercises the actual local cleanup commands, including the worktree review shortcut, cancellation, a late ignored file, a new note during confirmation, stable shared-index timestamps, mixed branch and worktree removal and restoring a recorded name after reload. Set both TEMP and TMP to a private, empty test folder on local NTFS. No network, user repository, installed agent session or external handoff is needed.
 
 ```powershell
 # Run just the disposable cleanup scenario.
 node tests/e2e/native.mjs --cleanup
+
+# Run only everyday Git: branches, discard, set aside, merging, undo and revert.
+node tests/e2e/native.mjs --everyday
 
 # Run only the isolated parallel review and selected commit scenario.
 node tests/e2e/native.mjs --review

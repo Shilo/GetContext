@@ -13,6 +13,7 @@ import { build } from 'vite';
 import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
 import { checkReview, reviewFixture } from './native-review.mjs';
 import { checkCleanup, cleanupFixture } from './native-cleanup.mjs';
+import { checkEveryday, everydayFixture } from './native-everyday.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
@@ -20,13 +21,14 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
   let ui = false;
   let review = false;
   let cleanupOnly = false;
+  let everyday = false;
   let readOnlyRoot;
   let screenshots;
   let liveRepo;
@@ -37,6 +39,8 @@ function options(args) {
       executable = path.resolve(args.shift());
     } else if (option === '--cleanup' && !cleanupOnly) {
       cleanupOnly = true;
+    } else if (option === '--everyday' && !everyday) {
+      everyday = true;
     } else if (option === '--review' && !review) {
       review = true;
     } else if (option === '--ui' && !ui) {
@@ -53,8 +57,8 @@ function options(args) {
       throw new Error(usage);
     }
   }
-  if ([ui, review, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
+  if ([ui, review, everyday, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
+  return { executable, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -150,10 +154,15 @@ state.calls.push(args);
 const save = () => writeFileSync(file, JSON.stringify(state));
 const option = (name) => args[args.indexOf(name) + 1];
 const input = () => readFileSync(0, 'utf8');
-const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [] });
+const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [], isCrossRepository: false });
 save();
-if (args[0] === 'auth') {
-  if (!state.signedIn) { process.stderr.write('You are not logged into any GitHub hosts.\n'); process.exit(1); }
+// gh exits with 4 when it needs a sign-in.
+if (!state.signedIn) { process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\n'); process.exit(4); }
+if (args[0] === 'repo' && args[1] === 'view') {
+  process.stdout.write(JSON.stringify({ name: 'shop', owner: { login: 'fixture' }, url: 'https://github.invalid/fixture/shop',
+    isFork: false, parent: null, isInOrganization: false }));
+} else if (args[0] === 'pr' && args[1] === 'list') {
+  process.stdout.write(JSON.stringify(state.pullRequest?.head === option('--head') ? [json()] : []));
 } else if (args[0] === 'pr' && args[1] === 'view' && args.includes('--web')) {
   // Records the call; nothing opens.
 } else if (args[0] === 'pr' && args[1] === 'view') {
@@ -575,6 +584,9 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
   };
   const folder = fixture.sync.feature;
+  // The fixture pushes to a local folder. A second remote makes it a GitHub repository, and nothing fetches from it.
+  const added = spawnSync('git', ['-C', folder, 'remote', 'add', 'github', 'https://github.invalid/fixture/shop.git'], { encoding: 'utf8' });
+  assert.equal(added.status, 0, added.stderr);
   await openSearch(page, wait);
   const search = page.getByRole('combobox', { name: 'Search all checkouts' });
   await search.fill(folder, wait);
@@ -915,7 +927,7 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
+  const { executable, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
   assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
@@ -934,6 +946,7 @@ async function run(args) {
     const bundle = await deadline(probeBundle(), timeout.launch, 'Bundle the IPC probe');
     if (cleanupOnly) isolated = cleanupFixture();
     else if (review) isolated = reviewFixture();
+    else if (everyday) isolated = everydayFixture();
     else {
       manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
         label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
@@ -985,6 +998,11 @@ async function run(args) {
     } else if (review) {
       stage = 'verify review across actual local checkouts';
       await checkReview(page, ipc, fixture, summary);
+      assert.equal(summary.pageErrors, 0);
+      assert.equal(summary.consoleErrors, 0);
+    } else if (everyday) {
+      stage = 'verify everyday Git on a disposable repository';
+      await checkEveryday(page, ipc, fixture, summary);
       assert.equal(summary.pageErrors, 0);
       assert.equal(summary.consoleErrors, 0);
     } else if (github) {

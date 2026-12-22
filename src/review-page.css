@@ -104,6 +104,7 @@
 .blank h2 { font-size: 16px; color: var(--ink); }
 .blank p { color: var(--ink2); max-width: 46ch; }
 .page-note { padding: 16px; color: var(--ink2); }
+.nested-note { padding: 8px 16px; font: 13px/20px var(--ui); overflow-wrap: anywhere; }
 
 .review-page .refresh-overlay { position: absolute; inset: auto 16px 16px; display: flex; justify-content: center; pointer-events: none; z-index: 3; }
 

@@ -1,8 +1,10 @@
 import type { Page } from '@playwright/test';
 import type { Checkout, CheckoutStatus, Invalidation, Repository } from '../../src/client';
-import type { GhState, PullRequest } from '../../src/next-step-client';
+import type { HookRefusal } from '../../src/commit-client';
+import type { Draft, GhState, InBrowser, PullRequest } from '../../src/next-step-client';
 import type { Note } from '../../src/notes';
 import type { LocalBranch, RemoteBranch } from '../../src/branch-client';
+import type { WorkSummary } from '../../src/recent-work';
 import type { Stash } from '../../src/worktree-client';
 
 /** One checkout of the fake app, changed while a test runs through `change`. */
@@ -22,6 +24,12 @@ export interface Flow {
   /** A command waits until it is taken out of here with `release`. */
   hold: Record<string, boolean>;
   release: (name: string) => void;
+  /**
+   * Takes the place of a command's usual answer: `prepare` (paths of new
+   * secret files), `patch` (the hunks of every file), `commit`, `draftCommit`,
+   * `draftPullRequest`, `template`, `createPullRequest`, `readPullRequest`.
+   */
+  answers: Record<string, unknown>;
   /** What gh says about each branch. A branch left out has no pull request. */
   gh: Record<string, GhState>;
   checkouts: Record<string, FlowCheckout>;
@@ -33,6 +41,8 @@ export interface Flow {
   branches: LocalBranch[];
   remotes: RemoteBranch[];
   stashes: Stash[];
+  /** What the folder list holds. A test adds the repositories it creates. */
+  repositories: Repository[];
   clipboard: string | undefined;
 }
 
@@ -54,6 +64,7 @@ export interface FlowOptions {
   base?: string | null;
   commits?: string[];
   gh?: Record<string, GhState>;
+  answers?: Record<string, unknown>;
   fail?: Record<string, string>;
   hold?: string[];
   /** The agent CLI that drafts and reviews; none unless named. */
@@ -62,6 +73,14 @@ export interface FlowOptions {
   branches?: LocalBranch[];
   remotes?: RemoteBranch[];
   stashes?: Stash[];
+  /** What Recent work says of a checkout, over the usual one file to review. */
+  work?: Record<string, Partial<WorkSummary>>;
+  /** Repositories inside each checkout that Git leaves out. */
+  nested?: string[];
+  /** Starts without folders. */
+  empty?: boolean;
+  /** What the folder picker answers. */
+  folder?: string;
 }
 
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -102,8 +121,8 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     let progress: (now: { stage: 'transferring'; percent: number | null }) => void = () => {};
     const waiting = new Map<string, () => void>();
     const flow: Flow = {
-      calls: [], fail: options.fail ?? {}, hold: Object.fromEntries((options.hold ?? []).map((name) => [name, true])), gh: options.gh ?? {}, checkouts,
-      stored: [], branches: options.branches ?? [], remotes: options.remotes ?? [], stashes: options.stashes ?? [], clipboard: undefined,
+      calls: [], fail: options.fail ?? {}, hold: Object.fromEntries((options.hold ?? []).map((name) => [name, true])), gh: options.gh ?? {}, checkouts, answers: options.answers ?? {},
+      stored: [], branches: options.branches ?? [], remotes: options.remotes ?? [], stashes: options.stashes ?? [], repositories: options.empty ? [] : [repository], clipboard: undefined,
       release: (name) => { delete flow.hold[name]; waiting.get(name)?.(); waiting.delete(name); },
       change: (id, status, rest = {}) => {
         checkouts[id] = { ...checkouts[id], ...rest, status: { ...checkouts[id].status, ...status } };
@@ -125,16 +144,16 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { flow.clipboard = text; } } });
 
     window.__IGC_TEST_TRANSPORT__ = {
-      getRoots: async () => [{ id: 1, path: 'C:\\Projects' }],
-      chooseFolder: async () => null,
+      getRoots: async () => options.empty ? [] : [{ id: 1, path: 'C:\\Projects' }],
+      chooseFolder: async () => options.folder ?? null,
       cloneRepository: () => new Promise(() => {}),
-      addRoot: async () => ({ id: 1, path: 'C:\\Projects' }),
+      addRoot: async (path) => ({ id: options.folder ? 2 : 1, path: options.folder ? path : 'C:\\Projects' }),
       removeRoot: async () => true,
       getPreferences: async () => preferences,
       setPreference: async (key, value) => { preferences[key] = value; },
-      listRepositories: async () => [repository],
+      listRepositories: async () => flow.repositories,
       setRepositoryHidden: async () => {},
-      scanRoot: async () => ({ complete: true, count: 1 }),
+      scanRoot: async (id) => ({ complete: true, count: flow.repositories.filter(({ rootIds }) => rootIds.includes(id)).length }),
       checkoutStatus: async (id) => { await act('status', id); return checkouts[id].status; },
       watch: async (listener) => { invalidate = listener; return () => {}; },
     };
@@ -142,12 +161,12 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const oidOf = (subject: string) => Array.from(subject, (letter) => (letter.charCodeAt(0) % 16).toString(16)).join('').padEnd(40, '0').slice(0, 40);
     const identity = (path: string) => ({
       path: encode(path), old_path: null, kind: 'modified' as const,
-      before: { oid: '5'.repeat(40), mode: 0o100644 }, after: { oid: oidOf(path), mode: 0o100644 },
+      before: { oid: '5'.repeat(40), mode: 0o100644 }, after: { oid: oidOf(path + String(flow.answers.patch ?? '')), mode: 0o100644 },
     });
     const commitRow = (subject: string, index: number) => ({
       oid: oidOf(subject), parents: ['5'.repeat(40)], author_name: 'Sam', author_email: '', authored_at: now - (index + 1) * 7200, subject,
     });
-    const file = (path: string, source: 'base' | 'committed') => ({
+    const file = (path: string, source: 'base' | 'committed' | 'conflict') => ({
       path: encode(path), oldPath: null, status: 'modified' as const, source, identity: source === 'committed' ? identity(path) : null,
       state: marks[path] ?? ('unseen' as const), generated: false, beforeBaseline: false, reviewedBlob: null,
     });
@@ -155,11 +174,11 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       page: async (id) => {
         const { status, base, commits } = checkouts[id];
         const sections = [
-          ...status.files.length ? [{ kind: 'uncommitted' as const, files: status.files.map((change) => file(change.path, 'base')) }] : [],
+          ...status.files.length ? [{ kind: 'uncommitted' as const, files: status.files.map((change) => file(change.path, change.kind === 'conflict' ? 'conflict' : 'base')) }] : [],
           ...commits.map((subject, index) => ({ kind: 'commit' as const, commit: commitRow(subject, index), files: [file(index ? `src/older-${index}.ts` : 'src/nav.ts', 'committed')] })),
         ];
         const toReview = sections.flatMap((section) => section.files).filter((entry) => entry.state !== 'seen').length;
-        return { head: status.head ?? '', base, before: '5'.repeat(40), sections, toReview, truncated: false };
+        return { head: status.head ?? '', base, before: '5'.repeat(40), sections, toReview, truncated: false, nestedRepositories: (options.nested ?? []).map(encode) };
       },
       history: async (id) => ({ tip: checkouts[id].status.head ?? '', commits: checkouts[id].commits.map(commitRow), next_offset: null }),
       refs: async () => ({ refs: ['develop', 'main', 't3/nav'].map((name) => ({ name: encode(`refs/heads/${name}`), oid: '5'.repeat(40) })), has_more: false }),
@@ -167,13 +186,17 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       tree: async (_id, _revision, dir) => ({ commit: '5'.repeat(40), entries: dir.length
         ? ['menu.ts', 'nav.ts'].map((name) => ({ name: encode(name), oid: oidOf(name), mode: 0o100644, kind: 'file' as const }))
         : [{ name: encode('src'), oid: oidOf('src'), mode: 0o040000, kind: 'directory' as const }] }),
-      file: async () => ({ metadata: { size: 9, too_large: false, binary: false, lfs: null, line_endings: 'lf' }, bytes: bytes('one\ntwo\n') }),
+      file: async (id, path, revision) => {
+        const conflicted = !revision && checkouts[id].status.files.some((item) => item.kind === 'conflict' && item.path === new TextDecoder().decode(new Uint8Array(path)));
+        const text = conflicted ? 'one\n<<<<<<< t3/nav\ntwo\n=======\nzwei\n>>>>>>> main\n' : 'one\ntwo\n';
+        return { metadata: { size: text.length, too_large: false, binary: false, lfs: null, line_endings: 'lf' }, bytes: bytes(text) };
+      },
       blob: async () => ({ metadata: { size: 9, too_large: false, binary: false, lfs: null, line_endings: 'lf' }, bytes: bytes('one\ntwo\n') }),
       patch: async (_id, _scope, path) => {
         const name = decode(path);
         return {
           metadata: { change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false, review_identity: identity(name) },
-          bytes: bytes(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1,3 +1,4 @@\n export function go() {\n-  return 'before';\n+  const label = 'after';\n+  return label;\n }\n`),
+          bytes: bytes(`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n${flow.answers.patch as string | undefined ?? "@@ -1,3 +1,4 @@\n export function go() {\n-  return 'before';\n+  const label = 'after';\n+  return label;\n }\n"}`),
         };
       },
       setViewed: async (_id, { path }, viewed) => (marks[decode(path)] = viewed ? 'seen' : 'unseen'),
@@ -203,7 +226,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
         for (const id of ids) {
           const { status, commits } = checkouts[id];
           update({ checkoutId: id, branch: status.branch, head: status.head, toReview: id === 'main' ? 0 : 1, uncommitted: status.files.length,
-            firstUncommitted: status.files[0]?.path ?? null, subject: commits[0] ?? null, lastChanged: now - 600 });
+            firstUncommitted: status.files[0]?.path ?? null, subject: commits[0] ?? null, lastChanged: now - 600, ...options.work?.[id] });
         }
         return true;
       },
@@ -214,7 +237,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       list: async (id) => flow.stored.filter((row) => row.checkoutId === id).map(({ checkoutId: _, ...note }) => note),
       add: async (checkoutId, target, text, from) => {
         await act('addNote', text);
-        const note = { id: nextNote++, path: target.path, side: target.side, line: target.line, text, ...from ? { from } : {} };
+        const note = { id: nextNote++, path: target.path, side: target.side, line: target.line, text, hash: target.hash, ...from ? { from } : {} };
         flow.stored.push({ checkoutId, ...note });
         return note;
       },
@@ -318,38 +341,55 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       prepare: async (id, chosen) => {
         await act('prepare', id);
         prepared = chosen.map((item) => item.file.path);
-        return { id: 1, files: chosen.map((item) => ({ path: encode(item.file.path), staged: item.staged, patches: [{ source: 'unstaged' as const, text: '+x\n' }] })) };
+        const secret = (flow.answers.prepare ?? []) as string[];
+        return { id: 1, files: chosen.map((item) => ({ path: encode(item.file.path), staged: item.staged, secretAdded: secret.includes(item.file.path), patches: [{ source: 'unstaged' as const, text: '+x\n' }] })) };
       },
       confirm: async (id, _confirmation, message) => {
         await act('commit', id, message);
+        if (flow.answers.commit) return flow.answers.commit as HookRefusal;
         const { status, commits } = checkouts[id];
         const subject = message.split('\n')[0];
         flow.change(id, { head: oidOf(subject), ahead: status.ahead + 1, files: status.files.filter((change) => !prepared.includes(change.path)) }, { commits: [subject, ...commits] });
         return { state: 'complete' as const, receipt: { oid: oidOf(subject), subject, message, hookWarnings: [] } };
       },
       rewrite: async () => null,
+      undoLast: async (id, oid) => {
+        await act('undoLast', id, oid);
+        const { status, commits } = checkouts[id];
+        flow.change(id, { head: oidOf(commits[1] ?? 'parent'), ahead: Math.max(0, status.ahead - 1), files: [{ path: 'src/nav.ts', index: 'M', worktree: '', kind: 'ordinary' }] }, { commits: commits.slice(1) });
+        return { oid, parent: oidOf(commits[1] ?? 'parent'), message: `${commits[0]}\n\nWhy it was made.` };
+      },
     };
 
     const route = { key: 'claude-subscription', tool: options.assist ?? 'Claude Code', recipient: 'Anthropic', billing: 'your Claude subscription', model: null,
       blocked: options.assist ? null : 'Claude Code isn’t installed where the app looks for it.' };
     const pullRequest = (title: string, body: string): PullRequest =>
-      ({ number: 42, title, body, url: 'https://github.com/fixture/web/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
+      ({ number: 42, title, body, url: 'https://github.com/fixture/web/pull/42', state: 'OPEN', draft: false, checkState: 'pending' });
     window.__IGC_TEST_NEXT__ = {
       assist: async () => ({ commitDraft: route, pullRequestDraft: route, reviewFindings: route, readingOrder: route, reason: null }),
-      draftCommit: async () => { await act('draftCommit'); return { text: 'Improve the menu', fallback: null }; },
-      draftPullRequest: async () => { await act('draftPullRequest'); return { text: 'Calmer navigation\n\nLess noise.', fallback: null }; },
+      draftCommit: async () => { await act('draftCommit'); return flow.answers.draftCommit as Draft | undefined ?? { text: 'Improve the menu', fallback: null }; },
+      draftPullRequest: async () => { await act('draftPullRequest'); return flow.answers.draftPullRequest as Draft | undefined ?? { text: 'Calmer navigation\n\nLess noise.', fallback: null }; },
       cancelDraft: async () => { await act('cancelDraft'); },
       push: async (id, _head, branch, setUpstream) => {
         await act('push', id, branch, setUpstream);
         flow.change(id, { upstream: `origin/${branch}`, publish: false, upstreamGone: false, ahead: 0 });
       },
-      pullRequest: async (id, branch) => { await act('gh', id, branch); return (branch && flow.gh[branch]) || { gh: 'ready' as const, pullRequest: null }; },
-      createPullRequest: async (id, _head, branch, base, title, body, setUpstream) => {
-        await act('createPullRequest', id, branch, base, title, body, setUpstream);
-        flow.gh[branch] = { gh: 'ready', pullRequest: pullRequest(title, body) };
-        return pullRequest(title, body);
+      pullRequest: async (id, branch) => { await act('gh', id, branch); return (branch && structuredClone(flow.gh[branch])) || { gh: 'ready' as const, pullRequest: null }; },
+      pullRequestTemplate: async () => (flow.answers.template as string | undefined) ?? null,
+      readPullRequest: async (id) => {
+        await act('readPullRequest', id);
+        if (flow.answers.readPullRequest) return flow.answers.readPullRequest as PullRequest;
+        const open = Object.values(flow.gh).find((state) => state.gh === 'ready' && state.pullRequest);
+        return (open as { pullRequest: PullRequest }).pullRequest;
       },
-      editPullRequest: async (_id, _number, title, body) => pullRequest(title, body),
+      createPullRequest: async (id, _head, branch, base, title, body, setUpstream, draft) => {
+        await act('createPullRequest', id, branch, base, title, body, setUpstream, draft);
+        if (flow.answers.createPullRequest) return flow.answers.createPullRequest as InBrowser;
+        const made = { ...pullRequest(title, body), draft };
+        flow.gh[branch] = { gh: 'ready', pullRequest: made };
+        return made;
+      },
+      editPullRequest: async (_id, number, title, body) => { await act('editPullRequest', number, title, body); return pullRequest(title, body); },
       openPullRequest: async (id, number) => { await act('openPullRequest', id, number); },
     };
     window.__IGC_TEST_AI__ = {

@@ -11,7 +11,7 @@ const margin = (page: Page) => page.getByRole('complementary', { name: /^Notes f
 const line = (page: Page, at: number, path = 'src/nav.ts') =>
   page.locator(`[data-wrap$="${path}"] [data-line="${at}"][data-line-type="change-addition"]`);
 const pr = (state: string, over: Partial<PullRequest> = {}): GhState => ({ gh: 'ready', pullRequest: {
-  number: 7, title: 'Navigation', body: '', url: 'https://github.com/fixture/web/pull/7', state, draft: false, checks: 'Checks passing', ...over } });
+  number: 7, title: 'Navigation', body: '', url: 'https://github.com/fixture/web/pull/7', state, draft: false, checkState: 'passing', ...over } });
 
 async function openCheckout(page: Page, search: string) {
   await page.keyboard.press('Control+p');
@@ -188,7 +188,7 @@ test.describe('the header', () => {
     await page.keyboard.press('Enter');
     const menu = page.getByRole('dialog', { name: 'Branch' });
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    await expect(menu.getByRole('button').filter({ hasNotText: '2 h' })).toHaveText([...Array(3).fill(''), 'Compare branches…', 'Fetch']);
+    await expect(menu.getByRole('button').filter({ hasNotText: '2 h' })).toHaveText([...Array(3).fill(''), 'Update from main', 'Merge into main…', 'Compare branches…', 'Fetch']);
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(700);
@@ -447,7 +447,7 @@ test.describe('menus', () => {
     const menu = page.getByRole('dialog', { name: 'Actions for nav.ts' });
     await block(page).hover();
     await block(page).getByRole('button', { name: 'Actions for nav.ts' }).click();
-    await expect(menu.getByRole('button')).toHaveText(['Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path']);
+    await expect(menu.getByRole('button')).toHaveText(['Copy as prompt', 'Open in editor', 'Show in Explorer', 'Copy path', 'Copy relative path', 'File history']);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await block(page).locator('.file').click({ button: 'right', position: { x: 200, y: 10 } });

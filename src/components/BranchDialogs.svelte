@@ -57,7 +57,8 @@
     <form class="step-form" onsubmit={(event) => { event.preventDefault(); clearTimeout(checking); if (final) void branches.submit(name); }}>
       <h2 id="branch-dialog-heading">{question.kind === 'create' ? t('branch.createHeading') : t('branch.renameHeading', { branch: question.branch.name })}</h2>
       {#if question.kind === 'create'}
-        <p class="muted">{question.start ? t('branch.startsAt', { branch: question.start.name }) : t('branch.startsHere')}
+        <p class="muted">{!question.start ? t('branch.startsHere') : 'name' in question.start ? t('branch.startsAt', { branch: question.start.name })
+          : t('branch.startsAtCommit', { subject: question.start.subject })}
           {changed ? t('branch.willCome', { count: changed, n: formatNumber(changed) }) : ''}</p>
       {:else if question.branch.upstream}
         <p class="muted">{t('branch.renameRemote', { upstream: question.branch.upstream })}</p>

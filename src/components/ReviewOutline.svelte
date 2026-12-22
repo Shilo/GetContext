@@ -106,6 +106,7 @@
   .actions :global(button:hover) { background: var(--row-hover); }
   .entries { min-height: 0; overflow-y: auto; padding: 0 8px 12px; scrollbar-width: thin; }
   .entries h2 { margin: 9px 0 0; padding: 8px 10px 4px; font-size: 13px; color: var(--ink); }
+  .entries p { padding: 7px 10px; }
   button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; text-align: left; background: transparent; border: none; border-radius: 6px; font-size: 12px; }
   button:hover { background: var(--row-hover); }
   button[aria-current] { background: var(--selected); }
@@ -115,7 +116,7 @@
   .changed, .kind[data-kind="conflict"] { color: var(--amber-text); }
   .kind[data-kind="added"] { color: var(--add-text); }
   .kind[data-kind="deleted"] { color: var(--remove-text); }
-  .hint { display: flex; gap: 7px; align-items: flex-start; border-top: 1px solid var(--rule); margin: 0 16px; padding: 10px 2px; }
+  .hint { display: flex; gap: 7px; align-items: flex-start; border-top: 1px solid var(--rule); margin: 0 18px; padding: 10px 0; }
   .hint :global(svg) { margin-top: 2px; }
   @media (max-height: 560px) {
     .hint, .scope, .summary progress { display: none; }

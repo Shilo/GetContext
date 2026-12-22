@@ -22,14 +22,16 @@
     /** The checkout's uncommitted changes, which make HEAD's tree the files on disk. */
     files: readonly FileChange[];
     theme: ViewerOptions['theme'];
-    /** A file's menu, as `button.menu-item`, for files on disk. Call `close` first. */
-    fileActions?: Snippet<[{ path: string; close: () => void }]>;
+    /** A file's menu, as `button.menu-item`, for files on disk. Call `close` first. `committed`: HEAD has the file too. */
+    fileActions?: Snippet<[{ path: string; committed: boolean; close: () => void }]>;
   } = $props();
 
   let fileMenu: ReturnType<typeof ActionMenu>;
   let menuPath = $state('');
-  function showFileMenu(path: number[], at: HTMLElement | MouseEvent) {
+  let menuCommitted = $state(false);
+  function showFileMenu(path: number[], entry: TreeEntry, at: HTMLElement | MouseEvent) {
     menuPath = textOf(path);
+    menuCommitted = !onlyOnDisk(entry);
     fileMenu.show(at);
   }
 
@@ -205,7 +207,7 @@
         {:else}
           <button type="button" class="review-pane-row tree-row tree-file" title={name}
             aria-current={selected && pathKey(selected.path) === key ? 'true' : undefined}
-            oncontextmenu={fileActions && disk && entry.kind === 'file' ? (event) => showFileMenu(path, event) : undefined}
+            oncontextmenu={fileActions && disk && entry.kind === 'file' ? (event) => showFileMenu(path, entry, event) : undefined}
             onclick={() => { if (!selected || pathKey(selected.path) !== key) selected = { path, parents, entry }; }}>
             {#if entry.kind === 'symlink'}<Link2 size={15} aria-hidden="true" />
             {:else if entry.kind === 'submodule'}<GitBranch size={15} aria-hidden="true" />
@@ -270,7 +272,7 @@
             {#if current.entry.kind === 'symlink'}<span>{t('files.symlink')}</span>{/if}
             {#if fileActions && disk && current.entry.kind === 'file'}
               <button class="button file-more" title={t('review.file.actions')} aria-label={t('review.file.actionsFor', { name })}
-                aria-haspopup="dialog" onclick={(event) => showFileMenu(current.path, event.currentTarget)}><Ellipsis /></button>
+                aria-haspopup="dialog" onclick={(event) => showFileMenu(current.path, current.entry, event.currentTarget)}><Ellipsis /></button>
             {/if}
           </div>
         </header>
@@ -311,7 +313,7 @@
 </div>
 
 <ActionMenu bind:this={fileMenu} width={260} label={t('review.file.actionsFor', { name: menuPath.slice(menuPath.lastIndexOf('/') + 1) })}>
-  {#snippet children(close)}{@render fileActions?.({ path: menuPath, close })}{/snippet}
+  {#snippet children(close)}{@render fileActions?.({ path: menuPath, committed: menuCommitted, close })}{/snippet}
 </ActionMenu>
 
 <style>

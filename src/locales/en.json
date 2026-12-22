@@ -130,6 +130,8 @@
     "showReview": "Show the review",
     "showHistory": "Show history",
     "showFiles": "Browse repository files",
+    "viewBranchOn": "View this branch on {site}",
+    "viewRepositoryOn": "View the repository on {site}",
     "switchBranch": "Switch or create branch…",
     "createBranch": "Create branch…",
     "renameBranch": "Rename branch…",
@@ -250,7 +252,8 @@
     "unpushedCount": {
       "one": "{n} to push",
       "other": "{n} to push"
-    }
+    },
+    "toPush": "To push"
   },
   "checkouts": {
     "detached": "Detached · {head}",
@@ -523,7 +526,7 @@
       "mark": "Mark reviewed",
       "onlyNewNote": "Only what changed since you reviewed this file.",
       "conflict": "This file has a merge conflict.",
-      "conflictHelp": "Resolve it in your editor or agent tool.",
+      "conflictHelp": "Choose a version at the top of this page, or edit the file.",
       "diffFailed": "Couldn’t open the diff.",
       "retry": "Retry",
       "reading": "Reading diff…",
@@ -539,6 +542,16 @@
       "clipboardFailed": "Couldn’t access the clipboard.",
       "actions": "File actions",
       "actionsFor": "Actions for {name}"
+    },
+    "nested": {
+      "text": {
+        "one": "{n} nested repository is not part of this one: {names}",
+        "other": "{n} nested repositories are not part of this one: {names}"
+      },
+      "more": {
+        "one": "and {n} more",
+        "other": "and {n} more"
+      }
     }
   },
   "history": {
@@ -584,7 +597,61 @@
     "idCopied": "Commit ID copied.",
     "idCopyFailed": "Couldn’t access the clipboard.",
     "showMore": "Show the whole message",
-    "showLess": "Show less"
+    "showLess": "Show less",
+    "search": "Search commits",
+    "searchHint": "Search messages, authors and commit IDs (Ctrl+F)",
+    "searching": "Searching…",
+    "searchFailed": "Could not search the commits.",
+    "matches": {
+      "one": "{n} commit found",
+      "other": "{n} commits found"
+    },
+    "matchesSoFar": {
+      "one": "{n} commit found so far",
+      "other": "{n} commits found so far"
+    },
+    "noMatches": "No commits match.",
+    "searched": {
+      "one": "Searched the newest commit.",
+      "other": "Searched the newest {n} commits."
+    },
+    "keepSearching": "Keep searching",
+    "moreMatches": "Show more",
+    "file": {
+      "entry": "File history",
+      "chip": "History of {name}",
+      "clear": "Show all commits",
+      "none": "No commit has this file yet."
+    },
+    "copyMessage": "Copy message",
+    "messageCopied": "Commit message copied.",
+    "messageCopyFailed": "Couldn’t copy the message.",
+    "viewOn": "View on {site}",
+    "createBranch": "Create branch from here…",
+    "undoLast": "Undo last commit",
+    "revert": "Revert this commit",
+    "why": {
+      "busy": "Another action is running",
+      "noBranch": "On no branch",
+      "operation": "Git is in the middle of something",
+      "merge": "It is a merge",
+      "first": "It is the first commit",
+      "pushed": "Already pushed",
+      "notThere": "Not pushed yet"
+    },
+    "undone": "Undid “{subject}”. Its changes are uncommitted again, and its message is in the commit form.",
+    "undoneOwnText": "Undid “{subject}”. Its changes are uncommitted again. The commit form keeps the text you wrote there.",
+    "reverted": "Reverted “{subject}” with a new commit.",
+    "revertUndone": "The revert commit is gone. The changes it made are now uncommitted.",
+    "revertConflicts": "Reverting “{subject}” stopped at conflicts. Resolve them, then finish the revert.",
+    "revertHeading": "Revert “{subject}”?",
+    "revertWillConflict": "Later commits changed the same lines in these files. If you go on, you have to resolve the conflicts before the revert is finished.",
+    "revertAnyway": "Revert and resolve conflicts",
+    "close": "Close",
+    "moreFiles": {
+      "one": "and {n} more file",
+      "other": "and {n} more files"
+    }
   },
   "files": {
     "tab": "Browse repo",
@@ -720,6 +787,7 @@
     "close": "Close",
     "edit": "Change this note",
     "editLabel": "{text}. Change this note",
+    "lineChanged": "This line has changed since the note.",
     "save": "Save note",
     "restore": "Restore notes"
   },
@@ -763,11 +831,23 @@
     "pushing": "Pushing…",
     "writingPullRequest": "Writing title and description…",
     "openingPullRequest": "Opening pull request…",
+    "readingPullRequest": "Reading the pull request…",
+    "inBrowser": "Pushed. Finish the pull request on GitHub’s page in your browser, because gh can’t open one from an organization’s fork.",
+    "inBrowserCopy": "Pushed. Finish the pull request on GitHub’s page in your browser, because gh can’t open one from an organization’s fork. The description was too long to send along, so copy it from here.",
     "saving": "Saving…",
     "stoppedCommit": "Stopped. Nothing was committed.",
     "failedCommit": "{error} Nothing was committed.",
     "stoppedPublish": "Stopped. Nothing was published.",
     "branchChangedCheck": "The branch changed while the text was written. Check it before opening the pull request.",
+    "check": {
+      "secondLine": "Check where the title ends, then open the pull request.",
+      "longSubject": "{tool} wrote a title of more than 72 characters. Check it, then open the pull request.",
+      "longBody": "{tool} wrote a long description. Check it, then open the pull request.",
+      "extraText": "Some lines don’t look like part of a description. Check them, then open the pull request."
+    },
+    "fillTemplate": "This repository has a pull request template. Fill it in, then open the pull request.",
+    "changedOnGitHub": "The text changed on GitHub since the app last read it. This is the current text.",
+    "changedWhileEditing": "The text changed on GitHub while you were editing. Save again to replace it, or cancel to keep it.",
     "failedPublish": "{error} Nothing was published.",
     "stoppedUnchanged": "Stopped. Your title and description are unchanged.",
     "draftFailed": "{tool} couldn’t write a draft. You can try again.",
@@ -801,6 +881,7 @@
     "toolWritesPullRequest": "{tool} writes the title and description.",
     "youWritePullRequest": "You write the title and description.",
     "openPullRequest": "Open pull request",
+    "openAsDraft": "Open as draft",
     "otherWays": "Other ways to do this",
     "pushHint": "Pushes this branch to its remote",
     "pushCommits": {
@@ -811,6 +892,13 @@
     "prStatus": "PR #{number} · {checks}",
     "prStatusDraft": "PR #{number} (draft) · {checks}",
     "openOnGitHub": "Open on GitHub",
+    "tryAgain": "Try again",
+    "checks": {
+      "passing": "Checks passing",
+      "failing": "Checks failing",
+      "pending": "Checks running",
+      "none": "No checks"
+    },
     "pullRequest": "Pull request",
     "prOpened": "Opened PR #{number} “{title}”.",
     "prUpdated": "Updated PR #{number} “{title}”.",
@@ -828,8 +916,8 @@
     "mainButtonPushes": "The main button pushes the branch and opens a pull request on {base} with gh.",
     "mainButtonOpens": "The main button opens a pull request on {base} with gh.",
     "writesIt": "{tool} writes it",
-    "notice": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient}. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit subjects for a pull request. It goes to {recipient} ({model}). It’s paid by {billing}.",
+    "notice": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit messages and the names of the changed files for a pull request. Files that usually hold secrets, such as .env, are named without their contents. This goes to {recipient}. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} the selected patch and recent commit subjects for a commit, or the branch’s commit messages and the names of the changed files for a pull request. Files that usually hold secrets, such as .env, are named without their contents. This goes to {recipient} ({model}). It’s paid by {billing}.",
     "noticeSettings": "Choose another writer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",
@@ -837,6 +925,7 @@
     "publishBody": "The app pushes this branch and saves its upstream in this repository’s local Git config. Future pushes and pulls will use that upstream.",
     "publish": "Publish and set upstream",
     "formHeading": "Open a pull request on {base}",
+    "formHeadingDraft": "Open a draft pull request on {base}",
     "editHeading": "Edit the pull request",
     "formHint": "The app pushes {branch} and opens the pull request with gh.",
     "titleLabel": "Title",
@@ -876,6 +965,19 @@
     "reviewIncomplete": "The commit review is incomplete.",
     "stopUnreached": "Couldn’t reach the writer to stop it. Its answer will be ignored.",
     "generateFailed": "Couldn’t generate a message. Write one below.",
+    "check": {
+      "secondLine": "{tool} left no blank line after the summary. Check where the description starts, then commit.",
+      "longSubject": "{tool} wrote a summary of more than 72 characters. Check it, then commit.",
+      "longBody": "{tool} wrote a long description. Check it, then commit.",
+      "extraText": "Some lines don’t look like part of a commit message. Check them, then commit."
+    },
+    "secretsLeftOut": {
+      "one": "{path} is new and usually holds secrets, so it isn’t selected. Tick it to commit it anyway.",
+      "other": "{n} new files usually hold secrets, such as {path}, so they aren’t selected. Tick them to commit them anyway."
+    },
+    "copyForAgent": "Copy for your agent",
+    "copiedForAgent": "Copied. Paste into your agent’s chat.",
+    "copyFailed": "Couldn’t copy the text.",
     "selectionChanged": "The selected files changed. Check your edited message before committing.",
     "lastCommit": "Last commit",
     "committed": {
@@ -1006,8 +1108,8 @@
     "walkHint": "{who} puts the files in a reading order and says what each one does",
     "canRead": "{tool} can read this checkout during review and reading order.",
     "readsThis": "{tool} reads this",
-    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient}. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient} ({model}). It’s paid by {billing}.",
+    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient}. It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this checkout, read-only, and sends what it reads to {recipient} ({model}). It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
     "noticeSettings": "Choose another reviewer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",
@@ -1030,7 +1132,7 @@
     "openAiModel": "OpenAI model",
     "use": "Use",
     "reviewer": "Reviewer",
-    "scope": "The writer receives the selected patch or commit subjects. Review may read other files in the checkout, read-only. Each runs only on request. If the chosen route fails, the app stops.",
+    "scope": "The writer receives the selected patch, or the branch’s commit messages and the names of the changed files. Review may read other files in the checkout, read-only. Files that usually hold secrets, such as .env, are left out. Each runs only on request. If the chosen route fails, the app stops.",
     "apiKeys": "API keys",
     "keysKept": "Kept in Windows Credential Manager, never in the app’s files. Subscriptions use the sign-in of the tool itself.",
     "keySaved": "Saved.",
@@ -1473,6 +1575,7 @@
     "createHeading": "Create a branch",
     "startsHere": "Starts at the current commit.",
     "startsAt": "Starts at the newest commit of {branch}.",
+    "startsAtCommit": "Starts at the commit “{subject}”.",
     "willCome": {
       "one": "Your {n} changed file comes along.",
       "other": "Your {n} changed files come along."
@@ -1510,8 +1613,13 @@
     "stopping": "Stopping…",
     "stop": "Stop",
     "stopped": "Stopped.",
+    "reverting": "Reverting…",
+    "undoing": "Undoing…",
     "switching": "Switching…",
-    "updatingFiles": "Updating files…"
+    "updatingFiles": "Updating files…",
+    "merging": "Merging…",
+    "working": "Working…",
+    "checking": "Checking the merge…"
   },
   "diverged": {
     "heading": "Your branch and the remote have both changed",
@@ -1528,6 +1636,54 @@
     "more": "There are more commits than listed here.",
     "confirm": "Remove them from the remote. This app can’t undo it.",
     "replaceNow": "Force push"
+  },
+  "setup": {
+    "optional": "(optional)",
+    "create": {
+      "command": "Create repository…",
+      "heading": "Create a repository",
+      "folder": "Folder",
+      "folderMissing": "Choose a folder first.",
+      "name": "New folder inside it",
+      "inFolder": "The repository will be in",
+      "keepsFiles": "The files in this folder stay as they are and show up as new. The repository will be in",
+      "submit": "Create repository",
+      "busy": "Creating…",
+      "here": "Create a repository here",
+      "hereHelp": "Start tracking this folder with Git.",
+      "noneFound": "There is no repository in {path}.",
+      "insideOther": "{path} is part of the repository {inside}. Add that folder instead."
+    },
+    "publish": {
+      "command": "Publish to GitHub…",
+      "stepHint": "This repository is only on this PC",
+      "heading": "Publish this repository to GitHub",
+      "checking": "Checking your GitHub account…",
+      "checkAgain": "Check again",
+      "account": "For the account {account} on {host}.",
+      "name": "Repository name",
+      "nameMissing": "Enter a name for the repository.",
+      "nameLong": "The name is too long. GitHub allows 100 characters.",
+      "nameCharacters": "Use only letters without accents, digits, dashes, dots and underscores.",
+      "nameReserved": "GitHub does not allow this name. Choose another one.",
+      "visibility": "Who can see it",
+      "private": "Private",
+      "privateHint": "Only you and people you invite",
+      "public": "Public",
+      "publicHint": "Anyone on the internet",
+      "description": "Description",
+      "pushes": "Pushes the branch {branch} with all its commits. Other branches stay on this PC.",
+      "left": {
+        "one": "{n} uncommitted file is not included.",
+        "other": "{n} uncommitted files are not included."
+      },
+      "defaultBranch": "GitHub makes the first pushed branch the default one, so {branch} will be it. Switch to your main branch first if that is not what you want.",
+      "submit": "Publish as private",
+      "submitPublic": "Publish as public",
+      "busy": "Publishing…",
+      "pushAgain": "Push again",
+      "done": "Published to {url}."
+    }
   },
   "working": {
     "open": "Open in editor",
@@ -1619,5 +1775,174 @@
     "unnamed": "No name",
     "otherTool": "made by another tool",
     "close": "Close"
+  },
+  "merge": {
+    "updateFrom": "Update from {base}",
+    "into": "Merge into {base}…",
+    "branchInto": "Merge into {current}…",
+    "chooseBranch": "Merge a branch into {current}…",
+    "undoMerge": "Undo the last merge",
+    "undone": "The merge was undone.",
+    "cleanUp": "Clean up…",
+    "updated": {
+      "one": "Updated from {source}: {n} commit.",
+      "other": "Updated from {source}: {n} commits."
+    },
+    "merged": {
+      "one": "Merged {source} into {target}: {n} commit.",
+      "other": "Merged {source} into {target}: {n} commits."
+    },
+    "staged": "All changes from {source} are staged as one commit. Check the message and commit.",
+    "upToDate": "Already up to date with {source}.",
+    "needsLook": "{source} can’t be merged here without a decision, so nothing changed. Open this folder and try again.",
+    "targetBusy": "Something else is running in the folder that has {target}. Try again when it’s done.",
+    "heading": "Merge {source} into {target}",
+    "updateHeading": "Update {branch} from {source}",
+    "chooseHeading": "Merge a branch into {current}",
+    "searchBranches": "Search branches",
+    "readingBranches": "Reading branches…",
+    "noBranches": "No other branches.",
+    "noMatch": "No matching branches.",
+    "reading": "Checking the merge…",
+    "conflicts": {
+      "one": "{n} file changed on both sides, and Git can’t merge it by itself:",
+      "other": "{n} files changed on both sides, and Git can’t merge them by itself:"
+    },
+    "conflictsHelp": "If you start anyway, the merge waits until these are resolved here or by your agent. You can abort it at any time.",
+    "dirty": {
+      "one": "{n} file in this folder is in the way:",
+      "other": "{n} files in this folder are in the way:"
+    },
+    "dirtyHelp": "Commit them, set them aside or move them, then try again.",
+    "dirtyThere": {
+      "one": "{n} file in the {target} folder is in the way:",
+      "other": "{n} files in the {target} folder are in the way:"
+    },
+    "dirtyThereHelp": "Commit or set them aside in that folder first.",
+    "setAside": "Set aside and try again",
+    "startAnyway": "Start anyway",
+    "merge": "Merge",
+    "cancel": "Cancel",
+    "close": "Close",
+    "tryAgain": "Try again",
+    "arriving": {
+      "one": "{n} commit will arrive:",
+      "other": "{n} commits will arrive:"
+    },
+    "moreCommits": "and {n} more",
+    "folder": "Changes the folder {path}",
+    "noFolder": "No folder has {target} checked out, so only the branch moves.",
+    "leftOut": {
+      "one": "{n} uncommitted file stays here and is not included.",
+      "other": "{n} uncommitted files stay here and are not included."
+    },
+    "staysLocal": "Nothing is pushed.",
+    "how": "How to merge",
+    "keep": "Keep the commits",
+    "keepHelp": "{target} gets every commit, as they are.",
+    "one": "Make one commit",
+    "oneHelp": "All changes are staged in {target} with a message, for you to check and commit.",
+    "oneHelpHere": "All changes are staged here with a message, for you to check and commit.",
+    "squashConflicts": "One commit needs a merge without conflicts.",
+    "squashNeedsFolder": "One commit needs a folder in this app that has {target} checked out.",
+    "updateFirst": "Update this branch from {target} first",
+    "prepareOne": "Stage as one commit",
+    "openFolder": "Open that folder",
+    "intoUpToDate": "{target} already has everything from {source}.",
+    "waiting": "The merge isn’t finished. Open this folder to resolve what is left."
+  },
+  "operation": {
+    "title": {
+      "merge": "Merging {source} into {target}",
+      "rebase": "Rebasing {source} onto {target}",
+      "rebaseStep": "Rebasing {source} onto {target}, step {step} of {steps}",
+      "cherryPick": "Copying commit {source}",
+      "revert": "Reverting commit {source}",
+      "patch": "Applying patches",
+      "patchStep": "Applying patches, step {step} of {steps}",
+      "bisect": "Searching for the commit that caused a problem",
+      "conflicts": "Files in conflict",
+      "other": "A Git operation is not finished"
+    },
+    "kind": {
+      "bothModified": "Changed on both sides",
+      "bothBinary": "Changed on both sides, not a text file",
+      "bothAdded": "Added on both sides",
+      "deletedHere": "Deleted in {this}, changed in {other}",
+      "deletedThere": "Changed in {this}, deleted in {other}",
+      "other": "In conflict"
+    },
+    "left": {
+      "one": "{n} file to resolve",
+      "other": "{n} files to resolve"
+    },
+    "readyHelp": "Every file is resolved. Review the result, then finish.",
+    "help": "Use your editor, choose a version, or hand the conflicts to your agent.",
+    "noneLeft": "No conflicts. Review the result, then finish.",
+    "reading": "Reading what Git is doing…",
+    "readFailed": "Couldn’t read the unfinished operation.",
+    "tryAgain": "Try again",
+    "markers": "Still has conflict markers",
+    "noMarkers": "No markers left",
+    "choose": "Needs a choice",
+    "resolved": "Resolved",
+    "useSide": "Use the version from {side}",
+    "deleteLike": "Delete the file, as in {side}",
+    "keepFile": "Keep the file as it is now",
+    "keepDeleted": "Leave the file deleted",
+    "markResolved": "Mark resolved",
+    "openInEditor": "Open in editor",
+    "chooseVersion": "Choose version…",
+    "actionsFor": "Choices for {name}",
+    "actions": "More choices",
+    "files": "Files in conflict",
+    "replaces": "A version you choose replaces the file. If anyone edited the file, that copy goes to the Recycle Bin.",
+    "copyPrompt": "Copy prompt",
+    "copyPromptFor": "Copy prompt for {tool}",
+    "promptCopied": "Prompt copied. Paste it into {tool}.",
+    "promptCopiedAgent": "Prompt copied. Paste it into your agent.",
+    "copyFailed": "Couldn’t copy the prompt. Try again.",
+    "finish": {
+      "merge": "Finish merge",
+      "rebase": "Continue rebase",
+      "cherryPick": "Finish commit",
+      "revert": "Finish revert",
+      "patch": "Continue patches"
+    },
+    "skip": "Skip this commit",
+    "abort": {
+      "merge": "Abort merge…",
+      "rebase": "Abort rebase…",
+      "cherryPick": "Abort copying…",
+      "revert": "Abort revert…",
+      "patch": "Abort patches…",
+      "bisect": "End the search…"
+    },
+    "abortHeading": {
+      "merge": "Abort the merge?",
+      "rebase": "Abort the rebase?",
+      "cherryPick": "Abort copying the commit?",
+      "revert": "Abort the revert?",
+      "patch": "Abort applying patches?",
+      "bisect": "End the search?"
+    },
+    "abortBody": "{branch} goes back to where it was before this started. What you or your agent resolved in the conflicted files is lost, and the app can’t undo that.",
+    "abortBodyHere": "This folder goes back to where it was before this started. What you or your agent resolved in the conflicted files is lost, and the app can’t undo that.",
+    "abortBisect": "Git goes back to {branch}. The marks for good and bad commits are removed.",
+    "abortStart": "where it started",
+    "abortNow": "Abort",
+    "endNow": "End the search",
+    "keepGoing": "Keep going",
+    "finished": {
+      "merge": "Merge finished.",
+      "rebase": "Rebase finished.",
+      "cherryPick": "Commit copied.",
+      "revert": "Revert finished.",
+      "patch": "Patches applied.",
+      "other": "Finished."
+    },
+    "aborted": "Aborted. The branch is back where it was.",
+    "searchEnded": "The search has ended.",
+    "changed": "The checkout changed. Refresh and try again."
   }
 }
