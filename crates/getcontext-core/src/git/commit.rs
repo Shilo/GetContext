@@ -2424,7 +2424,10 @@ mod tests {
             let applying = scope.spawn(|| f.git.apply_commit(&snapshot, "late reader"));
             // As long as the commit runs, a busy machine is no failure.
             while !f.path.join(".git/refs-published").exists() {
-                assert!(!applying.is_finished(), "the commit ended before its hook ran");
+                assert!(
+                    !applying.is_finished(),
+                    "the commit ended before its hook ran"
+                );
                 thread::sleep(Duration::from_millis(10));
             }
             let reader = OpenOptions::new()
