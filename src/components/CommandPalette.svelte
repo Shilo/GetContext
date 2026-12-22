@@ -17,6 +17,12 @@
 
   function keys(event: KeyboardEvent) {
     menuKeys(event, dialog);
+    // A search field takes the first Escape to empty itself. The palette just closes.
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      dialog.close();
+      return;
+    }
     if (event.isComposing || event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
     event.preventDefault();
     dialog.querySelector('button')?.click();

@@ -78,12 +78,12 @@ test.describe('the next step', () => {
   ] as const) test(`publishes a branch with ${name}`, async ({ page }) => {
     await openFlow(page, { agent: { ...agent, publish: true }, gh: { 't3/nav': { gh: 'signedOut' } } });
     await step(page).getByRole('button', { name: 'Publish branch' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Publish t3/nav and set its upstream?' });
+    const dialog = page.getByRole('dialog', { name: 'Publish t3/nav?' });
     await expect(dialog.getByText('This branch is linked to origin/main now.', { exact: false })).toHaveCount(relink ? 1 : 0);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     expect(await callsTo(page, 'push')).toEqual([]);
     await step(page).getByRole('button', { name: 'Publish branch' }).click();
-    await dialog.getByRole('button', { name: 'Publish and set upstream' }).click();
+    await dialog.getByRole('button', { name: 'Publish branch' }).click();
     await expect(notices(page)).toHaveText(/Published t3\/nav\./);
     expect(await callsTo(page, 'push')).toEqual([['push', 'agent', 't3/nav', true]]);
   });
@@ -238,6 +238,8 @@ test.describe('shortcuts', () => {
     await expect(sheet.locator('div', { hasText: 'Next unread file' })).toContainText('N');
     await expect(sheet.locator('div', { hasText: 'Mark reviewed and go to the next file' })).toContainText('M');
     await expect(sheet.locator('div', { hasText: 'Switch checkout' })).toContainText('Ctrl+P');
+    await expect(sheet.locator('div', { hasText: 'Add note' })).toContainText('Enter');
+    await expect(sheet.locator('dt').first()).toHaveText('Next file');
     // Ctrl+P would open the print dialog; with a dialog open it does nothing at all.
     const prevented = await page.evaluate(() => {
       const event = new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true });
@@ -261,6 +263,15 @@ test.describe('shortcuts', () => {
     await expect(palette.getByRole('button')).toHaveText(['Free up space']);
     await palette.getByRole('searchbox').fill('no such thing');
     await expect(palette).toContainText('No matching commands.');
+    // One Escape closes it, also with text in the field.
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
+    await page.keyboard.press('Control+k');
+    // What people from other clients type.
+    for (const [typed, first] of [['log', 'Show history'], ['blame', /^Actions for/], ['delete branch', 'Switch or create branch…'], ['preferences', 'Settings'], ['terminal', 'Open in…'], ['sync', 'Pull']] as const) {
+      await palette.getByRole('searchbox').fill(typed);
+      await expect(palette.getByRole('button').first()).toHaveText(first);
+    }
     await palette.getByRole('searchbox').fill('show history');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');

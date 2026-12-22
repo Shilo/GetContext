@@ -334,10 +334,10 @@
     { id: 'file.next', label: t('commands.nextFile'), shortcuts: ['J'], enabled: order.length > 0, keyOnly: true, run: () => step(1) },
     { id: 'file.previous', label: t('commands.previousFile'), shortcuts: ['K'], enabled: order.length > 0, keyOnly: true, run: () => step(-1) },
     { id: 'file.unread', label: t('commands.nextUnread'), shortcuts: ['N'], enabled: Boolean(destination), run: goUnread },
-    { id: 'file.mark', label: t('commands.markReviewed'), shortcuts: ['M'], once: true, enabled: unreadNow.length > 0, run: markAndAdvance },
-    { id: 'file.menu', label: t('commands.fileMenu', { name: current?.name ?? '' }), keywords: 'open editor explorer copy path ignore discard', enabled: Boolean(current && fileActions), run: showCurrentMenu },
-    { id: 'ai.review', label: t('commands.aiReview', { who: reviewer }), enabled: Boolean(aiTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('review') },
-    { id: 'ai.walk', label: t('commands.aiWalk', { who: reviewer }), enabled: Boolean(walkTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('walk') },
+    { id: 'file.mark', label: t('commands.markReviewed'), keywords: 'viewed', shortcuts: ['M'], once: true, enabled: unreadNow.length > 0, run: markAndAdvance },
+    { id: 'file.menu', label: t('commands.fileMenu', { name: current?.name ?? '' }), keywords: 'open editor explorer copy path ignore discard blame log history revert', enabled: Boolean(current && fileActions), run: showCurrentMenu },
+    { id: 'ai.review', label: t('commands.aiReview', { who: reviewer }), keywords: 'ai', enabled: Boolean(aiTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('review') },
+    { id: 'ai.walk', label: t('commands.aiWalk', { who: reviewer }), keywords: 'ai walk', enabled: Boolean(walkTool && unreadNow.length && !aiState?.busy), run: () => aiHelp?.ask('walk') },
   ]);
 
   function showFileMenu(item: Entry, at: HTMLElement | MouseEvent) {
