@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -14,7 +13,7 @@ use getcontext_core::git::{Git, LocalDiff};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, ipc::Channel, ipc::Response};
 
-use super::catalog::for_checkout;
+use super::catalog::for_checkout_write;
 use super::review::{binary_response, blocking, string_error};
 
 /// How long a preparation can wait for the click.
@@ -129,24 +128,6 @@ fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-/// A hook can run for minutes, so commits only look the checkout up in a Git
-/// slot and leave the slot to the pages.
-struct Place {
-    git: Git,
-    root: PathBuf,
-    common_dir: PathBuf,
-}
-
-fn place(app: &AppHandle, checkout_id: &str) -> Result<Place, String> {
-    for_checkout(app, checkout_id, |git, checkout| {
-        Ok(Place {
-            git: git.clone(),
-            root: checkout.root.clone(),
-            common_dir: checkout.common_dir.clone(),
-        })
-    })
 }
 
 fn write_error(error: SyncError) -> String {
@@ -265,33 +246,35 @@ pub async fn prepare_commit(
                 },
             })
             .collect();
-        let Place { git, root, .. } = place(&app, &checkout_id)?;
-        let preview = match git.prepare_commit(&root, &selected, &stop) {
-            Ok(preview) => preview,
-            Err(_) if stop.load(Ordering::Acquire) => return Err(REPLACED.into()),
-            Err(CommitError::Files { problems }) => {
-                let response = PreviewResponse {
-                    problems,
-                    ..PreviewResponse::default()
-                };
-                return binary_response(&response, Vec::new());
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            let preview = match git.prepare_commit(&checkout.root, &selected, &stop) {
+                Ok(preview) => preview,
+                Err(_) if stop.load(Ordering::Acquire) => return Err(REPLACED.into()),
+                Err(CommitError::Files { problems }) => {
+                    let response = PreviewResponse {
+                        problems,
+                        ..PreviewResponse::default()
+                    };
+                    return binary_response(&response, Vec::new());
+                }
+                Err(error) => return Err(string_error(error)),
+            };
+            if preview.snapshot.head_oid() != expected_head.as_deref()
+                || preview.snapshot.branch_ref().strip_prefix("refs/heads/")
+                    != Some(&expected_branch)
+            {
+                return Err("The checkout changed. Refresh the review before committing.".into());
             }
-            Err(error) => return Err(string_error(error)),
-        };
-        if preview.snapshot.head_oid() != expected_head.as_deref()
-            || preview.snapshot.branch_ref().strip_prefix("refs/heads/") != Some(&expected_branch)
-        {
-            return Err("The checkout changed. Refresh the review before committing.".into());
-        }
-        let (response, bytes) = describe(id, &preview);
-        let draft = draft_input(&git, &preview);
-        if !app
-            .state::<Commits>()
-            .keep(&checkout_id, id, preview, draft)
-        {
-            return Err(REPLACED.into());
-        }
-        binary_response(&response, bytes)
+            let (response, bytes) = describe(id, &preview);
+            let draft = draft_input(git, &preview);
+            if !app
+                .state::<Commits>()
+                .keep(&checkout_id, id, preview, draft)
+            {
+                return Err(REPLACED.into());
+            }
+            binary_response(&response, bytes)
+        })
     })
     .await
 }
@@ -375,69 +358,68 @@ pub async fn confirm_commit(
                 Arc::clone(&prepared.preview)
             })
             .ok_or("This selection expired. Prepare the commit again.")?;
-        let place = place(&app, &checkout_id)?;
-        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
-        // One click makes one commit, however it ends.
-        held(&state.prepared).remove(&checkout_id);
-        let running = state.run(&checkout_id);
-        let watch = CommitWatch {
-            stop: &running.stop,
-            step: &|step| {
-                let _ = progress.send(step);
-            },
-        };
-        let applied = place
-            .git
-            .apply_commit_watched(&preview.snapshot, &message, &watch);
-        let outcome = match applied {
-            Ok(result) => {
-                let (receipt, owned) = receipt_from(result);
-                held(&state.receipts).insert(checkout_id.clone(), owned);
-                CommitOutcome::Complete { receipt }
-            }
-            Err(CommitError::HookChanged {
-                hook,
-                output,
-                changed,
-                formatted,
-            }) => {
-                let reason = CommitError::HookChanged {
-                    hook,
-                    output: String::new(),
-                    changed: changed.clone(),
-                    formatted: None,
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            let _write = try_lock_repo_write(&checkout.common_dir).map_err(write_error)?;
+            // One click makes one commit, however it ends.
+            held(&state.prepared).remove(&checkout_id);
+            let running = state.run(&checkout_id);
+            let watch = CommitWatch {
+                stop: &running.stop,
+                step: &|step| {
+                    let _ = progress.send(step);
+                },
+            };
+            let applied = git.apply_commit_watched(&preview.snapshot, &message, &watch);
+            let outcome = match applied {
+                Ok(result) => {
+                    let (receipt, owned) = receipt_from(result);
+                    held(&state.receipts).insert(checkout_id.clone(), owned);
+                    CommitOutcome::Complete { receipt }
                 }
-                .to_string();
-                let formatted = formatted
-                    .and_then(|snapshot| place.git.preview_formatted(*snapshot).ok())
-                    .and_then(|preview| {
-                        let (id, _) = state.begin(&checkout_id);
-                        let described = describe(id, &preview);
-                        let draft = draft_input(&place.git, &preview);
-                        state
-                            .keep(&checkout_id, id, preview, draft)
-                            .then_some(described)
-                    });
-                let (preview, bytes) = formatted.unzip();
-                return binary_response(
-                    &CommitOutcome::HookChanged {
-                        reason,
-                        output,
-                        paths: changed,
-                        preview,
-                    },
-                    bytes.unwrap_or_default(),
-                );
-            }
-            Err(CommitError::IndexAfterCommit { oid, .. }) => {
-                CommitOutcome::IndexNeedsReview { oid }
-            }
-            Err(CommitError::PublicationUncertain { oid, .. }) => {
-                CommitOutcome::PublicationUncertain { oid }
-            }
-            Err(error) => return Err(string_error(error)),
-        };
-        binary_response(&outcome, Vec::new())
+                Err(CommitError::HookChanged {
+                    hook,
+                    output,
+                    changed,
+                    formatted,
+                }) => {
+                    let reason = CommitError::HookChanged {
+                        hook,
+                        output: String::new(),
+                        changed: changed.clone(),
+                        formatted: None,
+                    }
+                    .to_string();
+                    let formatted = formatted
+                        .and_then(|snapshot| git.preview_formatted(*snapshot).ok())
+                        .and_then(|preview| {
+                            let (id, _) = state.begin(&checkout_id);
+                            let described = describe(id, &preview);
+                            let draft = draft_input(git, &preview);
+                            state
+                                .keep(&checkout_id, id, preview, draft)
+                                .then_some(described)
+                        });
+                    let (preview, bytes) = formatted.unzip();
+                    return binary_response(
+                        &CommitOutcome::HookChanged {
+                            reason,
+                            output,
+                            paths: changed,
+                            preview,
+                        },
+                        bytes.unwrap_or_default(),
+                    );
+                }
+                Err(CommitError::IndexAfterCommit { oid, .. }) => {
+                    CommitOutcome::IndexNeedsReview { oid }
+                }
+                Err(CommitError::PublicationUncertain { oid, .. }) => {
+                    CommitOutcome::PublicationUncertain { oid }
+                }
+                Err(error) => return Err(string_error(error)),
+            };
+            binary_response(&outcome, Vec::new())
+        })
     })
     .await
 }
@@ -460,47 +442,47 @@ pub async fn rewrite_app_commit(
 ) -> Result<Option<CommitReceipt>, String> {
     blocking(move || {
         let state = app.state::<Commits>();
-        let place = place(&app, &checkout_id)?;
-        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
-        // Taken out while hooks run, and put back if nothing changed.
-        let owned = {
-            let mut receipts = held(&state.receipts);
-            match receipts.remove(&checkout_id) {
-                Some(owned) if owned.oid() == oid => owned,
-                other => {
-                    if let Some(other) = other {
-                        receipts.insert(checkout_id.clone(), other);
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            let _write = try_lock_repo_write(&checkout.common_dir).map_err(write_error)?;
+            // Taken out while hooks run, and put back if nothing changed.
+            let owned = {
+                let mut receipts = held(&state.receipts);
+                match receipts.remove(&checkout_id) {
+                    Some(owned) if owned.oid() == oid => owned,
+                    other => {
+                        if let Some(other) = other {
+                            receipts.insert(checkout_id.clone(), other);
+                        }
+                        return Err("This commit is no longer available to edit or undo.".into());
                     }
-                    return Err("This commit is no longer available to edit or undo.".into());
+                }
+            };
+            let running = state.run(&checkout_id);
+            let watch = CommitWatch {
+                stop: &running.stop,
+                step: &|step| {
+                    let _ = progress.send(step);
+                },
+            };
+            let result = match &message {
+                Some(message) => git
+                    .amend_commit_message_watched(&owned, message, &watch)
+                    .map(Some),
+                None => git.undo_commit(&owned).map(|()| None),
+            };
+            match result {
+                Ok(Some(amended)) => {
+                    let (receipt, owned) = receipt_from(amended);
+                    held(&state.receipts).insert(checkout_id.clone(), owned);
+                    Ok(Some(receipt))
+                }
+                Ok(None) => Ok(None),
+                Err(error) => {
+                    held(&state.receipts).insert(checkout_id.clone(), owned);
+                    Err(string_error(error))
                 }
             }
-        };
-        let running = state.run(&checkout_id);
-        let watch = CommitWatch {
-            stop: &running.stop,
-            step: &|step| {
-                let _ = progress.send(step);
-            },
-        };
-        let result = match &message {
-            Some(message) => place
-                .git
-                .amend_commit_message_watched(&owned, message, &watch)
-                .map(Some),
-            None => place.git.undo_commit(&owned).map(|()| None),
-        };
-        match result {
-            Ok(Some(amended)) => {
-                let (receipt, owned) = receipt_from(amended);
-                held(&state.receipts).insert(checkout_id, owned);
-                Ok(Some(receipt))
-            }
-            Ok(None) => Ok(None),
-            Err(error) => {
-                held(&state.receipts).insert(checkout_id, owned);
-                Err(string_error(error))
-            }
-        }
+        })
     })
     .await
 }
@@ -514,14 +496,14 @@ pub async fn undo_last_commit(
     expected_head: String,
 ) -> Result<UndoneCommit, String> {
     blocking(move || {
-        let place = place(&app, &checkout_id)?;
-        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
-        let undone = place
-            .git
-            .undo_last_commit(&place.root, &expected_head)
-            .map_err(string_error)?;
-        held(&app.state::<Commits>().receipts).remove(&checkout_id);
-        Ok(undone)
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            let _write = try_lock_repo_write(&checkout.common_dir).map_err(write_error)?;
+            let undone = git
+                .undo_last_commit(&checkout.root, &expected_head)
+                .map_err(string_error)?;
+            held(&app.state::<Commits>().receipts).remove(&checkout_id);
+            Ok(undone)
+        })
     })
     .await
 }
@@ -535,12 +517,11 @@ pub async fn set_commit_identity(
     email: String,
 ) -> Result<(), String> {
     blocking(move || {
-        let place = place(&app, &checkout_id)?;
-        let _write = try_lock_repo_write(&place.common_dir).map_err(write_error)?;
-        place
-            .git
-            .set_commit_identity(&place.root, &name, &email)
-            .map_err(string_error)
+        for_checkout_write(&app, &checkout_id, |git, checkout| {
+            let _write = try_lock_repo_write(&checkout.common_dir).map_err(write_error)?;
+            git.set_commit_identity(&checkout.root, &name, &email)
+                .map_err(string_error)
+        })
     })
     .await
 }
