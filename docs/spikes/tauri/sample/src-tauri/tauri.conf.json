@@ -1,7 +1,7 @@
 {
   "productName": "IGC Tauri Baseline",
   "version": "0.1.0",
-  "identifier": "dev.shilogic.getcontext-tauribaseline",
+  "identifier": "dev.shilogic.getcontext.tauribaseline",
   "build": { "frontendDist": "../frontend" },
   "app": { "withGlobalTauri": true, "windows": [] },
   "bundle": {
