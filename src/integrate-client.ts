@@ -1,9 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import type { CheckoutStatus, GitOperation } from './client';
-
-/** What the user was looking at. A write refuses when the checkout has moved on. */
-export interface Seen { head: string | null; branch: string | null }
-export const seenOf = ({ head, branch }: CheckoutStatus): Seen => ({ head, branch });
+import type { Seen } from './branch-client';
+import type { GitOperation } from './client';
 
 /** `branch` is a local branch, or a remote one as `origin/name`. */
 export type MergeSource = { kind: 'base' } | { kind: 'upstream' } | { kind: 'branch'; name: string };

@@ -27,6 +27,7 @@ import { storefront, storefrontNotes } from './data/storefront';
 import { api } from './data/api';
 import { clonedRepository, designTokens } from './data/tokens';
 import { createCleanup } from './cleanup';
+import { createWorking } from './working';
 
 /** Latency like the desktop app's: reads take a moment, AI takes a little longer. */
 const wait = (min: number, max = min) => new Promise<void>((resolve) => setTimeout(resolve, min + Math.random() * (max - min)));
@@ -88,7 +89,7 @@ export function installDemo(params: URLSearchParams) {
       branch: checkout.checkout.branch, head: checkout.head, upstream: checkout.upstream, ahead: checkout.ahead,
       behind: checkout.behind, hasRemote: checkout.hasRemote, operation: null, locked: false, upstreamGone: false,
       publish: checkout.hasRemote && checkout.checkout.branch !== null && checkout.upstream !== `origin/${checkout.checkout.branch}`,
-      stashCount: 0, files,
+      stashCount: checkout.repository.stashes.length, files,
     };
   }
 
@@ -165,6 +166,8 @@ export function installDemo(params: URLSearchParams) {
     const name = text.replace(/^refs\/(heads|remotes\/origin)\//, '').replace(/^origin\//, '');
     const branch = checkout.repository.checkouts.find((item) => item.checkout.branch === name);
     if (branch) return branch.head;
+    const other = [...checkout.repository.branches, ...checkout.repository.remotes].find((item) => item.name === name);
+    if (other) return other.head;
     if (/^[0-9a-f]{4,40}$/i.test(text)) {
       const oid = [...checkout.repository.commits.keys()].find((key) => key.startsWith(text.toLowerCase()));
       if (oid) return oid;
@@ -330,9 +333,11 @@ export function installDemo(params: URLSearchParams) {
       await wait(60, 120);
       const checkout = find(checkoutId);
       const main = checkout.repository.checkouts.find((item) => item.checkout.main);
-      const branches = checkout.repository.checkouts.filter((item) => item.checkout.branch)
-        .sort((a, b) => Number(b.checkout.main) - Number(a.checkout.main) || a.checkout.branch!.localeCompare(b.checkout.branch!))
-        .map((item) => ({ name: bytesOf(`refs/heads/${item.checkout.branch}`), oid: item.head }));
+      const branches = [
+        ...checkout.repository.checkouts.map((item) => ({ name: item.checkout.branch, head: item.head })), ...checkout.repository.branches,
+      ].flatMap(({ name, head }) => name ? [{ name, head }] : [])
+        .sort((a, b) => Number(b.name === 'main') - Number(a.name === 'main') || a.name.localeCompare(b.name))
+        .map(({ name, head }) => ({ name: bytesOf(`refs/heads/${name}`), oid: head }));
       const remote = main ? [{ name: bytesOf('refs/remotes/origin/main'), oid: main.head }] : [];
       return { refs: [...branches, ...remote], has_more: false };
     },
@@ -778,6 +783,9 @@ export function installDemo(params: URLSearchParams) {
   window.__IGC_TEST_SHELL__ = shell;
   window.__IGC_TEST_REVIEW__ = review;
   window.__IGC_TEST_COMMIT__ = commits;
+  const working = createWorking(find);
+  window.__IGC_TEST_BRANCHES__ = working.branches;
+  window.__IGC_TEST_WORKTREE__ = working.worktree;
   window.__IGC_TEST_AI_SETTINGS__ = settings;
   window.__IGC_TEST_NEXT__ = next;
   window.__IGC_TEST_NOTES__ = notesClient;

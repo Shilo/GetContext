@@ -18,7 +18,7 @@
      * The list of branches, above the entries below: a search field, rows as
      * `button.menu-item`, "New branch…". It is created each time the menu
      * opens, so it can read when it mounts. The menu puts the focus on its
-     * first button; a search field takes it with an attachment. Call `close`
+     * first button, or on what has `data-first-focus`. Call `close`
      * before switching. `status` is the one on screen: send its head and
      * branch along with every write.
      */
@@ -47,7 +47,7 @@
   <ChevronDown />
 </button>
 
-<ActionMenu bind:this={menu} id="branch-menu" label={t('branch.menu')} width={340} onClose={() => { expanded = false; }}>
+<ActionMenu bind:this={menu} id="branch-menu" label={t('branch.menu')} width={400} onClose={() => { expanded = false; }}>
   {#snippet children(close)}
     {#if status}{@render branches?.({ status, close })}{/if}
     <button class="menu-item" disabled={!status?.head} onclick={() => { close(); onCompare(); }}><span>{t('branch.compare')}</span></button>

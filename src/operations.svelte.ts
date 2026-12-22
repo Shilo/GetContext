@@ -1,7 +1,9 @@
 import { SvelteMap } from 'svelte/reactivity';
+import { t } from 'whisper-i18n/svelte';
+import type { Seen } from './branch-client';
+import { seenIn } from './branches.svelte';
 import type { CheckoutStatus } from './client';
-import { seenOf } from './integrate-client';
-import type { ConflictFile, ConflictSide, IntegrateClient, OperationState, Progress, Seen } from './integrate-client';
+import type { ConflictFile, ConflictSide, IntegrateClient, OperationState, Progress } from './integrate-client';
 import { isUnfinished } from './operation';
 import { errorText } from './write-runner.svelte';
 import type { WriteRunner } from './write-runner.svelte';
@@ -22,7 +24,6 @@ export interface OperationsHost {
   status(checkoutId: string): CheckoutStatus | undefined;
   /** It ended, by finishing it or by aborting. `message` is something the user should know. */
   ended(checkoutId: string, how: 'finished' | 'aborted', was: OperationState, message: string | null): void;
-  busy(): string;
 }
 
 /**
@@ -109,11 +110,11 @@ export class Operations {
 
   async #act<T>(checkoutId: string, task: (seen: Seen) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
     const status = this.host.status(checkoutId);
-    if (!status) return { ok: false, error: this.host.busy() };
+    if (!status) return { ok: false, error: t('operation.changed') };
     this.say(checkoutId, null);
-    const result = await this.host.writes.run(checkoutId, 'operation', () => task(seenOf(status)), { quiet: true });
+    const result = await this.host.writes.run(checkoutId, 'operation', () => task(seenIn(status)), { quiet: true });
     if (result.ok) return result;
-    return { ok: false, error: result.busy ? this.host.busy() : result.error };
+    return { ok: false, error: result.busy ? t('app.writeBusy') : result.error };
   }
 
   #turn(checkoutId: string): number {

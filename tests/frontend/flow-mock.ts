@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test';
 import type { Checkout, CheckoutStatus, Invalidation, Repository } from '../../src/client';
 import type { GhState, PullRequest } from '../../src/next-step-client';
 import type { Note } from '../../src/notes';
+import type { LocalBranch, RemoteBranch } from '../../src/branch-client';
+import type { Stash } from '../../src/worktree-client';
 
 /** One checkout of the fake app, changed while a test runs through `change`. */
 export interface FlowCheckout {
@@ -27,6 +29,10 @@ export interface Flow {
   change: (id: string, status: Partial<CheckoutStatus>, page?: Partial<Omit<FlowCheckout, 'status'>>) => void;
   progress: (percent: number | null) => void;
   stored: (Note & { checkoutId: string })[];
+  /** Branches that no checkout has, and remote ones without a local branch. */
+  branches: LocalBranch[];
+  remotes: RemoteBranch[];
+  stashes: Stash[];
   clipboard: string | undefined;
 }
 
@@ -53,7 +59,21 @@ export interface FlowOptions {
   /** The agent CLI that drafts and reviews; none unless named. */
   assist?: string;
   preferences?: Record<string, string>;
+  branches?: LocalBranch[];
+  remotes?: RemoteBranch[];
+  stashes?: Stash[];
 }
+
+const seconds = () => Math.floor(Date.now() / 1000);
+
+export const branch = (name: string, over: Partial<LocalBranch> = {}): LocalBranch => ({
+  name, oid: 'e'.repeat(40), subject: `Work on ${name}`, committedAt: seconds() - 5 * 3600, upstream: null, upstreamGone: false,
+  ahead: 0, behind: 0, checkoutId: null, checkoutPath: null, main: false, ...over,
+});
+
+export const setAside = (over: Partial<Stash> = {}): Stash => ({
+  oid: '9'.repeat(40), message: 'Set aside', branch: 't3/nav', createdAt: seconds() - 600, files: 4, app: true, ...over,
+});
 
 /**
  * The app over fakes that record every command. `agent` (t3/nav) is open;
@@ -68,7 +88,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
   };
   const checkouts: Record<string, FlowCheckout> = {
     main: { status: { ...clean, branch: 'main', upstream: 'origin/main' }, base: null, commits: ['Start the project'] },
-    agent: { status: { ...clean, ...options.agent }, base: options.base === undefined ? 'main' : options.base, commits: options.commits ?? ['Polish the navigation'] },
+    agent: { status: { ...clean, stashCount: options.stashes?.length ?? 0, ...options.agent }, base: options.base === undefined ? 'main' : options.base, commits: options.commits ?? ['Polish the navigation'] },
     forms: { status: { ...clean, branch: 'claude/forms', upstream: 'origin/claude/forms' }, base: 'main', commits: ['Validate the forms'] },
   };
   await page.addInitScript(({ repository, checkouts, options }) => {
@@ -83,7 +103,7 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const waiting = new Map<string, () => void>();
     const flow: Flow = {
       calls: [], fail: options.fail ?? {}, hold: Object.fromEntries((options.hold ?? []).map((name) => [name, true])), gh: options.gh ?? {}, checkouts,
-      stored: [], clipboard: undefined,
+      stored: [], branches: options.branches ?? [], remotes: options.remotes ?? [], stashes: options.stashes ?? [], clipboard: undefined,
       release: (name) => { delete flow.hold[name]; waiting.get(name)?.(); waiting.delete(name); },
       change: (id, status, rest = {}) => {
         checkouts[id] = { ...checkouts[id], ...rest, status: { ...checkouts[id].status, ...status } };
@@ -200,6 +220,97 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       },
       remove: async (_id, note) => { await act('removeNote', note); flow.stored = flow.stored.filter((row) => row.id !== note); },
       clear: async (_id, notes) => { flow.stored = flow.stored.filter((row) => !notes.includes(row.id)); },
+    };
+
+    const goTo = (id: string, name: string) => {
+      const from = checkouts[id].status;
+      if (from.branch) flow.branches.push(rowOf(from.branch, from.head ?? ''));
+      flow.branches = flow.branches.filter((row) => row.name !== name);
+      flow.change(id, { branch: name });
+    };
+    const rowOf = (name: string, oid: string): LocalBranch => ({
+      name, oid, subject: `Work on ${name}`, committedAt: now - 7200, upstream: null, upstreamGone: false,
+      ahead: 0, behind: 0, checkoutId: null, checkoutPath: null, main: false,
+    });
+    window.__IGC_TEST_BRANCHES__ = {
+      branches: async (id) => {
+        await act('branches', id);
+        const taken = repository.checkouts.flatMap((item) => {
+          const { status } = checkouts[item.id];
+          return status.branch ? [{ ...rowOf(status.branch, status.head ?? ''), ahead: status.ahead, behind: status.behind,
+            checkoutId: item.id, checkoutPath: item.path, main: item.main }] : [];
+        });
+        return { current: checkouts[id].status.branch, base: 'main', local: [...taken, ...flow.branches], remote: flow.remotes, truncated: false };
+      },
+      switchTo: async (id, seen, name) => { await act('switch', id, seen, name); goTo(id, name); },
+      create: async (id, seen, name, start, switchTo) => { await act('create', id, seen, name, start, switchTo); goTo(id, name); },
+      checkOutRemote: async (id, seen, remote, name) => { await act('checkOutRemote', id, seen, remote, name); goTo(id, name); },
+      rename: async (id, seen, name, newName) => {
+        await act('rename', id, seen, name, newName);
+        flow.branches = flow.branches.map((row) => row.name === name ? { ...row, name: newName } : row);
+        if (checkouts[id].status.branch === name) flow.change(id, { branch: newName });
+      },
+      remove: async (id, name, oid, evenIfUnmerged) => {
+        await act('deleteBranch', id, name, evenIfUnmerged);
+        flow.branches = flow.branches.filter((row) => row.name !== name);
+        return { restore: { name, oid } };
+      },
+      restore: async (id, name, oid) => { await act('restoreBranch', id, name, oid); flow.branches.push(rowOf(name, oid)); },
+      checkName: async (_id, name) => ({ problem: name.includes('~') ? `Git does not allow the name "${name}".` : null }),
+    };
+
+    let nextToken = 1;
+    const discarded = new Map<string, CheckoutStatus['files']>();
+    const dropped = new Map<string, Stash>();
+    const counted = (id: string, files: CheckoutStatus['files']) => flow.change(id, { files, stashCount: flow.stashes.length });
+    window.__IGC_TEST_WORKTREE__ = {
+      discard: async (id, _seen, chosen) => {
+        await act('discard', id, chosen.map(({ path }) => path));
+        const gone = (path: string) => chosen.some((item) => item.path === path);
+        const token = String(nextToken++);
+        discarded.set(token, checkouts[id].status.files.filter(({ path }) => gone(path)));
+        flow.change(id, { files: checkouts[id].status.files.filter(({ path }) => !gone(path)) });
+        return { discarded: chosen.length, recycled: chosen.length, undo: token };
+      },
+      undoDiscard: async (id, token) => {
+        await act('undoDiscard', id, token);
+        const files = discarded.get(token) ?? [];
+        flow.change(id, { files: [...checkouts[id].status.files, ...files] });
+        return { restored: files.length };
+      },
+      ignore: async (id, path, scope) => { await act('ignore', id, path, scope); },
+      openInEditor: async (id, path, line, tool) => { await act('editor', id, path, line, tool); },
+      reveal: async (id, path) => { await act('reveal', id, path); },
+      stashes: async (id) => { await act('stashes', id); return [...flow.stashes]; },
+      stash: async (id, _seen, message) => {
+        await act('stash', id, message);
+        const { files, branch } = checkouts[id].status;
+        const oid = String(nextToken++).padStart(40, '8');
+        flow.stashes.unshift({ oid, message: message ?? 'Set aside', branch, createdAt: now, files: files.length, app: true });
+        counted(id, []);
+        return { oid };
+      },
+      applyStash: async (id, _seen, oid) => {
+        await act('applyStash', id, oid);
+        const files = flow.stashes.find((item) => item.oid === oid)?.files ?? 0;
+        flow.stashes = flow.stashes.filter((item) => item.oid !== oid);
+        counted(id, Array.from({ length: files }, (_, index) => ({ path: `src/back-${index}.ts`, index: '', worktree: 'M', kind: 'ordinary' as const })));
+        return { kept: false };
+      },
+      dropStash: async (id, oid) => {
+        await act('dropStash', id, oid);
+        const entry = flow.stashes.find((item) => item.oid === oid);
+        if (entry) dropped.set(oid, entry);
+        flow.stashes = flow.stashes.filter((item) => item.oid !== oid);
+        counted(id, checkouts[id].status.files);
+        return { restore: oid };
+      },
+      restoreStash: async (id, oid) => {
+        await act('restoreStash', id, oid);
+        const entry = dropped.get(oid);
+        if (entry) flow.stashes.unshift(entry);
+        counted(id, checkouts[id].status.files);
+      },
     };
 
     let prepared: string[] = [];

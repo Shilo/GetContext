@@ -20,20 +20,21 @@
 
   // A new pull request shows its own progress beside the files.
   const words: Partial<Record<WriteKind, WhisperKey>> = {
-    push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing', merge: 'sync.merging', operation: 'sync.working',
+    push: 'sync.pushing', pull: 'sync.pulling', fetch: 'sync.fetching', forcePush: 'sync.pushing',
+    switch: 'sync.switching', files: 'sync.updatingFiles', stash: 'sync.updatingFiles',
+    merge: 'sync.merging', operation: 'sync.working',
   };
-  // Only a transfer can be stopped. Git's own steps in the folder run to their end.
+  /** Work on this PC ends soon and is never cut short. It is only named when it takes a while. */
+  const local = $derived(running !== undefined && ['switch', 'files', 'stash', 'merge', 'operation'].includes(running.kind));
   const word = $derived(running && words[running.kind]);
 </script>
 
 {#if running && word}
-  <span class="sync-status">
+  <span class={['sync-status', { local }]}>
     <i class="pulse"></i><span role="status">{running.stopping ? t('sync.stopping') : t(word)}</span>
     {#if running.percent !== undefined && !running.stopping}<span class="percent" aria-hidden="true">{formatNumber(running.percent / 100, { style: 'percent' })}</span>{/if}
   </span>
-  {#if running.kind !== 'merge' && running.kind !== 'operation'}
-    <button class="button" disabled={running.stopping} onclick={onStop}>{t('sync.stop')}</button>
-  {/if}
+  {#if !local}<button class="button" disabled={running.stopping} onclick={onStop}>{t('sync.stop')}</button>{/if}
 {:else if sync && status && !running}
   <button class="button" title={status.upstream ?? undefined} onclick={() => onSync(sync)}>
     {#if sync === 'pull'}<ArrowDown /> {t('app.pull', { n: formatNumber(status.behind) })}

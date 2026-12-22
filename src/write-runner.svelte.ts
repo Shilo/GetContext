@@ -1,7 +1,8 @@
 import { SvelteMap } from 'svelte/reactivity';
 
 /** What is being written, for the words on screen. A feature adds its own. */
-export type WriteKind = 'push' | 'pull' | 'fetch' | 'forcePush' | 'pullRequest' | 'merge' | 'operation';
+export type WriteKind = 'push' | 'pull' | 'fetch' | 'forcePush' | 'pullRequest'
+  | 'switch' | 'branch' | 'files' | 'stash' | 'merge' | 'operation';
 
 export interface RunningWrite {
   kind: WriteKind;

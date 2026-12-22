@@ -1,7 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { formatNumber, t } from 'whisper-i18n/svelte';
+import { seenIn } from './branches.svelte';
 import type { CheckoutStatus } from './client';
-import { seenOf } from './integrate-client';
 import type { IntegrateClient, MergeIntoPreview, MergeMode, MergePreview, MergeResult, MergeSource } from './integrate-client';
 import type { Tone, NoticeAction } from './notices.svelte';
 import { errorText } from './write-runner.svelte';
@@ -125,7 +125,7 @@ export class Merging {
     const status = this.host.status(checkoutId);
     if (!status?.branch || this.checking(checkoutId)) return;
     if (this.host.writes.busy(checkoutId)) {
-      this.host.say(checkoutId, t('next.busy'));
+      this.host.say(checkoutId, t('app.writeBusy'));
       return;
     }
     const turn = ++this.#turn;
@@ -134,7 +134,7 @@ export class Merging {
     else this.#checking.set(checkoutId, true);
     let preview: MergePreview;
     try {
-      preview = await this.host.client.mergePreview(checkoutId, seenOf(status), source);
+      preview = await this.host.client.mergePreview(checkoutId, seenIn(status), source);
     } catch (failure) {
       if (!confirm) this.host.say(checkoutId, errorText(failure));
       else if (turn === this.#turn) this.ask = { ...ask, error: errorText(failure) };
@@ -175,9 +175,9 @@ export class Merging {
   async #merge(ask: MergeAsk, preview: MergePreview, mode: MergeMode) {
     const { checkoutId, status, branch, source } = ask;
     const result = await this.host.writes.run(checkoutId, 'merge',
-      () => this.host.client.merge(checkoutId, seenOf(status), preview.sourceOid, preview.sourceName, mode), { quiet: true });
+      () => this.host.client.merge(checkoutId, seenIn(status), preview.sourceOid, preview.sourceName, mode), { quiet: true });
     if (!result.ok) {
-      const error = result.busy ? t('next.busy') : result.error;
+      const error = result.busy ? t('app.writeBusy') : result.error;
       if (this.ask === ask) this.ask = { ...ask, error };
       else this.host.say(checkoutId, error);
       return;
@@ -200,7 +200,7 @@ export class Merging {
     const ask: MergeIntoAsk = { checkoutId, branch: status.branch, target, status, error };
     this.into = ask;
     try {
-      const preview = await this.host.client.mergeIntoPreview(checkoutId, seenOf(status), target);
+      const preview = await this.host.client.mergeIntoPreview(checkoutId, seenIn(status), target);
       if (turn === this.#turn) this.into = { ...ask, preview };
     } catch (failure) {
       if (turn === this.#turn) this.into = { ...ask, error: error ?? errorText(failure) };
@@ -211,7 +211,7 @@ export class Merging {
     const ask = this.into;
     if (!ask?.preview) return;
     const { checkoutId, status, target, branch, preview } = ask;
-    const merge = () => this.host.client.mergeInto(checkoutId, seenOf(status), target, preview.targetOid, mode);
+    const merge = () => this.host.client.mergeInto(checkoutId, seenIn(status), target, preview.targetOid, mode);
     const other = preview.targetCheckoutId;
     // Two folders take part, so neither gets another write meanwhile.
     const result = await this.host.writes.run(checkoutId, 'merge', async () => {
@@ -221,7 +221,7 @@ export class Merging {
       throw new Error(inner.busy ? t('merge.targetBusy', { target }) : inner.error);
     }, { quiet: true });
     if (!result.ok) {
-      const error = result.busy ? t('next.busy') : result.error;
+      const error = result.busy ? t('app.writeBusy') : result.error;
       // The other branch may have moved: show the merge as it is now, with what went wrong.
       if (this.into === ask) await this.openInto(checkoutId, target, error);
       else this.host.say(checkoutId, error);
@@ -249,10 +249,10 @@ export class Merging {
       if (!changed || changed === checkoutId) return take();
       const inner = await this.host.writes.run(changed, 'merge', take, { quiet: true });
       if (inner.ok) return inner.value;
-      throw new Error(inner.busy ? t('next.busy') : inner.error);
+      throw new Error(inner.busy ? t('app.writeBusy') : inner.error);
     }, { quiet: true });
     if (!result.ok) {
-      this.host.say(checkoutId, result.busy ? t('next.busy') : result.error);
+      this.host.say(checkoutId, result.busy ? t('app.writeBusy') : result.error);
       return;
     }
     this.#forget(checkoutId);
@@ -283,7 +283,7 @@ export class Merging {
   #remember(checkoutId: string, askedIn: string, changed: string | undefined, { undo: token, head }: MergeResult, text: string,
     second?: NoticeAction, offered?: string) {
     this.#forget(checkoutId);
-    const action = token ? { label: t('merge.undo'), run: () => void this.undo(checkoutId) } : undefined;
+    const action = token ? { label: t('app.undo'), run: () => void this.undo(checkoutId) } : undefined;
     const notice = this.host.say(checkoutId, text, { tone: 'success', action, second });
     if (token) this.#undos.set(checkoutId, { token, askedIn, changed, head, offered, notice });
   }
