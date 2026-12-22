@@ -1737,7 +1737,7 @@ fn worktree_io(error: io::Error) -> ReviewError {
 pub const WORK_COMMIT_LIMIT: usize = 100;
 /// How far back the base branch is searched for the start of recent work.
 const RECENT_SEARCH_LIMIT: usize = 2000;
-const BASE_NAMES: [&str; 4] = ["main", "master", "trunk", "develop"];
+pub(super) const BASE_NAMES: [&str; 4] = ["main", "master", "trunk", "develop"];
 
 /// Where a piece of work starts: everything it changed is measured from `before`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

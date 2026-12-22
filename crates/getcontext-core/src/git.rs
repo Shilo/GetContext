@@ -1,5 +1,6 @@
 //! Guarded local Git reads. Each new command or option needs an explicit read-safety review.
 
+pub mod branches;
 pub mod cleanup_branches;
 pub mod cleanup_trees;
 #[cfg(windows)]
@@ -11,6 +12,7 @@ mod runner;
 mod status;
 pub mod sync;
 mod text;
+pub mod worktree_files;
 pub mod write;
 
 pub use review::*;

@@ -10,6 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 mod actions;
 mod ai;
 mod ai_review;
+mod branches;
 mod catalog;
 mod cleanup_view;
 mod clone;
@@ -20,6 +21,7 @@ mod notes;
 mod page;
 mod review;
 mod work;
+mod worktree_files;
 
 fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
@@ -290,6 +292,24 @@ pub fn run() {
             cleanup_view::actions::apply_cleanup,
             cleanup_view::actions::cleanup_history,
             cleanup_view::actions::restore_cleanup_branch,
+            branches::branches,
+            branches::switch_branch,
+            branches::create_branch,
+            branches::check_out_remote_branch,
+            branches::rename_branch,
+            branches::delete_branch,
+            branches::restore_branch,
+            branches::check_branch_name,
+            worktree_files::discard_files,
+            worktree_files::undo_discard,
+            worktree_files::ignore_path,
+            worktree_files::open_in_editor,
+            worktree_files::reveal_file,
+            worktree_files::stash_list,
+            worktree_files::stash_changes,
+            worktree_files::apply_stash,
+            worktree_files::drop_stash,
+            worktree_files::restore_stash,
         ])
         .build(tauri::generate_context!())
         .expect("build GetContext")

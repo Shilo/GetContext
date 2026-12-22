@@ -844,7 +844,7 @@ fn git_directory(path: &Path) -> Result<PathBuf, WriteError> {
     Ok(path.to_owned())
 }
 
-fn shown_path(path: &Path) -> String {
+pub(super) fn shown_path(path: &Path) -> String {
     let raw = path.to_string_lossy();
     if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
         return format!(r"\\{unc}");

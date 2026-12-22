@@ -1,0 +1,733 @@
+//! Discards in these tests really use the Recycle Bin of the drive that holds
+//! the temporary folder. Every fixture removes exactly the entries it made.
+#![cfg(windows)]
+
+use getcontext_core::git::Git;
+use getcontext_core::git::worktree_files::{
+    DiscardFile, DiscardUndo, Discarded, FileError, IgnoreScope, checkout_file,
+};
+use getcontext_core::git::write::{CheckoutState, WriteError};
+use std::cell::RefCell;
+use std::fs;
+use std::os::windows::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use tempfile::TempDir;
+
+struct Fixture {
+    git: Git,
+    sandbox: TempDir,
+    root: PathBuf,
+    recycled: RefCell<Vec<PathBuf>>,
+}
+
+/// Removes a folder from the Recycle Bin: its content `$R<id>` and the record
+/// `$I<id>` beside it. Nothing else is touched.
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        for folder in self.recycled.borrow().iter() {
+            let id = folder
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_prefix("$R"))
+                .expect("a recycled item");
+            let record = folder.with_file_name(format!("$I{id}"));
+            allow_writes(folder);
+            fs::remove_dir_all(folder).unwrap();
+            fs::remove_file(record).unwrap();
+        }
+    }
+}
+
+#[allow(clippy::permissions_set_readonly_false)]
+fn allow_writes(folder: &Path) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            allow_writes(&entry.path());
+        } else {
+            let mut permissions = entry.metadata().unwrap().permissions();
+            permissions.set_readonly(false);
+            fs::set_permissions(entry.path(), permissions).unwrap();
+        }
+    }
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let sandbox = TempDir::new().unwrap();
+        let root = sandbox.path().join("checkout");
+        fs::create_dir(&root).unwrap();
+        let fixture = Self {
+            git: Git::detect().unwrap(),
+            sandbox,
+            root,
+            recycled: RefCell::default(),
+        };
+        fixture.run(&["init", "--initial-branch=main", "--template="]);
+        for (key, value) in [
+            ("user.name", "Fixture"),
+            ("user.email", "fixture@example.invalid"),
+            ("commit.gpgsign", "false"),
+            ("core.autocrlf", "false"),
+            ("core.longpaths", "true"),
+        ] {
+            fixture.run(&["config", key, value]);
+        }
+        fixture
+    }
+
+    fn with(files: &[(&str, &str)]) -> Self {
+        let fixture = Self::new();
+        for (path, content) in files {
+            fixture.write(path, content);
+        }
+        fixture.run(&["add", "-A"]);
+        fixture.run(&["commit", "--allow-empty", "-qm", "base"]);
+        fixture
+    }
+
+    fn try_run_in(&self, cwd: &Path, args: &[&str]) -> std::process::Output {
+        let mut command = Command::new(self.git.executable());
+        for (key, _) in std::env::vars_os() {
+            if key.to_string_lossy().to_uppercase().starts_with("GIT_") {
+                command.env_remove(key);
+            }
+        }
+        command.current_dir(cwd).args(args).output().unwrap()
+    }
+
+    fn run_in(&self, cwd: &Path, args: &[&str]) -> String {
+        let output = self.try_run_in(cwd, args);
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .trim_end()
+            .to_owned()
+    }
+
+    fn run(&self, args: &[&str]) -> String {
+        self.run_in(&self.root, args)
+    }
+
+    fn status(&self) -> String {
+        self.run(&["status", "--porcelain", "-uall"])
+    }
+
+    /// Everything a discard can change: status with object IDs, and content.
+    fn picture(&self, paths: &[&str]) -> (String, Vec<Option<Vec<u8>>>) {
+        (
+            self.run(&["status", "--porcelain=v2", "-uall"]),
+            paths
+                .iter()
+                .map(|path| fs::read(self.path(path)).ok())
+                .collect(),
+        )
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        fs::canonicalize(&self.root)
+            .unwrap()
+            .join(path.replace('/', "\\"))
+    }
+
+    fn write(&self, path: &str, content: impl AsRef<[u8]>) {
+        let path = self.path(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.path(path)).unwrap()
+    }
+
+    fn state(&self) -> CheckoutState {
+        self.git.checkout_state(&self.root).unwrap()
+    }
+
+    fn discard_changes(&self, files: &[(&str, Option<&str>)]) -> Result<Discarded, FileError> {
+        let files: Vec<_> = files
+            .iter()
+            .map(|(path, previous)| DiscardFile {
+                path: (*path).to_owned(),
+                previous_path: previous.map(str::to_owned),
+            })
+            .collect();
+        let result = self
+            .git
+            .discard_files(&self.state(), &files, self.sandbox.path());
+        if let Ok(done) = &result
+            && let Some(folder) = done.undo.recycled_folder()
+        {
+            self.recycled.borrow_mut().push(folder.to_owned());
+        }
+        // Whatever happened, no copy stays outside the bin.
+        let left: Vec<_> = fs::read_dir(self.sandbox.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with("Discarded"))
+            .collect();
+        assert_eq!(left, Vec::<String>::new());
+        result
+    }
+
+    fn discard(&self, paths: &[&str]) -> Result<Discarded, FileError> {
+        self.discard_changes(&paths.iter().map(|path| (*path, None)).collect::<Vec<_>>())
+    }
+
+    fn undo(&self, undo: &DiscardUndo) -> Result<usize, FileError> {
+        self.git.undo_discard(undo)
+    }
+
+    fn junction(&self, link: &str, target: &Path) {
+        let output = Command::new("cmd.exe")
+            .args(["/d", "/c", "mklink", "/J"])
+            .arg(self.root.join(link))
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+}
+
+fn refusal<T: std::fmt::Debug>(result: Result<T, FileError>) -> String {
+    match result {
+        Err(FileError::Refused(message)) => message,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn discards_every_kind_of_change_and_brings_it_back() {
+    let long = format!("{}/deep.txt", ["a-folder-with-a-long-name"; 12].join("/"));
+    let binary = [0u8, 255, 13, 10, 0, 1];
+    let fixture = Fixture::with(&[
+        ("modified.txt", "old\n"),
+        ("staged.txt", "old\n"),
+        ("both.txt", "old\n"),
+        ("deleted.txt", "old\n"),
+        ("removed.txt", "old\n"),
+        ("before.txt", "a file long enough to be seen as renamed\n"),
+        ("readonly.txt", "old\n"),
+        ("staged-then-deleted.txt", "old\n"),
+        ("untouched.txt", "old\n"),
+        (&long, "old\n"),
+    ]);
+    fixture.write("modified.txt", binary);
+    fixture.write("staged.txt", "staged\n");
+    fixture.write("both.txt", "only staged\n");
+    fixture.write("staged-then-deleted.txt", "only in the index\n");
+    fixture.write("added.txt", "added\n");
+    fixture.run(&["mv", "before.txt", "after.txt"]);
+    fixture.run(&[
+        "add",
+        "staged.txt",
+        "both.txt",
+        "added.txt",
+        "staged-then-deleted.txt",
+    ]);
+    fixture.run(&["rm", "-q", "removed.txt"]);
+    fixture.write("both.txt", "newest\n");
+    fs::remove_file(fixture.path("deleted.txt")).unwrap();
+    fs::remove_file(fixture.path("staged-then-deleted.txt")).unwrap();
+    fixture.write("readonly.txt", "mine\n");
+    let mut permissions = fs::metadata(fixture.path("readonly.txt"))
+        .unwrap()
+        .permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(fixture.path("readonly.txt"), permissions).unwrap();
+    fixture.write(&long, "mine\n");
+    fixture.write("new/dir/[x] #1!.txt", "new\n");
+    fixture.write("empty.txt", "");
+    fixture.write("intent.txt", "announced\n");
+    fixture.run(&["add", "-N", "intent.txt"]);
+    fixture.write("untouched.txt", "stays changed\n");
+
+    let changes = [
+        ("modified.txt", None),
+        ("staged.txt", None),
+        ("both.txt", None),
+        ("deleted.txt", None),
+        ("removed.txt", None),
+        ("after.txt", Some("before.txt")),
+        ("readonly.txt", None),
+        ("staged-then-deleted.txt", None),
+        (long.as_str(), None),
+        ("added.txt", None),
+        ("new/dir/[x] #1!.txt", None),
+        ("empty.txt", None),
+        ("intent.txt", None),
+    ];
+    let paths: Vec<&str> = changes
+        .iter()
+        .flat_map(|(path, previous)| [Some(*path), *previous])
+        .flatten()
+        .collect();
+    let before = fixture.picture(&paths);
+
+    let done = fixture.discard_changes(&changes).unwrap();
+    assert_eq!((done.discarded, done.recycled), (13, 10));
+    assert_eq!(fixture.status(), " M untouched.txt");
+    assert_eq!(fixture.read("both.txt"), "old\n");
+    assert!(!fixture.path("new").exists());
+
+    // The bin has the exact bytes, and the staged version that no file had.
+    let bin = done.undo.recycled_folder().unwrap();
+    let saved = |path: &str| fs::read(bin.join(path.replace('/', "\\"))).unwrap();
+    assert_eq!(saved("modified.txt"), binary);
+    assert_eq!(saved("both.txt"), b"newest\n");
+    assert_eq!(saved("Staged versions/both.txt"), b"only staged\n");
+    assert_eq!(
+        saved("Staged versions/staged-then-deleted.txt"),
+        b"only in the index\n"
+    );
+    assert_eq!(saved(&long), b"mine\n");
+    assert_eq!(saved("new/dir/[x] #1!.txt"), b"new\n");
+
+    // 13 changes, and the old name of the renamed file.
+    assert_eq!(fixture.undo(&done.undo), Ok(14));
+    assert_eq!(fixture.picture(&paths), before);
+    assert!(
+        fs::metadata(fixture.path("readonly.txt"))
+            .unwrap()
+            .permissions()
+            .readonly()
+    );
+    // A second time the files are not as the discard left them.
+    assert!(refusal(fixture.undo(&done.undo)).contains("nothing was restored"));
+}
+
+#[test]
+fn undo_refuses_after_any_change() {
+    let fixture = Fixture::with(&[("a.txt", "old\n"), ("b.txt", "old\n")]);
+    fixture.write("a.txt", "mine\n");
+    fixture.write("new.txt", "new\n");
+    let done = fixture.discard(&["a.txt", "new.txt"]).unwrap();
+
+    fixture.write("new.txt", "another agent\n");
+    let message = refusal(fixture.undo(&done.undo));
+    assert!(
+        message.starts_with("new.txt changed since") && message.contains("Discarded from checkout"),
+        "{message}"
+    );
+    assert_eq!(fixture.read("new.txt"), "another agent\n");
+    assert_eq!(fixture.read("a.txt"), "old\n");
+    fs::remove_file(fixture.path("new.txt")).unwrap();
+
+    let blob = fixture.run(&["hash-object", "-w", "b.txt"]);
+    fixture.run(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        &format!("100644,{blob},new.txt"),
+    ]);
+    assert!(refusal(fixture.undo(&done.undo)).contains("were staged or committed"));
+    fixture.run(&["rm", "-q", "--cached", "new.txt"]);
+    fixture.run(&["switch", "-q", "-c", "other"]);
+    assert!(refusal(fixture.undo(&done.undo)).contains("another branch"));
+    fixture.run(&["switch", "-q", "main"]);
+    // Other work and commits do not matter.
+    fixture.write("b.txt", "committed\n");
+    fixture.run(&["commit", "-qam", "more"]);
+    assert_eq!(fixture.undo(&done.undo), Ok(2));
+    assert_eq!(fixture.status(), " M a.txt\n?? new.txt");
+}
+
+#[test]
+fn discards_before_the_first_commit() {
+    let fixture = Fixture::new();
+    fixture.write("a.txt", "staged\n");
+    fixture.write("dir/b.txt", "new\n");
+    fixture.run(&["add", "a.txt"]);
+    let done = fixture.discard(&["a.txt", "dir/b.txt"]).unwrap();
+    assert_eq!(fixture.status(), "");
+    assert!(!fixture.path("a.txt").exists() && !fixture.path("dir").exists());
+    assert_eq!(fixture.undo(&done.undo), Ok(2));
+    assert_eq!(fixture.status(), "A  a.txt\n?? dir/b.txt");
+}
+
+/// `git restore` deletes whatever stands where a file must go.
+#[test]
+fn never_deletes_what_took_the_place_of_a_file() {
+    let fixture = Fixture::with(&[
+        ("a", "old\n"),
+        ("dir/b.txt", "old\n"),
+        ("old.txt", "a file long enough to be seen as renamed\n"),
+    ]);
+    fs::remove_file(fixture.path("a")).unwrap();
+    fixture.write("a/precious.txt", "precious\n");
+    fs::remove_dir_all(fixture.path("dir")).unwrap();
+    fixture.write("dir", "precious\n");
+    fixture.run(&["mv", "old.txt", "renamed.txt"]);
+    fixture.write("old.txt", "precious\n");
+
+    assert!(refusal(fixture.discard(&["a"])).contains("a/precious.txt is in the place of a"));
+    assert!(refusal(fixture.discard(&["dir/b.txt"])).contains("dir is in the place of dir/b.txt"));
+    let rename = ("renamed.txt", Some("old.txt"));
+    assert!(refusal(fixture.discard_changes(&[rename])).contains("new file at old.txt"));
+    assert_eq!(fixture.read("a/precious.txt"), "precious\n");
+    assert_eq!(fixture.read("dir"), "precious\n");
+    assert_eq!(fixture.read("old.txt"), "precious\n");
+
+    // Chosen as well, they go to the bin like everything else.
+    let all = [
+        ("a", None),
+        ("a/precious.txt", None),
+        ("dir/b.txt", None),
+        ("dir", None),
+        ("old.txt", None),
+        rename,
+    ];
+    let before = fixture.status();
+    let done = fixture.discard_changes(&all).unwrap();
+    assert_eq!(fixture.status(), "");
+    assert_eq!(done.recycled, 4);
+    assert!(fixture.undo(&done.undo).is_ok());
+    assert_eq!(fixture.status(), before);
+    assert_eq!(fixture.read("a/precious.txt"), "precious\n");
+}
+
+#[test]
+fn refuses_to_discard_what_it_cannot_keep_or_undo() {
+    let fixture = Fixture::with(&[("a.txt", "old\n"), ("b.txt", "old\n")]);
+    fixture.write("a.txt", "mine\n");
+    fixture.write("b.txt", "mine\n");
+    let unchanged = || {
+        assert_eq!(fixture.read("a.txt"), "mine\n");
+        assert_eq!(fixture.read("b.txt"), "mine\n");
+    };
+    // Open in another program: with and without a chance to read it.
+    for share in [0, 3] {
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(share)
+            .open(fixture.path("b.txt"))
+            .unwrap();
+        let message = refusal(fixture.discard(&["a.txt", "b.txt"]));
+        assert!(
+            message.contains("Another program has b.txt open"),
+            "{message}"
+        );
+        drop(held);
+        unchanged();
+    }
+    // No place to put the copy together.
+    let files = [DiscardFile {
+        path: "a.txt".into(),
+        previous_path: None,
+    }];
+    let missing = fixture.sandbox.path().join("missing");
+    assert!(
+        fixture
+            .git
+            .discard_files(&fixture.state(), &files, &missing)
+            .is_err()
+    );
+    unchanged();
+
+    // Not what the user saw.
+    assert!(refusal(fixture.discard(&["clean.txt"])).contains("changed since you looked"));
+    let renamed = fixture.discard_changes(&[("a.txt", Some("b.txt"))]);
+    assert!(refusal(renamed).contains("changed since you looked"));
+    for path in ["../a.txt", ".git/config", "a.txt:x", "C:/x", ""] {
+        assert!(refusal(fixture.discard(&[path])).contains("cannot work with the name"));
+    }
+    let lock = fixture.path(".git/index.lock");
+    fs::write(&lock, "").unwrap();
+    assert!(matches!(
+        fixture.discard(&["a.txt"]),
+        Err(FileError::Write(WriteError::Locked { path: Some(_) }))
+    ));
+    fs::remove_file(lock).unwrap();
+    unchanged();
+}
+
+#[test]
+fn never_follows_links_or_enters_other_repositories() {
+    let fixture = Fixture::with(&[("dir/a.txt", "old\n")]);
+    let outside = fixture.sandbox.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("a.txt"), "outside\n").unwrap();
+    fs::remove_dir_all(fixture.path("dir")).unwrap();
+    fixture.junction("dir", &outside);
+    for path in ["dir/a.txt", "dir"] {
+        let message = fixture.discard(&[path]).unwrap_err().to_string();
+        assert!(!message.is_empty());
+    }
+    assert!(refusal(checkout_file(&fixture.root, "dir/a.txt")).contains("dir is a link"));
+    assert_eq!(
+        fs::read_to_string(outside.join("a.txt")).unwrap(),
+        "outside\n"
+    );
+    fs::remove_dir(fixture.path("dir")).unwrap();
+
+    let nested = fixture.path("nested");
+    fs::create_dir(&nested).unwrap();
+    fixture.run_in(&nested, &["init", "-q"]);
+    assert!(refusal(fixture.discard(&["nested/"])).contains("its own repository"));
+
+    fixture.run(&["checkout", "-q", "--", "dir"]);
+    fixture.run(&["switch", "-q", "-c", "side"]);
+    fixture.write("dir/a.txt", "side\n");
+    fixture.run(&["commit", "-qam", "side"]);
+    fixture.run(&["switch", "-q", "main"]);
+    fixture.write("dir/a.txt", "main\n");
+    fixture.run(&["commit", "-qam", "main"]);
+    assert!(
+        !fixture
+            .try_run_in(&fixture.root, &["merge", "side"])
+            .status
+            .success()
+    );
+    assert!(matches!(
+        fixture.discard(&["dir/a.txt"]),
+        Err(FileError::Write(WriteError::OperationInProgress { .. }))
+    ));
+    fs::remove_file(fixture.path(".git/MERGE_HEAD")).unwrap();
+    assert!(refusal(fixture.discard(&["dir/a.txt"])).contains("merge conflict"));
+}
+
+#[test]
+fn ignores_exactly_what_was_chosen() {
+    let fixture = Fixture::with(&[("tracked.log", "x\n")]);
+    let ignore = |path: &str, scope| fixture.git.ignore_path(&fixture.root, path, scope);
+    let names = [
+        "#a!.txt",
+        "!b.txt",
+        "d [1]/c.txt",
+        "d 1/c.txt",
+        "sub/#a!.txt",
+        "ü.txt",
+    ];
+    for name in names {
+        fixture.write(name, "x");
+    }
+    ignore("#a!.txt", IgnoreScope::File).unwrap();
+    assert_eq!(fixture.read(".gitignore"), "/#a!.txt\n");
+    ignore("#a!.txt", IgnoreScope::File).unwrap();
+    assert_eq!(fixture.read(".gitignore"), "/#a!.txt\n");
+    ignore("!b.txt", IgnoreScope::File).unwrap();
+    ignore("d [1]/c.txt", IgnoreScope::Folder).unwrap();
+    ignore("ü.txt", IgnoreScope::File).unwrap();
+    assert_eq!(
+        fixture.status(),
+        "?? .gitignore\n?? \"d 1/c.txt\"\n?? sub/#a!.txt"
+    );
+
+    // Windows line endings and no final newline.
+    fixture.write(".gitignore", "one\r\ntwo");
+    ignore("x/y.LOG", IgnoreScope::Extension).unwrap();
+    assert_eq!(fixture.read(".gitignore"), "one\r\ntwo\r\n*.LOG\r\n");
+    ignore("two", IgnoreScope::File).unwrap();
+    assert_eq!(
+        fixture.read(".gitignore"),
+        "one\r\ntwo\r\n*.LOG\r\n/two\r\n"
+    );
+    ignore("z", IgnoreScope::File).unwrap();
+    assert!(fixture.read(".gitignore").ends_with("/two\r\n/z\r\n"));
+
+    let kept = fixture.read(".gitignore");
+    assert!(refusal(ignore("tracked.log", IgnoreScope::File)).contains("already tracks"));
+    assert!(refusal(ignore("x", IgnoreScope::Folder)).contains("folder of its own"));
+    assert!(refusal(ignore(".env", IgnoreScope::Extension)).contains("no file extension"));
+    assert!(refusal(ignore("../x", IgnoreScope::File)).contains("cannot work with"));
+    assert_eq!(fixture.read(".gitignore"), kept);
+    fixture.write(".gitignore", b"\xff\xfea\0\n\0");
+    assert!(refusal(ignore("q", IgnoreScope::File)).contains("UTF-16"));
+}
+
+#[test]
+fn sets_changes_aside_and_restores_them_with_their_staged_state() {
+    let fixture = Fixture::with(&[
+        ("both.txt", "old\n"),
+        ("edited.txt", "old\n"),
+        ("gone.txt", "old\n"),
+        (".gitignore", "ignored\n"),
+    ]);
+    fixture.write("both.txt", "staged\n");
+    fixture.write("added.txt", "added\n");
+    fixture.run(&["add", "both.txt", "added.txt"]);
+    fixture.write("both.txt", "newest\n");
+    fixture.write("edited.txt", "mine\n");
+    fs::remove_file(fixture.path("gone.txt")).unwrap();
+    fixture.write("sub/new.txt", "untracked\n");
+    fixture.write("ignored", "stays\n");
+    let nested = fixture.path("nested");
+    fs::create_dir(&nested).unwrap();
+    fixture.run_in(&nested, &["init", "-q"]);
+    fs::write(nested.join("work.txt"), "an agent's work\n").unwrap();
+    let paths = ["both.txt", "edited.txt", "added.txt", "sub/new.txt"];
+    let before = fixture.picture(&paths);
+
+    let head = fixture.state();
+    let oid = fixture
+        .git
+        .stash_changes(&head, Some(" before\nthe fix "))
+        .unwrap();
+    assert_eq!(fixture.status(), "?? nested/");
+    assert_eq!(fixture.read("ignored"), "stays\n");
+    assert!(nested.join("work.txt").exists());
+    let list = fixture.git.stash_list(&fixture.root).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (&list[0].oid, list[0].message.as_str(), list[0].files),
+        (&oid, "before the fix", 5)
+    );
+    assert_eq!(list[0].branch.as_deref(), Some("main"));
+    assert!(list[0].app && list[0].created_at > 1_600_000_000);
+
+    // It fits on another commit too, where another file changed.
+    fixture.write("other.txt", "other\n");
+    fixture.run(&["add", "other.txt"]);
+    fixture.run(&["commit", "-qm", "other"]);
+    fixture.write("unrelated.txt", "x\n");
+    assert_eq!(fixture.git.apply_stash(&fixture.state(), &oid), Ok(false));
+    fs::remove_file(fixture.path("unrelated.txt")).unwrap();
+    assert_eq!(fixture.picture(&paths), before);
+    assert_eq!(fixture.git.stash_list(&fixture.root), Ok(vec![]));
+
+    // `git stash` alone cannot take a file announced with `git add -N`.
+    fixture.write("announced.txt", "x\n");
+    fixture.run(&["add", "-N", "announced.txt"]);
+    fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.status(), "?? nested/");
+    assert!(
+        refusal(fixture.git.stash_changes(&fixture.state(), None)).contains("no changes to set")
+    );
+    assert_eq!(
+        fixture.git.stash_list(&fixture.root).unwrap()[0].message,
+        "Set aside"
+    );
+}
+
+#[test]
+fn a_stash_that_does_not_fit_changes_nothing() {
+    let fixture = Fixture::with(&[("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n"), ("b.txt", "old\n")]);
+    fixture.write("a.txt", "mine\n2\n3\n4\n5\n6\n7\n8\n9\n");
+    fixture.write("new.txt", "new\n");
+    fixture.write("dir/deep.txt", "new\n");
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    let apply = || fixture.git.apply_stash(&fixture.state(), &oid);
+    let refused_for = |files: &str| {
+        let before = fixture.picture(&["a.txt", "new.txt"]);
+        let message = refusal(apply());
+        assert!(message.ends_with(&format!("\n\n{files}")), "{message}");
+        assert_eq!(fixture.picture(&["a.txt", "new.txt"]), before);
+        assert_eq!(fixture.git.stash_list(&fixture.root).unwrap().len(), 1);
+    };
+    // Local changes, an untracked file, a file for a folder, an ignored file.
+    fixture.write("a.txt", "local\n");
+    refused_for("a.txt");
+    fixture.run(&["checkout", "-q", "--", "a.txt"]);
+    fixture.write("new.txt", "someone else's\n");
+    fixture.write("dir", "a file\n");
+    refused_for("dir\nnew.txt");
+    fs::remove_file(fixture.path("dir")).unwrap();
+    fs::write(fixture.path(".git/info-exclude"), "").unwrap();
+    fixture.run(&["config", "core.excludesFile", ".git/info-exclude"]);
+    fs::write(fixture.path(".git/info-exclude"), "new.txt\n").unwrap();
+    refused_for("new.txt");
+    fs::remove_file(fixture.path("new.txt")).unwrap();
+
+    // A commit that changed the same line.
+    fixture.write("a.txt", "theirs\n2\n3\n4\n5\n6\n7\n8\n9\n");
+    fixture.run(&["commit", "-qam", "same line"]);
+    refused_for("a.txt");
+    fixture.run(&["reset", "-q", "--hard", "HEAD~1"]);
+    // One that changed another line of the same file merges.
+    fixture.write("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\ntheirs\n");
+    fixture.run(&["commit", "-qam", "other line"]);
+    assert_eq!(apply(), Ok(false));
+    assert_eq!(fixture.read("a.txt"), "mine\n2\n3\n4\n5\n6\n7\n8\ntheirs\n");
+    assert_eq!(fixture.status(), " M a.txt\n?? dir/deep.txt");
+    assert_eq!(fixture.read("new.txt"), "new\n");
+    assert!(refusal(apply()).contains("not in the list anymore"));
+}
+
+#[test]
+fn worktrees_share_the_stack_without_mixing_entries() {
+    let fixture = Fixture::with(&[("a.txt", "old\n")]);
+    let tree = fixture.sandbox.path().join("tree");
+    fixture.run(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "agent",
+        tree.to_str().unwrap(),
+    ]);
+    fixture.write("a.txt", "main's\n");
+    let ours = fixture
+        .git
+        .stash_changes(&fixture.state(), Some("ours"))
+        .unwrap();
+    fs::write(tree.join("a.txt"), "agent's\n").unwrap();
+    fixture.run_in(&tree, &["stash", "push", "-q", "-m", "theirs"]);
+    let list = fixture.git.stash_list(&fixture.root).unwrap();
+    let described: Vec<_> = list
+        .iter()
+        .map(|stash| (stash.message.as_str(), stash.branch.as_deref(), stash.app))
+        .collect();
+    assert_eq!(
+        described,
+        [
+            ("theirs", Some("agent"), false),
+            ("ours", Some("main"), true)
+        ]
+    );
+    let theirs = list[0].oid.clone();
+
+    assert_eq!(fixture.git.apply_stash(&fixture.state(), &ours), Ok(false));
+    assert_eq!(fixture.read("a.txt"), "main's\n");
+    let left = || -> Vec<_> {
+        fixture
+            .git
+            .stash_list(&fixture.root)
+            .unwrap()
+            .into_iter()
+            .map(|stash| (stash.oid, stash.message, stash.branch))
+            .collect()
+    };
+    let entry = (theirs.clone(), "theirs".into(), Some("agent".into()));
+    assert_eq!(left(), std::slice::from_ref(&entry));
+
+    fixture.git.drop_stash(&fixture.root, &theirs).unwrap();
+    assert_eq!(left(), []);
+    assert!(refusal(fixture.git.drop_stash(&fixture.root, &theirs)).contains("not in the list"));
+    let restore = |oid: &str| fixture.git.restore_stash(&fixture.root, oid, "theirs");
+    restore(&theirs).unwrap();
+    restore(&theirs).unwrap();
+    assert_eq!(left(), [entry]);
+    let commit = fixture.run(&["rev-parse", "HEAD"]);
+    for oid in [commit.as_str(), "main", &"0".repeat(40)] {
+        assert!(refusal(restore(oid)).contains("cannot be restored"));
+    }
+}
+
+/// Git LFS is such a filter: Git stores something else than the folder shows.
+#[test]
+fn files_behind_a_filter_come_back_converted() {
+    let fixture = Fixture::new();
+    fixture.run(&["config", "filter.fake.clean", "sed s/shown/stored/"]);
+    fixture.run(&["config", "filter.fake.smudge", "sed s/stored/shown/"]);
+    fixture.run(&["config", "filter.fake.required", "true"]);
+    fixture.write(".gitattributes", "*.big filter=fake\n");
+    fixture.write("a.big", "shown one\n");
+    fixture.run(&["add", "-A"]);
+    fixture.run(&["commit", "-qm", "base"]);
+    assert_eq!(fixture.run(&["show", "HEAD:a.big"]), "stored one");
+    fixture.write("a.big", "shown two\n");
+
+    let done = fixture.discard(&["a.big"]).unwrap();
+    assert_eq!(fixture.read("a.big"), "shown one\n");
+    fixture.undo(&done.undo).unwrap();
+    assert_eq!(fixture.read("a.big"), "shown two\n");
+    let oid = fixture.git.stash_changes(&fixture.state(), None).unwrap();
+    assert_eq!(fixture.read("a.big"), "shown one\n");
+    assert_eq!(fixture.git.apply_stash(&fixture.state(), &oid), Ok(false));
+    assert_eq!(fixture.read("a.big"), "shown two\n");
+}
