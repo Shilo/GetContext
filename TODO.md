@@ -13,16 +13,17 @@ Updated 2026-12-13. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 
 ## AI routes: follow-ups and residual risks
 
-- [ ] **Direct API Stop:** if the TLS handshake finishes after Stop, the request line and headers (with the key, to that same provider) can still go, though the diff can't. Closing this needs a connector that checks cancellation before writing headers.
-- [ ] **Key copies in memory:** the copies made for a child's environment, the `Authorization` header and the IPC string are freed but not wiped. A cancelled HTTP worker keeps its copy until its 45 s deadline.
-- [ ] **Stopping a CLI mid-answer** is proven by the runner's unit test, not live: a Stop at 300 ms always lands during the version check. Add a live test that stops after the prompt is sent.
-- [ ] **Review sees whole files in the checkout.** Claude and OpenCode refuse `.env` and `.env.*`, but other secrets in tracked or untracked files can reach the reviewer's provider. Consider a wider deny list (keys, `*.pem`, credentials files).
-- [ ] **OpenCode review has no grep** (it could read `.env` lines). Reviews may be slower or shallower; revisit if OpenCode gains file-level grep rules.
-- [ ] **Junctions and symlinks inside a checkout** pass the text-only path checks. Both tools refuse paths outside the folder, but the app's own record check doesn't resolve links.
-- [ ] **Managed Claude deployments** (policy files or registry keys) still fall back to the manual form.
+- [ ] **Before the first release: stop a CLI mid-answer once by hand** (owner; it needs a real model call). The kill of the process tree is unit-tested, but every live Stop so far landed during the version check.
+- [ ] **Before the first release: one live draft per CLI, and one live review per reviewer.** The wider list of denied files (`.env`, keys, credentials) and the changed prompts have only run against fake CLIs.
+- [ ] **A Team or Enterprise sign-in** of Claude Code is accepted by its documented plan name, but hasn't been seen live.
+- [ ] **Run the native pull request walk** (`tests/e2e/native.mjs`). Its fake `gh` follows the new commands and hasn't run in the native app yet.
+
+Later:
+
+- [ ] **Junctions and symlinks inside a checkout** pass the text-only path checks. The tools refuse paths outside the folder. Resolve links in the app's own check too.
 - [ ] **Codex review** isn't offered: Codex's read-only sandbox blocks reads inside the checkout on Windows.
-- [ ] The native side accepts any stored notice line; only the app enforces "the last eight routes".
-- [ ] **An OpenCode commit draft was once refused as malformed** in the native run (2026-12-11). It did not recur in two more native runs and four adapter attempts, and the safe path held (manual form, nothing committed). Commit drafts stay strict about the blank line after the subject. If it recurs, log the refused text in a debug build to see which rule it hit.
+
+Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/MODULAR-AI.md#accepted-limits).
 
 ## Release gates (from STATUS)
 

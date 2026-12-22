@@ -682,14 +682,21 @@ export function installDemo(params: URLSearchParams) {
       await wait(250, 450);
       return find(checkoutId).gh;
     },
-    async createPullRequest(checkoutId, head, branch, _base, title, body, setUpstream): Promise<PullRequest> {
+    pullRequestTemplate: async () => null,
+    async readPullRequest(checkoutId, number) {
+      await wait(250, 450);
+      const { gh } = find(checkoutId);
+      if (gh.gh !== 'ready' || gh.pullRequest?.number !== number) throw new Error(`Pull request #${number} isn’t open here.`);
+      return gh.pullRequest;
+    },
+    async createPullRequest(checkoutId, head, branch, _base, title, body, setUpstream, draft): Promise<PullRequest> {
       await wait(1100, 1500);
       const checkout = find(checkoutId);
       if (checkout.head !== head) throw new Error('The branch moved. Nothing was published.');
       publish(checkout, branch, setUpstream);
       const number = nextPullRequest++;
       const pullRequest: PullRequest = {
-        number, title, body, state: 'OPEN', draft: false, checks: 'Checks running',
+        number, title, body, state: 'OPEN', draft, checkState: 'pending',
         url: `https://github.com/example/${checkout.repository.name}/pull/${number}`, head,
       };
       checkout.gh = { gh: 'ready', pullRequest };
@@ -717,7 +724,7 @@ export function installDemo(params: URLSearchParams) {
     },
     add: async (checkoutId, target, text, from) => {
       await wait(60, 120);
-      const note = { id: nextNote++, path: target.path, side: target.side, line: target.line, text: text.trim(), from: from ?? null };
+      const note = { id: nextNote++, path: target.path, side: target.side, line: target.line, text: text.trim(), from: from ?? null, hash: target.hash };
       notes.push({ checkoutId, ...note });
       return note;
     },

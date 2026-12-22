@@ -11,7 +11,7 @@ const margin = (page: Page) => page.getByRole('complementary', { name: /^Notes f
 const line = (page: Page, at: number, path = 'src/nav.ts') =>
   page.locator(`[data-wrap$="${path}"] [data-line="${at}"][data-line-type="change-addition"]`);
 const pr = (state: string, over: Partial<PullRequest> = {}): GhState => ({ gh: 'ready', pullRequest: {
-  number: 7, title: 'Navigation', body: '', url: 'https://github.com/fixture/web/pull/7', state, draft: false, checks: 'Checks passing', ...over } });
+  number: 7, title: 'Navigation', body: '', url: 'https://github.com/fixture/web/pull/7', state, draft: false, checkState: 'passing', ...over } });
 
 async function openCheckout(page: Page, search: string) {
   await page.keyboard.press('Control+p');

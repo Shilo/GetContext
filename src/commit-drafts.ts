@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
-import type { CommitMemory, CommitStep } from './commit-client';
+import type { CommitMemory, CommitStep, HookRefusal } from './commit-client';
 
 /** A message the writer drafted, and the selection it describes. */
 export interface DraftedText { title: string; body: string; tool: string; about: string }
@@ -15,6 +15,8 @@ export interface CommitWork {
   running?: { step?: CommitStep; stopping?: boolean };
   /** Why the last attempt failed, until the form shows it. */
   failure?: string;
+  /** The last attempt when a hook refused it, for the text an agent can fix it with. */
+  refused?: HookRefusal & { files: string[]; branch: string | null };
   /** A commit that finished while its folder was not on screen. */
   finished?: CommitMemory;
 }
@@ -94,7 +96,7 @@ export async function runCommit<T>(checkoutId: string, act: (onStep: (step: Comm
     const { running } = commitWork(checkoutId);
     if (visible && running) updateWork(checkoutId, { running: { ...running, step } });
   };
-  updateWork(checkoutId, { running: {}, failure: undefined });
+  updateWork(checkoutId, { running: {}, failure: undefined, refused: undefined });
   const timer = setTimeout(() => { visible = true; show(); }, STEP_DELAY_MS);
   try {
     return await act((next) => { step = next; show(); });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CheckoutStatus, FileChange } from './client';
 import { ENABLE_PULL_REQUESTS, headerSync, isWriting, nextStep, SETTLE_MS } from './next-step';
 import type { StepInput } from './next-step';
-import { noticed, splitDraft, withNotice } from './next-step-client';
+import { noticed, sameText, splitDraft, withNotice, withTemplate } from './next-step-client';
 import type { PullRequest } from './next-step-client';
 
 const file = (path: string, kind: FileChange['kind'] = 'ordinary'): FileChange => ({ path, index: '', worktree: 'M', kind });
@@ -16,7 +16,7 @@ const status = (change: Partial<CheckoutStatus> = {}): CheckoutStatus => {
     && (merged.upstreamGone || merged.upstream !== `origin/${merged.branch}`);
   return { ...merged, publish, ...change };
 };
-const pullRequest: PullRequest = { number: 12, title: 'Cart', body: '', url: 'https://github.com/o/r/pull/12', state: 'OPEN', draft: false, checks: 'Checks passing' };
+const pullRequest: PullRequest = { number: 12, title: 'Cart', body: '', url: 'https://github.com/o/r/pull/12', state: 'OPEN', draft: false, checkState: 'passing' };
 const input = (change: Partial<StepInput> = {}): StepInput => ({
   status: status(), branchCommits: 2, unread: 0, base: 'main', writing: false, anyway: false,
   gh: { gh: 'ready', pullRequest: null }, ...change,
@@ -63,6 +63,23 @@ describe('the next step', () => {
     // Work that needs no answer does not wait for one.
     expect(nextStep(input({ gh: undefined, status: status({ files: [file('a.ts')] }) })).kind).toBe('commit');
     expect(nextStep(input({ gh: undefined, base: null, status: status({ branch: 'main', upstream: 'origin/main', ahead: 1 }) })).kind).toBe('push');
+  });
+
+  it('offers only the push, and no word on pull requests, without a GitHub remote', () => {
+    const gh = { gh: 'noGitHub' } as const;
+    expect(nextStep(input({ gh }))).toEqual({ kind: 'publish', branch: 't3/cart' });
+    expect(nextStep(input({ gh, status: status({ upstream: 'origin/t3/cart', ahead: 1 }) }))).toEqual({ kind: 'push', commits: 1 });
+    expect(nextStep(input({ gh, status: status({ upstream: 'origin/t3/cart' }) }))).toEqual({ kind: 'none' });
+  });
+
+  it('shows why gh failed instead of offering a second pull request, and leaves the push to the header', () => {
+    const gh = { gh: 'unavailable', reason: 'No network.' } as const;
+    const all = input({ gh });
+    expect(nextStep(all)).toEqual({ kind: 'unavailable', reason: 'No network.' });
+    expect(headerSync(all.status, nextStep(all), gh)).toBe('publish');
+    const tracked = input({ gh, status: status({ upstream: 'origin/t3/cart', ahead: 1 }) });
+    expect(headerSync(tracked.status, nextStep(tracked), gh)).toBe('push');
+    expect(nextStep(input({ gh, branchCommits: 0 }))).toEqual({ kind: 'none' });
   });
 
   it('ends at Push, and says how to enable pull requests, without gh', () => {

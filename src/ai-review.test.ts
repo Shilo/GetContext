@@ -20,6 +20,15 @@ describe('what Claude is sent', () => {
     expect(input).not.toContain('Not included');
   });
 
+  it('names a file whose contents are withheld, without its patch', async () => {
+    const { input } = await reviewInput([
+      { path: '.env', patch: async () => null },
+      { path: 'a.ts', patch: async () => patch('a.ts') },
+    ]);
+    expect(input).toContain('usually holds secrets. Do not read it: .env');
+    expect(input).toContain('diff --git a/a.ts');
+  });
+
   it('stays under the cap: a file that does not fit is listed for Claude to read in the folder', async () => {
     const files = [
       { path: 'small.ts', patch: async () => patch('small.ts') },

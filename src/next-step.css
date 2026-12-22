@@ -10,6 +10,7 @@
 .next-step .status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .next-step .status.writing { color: var(--amber-text); }
 .next-step .status.warn { color: var(--ink); }
+.next-step .status.reason { display: block; max-width: 320px; }
 .next-step .status svg { width: 14px; height: 14px; }
 .next-step .button svg { width: 15px; height: 15px; }
 .pulse, .writing-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; }

@@ -14,7 +14,7 @@ export interface NoteTarget {
   line: number;
 }
 
-/** What the store keeps: the file, line, side and note. Never the code. */
+/** What the store keeps: the file, line, side and note, and a hash of the line. Never the code. */
 export interface Note extends NoteTarget {
   id: number;
   text: string;
@@ -23,6 +23,16 @@ export interface Note extends NoteTarget {
    * stored value is still "claude" for every reviewer, so labels stay generic.
    */
   from?: 'claude' | null;
+  /** A hash of the line's text, to find it again after edits. Older notes have none. */
+  hash?: string | null;
+}
+
+/** A note where its line is now. `line` may differ from the stored one. */
+export interface PlacedNote extends Note {
+  /** The noted line is no longer in the file. */
+  changed?: boolean;
+  /** The file's name before a rename, which a removed line counts on. */
+  oldPath?: string;
 }
 
 /** Whether a note was kept from an AI review, for its card, its line and the prompt. */
@@ -74,6 +84,12 @@ export function sentMessage(route: Route, count: number, openError?: string): st
 
 /** The text of one line of a unified patch, on its side, or undefined when the patch does not show it. */
 export function lineText(patch: string, side: NoteSide, line: number): string | undefined {
+  return patchLines(patch, side).get(line);
+}
+
+/** Every line of one side that a unified patch shows, by its number. */
+export function patchLines(patch: string, side: NoteSide): Map<number, string> {
+  const lines = new Map<number, string>();
   let oldLine = 0;
   let newLine = 0;
   let inHunk = false;
@@ -89,20 +105,55 @@ export function lineText(patch: string, side: NoteSide, line: number): string | 
     if (!inHunk) continue;
     const sign = text[0];
     if (sign === ' ' || (sign === undefined && text === '')) {
-      if ((side === 'additions' ? newLine : oldLine) === line) return text.slice(1);
+      lines.set(side === 'additions' ? newLine : oldLine, text.slice(1));
       oldLine += 1;
       newLine += 1;
     } else if (sign === '-') {
-      if (side === 'deletions' && oldLine === line) return text.slice(1);
+      if (side === 'deletions') lines.set(oldLine, text.slice(1));
       oldLine += 1;
     } else if (sign === '+') {
-      if (side === 'additions' && newLine === line) return text.slice(1);
+      if (side === 'additions') lines.set(newLine, text.slice(1));
       newLine += 1;
     } else if (sign !== '\\') {
       inHunk = false;
     }
   }
-  return undefined;
+  return lines;
+}
+
+/** Every line of a whole file, by its number. */
+export const fileLines = (content: string): Map<number, string> =>
+  new Map(content.split('\n').map((text, index) => [index + 1, text]));
+
+/**
+ * A short hash of a line, without its indentation: moving code into a block
+ * keeps the note. Not for security, only to tell lines apart. A blank line
+ * has none, because it would be found everywhere.
+ */
+export function lineHash(text: string | undefined): string | undefined {
+  const code = text?.trim();
+  if (!code) return undefined;
+  let high = 0xdeadbeef;
+  let low = 0x41c6ce57;
+  for (let index = 0; index < code.length; index += 1) {
+    const unit = code.charCodeAt(index);
+    high = Math.imul(high ^ unit, 2654435761);
+    low = Math.imul(low ^ unit, 1597334677);
+  }
+  high = Math.imul(high ^ (high >>> 16), 2246822507) ^ Math.imul(low ^ (low >>> 13), 3266489909);
+  low = Math.imul(low ^ (low >>> 16), 2246822507) ^ Math.imul(high ^ (high >>> 13), 3266489909);
+  return [high, low].map((part) => (part >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+/** Where a note's line is among `lines`: at its number, else the nearest one with the same text. */
+export function findLine(note: Note, lines: ReadonlyMap<number, string>): number | undefined {
+  if (!note.hash) return undefined;
+  if (lineHash(lines.get(note.line)) === note.hash) return note.line;
+  let nearest: number | undefined;
+  for (const [line, text] of lines) {
+    if ((nearest === undefined || Math.abs(line - note.line) < Math.abs(nearest - note.line)) && lineHash(text) === note.hash) nearest = line;
+  }
+  return nearest;
 }
 
 export interface PromptContext {
@@ -112,20 +163,30 @@ export interface PromptContext {
   folder: string;
 }
 
+/** Characters of a quoted line. A minified file has one line of thousands. */
+const MAX_QUOTE = 200;
+
+function quoted(code: string): string {
+  const letters = [...code];
+  return letters.length > MAX_QUOTE ? `${letters.slice(0, MAX_QUOTE).join('')}…` : code;
+}
+
 /**
  * The one prompt that is copied: a header, then one entry per note in page
- * order, each `path:line`, the quoted line of code, and the note.
+ * order, each `path:line`, the quoted line of code, and the note. A note
+ * whose line is gone says so instead of quoting other code.
  */
-export function promptText(context: PromptContext, notes: readonly Note[], quotes: ReadonlyMap<string, string | undefined>,
+export function promptText(context: PromptContext, notes: readonly PlacedNote[], quotes: ReadonlyMap<string, string | undefined>,
   order: readonly string[] = []): string {
   const rank = (path: string) => { const index = order.indexOf(path); return index < 0 ? order.length : index; };
   const sorted = [...notes].sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path)
     || a.line - b.line || (a.side === b.side ? 0 : a.side === 'deletions' ? -1 : 1) || a.id - b.id);
   const entries = sorted.map((note) => {
-    const code = quotes.get(targetKey(note))?.trim();
+    const code = note.changed ? undefined : quotes.get(targetKey(note))?.trim();
+    const removed = note.side === 'deletions';
     return [
-      `${note.path}:${note.line}${note.side === 'deletions' ? ' (removed line)' : ''}`,
-      ...code ? [`    ${code}`] : [],
+      `${removed && note.oldPath || note.path}:${note.line}${removed ? ' (removed line)' : ''}${note.changed ? ' (this line has changed since the note)' : ''}`,
+      ...code ? [`    ${quoted(code)}`] : [],
       fromClaude(note) ? `From an AI review: ${note.text}` : note.text,
     ].join('\n');
   });

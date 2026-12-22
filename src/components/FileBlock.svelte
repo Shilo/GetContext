@@ -10,6 +10,7 @@
   import type { PageStatus } from '../review-client';
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import type { Notify } from '../notices.svelte';
+  import { lineText } from '../notes';
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
     onFold, onMark, onMenu, onReading, notify, onLine, marks }: {
@@ -177,6 +178,11 @@
   /** A line's top on screen, once the diff shows it. */
   export function linePosition(line: ViewerLine): number | undefined {
     return viewer?.linePosition(line);
+  }
+
+  /** The text of a line in the diff that was read, which a note remembers by its hash. */
+  export function lineTextAt(line: ViewerLine): string | undefined {
+    return lineText(patch, line.side, line.line);
   }
 
   /** Puts the keyboard back in the diff, after a note. */

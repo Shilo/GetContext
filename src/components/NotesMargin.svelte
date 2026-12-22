@@ -4,13 +4,13 @@
   import { Sparkles, Trash2 } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { baseName, fromClaude, placeCards, sendHint, sendLabel, targetKey } from '../notes';
-  import type { Note, NoteTarget, Route } from '../notes';
+  import type { Note, NoteTarget, PlacedNote, Route } from '../notes';
   import type { Finding } from '../ai-review';
   import { formatNumber, t } from 'whisper-i18n/svelte';
 
   let { notes, findings = [], compose, replaces, draft, stale, onDraft, route, layout, anchor, sending, onAdd, onCancel, onLeave, onEdit, onRemove, onSend, prompt, onLit,
     onKeep, onDismiss, reviewer = "Claude" }: {
-    notes: readonly Note[];
+    notes: readonly PlacedNote[];
     /** The reviewer's findings still to decide on, each with the line it sits on. */
     findings?: readonly { finding: Finding; target: NoteTarget }[];
     /** The line a note is being written for. */
@@ -176,6 +176,7 @@
           <button class="button remove-note" title={t('notes.remove')} aria-label={t('notes.removeOn', { line: lineLabel(note) })} onclick={() => onRemove(note)}><Trash2 aria-hidden="true" /></button>
         </div>
         <button class="note-text" title={t('notes.edit')} aria-label={t('notes.editLabel', { text: note.text })} onclick={() => onEdit(note)}>{note.text}</button>
+        {#if note.changed}<p class="line-changed">{t('notes.lineChanged')}</p>{/if}
       </div>
     {/each}
     {#each findings as { finding, target }, index (`${finding.path}\0${finding.line}\0${finding.text}`)}
