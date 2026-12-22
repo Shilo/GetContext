@@ -61,6 +61,8 @@
   let workingFiles = $state.raw<string[]>([]);
   /** New files that usually hold secrets, which the app left out of a selection it made. */
   let secrets = $state.raw<string[]>([]);
+  /** Everything is chosen and nobody touched the list. */
+  let whole = false;
   /** Files ticked one by one. The app never unticks those. */
   let ticked = new Set<string>();
   /** The refusal whose text was copied for an agent. */
@@ -100,6 +102,14 @@
     });
   });
   $effect(() => { if (!running) confirmStop = false; });
+  // The form can open just before the page shows what a write left behind. "All files" then means the new ones.
+  $effect(() => {
+    const now = status;
+    untrack(() => {
+      if (!open || editing || !whole || locked || !frozen || now.branch !== frozen.branch) return;
+      if (JSON.stringify([now.head, now.files]) !== JSON.stringify([frozen.head, frozen.files])) prepareAgain();
+    });
+  });
 
   function stopDraft() {
     if (drafting === undefined) return;
@@ -222,6 +232,7 @@
     // Selection is opt-in. Keep the single-file and all-files message paths quick.
     const offered = options.staged ? files.filter((file) => file.staged) : files;
     included = options.choose && files.length > 1 ? [] : offered.map((file) => file.path);
+    whole = included.length === files.length;
     workingFiles = [];
     secrets = [];
     ticked = new Set();
@@ -313,13 +324,14 @@
   /** Reads the folder as it is now, keeping the choices that still exist. */
   function prepareAgain(keepError = false) {
     frozen = status;
-    const now = new Set(files.map((file) => file.path));
-    included = included.filter((path) => now.has(path));
+    const now = files.map((file) => file.path);
+    included = whole ? now : included.filter((path) => now.includes(path));
     void prepare(keepError);
   }
 
   /** Changes the selection. Git reads it once the clicks pause. */
   function choose(paths: string[], working = workingFiles) {
+    whole = false;
     included = paths;
     workingFiles = working;
     clearTimeout(timer);

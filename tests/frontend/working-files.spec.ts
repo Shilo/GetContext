@@ -91,6 +91,21 @@ test('sets changes aside from the commit menu and offers them on this branch', a
   await expect(line).toHaveCount(0);
 });
 
+test('a commit form opened before the restored files show takes those too', async ({ page }) => {
+  await openFlow(page, { agent: { files: edited('src/nav.ts') }, stashes: [setAside({ files: 3 })] });
+  await page.evaluate(() => { window.flow.hold.status = true; });
+  await page.locator('.set-aside').getByRole('button', { name: 'Restore' }).click();
+  await expect(notices(page).last()).toContainText('Restored');
+  await page.getByRole('button', { name: 'Commit 1 file' }).click();
+  const form = page.getByRole('dialog', { name: 'Commit changes' });
+  await expect(form.getByRole('button', { name: 'Commit 1 file' })).toBeVisible();
+  await form.getByLabel('Summary').fill('Finish the menu');
+  await page.evaluate(() => window.flow.release('status'));
+  await form.getByRole('button', { name: 'Commit 3 files' }).click();
+  await expect(form).toBeHidden();
+  expect(await callsTo(page, 'commit')).toEqual([['commit', 'agent', 'Finish the menu']]);
+});
+
 test('one quiet line for this branch, the rest in a list, read once', async ({ page }) => {
   await openFlow(page, { stashes: [setAside(), setAside({ oid: '7'.repeat(40), branch: 'main', message: 'From main', files: 1 })] });
   const line = page.locator('.set-aside');
