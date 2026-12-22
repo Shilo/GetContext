@@ -639,8 +639,25 @@
   // ── reading and choosing a checkout ──────────────────────────────────
   function loadTarget() {
     if (page === 'cleanup') return;
+    keepRepository();
     workQueue.addNew();
     if (target?.checkout.available && target.repository.available) sessions.ensure(target.checkout.id);
+  }
+
+  /** The checkout last on screen, and its repository. */
+  let onScreen: { id: string; path: string; repositoryId: string } | undefined;
+
+  /** The open checkout can go away, as when an agent removes its worktree. Another repository never takes its place unsaid. */
+  function keepRepository() {
+    const left = onScreen;
+    const known = left && catalog.repositories.find(({ id }) => id === left.repositoryId);
+    // A repository the user just hid is not missed.
+    if (left && !known?.hidden && !choices.some(({ checkout }) => checkout.id === left.id)) {
+      const home = known?.checkouts.find((checkout) => checkout.main && checkout.available);
+      if (home) savedCheckoutId = home.id;
+      if (target) report(t('app.checkoutGone', { folder: left.path }));
+    }
+    onScreen = target && { id: target.checkout.id, path: target.checkout.path, repositoryId: target.repository.id };
   }
 
   function refresh(id: string) {

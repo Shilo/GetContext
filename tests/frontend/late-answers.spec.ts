@@ -141,3 +141,25 @@ test('files that changed under the AI notice are not committed unseen', async ({
   await expect(notices(page)).toBeVisible();
   expect(await callsTo(page, 'prepare', 'draftCommit', 'commit')).toEqual([]);
 });
+
+test('a worktree that is removed while it is open says so and opens its main folder', async ({ page }) => {
+  await openFlow(page, { folder: 'C:\\Other' });
+  await expect(main(page).getByText('Polish the navigation').first()).toBeVisible();
+  // Another repository comes first in the list.
+  const list = async (worktrees: string[]) => {
+    await page.evaluate((worktrees) => {
+      const [web] = window.flow.repositories;
+      const known = window.flow.repositories.flatMap(({ checkouts }) => checkouts);
+      window.flow.checkouts.shop = { ...window.flow.checkouts.main, commits: ['Open the shop'] };
+      window.flow.repositories = [{ ...web, checkouts: web.checkouts.filter(({ id }) => id !== 'forms') }, { ...web, id: 'shop', name: 'shop', path: 'C:\\Projects\\shop',
+        checkouts: [{ ...web.checkouts[0], id: 'shop', path: 'C:\\Projects\\shop' }, ...known.filter(({ id }) => worktrees.includes(id))] }];
+    }, worktrees);
+    await command(page, 'Add folder');
+  };
+  await list(['forms']);
+  await go(page, 'forms');
+  await expect(page.getByRole('banner')).toContainText('shop');
+  await list([]);
+  await expect(main(page).getByText('Open the shop').first()).toBeVisible();
+  await expect(notices(page).filter({ hasText: 'C:\\Agents\\forms is no longer in your list' })).toBeVisible();
+});
