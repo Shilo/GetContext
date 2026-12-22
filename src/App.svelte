@@ -963,7 +963,7 @@
                 {#snippet fileActions({ item, line, close })}
                   <FileActions checkoutId={id} folder={target.checkout.path} path={item.path} {line} deleted={item.file.status === 'deleted'}
                     change={item.section === 'uncommitted' ? status?.files.find((file) => file.path === item.path) : undefined} files={workingFiles} busy={Boolean(running)} {close}
-                    onFileHistory={item.file.source === 'untracked' ? undefined : openFileHistory} />
+                    onFileHistory={openFileHistory} />
                 {/snippet}
                 {#snippet actions()}
                   {#if status && step}

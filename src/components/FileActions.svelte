@@ -21,7 +21,7 @@
     files: WorkingFiles;
     /** A write runs in this checkout. */
     busy: boolean;
-    /** Lists the file's commits. Leave it out for a file no commit has. */
+    /** Lists the file's commits. Not offered for an untracked file. */
     onFileHistory?: (path: number[]) => void;
     /** The file's page on the remote's website. */
     web?: { label: string; open: () => void };
@@ -47,9 +47,9 @@
 {/if}
 <button class="menu-item" onclick={() => run(() => files.copyPath(checkoutId, path, folder))}><span>{t('working.copyPath')}</span></button>
 <button class="menu-item" onclick={() => run(() => files.copyPath(checkoutId, path))}><span>{t('working.copyRelativePath')}</span></button>
-{#if onFileHistory || web}
+{#if web || (onFileHistory && change?.kind !== 'untracked')}
   <hr class="menu-rule" />
-  {#if onFileHistory}<FileHistoryEntry path={bytesOf(path)} {close} {onFileHistory} />{/if}
+  {#if onFileHistory && change?.kind !== 'untracked'}<FileHistoryEntry path={bytesOf(path)} {close} {onFileHistory} />{/if}
   {#if web}<button class="menu-item" onclick={() => { close(); web.open(); }}><span>{web.label}</span></button>{/if}
 {/if}
 {#if ignore}

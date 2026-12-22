@@ -1,6 +1,6 @@
 /* Fields of a small form in a dialog: labels above, errors below their field. */
 .step-form .field { display: grid; gap: 5px; min-width: 0; }
-.step-form .field > label { font-weight: 600; }
+.step-form .field > label { display: block; font-weight: 600; }
 .step-form .field small { color: var(--muted); font-weight: 400; }
 .step-form .field input { min-height: 34px; padding: 6px 9px; border-radius: 6px; }
 .step-form .field input[aria-invalid="true"] { border-color: var(--changed); }
