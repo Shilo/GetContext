@@ -87,8 +87,9 @@ const PULL_REQUEST_ARGS: &[&str] = generate_args!(super::draft::PULL_REQUEST_PRO
 
 /// Reading around the change takes longer than a draft.
 const REVIEW_TIMEOUT: Duration = Duration::from_secs(300);
-/// Every other tool, and the files named in [`crate::secrets::GLOBS`].
-const REVIEW_DENIED: &str = "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*,Read(**/.env),Read(**/.env.*),Read(**/.envrc),Read(**/*.env),Read(**/*.pem),Read(**/*.key),Read(**/*.pfx),Read(**/*.p12),Read(**/*.jks),Read(**/*.keystore),Read(**/*.ppk),Read(**/*.kdbx),Read(**/id_rsa*),Read(**/id_dsa*),Read(**/id_ecdsa*),Read(**/id_ed25519*),Read(**/.npmrc),Read(**/.netrc),Read(**/_netrc),Read(**/.pypirc),Read(**/.git-credentials),Read(**/.pgpass),Read(**/.htpasswd),Read(**/credentials),Read(**/credentials.json),Read(**/credentials.yml),Read(**/credentials.yaml),Read(**/credentials.toml),Read(**/credentials.ini),Read(**/credentials.xml),Read(**/credentials.csv),Read(**/secrets.json),Read(**/secrets.yml),Read(**/secrets.yaml),Read(**/secrets.toml)";
+/// Every other tool, the files named in [`crate::secrets::GLOBS`], and Git's
+/// own folder, whose settings can hold a token.
+const REVIEW_DENIED: &str = "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*,Read(**/.env),Read(**/.env.*),Read(**/.envrc),Read(**/*.env),Read(**/*.pem),Read(**/*.key),Read(**/*.pfx),Read(**/*.p12),Read(**/*.jks),Read(**/*.keystore),Read(**/*.ppk),Read(**/*.kdbx),Read(**/id_rsa*),Read(**/id_dsa*),Read(**/id_ecdsa*),Read(**/id_ed25519*),Read(**/.npmrc),Read(**/.netrc),Read(**/_netrc),Read(**/.pypirc),Read(**/.git-credentials),Read(**/.pgpass),Read(**/.htpasswd),Read(**/credentials),Read(**/credentials.json),Read(**/credentials.yml),Read(**/credentials.yaml),Read(**/credentials.toml),Read(**/credentials.ini),Read(**/credentials.xml),Read(**/credentials.csv),Read(**/secrets.json),Read(**/secrets.yml),Read(**/secrets.yaml),Read(**/secrets.toml),Read(**/.git/**)";
 /// The read-only command proven in docs/spikes/ai-commit: Read, Grep and Glob
 /// only, in the checkout, with every other tool refused by name as well.
 macro_rules! review_args {
@@ -346,6 +347,9 @@ impl HostPaths {
             .envs(self.env.iter().map(|(key, value)| (*key, value)))
             .env("PATH", &system)
             .env("ComSpec", system.join("cmd.exe"))
+            // Claude Code sets this itself. It keeps Windows from starting a
+            // `git.exe` that lies in the checkout.
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
             .env("DISABLE_AUTOUPDATER", "1")
             .env("DISABLE_ERROR_REPORTING", "1")
             .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")

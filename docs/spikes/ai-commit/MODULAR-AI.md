@@ -63,6 +63,7 @@ Built and tested against fake executables only. No model was called and nothing 
   - Codex: npm, OpenAI's install script, WinGet and Scoop.
   - OpenCode: the install script's folders and Scoop. The npm package `opencode-ai` is version 1, which the app refuses.
   - Not covered: a changed npm prefix (nvm, Volta) and a Scoop root elsewhere.
+- **Reviews of a hostile checkout.** Probed on 2026-12-22 with the real CLIs, an empty profile and a fake model server on this computer. OpenCode 2.2.6 ran a `git.exe` that lay in the checkout; the run now gets a `PATHEXT` that matches no program, and a repeat ran nothing. It also read `.env` as `ENV~1` and `.env::$DATA`, and files outside through a junction. Those spellings, `.git` and every link that leads out of the checkout are now denied. Claude Code refused all of these itself except `.git/config`, which is now denied too.
 - **OpenCode sessions.** The app writes down the ID of each session before it creates it, and deletes that ID after the run. One that couldn't be deleted is retried in later runs, five times at most. It only ever deletes IDs it made (`ses_igc…`) and never lists sessions.
 
 ### Accepted limits

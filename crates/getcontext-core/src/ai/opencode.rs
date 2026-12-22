@@ -55,14 +55,73 @@ const CONFIG_ENTRIES: [&str; 11] = [
 /// Every tool OpenCode ships is named, so a later default cannot open one.
 const DENIED: &str = r#""bash":"deny","edit":"deny","write":"deny","patch":"deny","multiedit":"deny","webfetch":"deny","websearch":"deny","codesearch":"deny","task":"deny","todowrite":"deny","todoread":"deny","skill":"deny","lsp":"deny","question":"deny","doom_loop":"deny","external_directory":"deny""#;
 
-fn config(review: bool) -> String {
+/// Other spellings of a file that no rule on its name would match: Windows'
+/// short names (`ENV~1`), and streams (`.env::$DATA`). A probe read `.env`
+/// through both. And Git's own folder, whose settings can hold a token.
+const DENIED_READS: [&str; 4] = ["*~*", "*:*", ".git/*", "*/.git/*"];
+/// More links that leave the checkout than this can't be named in the rules.
+const MAX_LINKS: usize = 200;
+
+/// Links in the checkout that lead out of it, or to a file or folder a review
+/// must not read. OpenCode checks a link's own place, not where it leads.
+fn links(checkout: &Path, budget: &Budget<'_>) -> Result<Vec<String>, ManualFallback> {
+    let mut found = Vec::new();
+    let mut folders = vec![checkout.to_owned()];
+    while let Some(folder) = folders.pop() {
+        budget.check()?;
+        // What the app can't list, the same user's OpenCode can't either.
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                if entry.file_name() != ".git" {
+                    folders.push(path);
+                }
+                continue;
+            }
+            if !kind.is_symlink() {
+                continue;
+            }
+            // A link to nowhere can start to lead somewhere, so it counts.
+            let safe = path.canonicalize().is_ok_and(|target| {
+                target.strip_prefix(checkout).is_ok_and(|inside| {
+                    !crate::secrets::looks_secret(inside.as_os_str().as_encoded_bytes())
+                        && !inside.components().any(|part| part.as_os_str() == ".git")
+                })
+            });
+            if !safe {
+                let name = path.strip_prefix(checkout).map_err(|_| NotStarted)?;
+                let name = name.to_string_lossy().replace('\\', "/");
+                found.push(name.replace('\u{fffd}', "*"));
+                if found.len() > MAX_LINKS {
+                    return Err(NotStarted);
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn config(review: bool, links: &[String]) -> String {
     // OpenCode's own default asks before reading `.env` files; a review keeps
     // that refused, with every other name that usually holds a secret. Its
     // `*` also crosses folders, so a leading one covers them all.
     let (read, list) = if review {
         let denied: String = crate::secrets::GLOBS
             .iter()
-            .map(|glob| format!(r#","*{}":"deny""#, glob.trim_start_matches('*')))
+            .map(|glob| format!("*{}", glob.trim_start_matches('*')))
+            .chain(DENIED_READS.map(str::to_owned))
+            .chain(
+                links
+                    .iter()
+                    .flat_map(|link| [link.clone(), format!("{link}/*")]),
+            )
+            .map(|glob| format!(r#",{}:"deny""#, serde_json::Value::from(glob)))
             .collect();
         (format!(r#"{{"*":"allow"{denied}}}"#), "allow")
     } else {
@@ -117,6 +176,8 @@ struct Setup {
     sandbox: Sandbox,
     /// Stands in for the user's global config folder; stays free of plugins.
     config_dir: tempfile::TempDir,
+    /// Links a review must not follow.
+    links: Vec<String>,
 }
 
 impl Setup {
@@ -136,6 +197,7 @@ impl Setup {
             env,
             sandbox,
             config_dir,
+            links: Vec::new(),
         })
     }
 
@@ -161,9 +223,16 @@ impl Setup {
             .env_clear()
             .envs(self.env.iter().map(|(key, value)| (*key, value)))
             .env("PATH", &system)
+            // OpenCode looks for `git` in its working folder before PATH, so a
+            // `git.exe` in the checkout would run. With no extension to try, it
+            // finds none anywhere, as it does with this PATH. The other two
+            // cover Windows' own search.
+            .env("PATHEXT", ".IGC-NONE")
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
+            .env("ComSpec", system.join("cmd.exe"))
             .env("TEMP", self.sandbox.scratch.path())
             .env("TMP", self.sandbox.scratch.path())
-            .env("OPENCODE_CONFIG_CONTENT", config(review))
+            .env("OPENCODE_CONFIG_CONTENT", config(review, &self.links))
             .env("OPENCODE_CONFIG_DIR", self.config_dir.path())
             .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
             .env("OPENCODE_DISABLE_CLAUDE_CODE", "1")
@@ -206,7 +275,14 @@ pub(super) fn review(
     if !checkout.is_dir() {
         return Err(NotStarted);
     }
-    let setup = Setup::new(Some(&checkout))?;
+    let mut setup = Setup::new(Some(&checkout))?;
+    setup.links = links(
+        &checkout,
+        &Budget {
+            deadline: Instant::now() + REVIEW_TIMEOUT,
+            cancelled,
+        },
+    )?;
     let prompt = match kind {
         ReviewKind::Findings => review::REVIEW_PROMPT,
         ReviewKind::ReadingOrder => review::ORDER_PROMPT,
@@ -468,7 +544,14 @@ fn inside(tool: &str, input: &serde_json::Value, checkout: &Path) -> bool {
                         .to_lowercase()
                 };
                 let (normal, root) = (plain(&normal), plain(checkout));
-                normal == root || normal.starts_with(&format!("{}\\", root.trim_end_matches('\\')))
+                let within = normal == root
+                    || normal.starts_with(&format!("{}\\", root.trim_end_matches('\\')));
+                // Nor may it lead out through a link.
+                let leaves = || {
+                    let real = full.canonicalize().ok().zip(checkout.canonicalize().ok());
+                    real.is_some_and(|(real, checkout)| !real.starts_with(checkout))
+                };
+                within && !leaves()
             }
             _ => false,
         })
@@ -718,6 +801,60 @@ mod tests {
     }
 
     #[test]
+    fn no_program_is_looked_for_in_the_checkout() {
+        let setup = Setup {
+            launcher: "opencode.exe".into(),
+            env: base_env().unwrap(),
+            sandbox: Sandbox::new(None, "igc-ai-opencode-test-").unwrap(),
+            config_dir: tempfile::tempdir().unwrap(),
+            links: Vec::new(),
+        };
+        let command = setup.command(Path::new("."), true, &[]);
+        let env = |name: &str| {
+            command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_string_lossy().into_owned())
+        };
+        assert_eq!(env("PATHEXT").as_deref(), Some(".IGC-NONE"));
+        assert_eq!(
+            env("NoDefaultCurrentDirectoryInExePath").as_deref(),
+            Some("1")
+        );
+        assert!(Path::new(&env("ComSpec").unwrap()).is_absolute());
+    }
+
+    #[test]
+    fn a_review_follows_no_link_out_of_the_checkout() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let checkout = base.join("shop");
+        std::fs::create_dir_all(checkout.join("docs")).unwrap();
+        std::fs::create_dir(base.join("private")).unwrap();
+        std::fs::write(base.join("private/notes.txt"), "x").unwrap();
+        // Junctions need no special right, unlike symbolic links.
+        for (link, target) in [("docs/out", "private"), ("docs/in", "shop/docs")] {
+            let made = Command::new("cmd.exe")
+                .current_dir(&base)
+                .args(["/D", "/C", "mklink", "/J"])
+                .args([format!("shop/{link}"), target.into()].map(|path| path.replace('/', "\\")))
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        let never = AtomicBool::new(false);
+        let budget = Budget {
+            deadline: Instant::now() + DRAFT_TIMEOUT,
+            cancelled: &never,
+        };
+        assert_eq!(links(&checkout, &budget).unwrap(), ["docs/out"]);
+        let read = |path: &str| inside("read", &serde_json::json!({ "path": path }), &checkout);
+        assert!(!read("docs/out/notes.txt"));
+        assert!(read("docs/in") && read("docs/missing.txt"));
+    }
+
+    #[test]
     fn a_draft_is_the_last_steps_text_and_may_call_no_tool() {
         assert_eq!(
             parse(&output(&[STEP, &text("Fix the total"), DONE]), None),
@@ -876,14 +1013,25 @@ mod tests {
 
     #[test]
     fn config_denies_every_tool_for_drafts_and_all_but_reads_for_review() {
-        let draft: serde_json::Value = serde_json::from_str(&config(false)).unwrap();
-        let review: serde_json::Value = serde_json::from_str(&config(true)).unwrap();
+        let draft: serde_json::Value = serde_json::from_str(&config(false, &[])).unwrap();
+        let review: serde_json::Value =
+            serde_json::from_str(&config(true, &["docs/out".into()])).unwrap();
         assert_eq!(draft["permission"]["*"], "deny");
         assert_eq!(draft["permission"]["read"], "deny");
         assert_eq!(review["permission"]["read"]["*"], "allow");
         assert_eq!(review["permission"]["read"]["*.env"], "deny");
         assert_eq!(review["permission"]["read"]["*.env.*"], "deny");
-        for name in ["*.pem", "*id_ed25519*", "*credentials.json", "*.npmrc"] {
+        for name in [
+            "*.pem",
+            "*id_ed25519*",
+            "*credentials.json",
+            "*.npmrc",
+            "*~*",
+            "*:*",
+            ".git/*",
+            "docs/out",
+            "docs/out/*",
+        ] {
             assert_eq!(review["permission"]["read"][name], "deny", "{name}");
         }
         // The app's own agent carries the same rules and is the default.
