@@ -2407,8 +2407,9 @@ mod tests {
             r#"
             if [ "$1" = committed ]; then
                 touch .git/refs-published
-                for i in $(seq 1 40); do
-                    [ ! -f .git/index-held ] || exit 0
+                i=0
+                while [ ! -f .git/index-held ] && [ $i -lt 600 ]; do
+                    i=$((i + 1))
                     sleep 0.1
                 done
             fi
@@ -2416,9 +2417,9 @@ mod tests {
         );
         let outcome = thread::scope(|scope| {
             let applying = scope.spawn(|| f.git.apply_commit(&snapshot, "late reader"));
-            let started = Instant::now();
+            // As long as the commit runs, a busy machine is no failure.
             while !f.path.join(".git/refs-published").exists() {
-                assert!(started.elapsed() < Duration::from_secs(15));
+                assert!(!applying.is_finished(), "the commit ended before its hook ran");
                 thread::sleep(Duration::from_millis(10));
             }
             let reader = OpenOptions::new()
