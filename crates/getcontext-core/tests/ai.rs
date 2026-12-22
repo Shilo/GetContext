@@ -205,7 +205,7 @@ fn live_drafts_commit_and_pull_request_text() {
                 &AtomicBool::new(false),
             );
             eprintln!("{} {kind:?} in {:?}: {result:?}", route.key(), started.elapsed());
-            assert!(result.unwrap().to_lowercase().contains("lavender") || kind == DraftKind::PullRequest);
+            assert!(result.unwrap().text.to_lowercase().contains("lavender") || kind == DraftKind::PullRequest);
         }
         assert_eq!(std::fs::read_dir(checkout.path()).unwrap().count(), 0);
     }

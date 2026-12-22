@@ -14,7 +14,7 @@ use std::collections::HashSet;
 /// The only tools the review command may have, and the only ones it may call.
 pub(super) const READ_ONLY_TOOLS: [&str; 3] = ["Glob", "Grep", "Read"];
 /// The assistant turns a run may take: reading around the change needs a few.
-pub(super) const MAX_TURNS: u32 = 8;
+pub(super) const MAX_TURNS: u32 = 20;
 /// Stream output carries the files Claude read, so it is larger than a draft's.
 pub(super) const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 pub const MAX_FINDINGS: usize = 8;
@@ -141,10 +141,10 @@ pub(super) fn check_stream(
     }
     let result = result.ok_or(InvalidResponse)?;
     let turns = result["num_turns"].as_u64().unwrap_or(0);
-    if result["subtype"] != "success"
-        || result["is_error"] != false
-        || !(1..=u64::from(MAX_TURNS)).contains(&turns)
-    {
+    if result["subtype"] == "error_max_turns" || turns > u64::from(MAX_TURNS) {
+        return Err(TurnLimit);
+    }
+    if result["subtype"] != "success" || result["is_error"] != false || turns == 0 {
         return Err(InvalidResponse);
     }
     let answer = result["result"].as_str().ok_or(InvalidResponse)?;
@@ -415,14 +415,14 @@ mod tests {
         );
         assert_eq!(
             run(&[read.clone(), result("{}", MAX_TURNS + 1)]),
-            Err(InvalidResponse)
+            Err(TurnLimit)
         );
         assert_eq!(
             run(&[read.clone(), "not json".into()]),
             Err(InvalidResponse)
         );
         let failed = json!({ "type": "result", "subtype": "error_max_turns", "is_error": true, "num_turns": 8, "result": "" });
-        assert_eq!(run(&[read, failed.to_string()]), Err(InvalidResponse));
+        assert_eq!(run(&[read, failed.to_string()]), Err(TurnLimit));
     }
 
     fn paths() -> Vec<String> {
