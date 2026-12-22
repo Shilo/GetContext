@@ -18,6 +18,7 @@ import type {
   ViewedState,
 } from '../src/review-client';
 import type { WorkSummary } from '../src/recent-work';
+import type { ShellClient } from '../src/shell-client';
 import {
   blob, blobText, createCommit, isGenerated, lineOf, oidOf, treeAt, unifiedDiff, versionOf, workingContent,
 } from './model';
@@ -703,7 +704,28 @@ export function installDemo(params: URLSearchParams) {
     cancel: async (request) => stop(request),
   };
 
+  // A PC where everything is in order. Links stay in the demo.
+  const shell: Required<ShellClient> = {
+    gitStatus: async () => ({ version: '2.52', path: 'C:\\Program Files\\Git\\cmd\\git.exe', problem: null, detail: null, minimum: '2.47' }),
+    untrustedFolders: async () => [],
+    trustFolder: async () => {},
+    forgetRepository: async (id) => {
+      const index = repositories.findIndex((repository) => repository.id === id);
+      if (index >= 0) repositories.splice(index, 1);
+      return [];
+    },
+    indexLock: async () => null,
+    appInfo: async () => ({ version: '0.1.0', commit: null }),
+    diagnostics: async () => 'GetContext live demo',
+    reportError: async () => {},
+    openLink: async () => {
+      await wait(150);
+      throw new Error('The live demo can’t open this. The desktop app opens it on your PC.');
+    },
+  };
+
   window.__IGC_TEST_TRANSPORT__ = git;
+  window.__IGC_TEST_SHELL__ = shell;
   window.__IGC_TEST_REVIEW__ = review;
   window.__IGC_TEST_COMMIT__ = commits;
   window.__IGC_TEST_AI_SETTINGS__ = settings;

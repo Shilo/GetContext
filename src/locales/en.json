@@ -1262,5 +1262,57 @@
       "restoring": "Restoring…",
       "recreateBranch": "Recreate branch"
     }
+  },
+  "shell": {
+    "network": "Network folder: checked every few minutes",
+    "copyCommand": "Copy command",
+    "copied": "Copied",
+    "copyFailed": "Couldn’t copy. Select the text instead.",
+    "cancel": "Cancel",
+    "git": {
+      "missingTitle": "GetContext needs Git",
+      "missingText": "Git for Windows wasn’t found on this PC.",
+      "oldTitle": "Git is too old",
+      "oldText": "This PC has Git {version}. GetContext needs {minimum} or later.",
+      "brokenTitle": "Git doesn’t start",
+      "brokenText": "Git was found, but it didn’t answer. Reinstalling it usually helps.",
+      "install": "Run this in a terminal to install or update it, then come back:",
+      "retry": "Check again",
+      "checking": "Checking…",
+      "download": "Download from git-scm.com",
+      "stillThere": "Git still isn’t ready. A new installation can take a minute."
+    },
+    "trust": {
+      "heading": "Folders Git won’t read",
+      "text": "Another Windows user owns these folders, for example because they were created as administrator. Trust only folders whose contents you trust: a repository can name programs that Git runs.",
+      "action": "Trust this folder…",
+      "actionLabel": "Trust {path}…",
+      "confirmTitle": "Trust this folder?",
+      "confirmText": "This changes your global Git settings, so every program that uses Git on this PC will trust the folder. This line is run:",
+      "confirm": "Trust folder"
+    },
+    "missing": {
+      "heading": "Missing repositories",
+      "text": "These are no longer where they were. If one is on a drive that isn’t connected, connect it and scan again.",
+      "action": "Forget…",
+      "actionLabel": "Forget {path}…",
+      "confirmTitle": "Forget {name}?",
+      "confirmText": "This removes the repository from GetContext, with its review marks and notes. Nothing on disk is deleted. If the repository comes back, a scan finds it again without them.",
+      "confirm": "Forget repository"
+    },
+    "about": {
+      "heading": "About",
+      "updates": "Check for updates",
+      "updatesHint": "Opens the releases page in your browser",
+      "license": "Free and open source (MIT)",
+      "source": "Source code",
+      "licenseText": "License",
+      "notices": "Third-party notices",
+      "rustNotices": "Rust notices",
+      "diagnostics": "Report a problem",
+      "diagnosticsHint": "Versions, counts and recent errors. No file contents, diffs or keys.",
+      "copyDiagnostics": "Copy diagnostics",
+      "openLogs": "Open log folder"
+    }
   }
 }

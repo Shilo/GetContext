@@ -27,13 +27,16 @@ export interface Repository {
   rootIds: number[];
   available: boolean;
   hidden: boolean;
+  /** On a network share or in WSL: read at intervals and slower. */
+  network?: boolean;
   checkouts: Checkout[];
 }
 
 export type ScanUpdate =
   | { kind: 'candidate'; path: string }
   | { kind: 'repository'; repository: Repository }
-  | { kind: 'warning'; path: string; message: string };
+  /** ownership: Git waits for trust (see ShellClient.untrustedFolders). limit: the folder is too large to scan to the end. */
+  | { kind: 'warning'; path: string; message: string; code?: 'ownership' | 'limit' };
 
 export interface ScanResult {
   complete: boolean;
