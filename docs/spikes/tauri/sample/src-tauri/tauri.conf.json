@@ -6,6 +6,7 @@
   "app": { "withGlobalTauri": true, "windows": [] },
   "bundle": {
     "active": true,
+    "publisher": "Shilo",
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "windows": {
