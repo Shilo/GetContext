@@ -186,12 +186,16 @@ pub async fn open_web(
             git.web_url(&checkout.root, &target, &gh_hosts())
                 .map_err(string_error)
         })?;
-        browser_command(&url)?
-            .spawn()
-            .map(|_| ())
-            .map_err(|_| "The browser could not be opened.".to_owned())
+        open_browser(&url)
     })
     .await
+}
+
+pub(super) fn open_browser(url: &str) -> Result<(), String> {
+    browser_command(url)?
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "The browser could not be opened.".to_owned())
 }
 
 /// Opens a web address in the default browser. Nothing else can be opened:
