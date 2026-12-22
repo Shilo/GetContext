@@ -700,7 +700,9 @@
     const main = repository.checkouts.find((checkout) => checkout.main && checkout.available);
     const current = targetId;
     const keepReview = cloneStarted.revision !== selectionRevision || cloneStarted.page !== 'review'
-      || page !== 'review' || (current && current !== cloneStarted.id && current !== main?.id);
+      || page !== 'review' || (current && current !== cloneStarted.id && current !== main?.id)
+      // A form or a question is about the checkout it was opened in.
+      || document.querySelector('dialog[open]');
     catalog.addCloned(root, repository);
     cloneParent = parent;
     savePreference('cloneParent', parent);
