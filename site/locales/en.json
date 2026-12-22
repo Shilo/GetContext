@@ -75,6 +75,10 @@
       "title": "Nothing changes without your click",
       "body": "No write, push, delete or AI request happens on its own."
     },
+    "everyday": {
+      "title": "Everyday Git is here too",
+      "body": "Branches, merges with conflicts shown first, set aside, discard, revert and history, with an undo wherever Git allows one."
+    },
     "ai": {
       "title": "Bring your own AI",
       "body": "Claude Code, Codex, OpenCode, or a DeepSeek or OpenAI API key stored in Windows Credential Manager."

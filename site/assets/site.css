@@ -466,7 +466,7 @@ h2 {
   letter-spacing: -.028em;
   text-wrap: balance;
 }
-.rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px clamp(24px, 3vw, 40px); }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 20px clamp(24px, 3vw, 40px); }
 .rules h3 { font-size: 1.02rem; font-weight: 650; line-height: 1.35; }
 .rules p { margin-block-start: 2px; max-width: 46ch; color: var(--muted); font-size: .96rem; text-wrap: pretty; }
 
