@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
+import { typedCheckouts } from './commit-drafts';
 import type { NoteTarget } from './notes';
 
 /** A note being written, or a saved one being changed (`replaces`). */
@@ -42,10 +43,18 @@ export class Drafts {
     else this.#pullRequests.delete(key);
   }
 
+  /** The branch has another name now, and its description is still its own. */
+  renameBranch(checkoutId: string, old: string, name: string) {
+    const draft = this.pullRequest(checkoutId, old);
+    if (!draft) return;
+    this.setPullRequest(checkoutId, old, undefined);
+    this.setPullRequest(checkoutId, name, draft);
+  }
+
   /** Checkouts with unsent text. Cleanup asks before it removes one. */
   get checkouts(): string[] {
     const ids = [...this.notes].filter(([, draft]) => isTyped(draft)).map(([id]) => id);
     for (const key of this.#pullRequests.keys()) ids.push((JSON.parse(key) as [string])[0]);
-    return [...new Set(ids)];
+    return [...new Set([...ids, ...typedCheckouts()])];
   }
 }

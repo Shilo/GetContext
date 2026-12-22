@@ -191,6 +191,9 @@
     status: (id) => sessions.status(id),
     current: () => targetId,
     setAside: (id, seen) => workingFiles.putAside(id, seen),
+    // The branch may be open in another folder than the one it was renamed from.
+    renamed: (id, old, name) => catalog.repositories.find((repo) => repo.checkouts.some((checkout) => checkout.id === id))
+      ?.checkouts.forEach((checkout) => drafts.renameBranch(checkout.id, old, name)),
   });
   const integrate = createIntegrateClient();
   const operations = new Operations({

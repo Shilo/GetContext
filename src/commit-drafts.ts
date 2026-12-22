@@ -40,6 +40,17 @@ export function hasText(work: CommitWork): boolean {
   return Boolean(work.subject.trim() || work.body.trim());
 }
 
+/** Whether the user wrote some of the text, so losing it would lose work. */
+function isTyped(work: CommitWork): boolean {
+  const { subject, body, drafted, suggested } = work;
+  return hasText(work) && !(drafted && subject === drafted.title && body === drafted.body) && messageOf(work) !== suggested;
+}
+
+/** Checkouts whose commit form holds text the user wrote. */
+export function typedCheckouts(): string[] {
+  return [...works].filter(([, work]) => isTyped(work)).map(([id]) => id);
+}
+
 /** The message as Git stores it. */
 export function messageOf({ subject, body }: Pick<CommitWork, 'subject' | 'body'>): string {
   return body.trim() ? `${subject.trim()}\n\n${body}` : subject.trim();

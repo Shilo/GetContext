@@ -4,7 +4,7 @@ import { blockedBy, unmergedIn } from './branch-client';
 import type { BranchClient, BranchList, CommitLine, LocalBranch, RemoteBranch, Seen } from './branch-client';
 import { nameFrom } from './branches';
 import type { CheckoutStatus } from './client';
-import type { Notify } from './notices.svelte';
+import type { NoticeAction, Notify } from './notices.svelte';
 import { errorText } from './write-runner.svelte';
 import type { WriteKind, WriteRunner } from './write-runner.svelte';
 
@@ -21,6 +21,8 @@ export interface BranchHost {
   status(checkoutId: string): CheckoutStatus | undefined;
   /** The checkout on screen: a question about another one would come out of nowhere. */
   current(): string | undefined;
+  /** A branch has another name now, for text that is kept by branch. */
+  renamed(checkoutId: string, old: string, name: string): void;
   /** Sets every local change aside, inside a write that is already running. */
   setAside(checkoutId: string, seen: Seen): Promise<void>;
 }
@@ -112,8 +114,10 @@ export class Branches {
     const status = this.host.status(checkoutId);
     if (!status || name === branch.name) return undefined;
     const error = await this.#write(checkoutId, 'branch', () => this.host.client.rename(checkoutId, seenIn(status), branch.name, name));
-    if (!error) this.host.notify(checkoutId)(t('branch.renamed', { old: branch.name, branch: name }), { tone: 'success' });
-    return error;
+    if (error) return error;
+    this.host.renamed(checkoutId, branch.name, name);
+    this.host.notify(checkoutId)(t('branch.renamed', { old: branch.name, branch: name }), { tone: 'success' });
+    return undefined;
   }
 
   /** Merged work goes at once, with a way back. Commits that exist nowhere else are listed first. */
@@ -130,7 +134,7 @@ export class Branches {
     } else if (error !== undefined) notify(unmerged?.message ?? error);
     else if (restore) {
       const { name, oid } = restore;
-      notify(t('branch.deleted', { branch: name }), { tone: 'success', action: { label: t('app.undo'), run: () => void this.#restore(checkoutId, name, oid) } });
+      notify(t('branch.deleted', { branch: name }), { tone: 'success', action: this.#undo(checkoutId, name, oid) });
     }
   }
 
@@ -156,11 +160,16 @@ export class Branches {
     return this.#move(checkoutId, name, 'branch.created', (seen) => this.host.client.create(checkoutId, seen, name, start?.oid ?? null, true));
   }
 
+  #undo(checkoutId: string, name: string, oid: string): NoticeAction {
+    return { label: t('app.undo'), run: () => void this.#restore(checkoutId, name, oid) };
+  }
+
   async #restore(checkoutId: string, name: string, oid: string): Promise<void> {
     const error = await this.#write(checkoutId, 'branch', () => this.host.client.restore(checkoutId, name, oid));
     const notify = this.host.notify(checkoutId);
     if (error === undefined) notify(t('branch.restored', { branch: name }), { tone: 'success' });
-    else notify(error);
+    // Nothing else in the app brings the branch back, so the offer stays.
+    else notify(error, { action: this.#undo(checkoutId, name, oid) });
   }
 
   /** Puts the checkout on another branch. Says what came along, or asks when files are in the way. */
