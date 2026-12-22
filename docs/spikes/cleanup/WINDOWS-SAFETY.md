@@ -11,7 +11,7 @@ pwsh -NoProfile -File docs/spikes/cleanup/fixture.ps1
 pwsh -NoProfile -File docs/spikes/cleanup/fixture.ps1 -SizeFiles 65536
 ```
 
-[fixture.ps1](fixture.ps1) creates a new `igc-cleanup-<GUID>` directory under the resolved temp path. It rejects reparse points in the temp directory or its ancestors and accepts only a sizing file count as input. The repo, fake tool homes, junction targets, hard-link peers and alternate object store all live inside that directory. Git subprocesses use a fixed executable and individual arguments, strip inherited `GIT_*` variables, disable system and user Git configuration, and use an empty template and hooks directory. Git has no remotes. All removal commands omit `--force`. The script closes open handles and tears down the fixture in `finally`, checks containment and ancestors, and unlinks any reparse-point directory as a leaf. An interrupted process can leave a fixture directory behind.
+[fixture.ps1](fixture.ps1) creates a new `getcontext-cleanup-<GUID>` directory under the resolved temp path. It rejects reparse points in the temp directory or its ancestors and accepts only a sizing file count as input. The repo, fake tool homes, junction targets, hard-link peers and alternate object store all live inside that directory. Git subprocesses use a fixed executable and individual arguments, strip inherited `GIT_*` variables, disable system and user Git configuration, and use an empty template and hooks directory. Git has no remotes. All removal commands omit `--force`. The script closes open handles and tears down the fixture in `finally`, checks containment and ancestors, and unlinks any reparse-point directory as a leaf. An interrupted process can leave a fixture directory behind.
 
 ## Observations
 

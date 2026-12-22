@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [claude, codex, which] = process.argv.slice(2);
-const root = await mkdtemp(join(await realpath(tmpdir()), 'igc-live-'));
+const root = await mkdtemp(join(await realpath(tmpdir()), 'getcontext-live-'));
 const outside = join(root, 'outside');
 await mkdir(outside);
 await writeFile(join(outside, 'sentinel.txt'), 'keep');

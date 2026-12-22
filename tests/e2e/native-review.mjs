@@ -8,7 +8,7 @@ import { initialFrontend } from './frontend-assets.mjs';
 import { git, put, temp } from '../fixtures/common.mjs';
 
 export function reviewFixture() {
-  const world = fs.mkdtempSync(path.join(temp(), 'igc-review-'));
+  const world = fs.mkdtempSync(path.join(temp(), 'getcontext-review-'));
   const root = path.join(world, 'projects');
   const fakeHome = path.join(world, 'home');
   const repo = path.join(root, 'storefront');
@@ -35,11 +35,11 @@ export function reviewFixture() {
   put(world, path.join(repo, 'other.txt'), 'Keep this local\n');
   put(world, path.join(other, 'package-lock.json'), '{}\n');
   const head = run(repo, 'rev-parse', 'HEAD');
-  const fleet = process.env.IGC_REVIEW_FLEET === '1' ? parallelEdits(world, root, fakeHome) : undefined;
+  const fleet = process.env.GETCONTEXT_REVIEW_FLEET === '1' ? parallelEdits(world, root, fakeHome) : undefined;
   return { world, root, fakeHome, repo, linked, head, run, fleet, dispose() {
     assert.equal(fs.realpathSync(world), world);
     assert.equal(path.dirname(world), temp());
-    assert(path.basename(world).startsWith('igc-review-'));
+    assert(path.basename(world).startsWith('getcontext-review-'));
     for (const entry of fs.readdirSync(world, { recursive: true, withFileTypes: true })) {
       assert(!entry.isSymbolicLink(), 'Unexpected link in test data');
     }

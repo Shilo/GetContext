@@ -57,12 +57,12 @@ async function windowsProbe(mode, profile, pid = 0) {
 
 function applicationEnv(fixture, appData, profile, port) {
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !/^(GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$)/i.test(key)));
+    .filter(([key]) => !/^(GIT_|WEBVIEW2_|GETCONTEXT_TEST_|CODEX_HOME$)/i.test(key)));
   const control = path.join(fixture.world, 'git-control');
   return {
     ...env,
-    IGC_TEST_APP_DATA: appData,
-    IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
+    GETCONTEXT_TEST_APP_DATA: appData,
+    GETCONTEXT_TEST_CLEANUP_HOME: fixture.fakeHome,
     CODEX_HOME: path.join(fixture.fakeHome, '.codex'),
     WEBVIEW2_USER_DATA_FOLDER: profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
@@ -132,7 +132,7 @@ async function seedCache(page, fixture, bundle) {
     const injected = await cdp.send('Runtime.evaluate', { expression: `${bundle}\nvoid 0;` });
     assert(!injected.exceptionDetails, 'Failed to set up the real Tauri IPC probe');
     return await page.evaluate(async ({ paths, contentPath }) => {
-      const client = window.igcNativeProbe;
+      const client = window.getcontextNativeProbe;
       if ((await client.getRoots()).length || (await client.listRepositories()).length) {
         throw new Error('Expected an empty application database before creating fixture roots');
       }
@@ -173,7 +173,7 @@ async function hotRefresh(page, checkoutId) {
 async function reviewScroll(page, fixture, files) {
   await page.locator('.checkout-trigger').click({ timeout });
 
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(fixture.content.path, { timeout });
   await search.press('Enter', { timeout });
   const viewport = page.locator('.review-page .page-scroll');
@@ -234,7 +234,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
   const executable = path.resolve(exe);
   const binary = await readFile(executable);
   assert(path.extname(executable).toLowerCase() === '.exe' &&
-    binary.includes('Test app data must be an existing igc-native directory'),
+    binary.includes('Test app data must be an existing getcontext-native directory'),
   'Use a debug or fixture-profile release executable with the temp app-state guard');
   const baseline = JSON.parse(await readFile(baselineFile, 'utf8'));
   const baselineBytes = median(baseline.runs.flatMap((sample) => sample.idleMemory.map(({ totalBytes }) => totalBytes)));
@@ -242,7 +242,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
     'Baseline must include blank-shell and VS Code private working-set samples');
   const probe = await build({
     configFile: false, plugins: [svelte({ configFile: false })], logLevel: 'silent',
-    build: { write: false, lib: { entry: localFile('tests/e2e/native-ipc.mjs'), name: 'igcNativeProbe', formats: ['iife'] } },
+    build: { write: false, lib: { entry: localFile('tests/e2e/native-ipc.mjs'), name: 'getcontextNativeProbe', formats: ['iife'] } },
   });
   const [output] = Array.isArray(probe) ? probe : [probe];
   const bundle = output.output.find((entry) => entry.type === 'chunk').code;
@@ -252,7 +252,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
     manifest = await nodeScript('tests/fixtures/generate.mjs');
     const fixture = loadManifest(manifest);
     const scrollFiles = scroll ? prepareReviewScroll(fixture) : undefined;
-    appData = await mkdtemp(path.join(temp(), 'igc-native-'));
+    appData = await mkdtemp(path.join(temp(), 'getcontext-native-'));
     const profile = path.join(appData, 'webview2');
     const setup = await launch(executable, fixture, appData, profile,
       (page) => page.getByRole('heading', { name: 'Find your repositories' }),
@@ -304,7 +304,7 @@ async function run({ exe, installer, runs, diagnostic, scroll, baseline: baselin
       if (appData) {
         assert.equal(await realpath(appData), appData);
         assert.equal(path.dirname(appData), temp());
-        assert(path.basename(appData).startsWith('igc-native-'));
+        assert(path.basename(appData).startsWith('getcontext-native-'));
         await rm(appData, { recursive: true, maxRetries: 6, retryDelay: 100 });
       }
     }

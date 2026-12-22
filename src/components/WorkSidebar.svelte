@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PanelLeft } from '@lucide/svelte';
+  import { PanelLeft } from '../icons';
   import { t } from 'whisper-i18n/svelte';
   import { untrack, type Snippet } from 'svelte';
   import WorkList from './WorkList.svelte';

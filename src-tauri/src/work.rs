@@ -8,14 +8,15 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use getcontext_core::git::{BranchHead, BranchOid, Git, StatusEntry};
+use getcontext_core::cleanup::volume;
+use getcontext_core::git::{Branch, BranchHead, BranchOid, Git, StatusEntry};
 use getcontext_core::repositories::CheckoutIdentity;
 use getcontext_core::store::Store;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use super::catalog::for_background_checkout;
-use super::page::build_page;
+use super::page::{build_page, is_nested_repository, listed_once};
 use super::review::{blocking, review_baseline, string_error};
 
 const WORKERS: usize = 4;
@@ -23,6 +24,8 @@ const CHECKOUT_LIMIT: usize = 500;
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 /// Files whose modification time is read to date a checkout's last change.
 const DATED_FILES: usize = 400;
+/// More commits than this are not counted.
+const UNPUSHED_LIMIT: usize = 1000;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +40,8 @@ pub struct WorkSummary {
     note_count: i64,
     uncommitted: usize,
     first_uncommitted: Option<String>,
+    /// Commits that are on no remote branch yet. 0 without a remote.
+    unpushed: usize,
     subject: Option<String>,
     /// Seconds since the Unix epoch.
     last_changed: Option<i64>,
@@ -75,7 +80,9 @@ pub async fn recent_work(
         }
 
         let started = Instant::now();
-        let queue = Mutex::new(VecDeque::from(repositories));
+        let queue = Mutex::new(network_last(repositories, |key| {
+            volume::remote(Path::new(key))
+        }));
         let stopped = AtomicBool::new(false);
         let partial = AtomicBool::new(!complete);
         std::thread::scope(|scope| {
@@ -83,7 +90,7 @@ pub async fn recent_work(
                 scope.spawn(|| {
                     loop {
                         let next = queue.lock().expect("Recent work queue").pop_front();
-                        let Some((_, ids)) = next else { break };
+                        let Some(ids) = next else { break };
                         for checkout_id in ids {
                             if stopped.load(Relaxed) || started.elapsed() >= TIME_LIMIT {
                                 partial.store(true, Relaxed);
@@ -117,6 +124,22 @@ pub async fn recent_work(
     .await
 }
 
+/// One entry for each repository, and one for everything on network folders.
+/// Those are slow, so a single worker reads them after the rest.
+fn network_last(
+    repositories: Vec<(String, Vec<String>)>,
+    remote: impl Fn(&str) -> bool,
+) -> VecDeque<Vec<String>> {
+    let (network, local): (Vec<_>, Vec<_>) =
+        repositories.into_iter().partition(|(key, _)| remote(key));
+    let mut queue: VecDeque<_> = local.into_iter().map(|(_, ids)| ids).collect();
+    let network: Vec<_> = network.into_iter().flat_map(|(_, ids)| ids).collect();
+    if !network.is_empty() {
+        queue.push_back(network);
+    }
+    queue
+}
+
 fn summarize(
     git: &Git,
     checkout: &CheckoutIdentity,
@@ -125,11 +148,11 @@ fn summarize(
     baseline: i64,
 ) -> Result<WorkSummary, String> {
     let root = &checkout.root;
-    let status = git.status(root).map_err(string_error)?;
-    let entries: Vec<_> = status
-        .entries
-        .iter()
-        .filter(|entry| !matches!(entry, StatusEntry::Ignored { .. }))
+    let (status, has_remote) = git.status_with_remote(root).map_err(string_error)?;
+    let entries: Vec<_> = listed_once(&status)
+        .filter(|entry| {
+            !matches!(entry, StatusEntry::Ignored { .. }) && !is_nested_repository(entry)
+        })
         .collect();
 
     let mut last_changed = modified(&checkout.git_dir.join("logs").join("HEAD"));
@@ -145,13 +168,20 @@ fn summarize(
         last_changed = latest.commits.first().map(|commit| commit.authored_at);
     }
 
+    let unpushed = if has_remote {
+        unpushed(git, root, &status.branch)?
+    } else {
+        0
+    };
+
     Ok(WorkSummary {
         checkout_id: checkout_id.to_owned(),
-        branch: status.branch.head.and_then(|head| match head {
+        unpushed,
+        branch: status.branch.head.clone().and_then(|head| match head {
             BranchHead::Named(name) => Some(String::from_utf8_lossy(&name).into_owned()),
             BranchHead::Detached => None,
         }),
-        head: status.branch.oid.and_then(|oid| match oid {
+        head: status.branch.oid.clone().and_then(|oid| match oid {
             BranchOid::Commit(value) => Some(value),
             BranchOid::Initial => None,
         }),
@@ -161,7 +191,8 @@ fn summarize(
             .iter()
             .flat_map(|section| section.files())
             .filter(|file| {
-                !file.generated && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
+                !file.generated
+                    && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
             })
             .count(),
         note_count: store
@@ -176,6 +207,26 @@ fn summarize(
         subject,
         last_changed,
     })
+}
+
+/// The status already has the count when the branch follows a remote branch of
+/// its own. Any other branch, such as a new one that follows the base branch,
+/// takes one more read.
+fn unpushed(git: &Git, root: &Path, branch: &Branch) -> Result<usize, String> {
+    if !matches!(branch.oid, Some(BranchOid::Commit(_))) {
+        return Ok(0);
+    }
+    if let (Some(BranchHead::Named(name)), Some(upstream), Some([ahead, _])) =
+        (&branch.head, &branch.upstream, branch.ahead_behind)
+        && upstream
+            .strip_suffix(&name[..])
+            .is_some_and(|remote| remote.ends_with(b"/"))
+    {
+        return Ok(usize::try_from(ahead)
+            .unwrap_or(usize::MAX)
+            .min(UNPUSHED_LIMIT));
+    }
+    git.unpushed(root, UNPUSHED_LIMIT).map_err(string_error)
 }
 
 fn modified(path: &Path) -> Option<i64> {
@@ -210,6 +261,25 @@ mod tests {
                 let _ = fs::remove_dir_all(&self.0);
             }
         }
+    }
+
+    #[test]
+    fn slow_network_folders_never_hold_up_the_others() {
+        let row = |key: &str, ids: &[&str]| {
+            (
+                key.to_owned(),
+                ids.iter().map(|id| (*id).to_owned()).collect(),
+            )
+        };
+        let queue = network_last(
+            vec![
+                row("//nas/a", &["1", "2"]),
+                row("C:/b", &["3"]),
+                row("//nas/c", &["4"]),
+            ],
+            |key| key.starts_with("//"),
+        );
+        assert_eq!(queue, [vec!["3"], vec!["1", "2", "4"]]);
     }
 
     /// Marks as the page does: the identity and the blob that was read.
@@ -265,7 +335,7 @@ mod tests {
     fn the_page_and_recent_work_count_the_same_files_against_the_base_branch() {
         let git = Git::detect().unwrap();
         let world = std::env::temp_dir().join(format!(
-            "igc-recent-work-{}-{}",
+            "getcontext-recent-work-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -393,12 +463,29 @@ mod tests {
         assert!(file(&work_page, "package-lock.json").generated);
         assert_eq!(file(&work_page, "notes.md").source, PageSource::Untracked);
         assert_eq!(work_page.to_review, 4);
+        // A second edit to a file that Git already lists as changed shows.
+        let stamp = file(&work_page, "notes.md").stamp.clone();
+        assert!(stamp.is_some() && file(&work_page, "cart.ts").stamp.is_none());
+        assert_eq!(file(&page(&linked_checkout), "notes.md").stamp, stamp);
+        let notes = linked_checkout.root.join("notes.md");
+        let text = fs::read(&notes).unwrap();
+        fs::write(&notes, "other text").unwrap();
+        assert_ne!(file(&page(&linked_checkout), "notes.md").stamp, stamp);
+        fs::write(&notes, text).unwrap();
         let work = summarize(&linked_checkout, "linked");
         assert_eq!(work.branch.as_deref(), Some("t3/coupons"));
         assert_eq!(work.uncommitted, 2);
         assert_eq!(work.to_review, work_page.to_review);
         assert_eq!(work.first_uncommitted.as_deref(), Some("base.txt"));
         assert_eq!(work.subject.as_deref(), Some("Add a cart"));
+
+        // Taken out of the index and still on disk: Git lists it twice, the app once.
+        run(&linked, &["rm", "--cached", "--quiet", "base.txt"]);
+        let twice = page(&linked_checkout);
+        assert_eq!(file(&twice, "base.txt").status, "deleted");
+        assert_eq!(titles(&twice)[0].1, ["base.txt", "notes.md"]);
+        assert_eq!(summarize(&linked_checkout, "linked").uncommitted, 2);
+        run(&linked, &["reset", "--quiet"]);
 
         // Marking the diff the page shows takes the file off both counts.
         let before = work_page.before.clone();
@@ -419,6 +506,45 @@ mod tests {
         assert_eq!(file(&committed, "base.txt").source, PageSource::Committed);
         assert_eq!(file(&committed, "base.txt").state, ReviewState::Seen);
         assert_eq!(committed.to_review, 3);
+
+        // Without a remote there is nothing to push. A new branch counts the
+        // commits no remote has, one with its own remote branch those ahead.
+        let unpushed = || summarize(&linked_checkout, "linked").unpushed;
+        assert_eq!(unpushed(), 0);
+        run(
+            &main,
+            &["remote", "add", "origin", "https://example.invalid/r"],
+        );
+        run(&main, &["update-ref", "refs/remotes/origin/main", "main"]);
+        assert_eq!(unpushed(), 3);
+        run(&linked, &["branch", "--set-upstream-to=origin/main"]);
+        assert_eq!(unpushed(), 3);
+        run(
+            &main,
+            &[
+                "update-ref",
+                "refs/remotes/origin/t3/coupons",
+                "t3/coupons~1",
+            ],
+        );
+        run(&linked, &["branch", "--set-upstream-to=origin/t3/coupons"]);
+        assert_eq!(unpushed(), 1);
+        run(&linked, &["branch", "--unset-upstream"]);
+        run(&main, &["remote", "remove", "origin"]);
+
+        // A repository in a folder of this one is named, but not a file.
+        let nested = linked.join("tools");
+        fs::create_dir(&nested).unwrap();
+        run(&nested, &["init", "-b", "main"]);
+        fs::write(nested.join("own.txt"), "its own\n").unwrap();
+        let with_nested = page(&linked_checkout);
+        assert_eq!(with_nested.nested_repositories, [b"tools/".to_vec()]);
+        assert_eq!(titles(&with_nested), titles(&committed));
+        let summary = summarize(&linked_checkout, "linked");
+        assert_eq!((summary.to_review, summary.uncommitted), (3, 1));
+        assert_eq!(summary.first_uncommitted.as_deref(), Some("notes.md"));
+        fs::remove_dir_all(&nested).unwrap();
+        assert!(page(&linked_checkout).nested_repositories.is_empty());
 
         // An edit after the review brings the file back. Git has the reviewed
         // version, as it was committed, so the page can show only what is new.

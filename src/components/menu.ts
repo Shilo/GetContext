@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 export function openMenu(dialog: HTMLDialogElement) {
   dialog.showModal();
   void tick().then(() => {
-    if (dialog.open) dialog.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    if (dialog.open) dialog.querySelector<HTMLElement>('[data-first-focus], button:enabled')?.focus();
   });
 }
 
@@ -15,10 +15,10 @@ export function under(anchor: HTMLElement, width: number): string {
   return `left:${Math.round(left)}px;top:${Math.round(box.bottom + 6)}px`;
 }
 
-/** Up and Down move between a menu's buttons. */
+/** Up and Down move between a menu's buttons, past a row's own extra button (`data-aside`). */
 export function menuKeys(event: KeyboardEvent, menu: HTMLElement) {
   if (event.isComposing || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
-  const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button:enabled')];
+  const buttons = [...menu.querySelectorAll<HTMLButtonElement>('button:enabled:not([data-aside])')];
   if (!buttons.length) return;
   event.preventDefault();
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement);

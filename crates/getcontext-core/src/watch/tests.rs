@@ -59,6 +59,10 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
+fn ignoring(policy: impl Fn(&Path, &Path) -> bool + Send + Sync + 'static) -> Arc<dyn PathFilter> {
+    Arc::new(policy)
+}
+
 fn make_dir(path: PathBuf) -> PathBuf {
     fs::create_dir_all(&path).unwrap();
     path
@@ -195,12 +199,15 @@ fn replacement_preserves_both_debounced_and_published_topology() {
         messages,
         pending: Mailbox { wake, pending },
         stopping: Arc::default(),
+        checking: Arc::default(),
         plan: WatchPlan::default(),
         debounce: Debouncer::default(),
         backend: None,
         watches: BTreeMap::new(),
+        unwatched: BTreeMap::new(),
         paused: BTreeMap::new(),
-        interval: DEFAULT_RECONCILE,
+        interval: DEFAULT_CHECK,
+        checks: 0,
     };
     let published = Invalidation::Discovery(PathBuf::from("published"));
     let debounced = Invalidation::Discovery(PathBuf::from("debounced"));
@@ -243,7 +250,7 @@ fn generated_storm_stays_quiet_and_next_write_is_seen() {
     let claude = make_dir(checkout.join(".claude").join("worktrees").join("agent"));
     let paths = CheckoutPaths::new(&checkout, &git_dir, &git_dir).unwrap();
     let mut plan =
-        WatchPlan::default().with_ignore(|_, relative| relative.starts_with("node_modules"));
+        WatchPlan::default().with_ignore(ignoring(|_, path| path.starts_with("node_modules")));
     plan.add_root(fixture.path()).unwrap();
     plan.add_checkout(paths.clone());
     let (service, changes) = WatchService::start(plan).unwrap();
@@ -319,24 +326,179 @@ fn resuming_a_checkout_reconciles_and_restores_its_watch() {
     service.shutdown();
 }
 
+/// The app reads Git for everything this stream reports, so an idle workspace
+/// has to report nothing at all.
 #[test]
-fn retries_missing_watch_and_emits_periodic_reconciliation() {
+fn an_idle_workspace_emits_nothing_through_many_checks() {
+    let fixture = TempDir::new().unwrap();
+    let mut plan = WatchPlan::default();
+    plan.add_root(fixture.path()).unwrap();
+    for name in ["one", "two", "three"] {
+        let repo = make_dir(fixture.path().join(name));
+        let git_dir = make_dir(repo.join(".git"));
+        plan.add_checkout(CheckoutPaths::new(&repo, &git_dir, &git_dir).unwrap());
+    }
+    let (service, changes) =
+        WatchService::start_with_check_interval(plan.clone(), Duration::from_millis(100)).unwrap();
+    assert_eq!(
+        await_change(&changes, &PLAN_CHANGED).changes,
+        BTreeSet::from([PLAN_CHANGED])
+    );
+    assert!(matches!(
+        changes.recv_timeout(Duration::from_millis(1200)),
+        Err(RecvTimeoutError::Timeout)
+    ));
+
+    // A new worktree asks for a read of itself, not of its neighbors.
+    let added = make_dir(fixture.path().join("added"));
+    let admin = make_dir(fixture.path().join("one/.git/worktrees/added"));
+    let common = fixture.path().join("one/.git");
+    let added = CheckoutPaths::new(&added, &admin, &common).unwrap();
+    let added_path = added.checkout().to_owned();
+    plan.add_checkout(added);
+    service.replace_plan(plan).unwrap();
+    let batch = await_change(&changes, &PLAN_CHANGED);
+    let checkouts: Vec<_> = batch
+        .changes
+        .iter()
+        .filter_map(|change| match change {
+            Invalidation::Checkout(path, CheckoutChange::Registered) => Some(path.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(checkouts, [added_path]);
+}
+
+#[test]
+fn a_hidden_app_does_not_check_and_catches_up_on_return() {
     let fixture = TempDir::new().unwrap();
     let root = make_dir(fixture.path().join("root"));
     let mut plan = WatchPlan::default();
     let canonical = plan.add_root(&root).unwrap();
     fs::remove_dir(&root).unwrap();
     let (service, changes) =
-        WatchService::start_with_reconcile_interval(plan, Duration::from_millis(800)).unwrap();
-    await_change(
-        &changes,
-        &Invalidation::Reconcile(ReconcileReason::BackendUnavailable),
-    );
+        WatchService::start_with_check_interval(plan, Duration::from_millis(100)).unwrap();
+    await_change(&changes, &PLAN_CHANGED);
+    service.set_checking(false);
+    thread::sleep(Duration::from_millis(150));
     fs::create_dir(&root).unwrap();
-    await_change(
-        &changes,
-        &Invalidation::Reconcile(ReconcileReason::Periodic),
+    assert!(matches!(
+        changes.recv_timeout(Duration::from_millis(900)),
+        Err(RecvTimeoutError::Timeout)
+    ));
+    service.set_checking(true);
+    await_change(&changes, &Invalidation::Discovery(canonical));
+}
+
+/// Dev servers and builds write all the time. None of that is an agent editing.
+#[test]
+fn ignored_writes_are_filtered_and_real_ones_are_not() {
+    let fixture = TempDir::new().unwrap();
+    let repo = make_dir(fixture.path().join("repo"));
+    git(&repo, &["init", "-q", "-b", "main"]);
+    fs::write(repo.join(".gitignore"), "node_modules/\n*.log\n").unwrap();
+    let cache = make_dir(repo.join("node_modules/.vite"));
+    let logs = make_dir(repo.join("logs"));
+    let source = make_dir(repo.join("src"));
+    let git_dir = repo.join(".git");
+    let paths = CheckoutPaths::new(&repo, &git_dir, &git_dir).unwrap();
+    let checkout = paths.checkout().to_owned();
+    let detected = crate::git::Git::detect().unwrap();
+    let filter = Arc::new(IgnoreFilter::default());
+    let mut plan = WatchPlan::default().with_ignore(filter.clone());
+    plan.add_checkout(paths);
+    let (_service, changes) = WatchService::start(plan).unwrap();
+    await_change(&changes, &PLAN_CHANGED);
+
+    let worktree = Invalidation::Checkout(checkout.clone(), CheckoutChange::Worktree);
+    // What the app does with a batch: only a settled write counts.
+    let writing = |wait: Duration| {
+        let end = Instant::now() + wait;
+        while let Ok(batch) = changes.recv_timeout(end.saturating_duration_since(Instant::now())) {
+            if batch.changes.contains(&worktree) && filter.settle(&checkout, Some(&detected)) {
+                return true;
+            }
+        }
+        false
+    };
+    for i in 0..6 {
+        fs::write(cache.join("c"), format!("{i}")).unwrap();
+        fs::write(cache.join(format!("chunk-{i}")), "x").unwrap();
+        fs::write(logs.join("dev.log"), format!("{i}")).unwrap();
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!writing(Duration::from_millis(1500)));
+
+    // Once known, the paths don't even wake the app.
+    fs::write(cache.join("another"), "x").unwrap();
+    fs::write(logs.join("dev.log"), "again").unwrap();
+    assert!(matches!(
+        changes.recv_timeout(Duration::from_millis(900)),
+        Err(RecvTimeoutError::Timeout)
+    ));
+
+    fs::write(source.join("app.ts"), "work").unwrap();
+    assert!(writing(TEST_TIMEOUT));
+}
+
+#[test]
+fn a_nested_checkout_claims_its_own_writes() {
+    let fixture = TempDir::new().unwrap();
+    let outer = make_dir(fixture.path().join("repo"));
+    let common = make_dir(outer.join(".git"));
+    let inner = make_dir(outer.join("trees/agent"));
+    let admin = make_dir(common.join("worktrees/agent"));
+    let mut plan = WatchPlan::default();
+    plan.add_checkout(CheckoutPaths::new(&outer, &common, &common).unwrap());
+    let inner = CheckoutPaths::new(&inner, &admin, &common).unwrap();
+    plan.add_checkout(inner.clone());
+    plan.index();
+    let event = Event::new(EventKind::Modify(ModifyKind::Any))
+        .add_path(inner.checkout().join("src/file.ts"));
+    assert_eq!(
+        route(&plan, &event),
+        BTreeSet::from([Invalidation::Checkout(
+            inner.checkout().to_owned(),
+            CheckoutChange::Worktree
+        )])
     );
+}
+
+#[test]
+fn only_folders_that_can_hold_a_repository_start_a_scan() {
+    let fixture = TempDir::new().unwrap();
+    let mut plan = WatchPlan::default();
+    let root = plan.add_root(fixture.path()).unwrap();
+    let repo = make_dir(root.join("group/repo"));
+    let git_dir = make_dir(repo.join(".git"));
+    plan.add_checkout(CheckoutPaths::new(&repo, &git_dir, &git_dir).unwrap());
+    plan.index();
+    let scan = Invalidation::Discovery(root.clone());
+    let routed = |kind, path: PathBuf| route(&plan, &Event::new(kind).add_path(path));
+    let created = EventKind::Create(CreateKind::Any);
+    let removed = EventKind::Remove(notify::event::RemoveKind::Any);
+
+    assert!(!routed(created, make_dir(root.join("empty"))).contains(&scan));
+    assert!(!routed(removed, root.join("gone")).contains(&scan));
+    // Moved in with its contents, or moved away with a known repository.
+    make_dir(root.join("moved/project/.git"));
+    assert!(routed(created, root.join("moved")).contains(&scan));
+    assert!(routed(removed, root.join("group")).contains(&scan));
+    assert!(routed(created, root.join("empty/.git")).contains(&scan));
+}
+
+#[test]
+fn a_missing_watch_is_retried_and_reported_once_it_is_back() {
+    let fixture = TempDir::new().unwrap();
+    let root = make_dir(fixture.path().join("root"));
+    let mut plan = WatchPlan::default();
+    let canonical = plan.add_root(&root).unwrap();
+    fs::remove_dir(&root).unwrap();
+    let (service, changes) =
+        WatchService::start_with_check_interval(plan, Duration::from_millis(800)).unwrap();
+    await_change(&changes, &PLAN_CHANGED);
+    fs::create_dir(&root).unwrap();
+    await_change(&changes, &Invalidation::Discovery(canonical.clone()));
     make_dir(root.join("new-repo").join(".git"));
     await_change(&changes, &Invalidation::Discovery(canonical));
     drop(service);
@@ -349,7 +511,7 @@ fn rename_routes_both_ends_and_rejects_escaping_paths() {
     let git_dir = make_dir(checkout.join(".git"));
     let paths = CheckoutPaths::new(&checkout, &git_dir, &git_dir).unwrap();
     let mut plan =
-        WatchPlan::default().with_ignore(|_, relative| relative == Path::new("ignored.txt"));
+        WatchPlan::default().with_ignore(ignoring(|_, path| path == Path::new("ignored.txt")));
     plan.add_checkout(paths.clone());
     plan.index();
     let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
@@ -395,12 +557,15 @@ fn reports_rescan_and_queue_overflow_even_without_a_path() {
         messages,
         pending: Mailbox { wake, pending },
         stopping: stopping.clone(),
+        checking: Arc::default(),
         plan: WatchPlan::default(),
         debounce: Debouncer::default(),
         backend: None,
         watches: BTreeMap::new(),
+        unwatched: BTreeMap::new(),
         paused: BTreeMap::new(),
-        interval: DEFAULT_RECONCILE,
+        interval: DEFAULT_CHECK,
+        checks: 0,
     };
     let commands = worker.ingress.tx.clone();
     let thread = thread::spawn(move || worker.run());

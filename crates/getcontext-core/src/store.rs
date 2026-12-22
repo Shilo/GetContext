@@ -1,5 +1,7 @@
 use std::fmt;
-use std::path::Path;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, Result, params};
@@ -14,6 +16,41 @@ pub enum OpenError {
     Database(rusqlite::Error),
     UnsupportedSchema(i64),
     UnexpectedJournalMode(String),
+}
+
+/// What the user can do about a state database that does not open.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OpenProblem {
+    /// Not a readable database. It can be set aside.
+    Corrupt,
+    /// Written by a newer version of the app.
+    Newer,
+    /// In use by another program right now.
+    Locked,
+    /// The folder or file can't be read or written.
+    Unavailable,
+}
+
+impl OpenError {
+    pub fn problem(&self) -> OpenProblem {
+        use rusqlite::ErrorCode::*;
+        match self {
+            Self::UnsupportedSchema(version) if *version > 0 => OpenProblem::Newer,
+            Self::UnsupportedSchema(_) => OpenProblem::Corrupt,
+            Self::UnexpectedJournalMode(_) => OpenProblem::Unavailable,
+            Self::Database(error) => match error.sqlite_error_code() {
+                Some(DatabaseBusy | DatabaseLocked | FileLockingProtocolFailed) => {
+                    OpenProblem::Locked
+                }
+                Some(
+                    CannotOpen | PermissionDenied | ReadOnly | SystemIoFailure | DiskFull
+                    | OutOfMemory | NoLargeFileSupport,
+                ) => OpenProblem::Unavailable,
+                // Everything else means that the contents are not what the app wrote.
+                _ => OpenProblem::Corrupt,
+            },
+        }
+    }
 }
 
 impl fmt::Display for OpenError {
@@ -116,12 +153,48 @@ pub struct ReviewNote {
     pub text: String,
     /// Set when the note is a kept finding; none for the reader's own.
     pub from: Option<NoteFrom>,
+    /// A hash of the line's text, to find the line again after edits. Notes
+    /// from before version 9, and notes on blank lines, have none.
+    pub hash: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct BlobReview<'a> {
     pub path: &'a str,
     pub oid: &'a str,
+}
+
+/// Renames an unreadable database and its journal files so a fresh one can be
+/// created. Nothing is deleted. Returns the new path of the database.
+pub fn set_aside(path: &Path, stamp: &str) -> io::Result<PathBuf> {
+    let beside = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    let target = format!(".corrupt-{stamp}");
+    // The journals go first: SQLite could replay one into a new database.
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for suffix in ["-wal", "-shm", ""] {
+        let from = beside(suffix);
+        let to = beside(&format!("{target}{suffix}"));
+        let result = match to.try_exists() {
+            Ok(false) => fs::rename(&from, &to),
+            Ok(true) => Err(io::ErrorKind::AlreadyExists.into()),
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(()) => moved.push((from, to)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound && !suffix.is_empty() => {}
+            Err(error) => {
+                for (from, to) in moved.iter().rev() {
+                    let _ = fs::rename(to, from);
+                }
+                return Err(error);
+            }
+        }
+    }
+    Ok(beside(&target))
 }
 
 impl Store {
@@ -132,7 +205,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=8).contains(&version) {
+        if !(0..=9).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -243,6 +316,13 @@ impl Store {
                      metadata TEXT NOT NULL
                  );
                  PRAGMA user_version = 8;",
+            )?;
+        }
+        if version < 9 {
+            // A hash of the noted line, so the note can follow it. No code.
+            migration.execute_batch(
+                "ALTER TABLE review_notes ADD COLUMN line_hash TEXT;
+                 PRAGMA user_version = 9;",
             )?;
         }
         migration.commit()?;
@@ -433,8 +513,18 @@ impl Store {
         )
     }
 
+    /// Drops a repository that no folder holds any more, with its review marks,
+    /// notes and hidden state. A clone's own folder entry goes with it.
     pub fn forget_missing_repository(&self, common_dir: &str) -> Result<bool> {
-        let changed = self.db.execute(
+        let tx = self.db.unchecked_transaction()?;
+        let folders = tx
+            .prepare(
+                "SELECT id FROM roots INNER JOIN repository_cache ON root_id = id
+                 WHERE checkout_only = 1 AND common_dir = ?1",
+            )?
+            .query_map([common_dir], |row| row.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>>>()?;
+        let changed = tx.execute(
             "DELETE FROM repository_cache AS cached
              WHERE common_dir = ?1 AND NOT EXISTS (
                  SELECT 1 FROM repository_cache AS source
@@ -442,6 +532,27 @@ impl Store {
              )",
             [common_dir],
         )?;
+        if changed != 0 {
+            for id in folders {
+                tx.execute(
+                    "DELETE FROM roots WHERE id = ?1
+                     AND NOT EXISTS (SELECT 1 FROM repository_cache WHERE root_id = ?1)",
+                    [id],
+                )?;
+            }
+            tx.execute("DELETE FROM seen_blobs WHERE repo = ?1", [common_dir])?;
+            tx.execute(
+                "DELETE FROM hidden_repositories WHERE common_dir = ?1",
+                [common_dir],
+            )?;
+            // A checkout's identity is a JSON list that starts with its repository.
+            tx.execute(
+                "DELETE FROM review_notes WHERE CASE WHEN json_valid(checkout)
+                     THEN json_extract(checkout, '$[0]') = ?1 ELSE 0 END",
+                [common_dir],
+            )?;
+        }
+        tx.commit()?;
         Ok(changed != 0)
     }
 
@@ -565,7 +676,7 @@ impl Store {
     /// A checkout's notes, oldest first.
     pub fn notes(&self, checkout: &str) -> Result<Vec<ReviewNote>> {
         let mut stmt = self.db.prepare_cached(
-            "SELECT id, path, side, line, text, source FROM review_notes WHERE checkout = ?1 ORDER BY id",
+            "SELECT id, path, side, line, text, source, line_hash FROM review_notes WHERE checkout = ?1 ORDER BY id",
         )?;
         stmt.query_map([checkout], |row| {
             Ok(ReviewNote {
@@ -580,6 +691,7 @@ impl Store {
                 text: row.get(4)?,
                 from: (row.get::<_, Option<String>>(5)?.as_deref() == Some("claude"))
                     .then_some(NoteFrom::Claude),
+                hash: row.get(6)?,
             })
         })?
         .collect()
@@ -593,10 +705,12 @@ impl Store {
         line: i64,
         text: &str,
     ) -> Result<ReviewNote> {
-        self.add_note_from(checkout, path, side, line, text, None)
+        self.add_note_from(checkout, path, side, line, text, None, None)
     }
 
-    /// A note, or a finding the reader kept, which remembers it came from Claude.
+    /// A note, or a finding the reader kept, which remembers it came from
+    /// Claude. `hash` is of the noted line's text.
+    #[allow(clippy::too_many_arguments)]
     pub fn add_note_from(
         &self,
         checkout: &str,
@@ -605,10 +719,11 @@ impl Store {
         line: i64,
         text: &str,
         from: Option<NoteFrom>,
+        hash: Option<&str>,
     ) -> Result<ReviewNote> {
         self.db.execute(
-            "INSERT INTO review_notes (checkout, path, side, line, text, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![checkout, path, side.as_str(), line, text, from.map(|_| "claude")],
+            "INSERT INTO review_notes (checkout, path, side, line, text, source, line_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![checkout, path, side.as_str(), line, text, from.map(|_| "claude"), hash],
         )?;
         Ok(ReviewNote {
             id: self.db.last_insert_rowid(),
@@ -617,6 +732,7 @@ impl Store {
             line,
             text: text.into(),
             from,
+            hash: hash.map(str::to_owned),
         })
     }
 
@@ -763,7 +879,7 @@ mod tests {
         assert_eq!(store.note_count("one")?, 1);
         assert_eq!(store.notes("one")?, vec![late]);
         assert_eq!(store.notes("two")?, vec![other]);
-        // Only the file, line, side and note are stored.
+        // Only the file, line, side and note are stored, with a hash of the line.
         let columns: Vec<String> = store
             .db
             .prepare("SELECT name FROM pragma_table_info('review_notes')")?
@@ -771,7 +887,16 @@ mod tests {
             .collect::<Result<_>>()?;
         assert_eq!(
             columns,
-            ["id", "checkout", "path", "side", "line", "text", "source"]
+            [
+                "id",
+                "checkout",
+                "path",
+                "side",
+                "line",
+                "text",
+                "source",
+                "line_hash"
+            ]
         );
         // A kept finding says it came from Claude, and reads back that way.
         let kept = store.add_note_from(
@@ -781,9 +906,29 @@ mod tests {
             4,
             "Off by one",
             Some(NoteFrom::Claude),
+            Some("1a2b3c"),
         )?;
         assert_eq!(store.notes("one")?.last(), Some(&kept));
         assert_eq!(kept.from, Some(NoteFrom::Claude));
+        assert_eq!(kept.hash.as_deref(), Some("1a2b3c"));
+        Ok(())
+    }
+
+    #[test]
+    fn notes_from_before_line_hashes_keep_working() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("notes.db");
+        let store = Store::open(&path).unwrap();
+        store.add_note("one", "src/a.ts", NoteSide::Additions, 12, "Rename this")?;
+        // The table as version 8 left it.
+        store.db.execute_batch(
+            "ALTER TABLE review_notes DROP COLUMN line_hash; PRAGMA user_version = 8;",
+        )?;
+        drop(store);
+        let store = Store::open(&path).unwrap();
+        let notes = store.notes("one")?;
+        assert_eq!((notes.len(), notes[0].line), (1, 12));
+        assert_eq!(notes[0].hash, None);
         Ok(())
     }
 
@@ -820,6 +965,95 @@ mod tests {
         ));
         let mode: String = db.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
         assert_eq!(mode, "delete");
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_database_is_set_aside_with_its_journals_and_replaced() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.db");
+        let file = |name: &str| temp.path().join(name);
+        fs::write(
+            &path,
+            "not a database, but long enough to be read as one".repeat(40),
+        )
+        .unwrap();
+        let error = Store::open(&path).err().unwrap();
+        assert_eq!(error.problem(), OpenProblem::Corrupt);
+        fs::write(file("state.db-wal"), "journal").unwrap();
+
+        let aside = set_aside(&path, "20261222-101500").unwrap();
+        assert_eq!(aside, file("state.db.corrupt-20261222-101500"));
+        assert!(fs::read(&aside).unwrap().starts_with(b"not a database"));
+        assert_eq!(
+            fs::read(file("state.db.corrupt-20261222-101500-wal")).unwrap(),
+            b"journal"
+        );
+        assert!(!path.exists() && !file("state.db-wal").exists());
+        let store = Store::open(&path).unwrap();
+        assert!(store.roots()?.is_empty());
+        drop(store);
+
+        // A name that is taken changes nothing.
+        assert!(set_aside(&path, "20261222-101500").is_err());
+        assert!(path.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn a_locked_newer_or_unreachable_database_is_told_apart() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.db");
+        drop(Store::open(&path).unwrap());
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let locked = Store::open(&path).err().unwrap();
+        assert_eq!(locked.problem(), OpenProblem::Locked);
+        other
+            .execute_batch("COMMIT; PRAGMA user_version = 99")
+            .unwrap();
+        let newer = Store::open(&path).err().unwrap();
+        assert_eq!(newer.problem(), OpenProblem::Newer);
+        // A folder where the file should be.
+        let folder = temp.path().join("folder.db");
+        fs::create_dir(&folder).unwrap();
+        let unavailable = Store::open(&folder).err().unwrap();
+        assert_eq!(unavailable.problem(), OpenProblem::Unavailable);
+    }
+
+    #[test]
+    fn forgetting_a_repository_drops_what_was_kept_for_it() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&temp.path().join("state.db")).unwrap();
+        let (gone, kept) = (r"C:\clone\.git", r"C:\kept\.git");
+        let checkout = |repo: &str| serde_json::to_string(&(repo, "path", Some("admin"))).unwrap();
+        let clone = store.register_clone(r"C:\clone", gone, "inventory", "scopes")?;
+        let parent = store.add_root(r"C:\projects")?;
+        store.cache_repository(parent.id, kept, "inventory", "scopes")?;
+        for repo in [gone, kept] {
+            let blob = BlobReview {
+                path: "a",
+                oid: "1",
+            };
+            store.mark_seen(repo, &[blob])?;
+            store.add_note(&checkout(repo), "a", NoteSide::Additions, 1, "note")?;
+            store.set_repository_hidden(repo, true)?;
+        }
+        store.add_note("not json", "a", NoteSide::Additions, 1, "note")?;
+
+        assert!(!store.forget_missing_repository(gone)?);
+        store.reconcile_repositories(clone.id, &[(gone.into(), None)])?;
+        assert!(store.forget_missing_repository(gone)?);
+        assert_eq!(store.roots()?, [parent]);
+        assert_eq!(store.hidden_repositories()?, [kept]);
+        assert_eq!(
+            store.checkouts_with_notes()?,
+            [checkout(kept), "not json".into()]
+        );
+        let marks: i64 = store
+            .db
+            .query_row("SELECT count(*) FROM seen_blobs", [], |row| row.get(0))?;
+        assert_eq!(marks, 1);
         Ok(())
     }
 

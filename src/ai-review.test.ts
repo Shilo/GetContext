@@ -20,6 +20,15 @@ describe('what Claude is sent', () => {
     expect(input).not.toContain('Not included');
   });
 
+  it('names a file whose contents are withheld, without its patch', async () => {
+    const { input } = await reviewInput([
+      { path: '.env', patch: async () => null },
+      { path: 'a.ts', patch: async () => patch('a.ts') },
+    ]);
+    expect(input).toContain('usually holds secrets. Do not read it: .env');
+    expect(input).toContain('diff --git a/a.ts');
+  });
+
   it('stays under the cap: a file that does not fit is listed for Claude to read in the folder', async () => {
     const files = [
       { path: 'small.ts', patch: async () => patch('small.ts') },
@@ -66,8 +75,16 @@ describe('findings', () => {
     { path: 'src/b.ts', line: 5, text: 'Never closed.' },
     { path: 'src/gone.ts', line: 1, text: 'No longer on the page.' },
   ];
-  const onPage = new Map([['src/a.ts', 'v1'], ['src/b.ts', 'v1']]);
-  const state: AiState = { findings, readOn: { 'src/a.ts': 'v1', 'src/b.ts': 'v1', 'src/gone.ts': 'v1' } };
+  const read = (blob: string | null, source = 'committed') => ({ source, status: 'modified', blob });
+  const onPage = new Map([['src/a.ts', read('v1')], ['src/b.ts', read('v1')]]);
+  const state: AiState = { findings, readOn: { 'src/a.ts': read('v1'), 'src/b.ts': read('v1'), 'src/gone.ts': read('v1') } };
+
+  it('stay when an uncommitted file is marked reviewed, which gives its version a blob', () => {
+    const uncommitted: AiState = { findings: [findings[0]], readOn: { 'src/a.ts': read(null, 'base') } };
+    expect(openFindings(uncommitted, [], new Map([['src/a.ts', read('v1', 'base')]]))).toEqual([findings[0]]);
+    // Committed since: the page that showed it is gone.
+    expect(openFindings(uncommitted, [], new Map([['src/a.ts', read('v1')]]))).toEqual([]);
+  });
 
   it('show until dismissed or kept, and only on files still on the page as Claude read them', () => {
     expect(openFindings(undefined, [], onPage)).toEqual([]);
@@ -78,7 +95,7 @@ describe('findings', () => {
     // The reader's own note with the same words does not hide it.
     expect(openFindings(state, [{ ...kept, from: null }], onPage)).toEqual(findings.slice(0, 2));
     // The agent changed a file after Claude read it: its finding may point at the wrong line now.
-    expect(openFindings(state, [], new Map([['src/a.ts', 'v2'], ['src/b.ts', 'v1']]))).toEqual([findings[1]]);
+    expect(openFindings(state, [], new Map([['src/a.ts', read('v2')], ['src/b.ts', read('v1')]]))).toEqual([findings[1]]);
   });
 
   it('sit on the new line, or the old one in a deleted file', () => {

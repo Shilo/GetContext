@@ -17,8 +17,12 @@
 //! checked against that list.
 
 use super::ManualFallback::{self, *};
-use super::host::{Budget, CliOutput, Sandbox, base_env, native_exe, required_directory, version};
+use super::host::{
+    Budget, CliOutput, Installs, Place, Sandbox, base_env, check_version, find, required_directory,
+    version,
+};
 use super::review::{self, ReviewKind};
+use super::sessions::{self, Session};
 use super::{DraftKind, draft, runner};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -28,11 +32,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const OLDEST: (u32, u32, u32) = (2, 2, 6);
 const DRAFT_TIMEOUT: Duration = Duration::from_secs(60);
-const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
+const REVIEW_TIMEOUT: Duration = Duration::from_secs(300);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(15);
 const READ_TOOLS: [&str; 4] = ["read", "grep", "glob", "list"];
 /// The app's own agent: user agents can't load, and its rules win anyway.
-const AGENT: &str = "igc-readonly";
+const AGENT: &str = "getcontext-readonly";
 /// Names that would make OpenCode load code or instructions from its config folder.
 const CONFIG_ENTRIES: [&str; 11] = [
     "plugin",
@@ -51,12 +55,77 @@ const CONFIG_ENTRIES: [&str; 11] = [
 /// Every tool OpenCode ships is named, so a later default cannot open one.
 const DENIED: &str = r#""bash":"deny","edit":"deny","write":"deny","patch":"deny","multiedit":"deny","webfetch":"deny","websearch":"deny","codesearch":"deny","task":"deny","todowrite":"deny","todoread":"deny","skill":"deny","lsp":"deny","question":"deny","doom_loop":"deny","external_directory":"deny""#;
 
-fn config(review: bool) -> String {
-    // OpenCode's own default asks before reading `.env` files; a review keeps that refused.
+/// Other spellings of a file that no rule on its name would match: Windows'
+/// short names (`ENV~1`), and streams (`.env::$DATA`). A probe read `.env`
+/// through both. And Git's own folder, whose settings can hold a token.
+const DENIED_READS: [&str; 4] = ["*~*", "*:*", ".git/*", "*/.git/*"];
+/// More links that leave the checkout than this can't be named in the rules.
+const MAX_LINKS: usize = 200;
+
+/// Links in the checkout that lead out of it, or to a file or folder a review
+/// must not read. OpenCode checks a link's own place, not where it leads.
+fn links(checkout: &Path, budget: &Budget<'_>) -> Result<Vec<String>, ManualFallback> {
+    let mut found = Vec::new();
+    let mut folders = vec![checkout.to_owned()];
+    while let Some(folder) = folders.pop() {
+        budget.check()?;
+        // What the app can't list, the same user's OpenCode can't either.
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                if entry.file_name() != ".git" {
+                    folders.push(path);
+                }
+                continue;
+            }
+            if !kind.is_symlink() {
+                continue;
+            }
+            // A link to nowhere can start to lead somewhere, so it counts.
+            let safe = path.canonicalize().is_ok_and(|target| {
+                target.strip_prefix(checkout).is_ok_and(|inside| {
+                    !crate::secrets::looks_secret(inside.as_os_str().as_encoded_bytes())
+                        && !inside.components().any(|part| part.as_os_str() == ".git")
+                })
+            });
+            if !safe {
+                let name = path.strip_prefix(checkout).map_err(|_| NotStarted)?;
+                let name = name.to_string_lossy().replace('\\', "/");
+                found.push(name.replace('\u{fffd}', "*"));
+                if found.len() > MAX_LINKS {
+                    return Err(NotStarted);
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn config(review: bool, links: &[String]) -> String {
+    // OpenCode's own default asks before reading `.env` files; a review keeps
+    // that refused, with every other name that usually holds a secret. Its
+    // `*` also crosses folders, so a leading one covers them all.
     let (read, list) = if review {
-        (r#"{"*":"allow","*.env":"deny","*.env.*":"deny"}"#, "allow")
+        let denied: String = crate::secrets::GLOBS
+            .iter()
+            .map(|glob| format!("*{}", glob.trim_start_matches('*')))
+            .chain(DENIED_READS.map(str::to_owned))
+            .chain(
+                links
+                    .iter()
+                    .flat_map(|link| [link.clone(), format!("{link}/*")]),
+            )
+            .map(|glob| format!(r#",{}:"deny""#, serde_json::Value::from(glob)))
+            .collect();
+        (format!(r#"{{"*":"allow"{denied}}}"#), "allow")
     } else {
-        (r#""deny""#, "deny")
+        (r#""deny""#.to_owned(), "deny")
     };
     // Grep stays denied: its rule matches the search, not the file, so a
     // probe showed it returning a `.env` line that `read` refused.
@@ -68,11 +137,19 @@ fn config(review: bool) -> String {
     )
 }
 
-/// The native install from opencode.ai's installer.
+/// OpenCode's installer folders and Scoop. For Windows its documentation
+/// offers a zip and says package managers aren't supported; npm still has
+/// only version 1, which this route can't use.
+fn places(installs: &Installs) -> [Place; 3] {
+    [
+        installs.profile(r".local\bin", "opencode.exe"),
+        installs.profile(r".opencode\bin", "opencode.exe"),
+        installs.scoop("opencode", "opencode.exe"),
+    ]
+}
+
 pub(super) fn launcher() -> Result<PathBuf, ManualFallback> {
-    let home = required_directory("USERPROFILE")?;
-    native_exe(&home, r".local\bin\opencode.exe", None)
-        .or_else(|_| native_exe(&home, r".opencode\bin\opencode.exe", None))
+    find(places(&Installs::discover()?), None)
 }
 
 pub(super) fn installed() -> bool {
@@ -86,7 +163,11 @@ fn session_id() -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_nanos());
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("ses_igc{nanos:x}p{:x}c{count:x}", std::process::id())
+    format!(
+        "{}{nanos:x}p{:x}c{count:x}",
+        sessions::PREFIX,
+        std::process::id()
+    )
 }
 
 struct Setup {
@@ -95,6 +176,8 @@ struct Setup {
     sandbox: Sandbox,
     /// Stands in for the user's global config folder; stays free of plugins.
     config_dir: tempfile::TempDir,
+    /// Links a review must not follow.
+    links: Vec<String>,
 }
 
 impl Setup {
@@ -104,27 +187,28 @@ impl Setup {
     fn new(checkout: Option<&Path>) -> Result<Self, ManualFallback> {
         let launcher = launcher()?;
         let env = base_env()?;
-        let sandbox = Sandbox::new(checkout, "igc-ai-opencode-")?;
+        let sandbox = Sandbox::new(checkout, "getcontext-ai-opencode-")?;
         let config_dir = tempfile::Builder::new()
-            .prefix("igc-ai-opencode-config-")
-            .tempdir_in(sandbox.cwd.path().parent().ok_or(IsolationUnverified)?)
-            .map_err(|_| IsolationUnverified)?;
+            .prefix("getcontext-ai-opencode-config-")
+            .tempdir_in(sandbox.cwd.path().parent().ok_or(NotStarted)?)
+            .map_err(|_| NotStarted)?;
         Ok(Self {
             launcher,
             env,
             sandbox,
             config_dir,
+            links: Vec::new(),
         })
     }
 
     /// The stand-in config folder must hold nothing OpenCode would load.
     fn check_config_dir(&self) -> Result<(), ManualFallback> {
-        let entries = std::fs::read_dir(self.config_dir.path()).map_err(|_| IsolationUnverified)?;
+        let entries = std::fs::read_dir(self.config_dir.path()).map_err(|_| NotStarted)?;
         for entry in entries {
-            let name = entry.map_err(|_| IsolationUnverified)?.file_name();
+            let name = entry.map_err(|_| NotStarted)?.file_name();
             let name = name.to_string_lossy().to_ascii_lowercase();
             if CONFIG_ENTRIES.contains(&name.as_str()) {
-                return Err(IsolationUnverified);
+                return Err(NotStarted);
             }
         }
         Ok(())
@@ -139,9 +223,16 @@ impl Setup {
             .env_clear()
             .envs(self.env.iter().map(|(key, value)| (*key, value)))
             .env("PATH", &system)
+            // OpenCode looks for `git` in its working folder before PATH, so a
+            // `git.exe` in the checkout would run. With no extension to try, it
+            // finds none anywhere, as it does with this PATH. The other two
+            // cover Windows' own search.
+            .env("PATHEXT", ".GETCONTEXT-NONE")
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
+            .env("ComSpec", system.join("cmd.exe"))
             .env("TEMP", self.sandbox.scratch.path())
             .env("TMP", self.sandbox.scratch.path())
-            .env("OPENCODE_CONFIG_CONTENT", config(review))
+            .env("OPENCODE_CONFIG_CONTENT", config(review, &self.links))
             .env("OPENCODE_CONFIG_DIR", self.config_dir.path())
             .env("OPENCODE_DISABLE_PROJECT_CONFIG", "1")
             .env("OPENCODE_DISABLE_CLAUDE_CODE", "1")
@@ -180,11 +271,18 @@ pub(super) fn review(
     input: &str,
     cancelled: &AtomicBool,
 ) -> Result<String, ManualFallback> {
-    let checkout = super::host::local_canonical(checkout).map_err(|_| IsolationUnverified)?;
+    let checkout = super::host::local_canonical(checkout).map_err(|_| NotStarted)?;
     if !checkout.is_dir() {
-        return Err(IsolationUnverified);
+        return Err(NotStarted);
     }
-    let setup = Setup::new(Some(&checkout))?;
+    let mut setup = Setup::new(Some(&checkout))?;
+    setup.links = links(
+        &checkout,
+        &Budget {
+            deadline: Instant::now() + REVIEW_TIMEOUT,
+            cancelled,
+        },
+    )?;
     let prompt = match kind {
         ReviewKind::Findings => review::REVIEW_PROMPT,
         ReviewKind::ReadingOrder => review::ORDER_PROMPT,
@@ -232,11 +330,8 @@ fn run(
         return Err(TurnedOffInTool);
     }
     let banner = invoke(&["--version"], b"")?;
-    let supported =
-        version(&banner.stdout).is_some_and(|found| found.0 == OLDEST.0 && found >= OLDEST);
-    if !banner.success || !supported {
-        return Err(UnsupportedVersion);
-    }
+    let found = version(&banner.stdout).filter(|_| banner.success);
+    check_version(found, OLDEST)?;
     budget.check()?;
     // Only the app's own settings may load: its empty folder and its inline
     // settings. Any other layer (a managed or future config source) could add
@@ -249,7 +344,7 @@ fn run(
     only_own_layers(&resolved.stdout, setup.config_dir.path())?;
     redirected(&resolved.stdout, provider(model))?;
     budget.check()?;
-    let session = session_id();
+    let session = Session::start(session_id());
     let args = [
         "run",
         "--format",
@@ -257,7 +352,7 @@ fn run(
         "--standalone",
         "--archived",
         "--session",
-        &session,
+        &session.id,
         "--model",
         model,
         "--agent",
@@ -265,22 +360,22 @@ fn run(
     ];
     let output = invoke(&args, message.as_bytes());
     // Delete the session whatever happened, with its own short deadline so
-    // a cancelled request still cleans up. Only this ID is ever deleted.
+    // a cancelled request still cleans up. Only IDs the app made are ever
+    // deleted: this one, and one an earlier run could not delete.
     let never = AtomicBool::new(false);
     let cleanup = Budget {
         deadline: Instant::now() + CLEANUP_TIMEOUT,
         cancelled: &never,
     };
-    let _ = runner::run(
-        setup.command(
-            cwd,
-            review,
-            &["session", "delete", &session, "--standalone"],
-        ),
-        b"",
-        &cleanup,
-        runner::OUTPUT_LIMIT,
-    );
+    session.delete(|id| {
+        runner::run(
+            setup.command(cwd, review, &["session", "delete", id, "--standalone"]),
+            b"",
+            &cleanup,
+            runner::OUTPUT_LIMIT,
+        )
+        .is_ok_and(|output| output.success)
+    });
     let output = output?;
     budget.check()?;
     parse(&output, checkout)
@@ -305,7 +400,7 @@ pub(super) fn only_own_layers(config: &[u8], own: &Path) -> Result<(), ManualFal
             },
         );
     if foreign {
-        Err(IsolationUnverified)
+        Err(ManagedSettings)
     } else {
         Ok(())
     }
@@ -378,7 +473,7 @@ pub(super) fn parse(output: &CliOutput, checkout: Option<&Path>) -> Result<Strin
             "step_start" => {
                 steps += 1;
                 if steps > review::MAX_TURNS as usize {
-                    return Err(InvalidResponse);
+                    return Err(TurnLimit);
                 }
                 answer.clear();
             }
@@ -449,7 +544,14 @@ fn inside(tool: &str, input: &serde_json::Value, checkout: &Path) -> bool {
                         .to_lowercase()
                 };
                 let (normal, root) = (plain(&normal), plain(checkout));
-                normal == root || normal.starts_with(&format!("{}\\", root.trim_end_matches('\\')))
+                let within = normal == root
+                    || normal.starts_with(&format!("{}\\", root.trim_end_matches('\\')));
+                // Nor may it lead out through a link.
+                let leaves = || {
+                    let real = full.canonicalize().ok().zip(checkout.canonicalize().ok());
+                    real.is_some_and(|(real, checkout)| !real.starts_with(checkout))
+                };
+                within && !leaves()
             }
             _ => false,
         })
@@ -480,6 +582,19 @@ fn classify(error: &serde_json::Value) -> ManualFallback {
         || message.contains("balance")
     {
         RateLimited
+    } else if [
+        "unable to connect",
+        "econnrefused",
+        "enotfound",
+        "etimedout",
+        "fetch failed",
+    ]
+    .iter()
+    .any(|words| message.contains(words))
+    {
+        // The runtime's words for a request that got no answer. Not seen live
+        // from OpenCode: without them this stays a provider failure.
+        NetworkFailed
     } else {
         ProviderFailed
     }
@@ -686,6 +801,60 @@ mod tests {
     }
 
     #[test]
+    fn no_program_is_looked_for_in_the_checkout() {
+        let setup = Setup {
+            launcher: "opencode.exe".into(),
+            env: base_env().unwrap(),
+            sandbox: Sandbox::new(None, "getcontext-ai-opencode-test-").unwrap(),
+            config_dir: tempfile::tempdir().unwrap(),
+            links: Vec::new(),
+        };
+        let command = setup.command(Path::new("."), true, &[]);
+        let env = |name: &str| {
+            command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_string_lossy().into_owned())
+        };
+        assert_eq!(env("PATHEXT").as_deref(), Some(".GETCONTEXT-NONE"));
+        assert_eq!(
+            env("NoDefaultCurrentDirectoryInExePath").as_deref(),
+            Some("1")
+        );
+        assert!(Path::new(&env("ComSpec").unwrap()).is_absolute());
+    }
+
+    #[test]
+    fn a_review_follows_no_link_out_of_the_checkout() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let checkout = base.join("shop");
+        std::fs::create_dir_all(checkout.join("docs")).unwrap();
+        std::fs::create_dir(base.join("private")).unwrap();
+        std::fs::write(base.join("private/notes.txt"), "x").unwrap();
+        // Junctions need no special right, unlike symbolic links.
+        for (link, target) in [("docs/out", "private"), ("docs/in", "shop/docs")] {
+            let made = Command::new("cmd.exe")
+                .current_dir(&base)
+                .args(["/D", "/C", "mklink", "/J"])
+                .args([format!("shop/{link}"), target.into()].map(|path| path.replace('/', "\\")))
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        let never = AtomicBool::new(false);
+        let budget = Budget {
+            deadline: Instant::now() + DRAFT_TIMEOUT,
+            cancelled: &never,
+        };
+        assert_eq!(links(&checkout, &budget).unwrap(), ["docs/out"]);
+        let read = |path: &str| inside("read", &serde_json::json!({ "path": path }), &checkout);
+        assert!(!read("docs/out/notes.txt"));
+        assert!(read("docs/in") && read("docs/missing.txt"));
+    }
+
+    #[test]
     fn a_draft_is_the_last_steps_text_and_may_call_no_tool() {
         assert_eq!(
             parse(&output(&[STEP, &text("Fix the total"), DONE]), None),
@@ -788,8 +957,8 @@ mod tests {
 
     #[test]
     fn only_the_apps_own_settings_layers_may_load() {
-        let own = Path::new(r"C:\Temp\igc-ai-opencode-config-1");
-        let ok = r#"[{"type":"directory","path":"C:\\Temp/igc-ai-opencode-config-1"},{"type":"document","info":{"share":"disabled"}}]"#;
+        let own = Path::new(r"C:\Temp\getcontext-ai-opencode-config-1");
+        let ok = r#"[{"type":"directory","path":"C:\\Temp/getcontext-ai-opencode-config-1"},{"type":"document","info":{"share":"disabled"}}]"#;
         assert_eq!(only_own_layers(ok.as_bytes(), own), Ok(()));
         for foreign in [
             r#"[{"type":"directory","path":"C:\\Users\\a\\.config\\opencode"}]"#,
@@ -798,7 +967,7 @@ mod tests {
         ] {
             assert_eq!(
                 only_own_layers(foreign.as_bytes(), own),
-                Err(IsolationUnverified),
+                Err(ManagedSettings),
                 "{foreign}"
             );
         }
@@ -824,18 +993,47 @@ mod tests {
             ),
             Err(InvalidCredentials)
         );
+        assert_eq!(
+            parse(
+                &output(&[&error(
+                    "unknown",
+                    "Unable to connect. Is the computer able to access the url?"
+                )]),
+                None
+            ),
+            Err(NetworkFailed)
+        );
         assert_eq!(parse(&output(&[STEP, DONE]), None), Err(InvalidResponse));
+        let endless: Vec<&str> = [STEP, DONE].repeat(review::MAX_TURNS as usize + 1);
+        assert_eq!(
+            parse(&output(&endless), Some(Path::new(r"C:\Work"))),
+            Err(TurnLimit)
+        );
     }
 
     #[test]
     fn config_denies_every_tool_for_drafts_and_all_but_reads_for_review() {
-        let draft: serde_json::Value = serde_json::from_str(&config(false)).unwrap();
-        let review: serde_json::Value = serde_json::from_str(&config(true)).unwrap();
+        let draft: serde_json::Value = serde_json::from_str(&config(false, &[])).unwrap();
+        let review: serde_json::Value =
+            serde_json::from_str(&config(true, &["docs/out".into()])).unwrap();
         assert_eq!(draft["permission"]["*"], "deny");
         assert_eq!(draft["permission"]["read"], "deny");
         assert_eq!(review["permission"]["read"]["*"], "allow");
         assert_eq!(review["permission"]["read"]["*.env"], "deny");
         assert_eq!(review["permission"]["read"]["*.env.*"], "deny");
+        for name in [
+            "*.pem",
+            "*id_ed25519*",
+            "*credentials.json",
+            "*.npmrc",
+            "*~*",
+            "*:*",
+            ".git/*",
+            "docs/out",
+            "docs/out/*",
+        ] {
+            assert_eq!(review["permission"]["read"][name], "deny", "{name}");
+        }
         // The app's own agent carries the same rules and is the default.
         assert_eq!(review["default_agent"], AGENT);
         assert_eq!(review["agent"][AGENT]["permission"], review["permission"]);
@@ -851,7 +1049,7 @@ mod tests {
         ] {
             assert_eq!(review["permission"][tool], "deny", "{tool}");
         }
-        assert!(session_id().starts_with("ses_igc"));
+        assert!(session_id().starts_with("ses_getcontext"));
         assert_ne!(session_id(), session_id());
     }
 }

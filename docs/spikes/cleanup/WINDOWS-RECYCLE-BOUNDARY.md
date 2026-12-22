@@ -9,7 +9,7 @@ From an x64 Visual Studio Developer PowerShell in the project root, run the [fix
 ```powershell
 $source = (Resolve-Path docs/spikes/cleanup/recycle-fixture.cpp).Path
 $build = New-Item -ItemType Directory -Path (
-    Join-Path ([IO.Path]::GetTempPath()) ('igc-recycle-build-' + [guid]::NewGuid()))
+    Join-Path ([IO.Path]::GetTempPath()) ('getcontext-recycle-build-' + [guid]::NewGuid()))
 Push-Location $build.FullName
 try {
     cl.exe /nologo /W4 /WX /EHsc /std:c++17 $source ole32.lib shell32.lib uuid.lib

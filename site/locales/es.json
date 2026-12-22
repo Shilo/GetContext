@@ -75,6 +75,10 @@
       "title": "Nada cambia sin tu clic",
       "body": "Ninguna escritura, push, eliminación o solicitud a la IA ocurre por sí sola."
     },
+    "everyday": {
+      "title": "El Git de cada día también está aquí",
+      "body": "Ramas, fusiones que muestran antes los conflictos, apartar, descartar, revertir e historial, con opción de deshacer siempre que Git lo permita."
+    },
     "ai": {
       "title": "Usa tu propia IA",
       "body": "Claude Code, Codex, OpenCode o una clave de API de DeepSeek u OpenAI guardada en Windows Credential Manager."

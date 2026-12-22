@@ -75,6 +75,10 @@
       "title": "不点击，就不会有任何改变",
       "body": "写入、推送、删除或 AI 请求都不会自动发生。"
     },
+    "everyday": {
+      "title": "日常 Git 操作也都有",
+      "body": "分支、预先显示冲突的合并、搁置、放弃、还原和历史，凡是 Git 允许的地方都可以撤销。"
+    },
     "ai": {
       "title": "自带 AI",
       "body": "Claude Code、Codex、OpenCode，或保存在 Windows Credential Manager 中的 DeepSeek 或 OpenAI API 密钥。"

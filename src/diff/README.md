@@ -11,8 +11,8 @@ Import `DiffViewer` from `src/components/DiffViewer.svelte` and give its contain
 | `theme` | `'system' \| 'light' \| 'dark'` | Defaults to `'system'`. |
 | `colorblind` | `boolean` | Defaults to `false`. `true` selects teal and orange change colors. |
 | `split` | `boolean` | Defaults to `false` (unified) at every width. |
-| `state` | `'text' \| 'loading' \| 'empty' \| 'binary' \| 'large' \| 'error'` | Defaults to `'text'`. The parent classifies the response and supplies the other states. An empty patch in text mode renders the empty state. |
-| `placeholder` | `Snippet<['loading' \| 'empty' \| 'binary' \| 'large' \| 'error']>` | Optional parent-supplied content for the selected state, such as a retry, external open action, or image preview. |
+| `state` | `'text' \| 'loading' \| 'empty' \| 'binary' \| 'large' \| 'long' \| 'error'` | Defaults to `'text'`. The parent classifies the response and supplies the other states. An empty patch in text mode renders the empty state. |
+| `placeholder` | `Snippet<['loading' \| 'empty' \| 'binary' \| 'large' \| 'long' \| 'error']>` | Optional parent-supplied content for the selected state, such as a retry, external open action, or image preview. |
 
 ```svelte
 <DiffViewer {patch} {path} {theme} bind:this={viewer}>
@@ -30,6 +30,6 @@ The component instance exposes `openFind(query?: string): void`, `getSelectedTex
 
 Click a gutter line and Shift-click to extend the selection. Ctrl+C, Cmd+C, and the contextual **Copy lines** button all serialize from the source model. A same-side range copies that file side. Mixed-side unified copy follows reading order. Mixed-side split copy walks selected rows from top to bottom, emitting the old cell before the new cell. Shared context appears once. Partial patches omit unavailable lines. The model preserves whitespace and interior line endings and excludes patch markers, hunk headers, and the final selected line terminator. Windows may normalize line endings on the system clipboard. `getSelectedRange()` returns one-based `start` and `end` and optional `side` and `endSide` values of `'deletions'` or `'additions'`. Missing `side` means additions. Missing `endSide` means the starting side.
 
-The selectable Git patch paints before Pierre loads. It stays available if enhancement fails or there are only header changes. Highlighting loads for visible TypeScript, JavaScript, Rust, Python and JSON diffs with at most 2,000 total source lines and 160,000 total source characters across both sides. Pierre uses a Shiki JavaScript worker for eligible files. Its distribution can still emit optional grammars and themes as lazy Vite assets.
+The selectable Git patch paints before Pierre loads. It stays available if enhancement fails or there are only header changes. Highlighting loads for visible files of every type Pierre and [language.ts](language.ts) know, with at most 2,000 total source lines and 160,000 total source characters across both sides. Pierre uses a Shiki JavaScript worker for eligible files. Its distribution can still emit optional grammars and themes as lazy Vite assets.
 
 Run `npm test` for the patch model and `node --test src/diff/browser/viewer.browser.mjs` for the standalone Vite production build in headless Edge. Set `DIFF_BROWSER_PATH` to use another Chromium executable. The browser test prints gzip totals for the fixture's initial graph, the viewer's static graph, and all emitted assets.

@@ -67,7 +67,7 @@ async function bundleProbe() {
     configFile: false, plugins: [svelte({ configFile: false })], logLevel: 'silent',
     build: {
       target: 'chrome130', write: false,
-      lib: { entry: fileURLToPath(new URL('./native-ipc.mjs', import.meta.url)), name: 'igcNativeProbe', formats: ['iife'] },
+      lib: { entry: fileURLToPath(new URL('./native-ipc.mjs', import.meta.url)), name: 'getcontextNativeProbe', formats: ['iife'] },
     },
   });
   const [output] = Array.isArray(bundle) ? bundle : [bundle];
@@ -78,8 +78,8 @@ async function bundleProbe() {
 
 export async function withNativeSandbox(executable, run) {
   assert.equal(process.platform, 'win32', 'The WebView2 soak requires Windows');
-  assert(path.extname(executable).toLowerCase() === '.exe' && readFileSync(executable).includes('IGC_TEST_APP_DATA'),
-    'Expected a debug Tauri executable with IGC_TEST_APP_DATA support');
+  assert(path.extname(executable).toLowerCase() === '.exe' && readFileSync(executable).includes('GETCONTEXT_TEST_APP_DATA'),
+    'Expected a debug Tauri executable with GETCONTEXT_TEST_APP_DATA support');
   let manifest;
   let appData;
   let app;
@@ -93,18 +93,18 @@ export async function withNativeSandbox(executable, run) {
     const bundle = await timed(bundleProbe(), 30_000, 'Bundle native IPC probe');
     manifest = await runScript('generate.mjs', [], { timeout: 120_000 });
     const fixture = loadManifest(manifest);
-    appData = await mkdtemp(path.join(temp(), 'igc-native-soak-'));
+    appData = await mkdtemp(path.join(temp(), 'getcontext-native-soak-'));
     const profile = path.join(appData, 'webview2');
     const port = await loopbackPort();
     const endpoint = `http://127.0.0.1:${port}`;
     const cleanEnv = Object.fromEntries(Object.entries(process.env)
-      .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_APP_DATA$|CODEX_HOME$)/i.test(key)));
+      .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|GETCONTEXT_TEST_APP_DATA$|CODEX_HOME$)/i.test(key)));
     const gitControl = path.join(fixture.world, 'git-control');
     app = spawn(executable, [], {
       cwd: appData, windowsHide: true, stdio: 'ignore',
       env: {
         ...cleanEnv,
-        IGC_TEST_APP_DATA: appData,
+        GETCONTEXT_TEST_APP_DATA: appData,
         WEBVIEW2_USER_DATA_FOLDER: profile,
         WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
         CODEX_HOME: path.join(fixture.fakeHome, '.codex'),
@@ -140,7 +140,7 @@ export async function withNativeSandbox(executable, run) {
     };
     await installProbe();
     const ipc = (method, ...parameters) => Promise.race([exited, timed(page.evaluate(
-      ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
+      ({ method, parameters }) => window.getcontextNativeProbe[method](...parameters), { method, parameters },
     ), 15_000, `Tauri IPC ${method}`)]);
     await run({
       page, ipc, fixture, installProbe, signal: controller.signal, pid: app.pid, profile,
@@ -166,7 +166,7 @@ export async function withNativeSandbox(executable, run) {
     if (appData) await cleanup(async () => {
       assert.equal(await realpath(appData), appData);
       assert.equal(path.dirname(appData), temp());
-      assert(path.basename(appData).startsWith('igc-native-soak-'));
+      assert(path.basename(appData).startsWith('getcontext-native-soak-'));
       await rm(appData, { recursive: true, maxRetries: 6, retryDelay: 100 });
     });
   }
@@ -176,8 +176,8 @@ export async function withNativeSandbox(executable, run) {
 export async function privateWorkingSet(pid, profile, signal) {
   const script = String.raw`
     $ErrorActionPreference = 'Stop'
-    $appId = [int]$env:IGC_SOAK_PID
-    $profile = $env:IGC_SOAK_PROFILE
+    $appId = [int]$env:GETCONTEXT_SOAK_PID
+    $profile = $env:GETCONTEXT_SOAK_PROFILE
     $processes = @(Get-CimInstance Win32_Process -Filter "ProcessId = $appId OR Name = 'msedgewebview2.exe'")
     $family = [Collections.Generic.HashSet[uint32]]::new()
     [void]$family.Add($appId)
@@ -212,7 +212,7 @@ export async function privateWorkingSet(pid, profile, signal) {
   const { stdout } = await exec('powershell.exe', [
     '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
   ], {
-    env: { ...process.env, IGC_SOAK_PID: String(pid), IGC_SOAK_PROFILE: profile },
+    env: { ...process.env, GETCONTEXT_SOAK_PID: String(pid), GETCONTEXT_SOAK_PROFILE: profile },
     windowsHide: true, timeout: 15_000, signal,
   });
   const processes = JSON.parse(stdout.trim());

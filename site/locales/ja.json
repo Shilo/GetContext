@@ -75,6 +75,10 @@
       "title": "クリックしない限り何も変わらない",
       "body": "書き込み、プッシュ、削除、AIへのリクエストが勝手に行われることはありません。"
     },
+    "everyday": {
+      "title": "普段のGit操作もここで",
+      "body": "ブランチ、競合を事前に確認できるマージ、退避、破棄、リバート、履歴。Gitで元に戻せる操作は、どれも取り消せます。"
+    },
     "ai": {
       "title": "好きなAIを使える",
       "body": "Claude Code、Codex、OpenCode、またはWindows Credential Managerに保存したDeepSeekかOpenAIのAPIキー。"

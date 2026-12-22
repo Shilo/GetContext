@@ -75,6 +75,10 @@
       "title": "Rien ne change sans votre clic",
       "body": "Rien n’est écrit, poussé, supprimé ou envoyé à l’IA tout seul."
     },
+    "everyday": {
+      "title": "Le Git de tous les jours est là aussi",
+      "body": "Branches, fusions avec les conflits montrés d’abord, mise de côté, abandon de changements, revert et historique, avec une annulation partout où Git le permet."
+    },
     "ai": {
       "title": "Choisissez votre IA",
       "body": "Claude Code, Codex, OpenCode ou une clé d’API DeepSeek ou OpenAI conservée dans Windows Credential Manager."

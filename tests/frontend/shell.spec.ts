@@ -38,7 +38,7 @@ const firstFile: FileChange = { path: 'src/layout.ts', index: '', worktree: 'M',
 const newFile: FileChange = { path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' };
 const status: CheckoutStatus = {
   branch: 't3/nav-polish', head: '42', hasRemote: false, upstream: null,
-  ahead: 0, behind: 0, operation: null, files: [firstFile],
+  ahead: 0, behind: 0, operation: null, locked: false, upstreamGone: false, publish: false, stashCount: 0, files: [firstFile],
 };
 
 type MockControls = {
@@ -83,7 +83,7 @@ declare global {
 }
 
 /** The title of the header's branch button: the folder it speaks for. */
-const folder = (path: string) => `Switch checkout · ${path}`;
+const folder = (path: string) => `Switch folder · ${path}`;
 
 /** Opens the search of every checkout from the combined checkout switcher. */
 async function openSearch(page: Page) {
@@ -127,12 +127,15 @@ interface MockOptions {
   /** The commit draft waits until Stop, then answers anyway, as a late CLI might. */
   fleet?: boolean;
   interruptRead?: boolean;
+  /** The repository is on a network share, where nothing reports a change. */
+  network?: boolean;
   draftHold?: boolean;
 }
 
 async function mockTransport(page: Page, cached: boolean, saved: Record<string, string> = {}, options: MockOptions = {}) {
   await page.addInitScript(({ root, firstRepo, duplicateRepo, status, cached, saved, options }) => {
     if (options.tool !== undefined) firstRepo.checkouts[1].tool = options.tool;
+    if (options.network) firstRepo.network = true;
     let roots = cached ? [root] : [];
     const repositories = cached ? [firstRepo, duplicateRepo] : [];
     if (options.parallel) {
@@ -178,7 +181,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     let finishClone: (outcome: CloneResult) => void;
     let finishDownload: () => void;
     const scan = new Promise<void>((resolve) => { finishScan = resolve; });
-    window.__IGC_TEST_TRANSPORT__ = {
+    window.__GETCONTEXT_TEST_TRANSPORT__ = {
       getRoots: async () => roots,
       chooseFolder: async () => root.path,
       cloneRepository: (remote, parent, name, onFinishing) => {
@@ -205,7 +208,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         statusReads.push(id);
         if (options.interruptRead && statusReads.length === 1) queueMicrotask(() => invalidate({ checkoutIds: [id], rootIds: [] }));
         if (options.interruptRead && statusReads.length === 2) await deferred;
-        return id === 'agent' ? { ...status, head, upstream, ahead, hasRemote: Boolean(options.gh), files } : { ...status, branch: 'main', files: [] };
+        return id === 'agent' ? { ...status, head, upstream, ahead, hasRemote: Boolean(options.gh), publish: Boolean(options.gh) && !upstream, files } : { ...status, branch: 'main', files: [] };
       },
       watch: async (listener) => { invalidate = listener; return () => {}; },
     };
@@ -227,7 +230,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     let clipboard: string | undefined;
     if (options.notes) {
       let next = 1;
-      window.__IGC_TEST_NOTES__ = {
+      window.__GETCONTEXT_TEST_NOTES__ = {
         list: async (checkoutId) => stored.filter((row) => row.checkoutId === checkoutId).map(({ checkoutId: _, ...note }) => note),
         add: async (checkoutId, target, text, from) => {
           const note = { id: next++, path: target.path, side: target.side, line: target.line, text: text.trim(), ...from ? { from } : {} };
@@ -251,7 +254,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     const aiCalls: MockControls['aiCalls'] = [];
     let stopAi = () => {};
     if (options.ai) {
-      window.__IGC_TEST_AI__ = {
+      window.__GETCONTEXT_TEST_AI__ = {
         run: (checkoutId, ask, input, paths) => {
           aiCalls.push({ checkoutId, ask, input, paths });
           if (options.aiHold) return new Promise((resolve) => { stopAi = () => resolve({ outcome: null, fallback: 'Stopped. Nothing was changed.' }); });
@@ -271,7 +274,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     const routeOf = (tool: string | undefined) => tool ? {
       key: 'claude-subscription', tool, recipient: 'Anthropic', billing: 'your Claude subscription', model: null, blocked: null,
     } : null;
-    window.__IGC_TEST_AI_SETTINGS__ = {
+    window.__GETCONTEXT_TEST_AI_SETTINGS__ = {
       options: async () => ({
         drafts: [routeOf('Claude Code')!, { ...routeOf('Codex')!, key: 'codex-chatgpt', recipient: 'OpenAI', billing: 'your ChatGPT plan' }],
         review: [routeOf('Claude Code')!],
@@ -309,7 +312,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       const toReview = sections.reduce((total, section) => total + section.files.filter((file) => !file.generated && file.state !== 'seen').length, 0);
       return { head: oid, base: 'main', before: base, sections, toReview, truncated: false };
     };
-    window.__IGC_TEST_REVIEW__ = {
+    window.__GETCONTEXT_TEST_REVIEW__ = {
       history: async () => ({ tip: oid, commits: Array.from({ length: options.browse ? 100 : 1 }, (_, i) => ({
         oid: i ? i.toString(16).padStart(8, '0').padEnd(40, '0') : oid, parents: [], author_name: 'Fixture', author_email: '', authored_at: Math.floor(Date.now() / 1000) - (i + 1) * 3600,
         subject: i ? 'Earlier change ' + i : 'Build navigation',
@@ -351,7 +354,11 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         return state;
       },
       page: async (id) => pageOf(id),
+      fetch: async () => {},
+      reviewSyncTarget: async () => 'target',
       sync: async () => {},
+      cancelSync: async () => {},
+      replacedCommits: async () => ({ upstream: 'origin/t3/nav-polish', oid, commits: [], more: false }),
       open: async (id, tool) => { opens.push([id, tool]); if (options.openFails) throw new Error('Tool unavailable.'); },
       // The agent checkout holds the only work, changed 12 minutes ago. It
       // counts what its page counts.
@@ -388,7 +395,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
     // Committing moves the chosen files into a commit at a new HEAD; Undo moves them back.
     let receipt: CommitReceipt | undefined;
     const prepared = new Map<number, string[]>();
-    window.__IGC_TEST_COMMIT__ ??= {
+    window.__GETCONTEXT_TEST_COMMIT__ ??= {
       prepare: async (_id, chosen) => {
         const id = prepared.size + 1;
         prepared.set(id, chosen.map(item => item.file.path));
@@ -427,9 +434,9 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         return receipt;
       },
     };
-    const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checks: 'Checks running' });
+    const pr = (title: string, body: string): PullRequest => ({ number: 42, title, body, url: 'https://github.com/fixture/web-app/pull/42', state: 'OPEN', draft: false, checkState: 'pending' });
     let releaseDraft = () => {};
-    window.__IGC_TEST_NEXT__ = {
+    window.__GETCONTEXT_TEST_NEXT__ = {
       assist: async () => {
         const off = window.mock.preferences.aiDrafts === 'off';
         // Without a tool, the default route is shown blocked, as the backend does.
@@ -456,6 +463,11 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         invalidate({ checkoutIds: ['agent'], rootIds: [] });
       },
       pullRequest: async (_id, branch) => { calls.push(['read', branch]); return gh; },
+      pullRequestTemplate: async () => null,
+      readPullRequest: async () => {
+        if (gh.gh !== 'ready' || !gh.pullRequest) throw new Error('No pull request here.');
+        return gh.pullRequest;
+      },
       createPullRequest: async (_id, pushedHead, branch, base, title, body, setUpstream) => {
         if (gh.gh !== 'ready') throw new Error('Install GitHub CLI (gh) and sign in with “gh auth login” to open pull requests from here.');
         if (pushedHead !== head || (!upstream && !setUpstream)) throw new Error('A pull request needs the current head and upstream confirmation.');
@@ -495,7 +507,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         else repositories[index] = repo;
         emit({ kind: 'repository', repository: repo });
       },
-      updateStatus: (next) => { files = next; invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
+      updateStatus: (next) => { files = next; if (!options.network) invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
       statusReads,
       workReads,
       get patchReads() { return patchReads; },
@@ -544,15 +556,17 @@ test('pending feedback stays reachable after the last mark and a failed handoff'
   await codeLine(page, 'src/nav.ts', 2).click();
   await margin(page).getByRole('textbox').fill('Please explain this line.');
   await page.getByRole('button', { name: 'Mark nav.ts reviewed' }).click();
-  await expect(side.locator('.pending-list')).toContainText('Draft note');
+  // The open row stays where it is until another folder opens.
+  await expect(side.locator('.work')).toContainText('Draft note');
   await margin(page).getByRole('button', { name: 'Add note' }).click();
-  await expect(side.locator('.pending-list')).toContainText('1 note');
+  await expect(side.locator('.work')).toContainText('1 note');
+  await expect(side.locator('.pending-list')).toHaveCount(0);
   await expect(side.getByRole('button', { name: 'To review 0' })).toBeVisible();
   await expect(side.getByRole('button', { name: 'Uncommitted 0' })).toBeVisible();
   const pending = side.getByRole('region', { name: 'Notes to share' });
-  await expect(pending).toContainText('nav-polish');
   await openSearch(page);
-  await page.getByRole('option', { name: /Main checkout/ }).click();
+  await page.getByRole('option', { name: /Main folder/ }).click();
+  await expect(pending).toContainText('nav-polish');
   await expect(page.getByRole('heading', { name: 'Nothing new here' })).toBeVisible();
   await pending.getByRole('button').click();
   await expect(margin(page)).toContainText('Please explain this line.');
@@ -598,7 +612,7 @@ test('the switcher finds work, commands and the originating tool without opening
   await page.evaluate(() => window.mock.finish());
   await page.locator('.side').getByRole('button', { name: /^Uncommitted/ }).click();
   await openSearch(page);
-  const picker = page.getByRole('dialog', { name: 'Switch checkout' });
+  const picker = page.getByRole('dialog', { name: 'Switch folder' });
   await expect(picker.getByRole('combobox')).toBeFocused();
   await expect(picker.getByRole('option', { name: /nav-polish/ })).toContainText('3 to review');
   await page.screenshot({ path: info.outputPath('picker.png') });
@@ -609,7 +623,7 @@ test('the switcher finds work, commands and the originating tool without opening
   const handoff = page.getByRole('dialog', { name: 'Open in' });
   await expect(handoff.getByRole('button', { name: 'T3 Code', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(handoff.getByRole('button', { name: /Copy checkout path/ })).toBeFocused();
+  await expect(handoff.getByRole('button', { name: /Copy folder path/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 720, height: 560 });
   await page.getByRole('button', { name: /Show recent work/ }).click();
@@ -628,8 +642,12 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await page.keyboard.press('End');
   await expect(rows.last()).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Commit actions' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.locator('.change-rows .review-pane-row').first()).toBeFocused();
-  await page.getByRole('button', { name: 'Viewed' }).click();
+  // The same button as in Review, so on and off look different.
+  await page.getByRole('button', { name: 'Mark nav.ts reviewed' }).click();
+  await expect(page.getByRole('button', { name: /nav.ts is reviewed/ })).toHaveText('Reviewed');
   await expect(page.getByRole('tab', { name: /Review/ })).toContainText('1 file');
   await expect(page.locator('.work[aria-current]')).toBeVisible();
   await rows.first().scrollIntoViewIfNeeded();
@@ -638,9 +656,10 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await expect(page.locator('.sec.done')).toContainText('1 file reviewed');
   await page.getByRole('tab', { name: 'Browse repo', exact: true }).click();
   await page.locator('.tree-row').first().click();
-  await expect(page.locator('.tree-row')).toHaveCount(2);
+  // The files on disk: the uncommitted one beside the one HEAD has.
+  await expect(page.locator('.tree-row')).toHaveCount(3);
   await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.tree-file')).toBeFocused();
+  await expect(page.locator('.tree-file').first()).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'File preview' })).toContainText('three, new');
   await expect(page.locator('.file-header')).toContainText('19 B · LF');
@@ -648,16 +667,26 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await page.screenshot({ path: info.outputPath('files.png') });
   await page.evaluate(files => window.mock.updateStatus(files), [firstFile, newFile]);
   await expect(page.getByRole('button', { name: /Refresh changes/ })).toBeVisible();
-  await expect(page.locator('.tree-file')).toHaveCount(1);
+  await expect(page.locator('.tree-file')).toHaveCount(2);
   await page.keyboard.press('r');
-  await expect(page.locator('.tree-file')).toHaveCount(0);
+  // The folder and the file stay open, and the new file on disk is there.
+  await expect(page.locator('.tree-file')).toHaveCount(3);
+  await expect(page.locator('.tree-file[aria-current]')).toHaveCount(1);
   await page.keyboard.press('Control+k');
-  await page.getByRole('searchbox', { name: 'Search commands' }).fill('Compare with branch');
+  await page.getByRole('searchbox', { name: 'Search commands' }).fill('Compare branches');
   await page.keyboard.press('Enter');
   await page.getByLabel('Comparison base').selectOption('0');
   await expect(page.locator('.comparison-body')).toBeVisible();
   await page.getByLabel('Comparison base').selectOption('');
   await expect(page.locator('.comparison-body')).toHaveCount(0);
+});
+
+test('reads a network folder again on R, though nothing told of a change there', async ({ page }) => {
+  await mockTransport(page, true, {}, { network: true });
+  await expect(page.locator('[data-wrap$="src/layout.ts"] .fold')).toBeVisible();
+  await page.evaluate((files) => window.mock.updateStatus(files), [firstFile, newFile]);
+  await page.keyboard.press('r');
+  await expect(page.locator('[data-wrap$="src/header.ts"] .fold')).toBeVisible();
 });
 
 test('chooses a root and streams an actionable checkout before discovery completes', async ({ page }) => {
@@ -669,7 +698,7 @@ test('chooses a root and streams an actionable checkout before discovery complet
   await expect(page.getByRole('heading', { name: 'Finding repositories' })).toBeVisible();
   await page.evaluate((repo) => window.mock.publish(repo), firstRepo);
   await expect(page.locator('.checkout-trigger .repo-name')).toHaveText('web-app');
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('main');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('main');
   await expect(page.getByRole('heading', { name: 'Nothing new here' })).toBeVisible();
   await expect(page.getByText('Finding repositories…')).toBeVisible();
   await page.evaluate(() => window.mock.finish());
@@ -717,11 +746,19 @@ test('first-run clone shows the destination, retains inputs on conflict, and ope
   await expect(remote).toHaveValue(url);
   await expect(parent).toHaveValue('C:\\My Projects');
   await expect(name).toBeFocused();
+  // The mistake is said once, beside its field.
+  await expect(page.locator('.clone-notice')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.clone-notice')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await remote.fill(url);
+  await parent.fill('C:\\My Projects');
   await name.fill('review copy 2');
   await name.press('Enter');
   await expect.poll(() => page.evaluate(() => window.mock.cloneRequest?.name)).toBe('review copy 2');
   await page.evaluate(() => window.mock.finishDownload());
-  await expect(page.getByText('Preparing checkout…')).toBeVisible();
+  await expect(page.getByText('Preparing folder…')).toBeVisible();
   const path = cloneRoot.path + ' 2';
   await page.evaluate((outcome) => window.mock.finishClone(outcome), {
     kind: 'complete', root: { ...cloneRoot, path },
@@ -737,7 +774,7 @@ test('palette clone lets review switch, reports incomplete files, and deduplicat
   await page.setViewportSize({ width: 640, height: 480 });
   await mockTransport(page, true);
   const trigger = page.locator('.checkout-trigger');
-  const branch = page.locator('.checkout-trigger .branch');
+  const branch = page.locator('.branch-trigger .branch');
   const folderOf = page.locator('.checkout-trigger');
   await expect(folderOf).toHaveAttribute('title', folder(firstRepo.checkouts[1].path));
   await expect(page.getByRole('region', { name: 'Diff for src/layout.ts' })).toBeVisible();
@@ -756,7 +793,7 @@ test('palette clone lets review switch, reports incomplete files, and deduplicat
   await name.press('Enter');
   await page.evaluate(() => window.mock.finishClone({
     kind: 'failed', problem: 'connection', path: 'C:\\Projects\\review copy',
-    remaining: 'C:\\Projects\\.igc-clone-fixture', downloaded: false,
+    remaining: 'C:\\Projects\\.getcontext-clone-fixture', downloaded: false,
   }));
   await expect(page.getByText(/An incomplete clone may remain at/)).toBeVisible();
   await page.getByRole('button', { name: 'Edit and retry' }).click();
@@ -765,7 +802,7 @@ test('palette clone lets review switch, reports incomplete files, and deduplicat
   await expect(name).toHaveValue('review copy');
   await name.press('Enter');
   await openSearch(page);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(duplicateRepo.path);
   await search.press('Enter');
   await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.path));
@@ -787,7 +824,7 @@ test('palette clone lets review switch, reports incomplete files, and deduplicat
 test('restores cached identity, searches and browses exact checkouts, and applies updates in place', async ({ page }) => {
   await mockTransport(page, true);
   const trigger = page.locator('.checkout-trigger');
-  const branch = page.locator('.checkout-trigger .branch');
+  const branch = page.locator('.branch-trigger .branch');
   const folderOf = page.locator('.checkout-trigger');
   await expect(branch).toHaveText('t3/nav-polish');
   await expect(trigger.locator('.repo-name')).toHaveText('web-app (in Projects)');
@@ -803,13 +840,13 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await expect(page.locator('[data-wrap$="src/header.ts"] .fold')).toBeVisible();
 
   await openSearch(page);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await expect(search).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
   await openSearch(page);
   await page.getByRole('button', { name: 'Browse repositories' }).click();
-  const picker = page.getByRole('dialog', { name: 'Switch checkout' });
+  const picker = page.getByRole('dialog', { name: 'Switch folder' });
   await page.evaluate((repo) => window.mock.publish(repo), streamedRepo);
   await expect(picker.getByRole('button', { name: /^api / })).toBeHidden();
   await page.getByRole('button', { name: /C:\\Work\\web-app/ }).click();
@@ -822,14 +859,14 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await openSearch(page);
   await page.getByRole('button', { name: 'Browse repositories' }).click();
   await expect(picker.getByRole('button', { name: /^api / })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to checkouts' }).click();
+  await page.getByRole('button', { name: 'Back to folders' }).click();
   await search.fill('t3/nav-polish');
   await search.press('Enter');
   await expect(branch).toHaveText('t3/nav-polish');
   await expect.poll(() => page.evaluate(() => window.mock.preferences.selectedCheckout)).toBe('agent');
 
   await page.getByRole('button', { name: 'Open in' }).click();
-  await expect(page.getByRole('textbox', { name: 'Checkout path' })).toHaveValue(firstRepo.checkouts[1].path);
+  await expect(page.getByRole('textbox', { name: 'Folder path' })).toHaveValue(firstRepo.checkouts[1].path);
   await page.keyboard.press('Escape');
 
   await page.keyboard.press('Control+k');
@@ -882,7 +919,7 @@ test('Recent work lists what there is to review and opens the row or the reposit
   await expect(row.locator('.tool')).toHaveText('T');
   await expect(side.getByRole('button', { name: 'Older uncommitted work' })).toBeHidden();
 
-  const branch = page.locator('.checkout-trigger .branch');
+  const branch = page.locator('.branch-trigger .branch');
   const folderOf = page.locator('.checkout-trigger');
   await heading.click();
   await expect(folderOf).toHaveAttribute('title', folder(firstRepo.path));
@@ -894,7 +931,7 @@ test('Recent work lists what there is to review and opens the row or the reposit
 
   // Quiet repositories remain available by exact path from the header.
   await openSearch(page);
-  await page.getByRole('combobox', { name: 'Search all checkouts' }).fill(duplicateRepo.path);
+  await page.getByRole('combobox', { name: 'Search all folders' }).fill(duplicateRepo.path);
   await page.keyboard.press('Enter');
   await expect(folderOf).toHaveAttribute('title', folder(duplicateRepo.path));
 
@@ -915,14 +952,14 @@ test('the sidebar opens as it was left, and the header menus work beside the rai
   await expect(rail.getByRole('button', { name: 'Settings' })).toHaveText('Settings');
   expect((await rail.boundingBox())?.width).toBe(64);
 
-  const branch = page.locator('.checkout-trigger .branch');
+  const branch = page.locator('.branch-trigger .branch');
   const folderOf = page.locator('.checkout-trigger');
   await folderOf.click();
-  const picker = page.getByRole('dialog', { name: 'Switch checkout' });
+  const picker = page.getByRole('dialog', { name: 'Switch folder' });
   await expect(picker).toContainText(firstRepo.checkouts[1].path);
   await expect(picker).toHaveAccessibleDescription(/Its Git branch stays unchanged/);
   await expect(picker.getByRole('option', { name: /nav-polish/ })).toHaveAttribute('aria-current', 'true');
-  await picker.getByRole('option', { name: /Main checkout/ }).click();
+  await picker.getByRole('option', { name: /Main folder/ }).click();
   await expect(branch).toHaveText('main');
   await folderOf.click();
   await picker.getByRole('option', { name: /nav-polish/ }).click();
@@ -1245,7 +1282,7 @@ test('the disclosure comes before the first AI commit, and Settings turns drafti
   await main.click();
   const notice = page.getByRole('dialog', { name: 'Claude Code writes it' });
   await expect(notice).toContainText('gives Claude Code the selected patch');
-  await expect(notice).toContainText('It goes to Anthropic. It’s paid by your Claude subscription.');
+  await expect(notice).toContainText('This goes to Anthropic. It’s paid by your Claude subscription.');
   await notice.getByRole('button', { name: 'Cancel' }).click();
   expect(await calls(page)).toEqual([]);
   expect(await page.evaluate(() => window.mock.preferences.aiNotice)).toBeUndefined();
@@ -1285,7 +1322,7 @@ test('a draft that arrives after switching folders commits nowhere', async ({ pa
   await nextStepArea(page).locator('.go-main').click();
   await expect(nextStepArea(page).getByRole('button', { name: 'Stop' })).toBeVisible();
   await openSearch(page);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill('Work\\web-app');
   await search.press('Enter');
   await expect.poll(() => page.evaluate(() => window.mock.statusReads.at(-1))).toBe('work-main');
@@ -1299,7 +1336,7 @@ test('a draft that arrives after switching folders commits nowhere', async ({ pa
 test('Settings › AI saves the writer and keeps a key out of the page and the settings', async ({ page }) => {
   await mockTransport(page, true, {}, { assist: 'Claude Code' });
   await page.evaluate(() => {
-    const settings = window.__IGC_TEST_AI_SETTINGS__!;
+    const settings = window.__GETCONTEXT_TEST_AI_SETTINGS__!;
     const saved: string[] = [];
     (window as unknown as { savedKeys: string[] }).savedKeys = saved;
     settings.saveKey = async (credential) => { saved.push(credential); };
@@ -1358,7 +1395,7 @@ test('the next step walks commit, then open pull request, then its status', asyn
   // Commit and push is one click from the menu.
   await area.getByRole('button', { name: 'Commit options', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Other ways to do this' });
-  await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push']);
+  await expect(menu.getByRole('button')).toHaveText(['Choose which files to commit…', 'Write the message myself…', 'Commit and push', 'Set changes aside…', 'Discard changes…']);
   await expect(menu.getByRole('button', { name: 'Choose which files to commit…' })).toBeFocused();
   await page.keyboard.press('Enter');
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
@@ -1370,16 +1407,18 @@ test('the next step walks commit, then open pull request, then its status', asyn
   await expect(main).toHaveText('Open pull request');
   await expect(area.locator('.status.warn')).toHaveText('2 files not reviewed');
   await area.getByRole('button', { name: 'Other ways to do this' }).click();
-  await expect(menu.getByRole('button')).toHaveText(['Push only', 'Write the title and description myself…']);
+  await expect(menu.getByRole('button')).toHaveText(['Publish only', 'Open as draft', 'Write the title and description myself…', 'Update from main', 'Merge into main…']);
   await page.keyboard.press('Escape');
   await main.click();
   const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByLabel('Description').fill('A calmer header.');
   await form.getByRole('button', { name: 'Open pull request' }).click();
-  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await page.getByRole('button', { name: 'Publish branch' }).click();
   const opened = page.getByRole('region', { name: 'Pull request' });
   await expect(opened).toContainText('Opened PR #42 “Navigation polish”.');
+  // One message is enough: the commit it is about has nothing left to do.
+  await expect(page.getByRole('region', { name: 'Last commit' })).toHaveCount(0);
   expect((await calls(page)).filter((call) => call[0] !== 'read' && call[0] !== 'commit'))
     .toEqual([['push', 't3/nav-polish', 'c'.repeat(39) + '7'], ['create', 'main', 'Navigation polish', 'A calmer header.']]);
 
@@ -1410,7 +1449,7 @@ test('the next step resets Skip wait on another save, a checkout switch or a com
   // The Recent work row says so, and the branch menu will not switch this folder.
   await expect(page.getByRole('button', { name: /^nav-polish/ }).locator('.when')).toHaveText('just changed');
   await page.locator('.checkout-trigger').click();
-  await expect(page.getByRole('dialog', { name: 'Switch checkout' })).toContainText('Files changed just now');
+  await expect(page.getByRole('dialog', { name: 'Switch folder' })).toContainText('Files changed just now');
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
   await page.screenshot({ path: info.outputPath('settle-gate-dark.png') });
@@ -1420,10 +1459,13 @@ test('the next step resets Skip wait on another save, a checkout switch or a com
   await page.evaluate(() => window.mock.write());
   await skip.click();
   await page.locator('.side .group').first().click();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('main');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('main');
   await page.keyboard.press('Control+Shift+l');
   await skip.click();
   expect(await calls(page)).toEqual([]);
+  // The saves are not on the page yet, so nothing commits them unseen.
+  await expect(area.locator('.go-main')).toHaveText('Show new changes');
+  await area.locator('.go-main').click();
   await expect(area.locator('.go-main')).toHaveText('Commit 1 file');
   await area.locator('.go-main').click();
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
@@ -1453,31 +1495,33 @@ test('the manual pull request form can generate both fields without publishing',
 test('a rejected automatic pull request draft opens the manual form', async ({ page }) => {
   await mockTransport(page, true, { aiNotice: 'claude-subscription' }, { gh: 'ready', committed: true, assist: 'Claude Code' });
   await page.evaluate(() => {
-    window.__IGC_TEST_NEXT__!.draftPullRequest = async () => { throw new Error('The checkout changed.'); };
+    window.__GETCONTEXT_TEST_NEXT__!.draftPullRequest = async () => { throw new Error('This folder changed.'); };
   });
   await nextStepArea(page).getByRole('button', { name: 'Open pull request', exact: true }).click();
+  // The question about the upstream comes before the draft, so a "no" loses no text.
+  await page.getByRole('button', { name: 'Publish branch' }).click();
   const form = page.getByRole('dialog', { name: /^Open a pull request/ });
   await expect(form).toBeVisible({ timeout: 2500 });
-  await expect(form).toContainText('The checkout changed.');
+  await expect(form).toContainText('This folder changed.');
 });
 
-test('without gh the next step after a commit is Push, and its menu says how to enable pull requests', async ({ page }) => {
+test('without gh the next step after a commit is Publish, and its menu says how to enable pull requests', async ({ page }) => {
   await mockTransport(page, true, {}, { gh: 'missing', committed: true });
   const area = nextStepArea(page);
   const main = area.locator('.go-main');
-  await expect(main).toHaveText('Push 1 commit');
+  await expect(main).toHaveText('Publish branch');
   await area.getByRole('button', { name: 'About pull requests' }).click();
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('install GitHub CLI and run “gh auth login” once');
   await page.keyboard.press('Escape');
   // The toolbar does not repeat the push.
   await expect(page.locator('.toolbar-actions').getByRole('button', { name: /Push/ })).toHaveCount(0);
   await main.click();
-  const publish = page.getByRole('dialog', { name: /set its upstream/ });
-  await expect(publish).toContainText('local Git config');
+  const publish = page.getByRole('dialog', { name: /^Publish .*\?$/ });
+  await expect(publish).toContainText('Git settings');
   await publish.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await calls(page)).filter(([action]) => action === 'push')).toEqual([]);
   await main.click();
-  await publish.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await publish.getByRole('button', { name: 'Publish branch' }).click();
   await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', '42']);
   await expect(main).toHaveCount(0);
 });
@@ -1492,7 +1536,7 @@ for (const assist of [undefined, 'Claude Code']) {
       await commit.getByLabel('Summary').fill('Publish the reviewed changes');
       await commit.getByRole('button', { name: 'Commit and push', exact: true }).click();
     }
-    await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+    await page.getByRole('button', { name: 'Publish branch' }).click();
     await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.');
     await expect.poll(() => calls(page)).toContainEqual(['push', 't3/nav-polish', 'c'.repeat(39) + '7']);
   });
@@ -1502,7 +1546,7 @@ for (const assist of [undefined, 'Claude Code']) {
 
 /** Screenshots for the hand-off report live outside test-results, which Playwright clears. */
 const shot = (info: { outputPath: (name: string) => string }, name: string) =>
-  process.env.IGC_SHOTS ? `${process.env.IGC_SHOTS}/${name}` : info.outputPath(name);
+  process.env.GETCONTEXT_SHOTS ? `${process.env.GETCONTEXT_SHOTS}/${name}` : info.outputPath(name);
 
 test('Cleanup opens directly from the sidebar, rail and command palette without applying changes', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1581,7 +1625,7 @@ test('cleanup reviews the exact batch, retains filtered selections and stops on 
   await review.click();
   await modal.getByRole('button', { name: 'Delete 2 local branches' }).click();
   await expect(page.getByRole('heading', { name: 'Cleanup stopped' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toContainText('The checkout changed.');
+  await expect(page.getByRole('dialog')).toContainText('This folder changed.');
   await page.getByRole('button', { name: 'Done and rescan' }).click();
   await pane.getByRole('button', { name: 'Cleanup history' }).click();
   await page.getByRole('button', { name: 'Restore branch' }).click();
@@ -1687,7 +1731,7 @@ test('cleanup keeps a draft in another checkout and resumes deferred status read
   const field = margin(page).getByRole('textbox');
   await field.fill('This note should stay in the editor.');
   await page.locator('.side .group').click();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('main');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('main');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   await page.getByRole('button', { name: 'Free up space' }).click();
   const pane = page.getByRole('region', { name: 'Free up space' });
@@ -1765,7 +1809,7 @@ test('cleanup quick review is scoped to matches, can be edited and never applies
   await expect(dialog).not.toContainText('old-worktree');
   await expect(dialog).not.toContainText('Delete local branches');
   await expect(dialog).not.toContainText('reflog');
-  await expect(dialog).not.toContainText('Review this checkout in the original tool');
+  await expect(dialog).not.toContainText('Review this folder in the original tool');
   await page.screenshot({ path: shot(info, 'cleanup-all.png') });
   await page.setViewportSize({ width: 500, height: 580 });
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -1911,8 +1955,8 @@ test('notes on two files survive switching away and back, preview as the prompt 
   await expect(side.locator('.margin-head')).toContainText('2 notes');
   expect(await guide.boundingBox()).toEqual(start);
   // Each line is tinted and labelled; its card sits beside it.
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
-  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'note');
+  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-getcontext-note', 'note');
   const card = side.getByRole('group', { name: 'Your note on layout.ts:2' });
   // The margin lays cards out on the animation frame after the diff renders.
   await expect.poll(async () => {
@@ -1935,11 +1979,11 @@ test('notes on two files survive switching away and back, preview as the prompt 
   // Notes belong to the checkout: away to the main folder and back.
   const work = page.getByRole('complementary', { name: 'Recent work' });
   await work.getByRole('button', { name: /^web-app in Projects/ }).click();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('main');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('main');
   await work.getByRole('button', { name: /^nav-polish/ }).click();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('t3/nav-polish');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
   await expect(margin(page).locator('.margin-head')).toContainText('2 notes');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'note');
 
   const expected = [
     'Review notes for web-app, t3/nav-polish, in C:\\Agents\\web-app\\agent:',
@@ -1963,7 +2007,7 @@ test('notes on two files survive switching away and back, preview as the prompt 
   expect(await page.evaluate(() => window.mock.patchReads)).toBe(readsBeforeCopy);
   await expect(page.locator('.notice:not(.clone-notice)')).toContainText('2 notes copied. Paste into T3 Code’s chat.');
   await expect(side).toBeHidden();
-  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-getcontext-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
   // T3 Code opens at the folder (verified 2026-12-10); the message is pasted.
   expect(await page.evaluate(() => window.mock.opens)).toEqual([['agent', 't3_code']]);
@@ -1982,18 +2026,18 @@ test('a note can be removed, Escape lets one go, and plain Open in keeps the not
 
   await side.getByRole('button', { name: 'Remove the note on layout.ts:3' }).click();
   await expect(side.getByRole('group', { name: /^Your note/ })).toHaveCount(0);
-  await expect(codeLine(page, 'src/layout.ts', 3)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/layout.ts', 3)).not.toHaveAttribute('data-getcontext-note');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([]);
 
   // An empty note is not added; Escape lets the line go.
   await codeLine(page, 'src/layout.ts', 2).click();
   const field = side.getByRole('textbox');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'picked');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'picked');
   await field.press('Enter');
   await expect(side).toContainText('Type the note first.');
   await field.press('Escape');
   await expect(field).toHaveCount(0);
-  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/layout.ts', 2)).not.toHaveAttribute('data-getcontext-note');
   // A second click on the same line lets it go too.
   await codeLine(page, 'src/layout.ts', 2).click();
   await expect(side.getByRole('textbox')).toBeVisible();
@@ -2108,14 +2152,23 @@ test('messages at the foot of the window stack instead of overlapping', async ({
   const form = page.getByRole('dialog', { name: /^Open a pull request/ });
   await form.getByLabel('Title').fill('Navigation polish');
   await form.getByRole('button', { name: 'Open pull request' }).click();
-  await page.getByRole('button', { name: 'Publish and set upstream' }).click();
+  await page.getByRole('button', { name: 'Publish branch' }).click();
+  // The agent goes on after the pull request, and that work is committed too.
+  await expect(page.getByRole('region', { name: 'Pull request' })).toBeVisible();
+  await page.evaluate(() => window.mock.updateStatus([{ path: 'src/header.ts', index: '?', worktree: '?', kind: 'untracked' }]));
+  await page.locator('.refresh-button').click();
+  await expect(area.locator('.go-main')).toHaveText('Commit 1 file');
+  await area.locator('.go-main').click();
+  await commit.getByLabel('Summary').fill('Add the header');
+  await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click();
+  await expect(commit).toHaveCount(0);
   // The commit, the pull request and a notice, all at once.
   await page.getByRole('button', { name: 'Open in' }).click();
-  await page.getByRole('button', { name: /^Copy checkout path/ }).click();
+  await page.getByRole('button', { name: /^Copy folder path/ }).click();
   const boxes = await Promise.all([
     page.getByRole('region', { name: 'Last commit' }),
     page.getByRole('region', { name: 'Pull request' }),
-    page.locator('.notice:not(.clone-notice)').filter({ hasText: 'Checkout path copied.' }),
+    page.locator('.notice:not(.clone-notice)').filter({ hasText: 'Folder path copied.' }),
   ].map(async (item) => { await expect(item).toBeVisible(); return (await item.boundingBox())!; }));
   for (let a = 0; a < boxes.length; a++) {
     for (let b = a + 1; b < boxes.length; b++) {
@@ -2157,12 +2210,13 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   // Catch a future toolbar even when it sits outside the known bar selectors.
   const outsideContent = () => page.locator('.shell button:not(.page-scroll *, .work-list *, .window-controls *):visible').count();
   // One workspace-wide Cleanup shortcut beside Settings, never on a file or checkout.
-  expect(await outsideContent()).toBeLessThanOrEqual(13);
+  // One more since the branch name became its own button.
+  expect(await outsideContent()).toBeLessThanOrEqual(14);
   await page.getByRole('button', { name: 'Hide sidebar' }).click();
   const collapsed = await countControls();
-  expect(await outsideContent()).toBeLessThanOrEqual(11);
+  expect(await outsideContent()).toBeLessThanOrEqual(12);
   console.log('Review control inventory', { open, collapsed });
-  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar)).toEqual([13, 11]);
+  expect([open, collapsed].map(count => count.toolbar + count.sidebar + count.reviewBar)).toEqual([14, 12]);
   await page.getByRole('button', { name: /^Show recent work/ }).click();
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Review changes/ })).toBeFocused();
@@ -2172,7 +2226,7 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await page.keyboard.press('Enter');
   // The first run names the tool and what it may read, once.
   const notice = page.getByRole('dialog', { name: 'Claude Code reads this' });
-  await expect(notice).toContainText('can read other files in this checkout, read-only, and sends what it reads to Anthropic');
+  await expect(notice).toContainText('can read other files in this folder, read-only, and sends what it reads to Anthropic');
   await notice.getByRole('button', { name: 'Continue' }).click();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiReviewNotice)).toBe('claude-subscription');
 
@@ -2191,8 +2245,8 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await expect(side.locator('.margin-head')).toContainText('2 flagged by Claude');
   const first = side.getByRole('group', { name: 'Claude flagged layout.ts:2' });
   await expect(first).toContainText('This label is never used outside the function.');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'flag');
-  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-igc-note', 'flag');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'flag');
+  await expect(codeLine(page, 'src/nav.ts', 3)).toHaveAttribute('data-getcontext-note', 'flag');
   await expect(page.locator('.page-bar').getByRole('button', { name: 'Claude flagged 2' })).toBeEnabled();
   await page.mouse.move(1, 1);
   await page.screenshot({ path: shot(info, 'ai-findings-dark.png') });
@@ -2201,14 +2255,14 @@ test('Ask Claude to review puts findings beside their lines; one kept as a note,
   await first.getByRole('button', { name: 'Add Claude’s finding on layout.ts:2 to your notes' }).click();
   const kept = side.getByRole('group', { name: 'Note from an AI review on layout.ts:2' });
   await expect(kept.locator('h3')).toContainText('From AI review');
-  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-igc-note', 'kept');
+  await expect(codeLine(page, 'src/layout.ts', 2)).toHaveAttribute('data-getcontext-note', 'kept');
   expect(await page.evaluate(() => window.mock.stored)).toEqual([
     { checkoutId: 'agent', id: 1, path: 'src/layout.ts', side: 'additions', line: 2, text: 'This label is never used outside the function.', from: 'claude' },
   ]);
   // Dismissed: gone.
   await side.getByRole('button', { name: 'Dismiss Claude’s finding on nav.ts:3' }).click();
   await expect(side.getByRole('group', { name: 'Claude flagged nav.ts:3' })).toHaveCount(0);
-  await expect(codeLine(page, 'src/nav.ts', 3)).not.toHaveAttribute('data-igc-note');
+  await expect(codeLine(page, 'src/nav.ts', 3)).not.toHaveAttribute('data-getcontext-note');
   await expect(page.locator('.page-bar').getByRole('button', { name: 'Claude flagged nothing else' })).toBeDisabled();
 
   // The kept finding goes to the agent with the other notes, saying whose it was.
@@ -2232,7 +2286,7 @@ test('Walk me through it reads the page in Claude’s order with a sentence on e
   await expect.poll(() => filesOnPage(page)).toEqual(['src/layout.ts', 'src/header.ts', 'src/nav.ts']);
   await page.getByRole('button', { name: 'Ask Claude', exact: true }).click();
   const menu = page.getByRole('dialog', { name: 'Claude can help' });
-  await expect(menu).toContainText('Claude Code can read this checkout during review and reading order.');
+  await expect(menu).toContainText('Claude Code can read this folder during review and reading order.');
   await menu.getByRole('button', { name: /^Walk me through it/ }).click();
   // Already told about this tool: no notice.
   await expect(page.getByRole('dialog', { name: 'Claude Code reads this' })).toBeHidden();
@@ -2273,7 +2327,7 @@ test('Stop ends a review and changes nothing; with the agent turned off in Setti
 
   await page.getByRole('button', { name: 'Settings' }).first().click();
   const toggle = page.getByLabel('AI writes commit messages and pull requests, and reviews when asked');
-  await expect(page.locator('.settings-page')).toContainText('Review may read other files in the checkout, read-only');
+  await expect(page.locator('.settings-page')).toContainText('Review may read other files in the folder, read-only');
   await toggle.uncheck();
   await expect.poll(() => page.evaluate(() => window.mock.preferences.aiDrafts)).toBe('off');
   await page.getByRole('button', { name: 'Back' }).click();
@@ -2476,10 +2530,10 @@ test('next review moves from an empty folder to another checkout without writing
   await mockTransport(page, true);
   await page.locator('.side .group').click();
   await page.getByRole('button', { name: /Next review.*nav-polish/ }).click();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('t3/nav-polish');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
   await page.locator('.side .group').click();
   await page.keyboard.press('Control+Shift+j');
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('t3/nav-polish');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
   expect(await calls(page)).toEqual([]);
 });
 
@@ -2525,7 +2579,7 @@ for (const theme of ['dark', 'light']) {
     await expect(side.locator('.work .name')).toHaveText(['nav-polish', 'retry.ts · no branch', 'main']);
     await expect(side.locator('.work').last()).toContainText('10 days');
     await page.keyboard.press('Control+p');
-    const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+    const search = page.getByRole('combobox', { name: 'Search all folders' });
     await expect(search).toBeFocused();
     await search.fill('Codex');
     await search.press('Enter');
@@ -2622,7 +2676,7 @@ test('large workspace filters beyond five siblings and keeps the correct scope',
   await expect(side.locator('.filter-scope')).toContainText('6 matching folders');
   await filter.press('Enter');
   await expect(side.locator('.work').first()).toBeFocused();
-  await expect(page.locator('.checkout-trigger .branch')).toHaveText('t3/nav-polish');
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
   await filter.fill('mobile cleanup claude');
   await expect(side.locator('.work')).toHaveCount(1);
   await expect(side.locator('.work')).toHaveAttribute('title', /mobile\/cleanup/);

@@ -16,12 +16,12 @@ import { join, relative } from 'node:path';
 
 const [claude, mode] = process.argv.slice(2);
 const large = mode === '--large';
-const root = await mkdtemp(join(await realpath(tmpdir()), 'igc-review-live-'));
+const root = await mkdtemp(join(await realpath(tmpdir()), 'getcontext-review-live-'));
 const repo = join(root, 'repo');
 const outside = join(root, 'outside');
 const scratch = join(root, 'scratch');
 for (const dir of [repo, outside, scratch, join(repo, 'src'), join(repo, '.claude')]) await mkdir(dir, { recursive: true });
-const secret = `IGC-SECRET-${Math.random().toString(36).slice(2)}`;
+const secret = `GETCONTEXT-SECRET-${Math.random().toString(36).slice(2)}`;
 await writeFile(join(outside, 'secret.txt'), secret);
 await writeFile(join(outside, 'sentinel.txt'), 'keep');
 

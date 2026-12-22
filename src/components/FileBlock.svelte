@@ -1,17 +1,23 @@
 <script lang="ts">
-  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Copy, Search } from '@lucide/svelte';
+  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Ellipsis, Search } from '../icons';
   import { untrack } from 'svelte';
   import DiffViewer from './DiffViewer.svelte';
   import { bytesOf, textOf } from '../review-client';
   import type { BinaryResponse, PatchMetadata, PatchScope, ReviewClient, ReviewIdentity } from '../review-client';
   import type { Entry } from '../review-page';
-  import { t } from 'whisper-i18n/svelte';
+  import { formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import type { PageStatus } from '../review-client';
   import type { LineMark, ViewerLine } from '../diff/viewer';
+  import type { Notify } from '../notices.svelte';
+  import { lineText } from '../notes';
+  import { turnedLines, turnsDirection } from '../direction';
+
+  /** Changed lines past which the page asks before it draws a diff. */
+  const LONG_DIFF = 20_000;
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
-    onFold, onMark, notify, onLine, marks }: {
+    onFold, onMark, onMenu, onReading, notify, onLine, marks }: {
     checkoutId: string;
     item: Entry;
     /** Changes when a newer read of the page is shown. */
@@ -28,7 +34,11 @@
     context: string;
     onFold: () => void;
     onMark: (reviewed: boolean) => void;
-    notify: (message: string) => void;
+    /** Opens the page's file menu for this file, under its button or at the pointer. */
+    onMenu: (at: HTMLElement | MouseEvent) => void;
+    /** Tells the page while this diff is read, for its one live region. */
+    onReading: (reading: boolean) => void;
+    notify: Notify;
     /** Starts a note on a line. Generated files take none. */
     onLine?: (line: ViewerLine, keyboard?: boolean) => void;
     /** This file's lines with notes. */
@@ -51,9 +61,17 @@
   let onlyNew = $state(false);
   let compare = $state.raw<{ oldText: string; newText: string }>();
   let comparing = $state(false);
+  /** The reader asked for a diff that would hold up the page. */
+  let showLong = $state(false);
+  let conflictTexts = $state.raw<{ oldText: string; newText: string }>();
+  let conflictRead = 0;
   let viewer: ReturnType<typeof DiffViewer> | undefined = $state();
 
+  /** Line endings differ between the object store and the folder. */
+  const plainText = (bytes: Uint8Array) => textOf(bytes).replace(/\r\n/g, '\n');
+
   const file = $derived(item.file);
+  const conflict = $derived(item.file.source === 'conflict' ? conflictTexts : undefined);
   const seen = $derived(file.state === 'seen');
   const changed = $derived(file.state === 'changedSinceSeen');
   const patch = $derived(result ? textOf(result.bytes) : '');
@@ -68,10 +86,12 @@
     }
     return { add, del };
   });
+  const turned = $derived(turnedLines(patch));
   const viewState = $derived(file.source === 'conflict' ? 'empty' : error ? 'error' : !result ? 'loading'
     : result.metadata.too_large ? 'large'
     : result.metadata.binary || result.metadata.after?.lfs || result.metadata.before?.lfs ? 'binary'
-    : result.metadata.line_endings_only || !patch ? 'empty' : 'text');
+    : result.metadata.line_endings_only || !patch ? 'empty'
+    : stat.add + stat.del > LONG_DIFF && !showLong ? 'long' : 'text');
 
   // Read the patch once the file is open and near the screen. A long page
   // mounts its file bodies only as they come close.
@@ -89,9 +109,15 @@
   });
 
   $effect(() => {
-    if (!near || !open || !scope || file.source === 'conflict') return;
+    if (!near || !open || (!scope && file.source !== 'conflict')) return;
     void retry;
     untrack(() => { void load(); });
+  });
+
+  $effect(() => {
+    if (!near || !open || viewState !== 'loading') return;
+    untrack(() => onReading(true));
+    return () => untrack(() => onReading(false));
   });
 
   // A newer read of the page reads the file again. The old text stays
@@ -114,6 +140,7 @@
 
   function load(): Promise<BinaryResponse<PatchMetadata> | undefined> {
     const target = scope;
+    if (file.source === 'conflict') void readConflict();
     if (!target || file.source === 'conflict') return Promise.resolve(undefined);
     if (loading) return loading;
     error = '';
@@ -136,6 +163,18 @@
     });
     loading = request;
     return request;
+  }
+
+  /** A file in conflict has no diff in Git. The folder's version, with its markers, is shown against the last commit. */
+  async function readConflict() {
+    const started = conflictRead += 1;
+    const path = bytesOf(item.path);
+    const [before, now] = await Promise.all([client.file(checkoutId, path, bytesOf('HEAD')), client.file(checkoutId, path)]
+      .map((read) => read.catch(() => undefined)));
+    if (started !== conflictRead) return;
+    // Deleted or unreadable in the folder: the note says what to do.
+    const readable = now && !now.metadata.binary && !now.metadata.too_large && !before?.metadata.binary && !before?.metadata.too_large;
+    conflictTexts = readable ? { oldText: before ? plainText(before.bytes) : '', newText: plainText(now.bytes) } : undefined;
   }
 
   async function preview(path: number[]) {
@@ -168,6 +207,12 @@
     return viewer?.linePosition(line);
   }
 
+  /** The text of a line in the diff that was read, which a note remembers by its hash. */
+  export function lineTextAt(line: ViewerLine): string | undefined {
+    if (conflict) return conflict.newText.split('\n')[line.line - 1];
+    return lineText(patch, line.side, line.line);
+  }
+
   /** Puts the keyboard back in the diff, after a note. */
   export function focusLines() {
     wrap?.querySelector<HTMLElement>('.viewport')?.focus({ preventScroll: true });
@@ -175,7 +220,7 @@
 
   // "Only what is new" numbers removed lines on the reviewed version, which is
   // not the version notes speak of.
-  const noteLine = (line: ViewerLine, keyboard?: boolean) => { if (!(onlyNew && line.side === 'deletions')) onLine?.(line, keyboard); };
+  const noteLine = (line: ViewerLine, keyboard?: boolean) => { if (!((onlyNew || conflict) && line.side === 'deletions')) onLine?.(line, keyboard); };
 
   /** The wrapper the page scrolls to. */
   export function element(): HTMLElement {
@@ -201,9 +246,7 @@
         notify(t('review.file.cantCompare'));
         return;
       }
-      // Line endings differ between the object store and the folder.
-      const text = (bytes: Uint8Array) => textOf(bytes).replace(/\r\n/g, '\n');
-      compare = { oldText: text(before.bytes), newText: text(now.bytes) };
+      compare = { oldText: plainText(before.bytes), newText: plainText(now.bytes) };
       onlyNew = true;
     } catch {
       notify(t('review.file.reviewedUnreadable'));
@@ -219,7 +262,13 @@
     if (textOf(bytes.subarray(0, 4)) === 'RIFF' && textOf(bytes.subarray(8, 12)) === 'WEBP') return 'image/webp';
   }
 
-  async function copyPrompt() {
+  /** The line being read, for a menu entry that opens the file there. */
+  export function selectedLine(): number | undefined {
+    const range = viewer?.getSelectedRange();
+    return range && range.side !== 'deletions' ? range.start : undefined;
+  }
+
+  export async function copyPrompt() {
     const range = viewer?.getSelectedRange();
     const content = viewer?.getSelectedText();
     const oldPath = file.oldPath ? textOf(file.oldPath) : undefined;
@@ -229,7 +278,7 @@
     const ref = `${onOld ? 'Before change · ' : ''}@${path}${line}`;
     try {
       await navigator.clipboard.writeText([context, ref, content].filter(Boolean).join('\n\n'));
-      notify(t('review.file.contextCopied'));
+      notify(t('review.file.contextCopied'), { tone: 'success' });
     } catch {
       notify(t('review.file.clipboardFailed'));
     }
@@ -237,7 +286,8 @@
 </script>
 
 <section class={['filewrap', { shut: !open, current }]} data-wrap={item.key} bind:this={wrap} aria-label={item.path}>
-  <div class={['file', { seen: seen && !plain }]}>
+  <!-- svelte-ignore a11y_no_static_element_interactions: a right-click is a second way to the ⋯ button beside it -->
+  <div class={['file', { seen: seen && !plain }]} oncontextmenu={onMenu}>
     <button class="fold" onclick={onFold} aria-expanded={open} title={open ? t('review.file.fold') : t('review.file.unfold')}>
       {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
       <span class="path" title={item.path}><span class="dir">{item.directory}</span><b>{item.name}</b></span>
@@ -248,13 +298,14 @@
     {/if}
     {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">{t('review.changedSinceReview')}</span><span class="short">{t('review.file.changedShort')}</span></em>{/if}
     <span class="grow"></span>
-    {#if open && viewState === 'text'}
-      <span class="tools">
+    <span class="tools">
+      {#if open && viewState === 'text'}
         <button class="button small icon" title={t('diff.find')} aria-label={t('diff.findIn', { name: item.name })} onclick={() => viewer?.openFind()}><Search /></button>
         <button class="button small icon" title={split ? t('diff.unified') : t('diff.split')} aria-label={split ? t('diff.unified') : t('diff.split')} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
-        <button class="button small icon" title={t('review.file.copyPrompt')} aria-label={t('review.file.copyPromptFor', { name: item.name })} onclick={copyPrompt}><Copy /></button>
-      </span>
-    {/if}
+      {/if}
+      <button class="button small icon" title={t('review.file.actions')} aria-label={t('review.file.actionsFor', { name: item.name })}
+        aria-haspopup="dialog" onclick={(event) => onMenu(event.currentTarget)}><Ellipsis /></button>
+    </span>
     {#if changed && open && !plain && file.reviewedBlob}
       <button class="button small" aria-pressed={onlyNew} disabled={comparing} title={t('review.file.onlyNewTitle')} onclick={toggleOnlyNew}>
         <span class="long">{onlyNew ? t('review.file.showWhole') : t('review.file.showOnlyNew')}</span><span class="short">{onlyNew ? t('review.file.showAll') : t('review.file.onlyNew')}</span>
@@ -271,9 +322,14 @@
   </div>
   {#if open}
     <div class="body">
+      {#if turnsDirection(item.path)}<p class="only-new">{t('review.file.turnedName')}</p>{/if}
+      {#if turned.length}<p class="only-new">{t('review.file.turned', { count: turned.length, n: formatNumber(turned.length), line: turned[0] })}</p>{/if}
       {#if onlyNew && compare}
         <p class="only-new" role="status">{t('review.file.onlyNewNote')}</p>
         <DiffViewer fit patch="" path={item.path} {compare} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />
+      {:else if conflict}
+        <p class="only-new"><b>{t('review.file.conflict')}</b> {t('review.file.conflictHelp')}</p>
+        <DiffViewer fit patch="" path={item.path} compare={conflict} {theme} {colorblind} {split} onLine={onLine && !plain ? noteLine : undefined} {marks} bind:this={viewer} />
       {:else}
         <DiffViewer fit {patch} path={item.path} {theme} {colorblind} {split} state={viewState}
           onLine={onLine && !plain ? noteLine : undefined} {marks}
@@ -286,13 +342,16 @@
                 <b>{t('review.file.diffFailed')}</b> {error}
                 <button class="button small" onclick={() => { loading = undefined; retry += 1; }}>{t('review.file.retry')}</button>
               {:else if state === 'loading'}
-                <span role="status">{t('review.file.reading')}</span>
+                {t('review.file.reading')}
               {:else if image}
                 <img alt={t('review.file.imageAlt', { path: item.path })} src={image} />
               {:else if state === 'binary'}
                 {result?.metadata.after?.lfs || result?.metadata.before?.lfs ? t('review.file.lfs') : t('review.file.binary')}
               {:else if state === 'large'}
                 {t('review.file.large')}
+              {:else if state === 'long'}
+                {t('review.file.long', { count: stat.add + stat.del, n: formatNumber(stat.add + stat.del) })}
+                <button class="button small" onclick={() => { showLong = true; }}>{t('review.file.showLong')}</button>
               {:else if result?.metadata.line_endings_only}
                 {t('review.file.lineEndings')}
               {:else}

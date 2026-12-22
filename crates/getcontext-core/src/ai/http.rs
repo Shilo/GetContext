@@ -63,7 +63,7 @@ pub(super) fn run_abandonable<T: Send + 'static>(
     let flag = abandoned.clone();
     let (send, receive) = mpsc::channel();
     std::thread::Builder::new()
-        .name("igc-ai-http".into())
+        .name("getcontext-ai-http".into())
         .spawn(move || {
             let _ = send.send(work(flag));
         })

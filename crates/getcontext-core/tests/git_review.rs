@@ -726,3 +726,98 @@ fn review_preserves_non_utf8_and_newlines_in_git_paths() {
         b"current\n"
     );
 }
+
+fn commit_at(repo: &Repo, time: i64, subject: &str) {
+    let date = format!("--date=@{time} +0000");
+    repo.run(&["commit", "--allow-empty", &date, "-m", subject]);
+}
+
+#[test]
+fn work_starts_at_the_nearer_of_the_local_and_remote_base() {
+    let repo = Repo::new();
+    let subjects = || {
+        let work = repo.git.work_base(&repo.path, 0).unwrap();
+        assert_eq!(work.base.as_deref(), Some("main"));
+        let subjects: Vec<_> = work
+            .commits
+            .into_iter()
+            .map(|commit| commit.subject)
+            .collect();
+        subjects.join(",")
+    };
+    commit_at(&repo, 1, "base");
+    repo.run(&["switch", "-c", "upstream"]);
+    commit_at(&repo, 2, "someone else 1");
+    commit_at(&repo, 3, "someone else 2");
+    repo.run(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    // Local main is stale and the branch starts at the fetched origin/main.
+    repo.run(&["switch", "-c", "fresh"]);
+    commit_at(&repo, 4, "mine");
+    assert_eq!(subjects(), "mine");
+    // Local main is ahead and the branch starts there.
+    repo.run(&["switch", "main"]);
+    commit_at(&repo, 5, "not pushed yet");
+    repo.run(&["switch", "-c", "stacked"]);
+    commit_at(&repo, 6, "mine too");
+    assert_eq!(subjects(), "mine too");
+}
+
+#[test]
+fn the_base_branch_lists_everything_since_the_baseline_and_says_when_it_cannot() {
+    let repo = Repo::new();
+    for index in 0..120 {
+        commit_at(&repo, 1000 + index, &format!("commit {index}"));
+    }
+    let work = |baseline| repo.git.work_base(&repo.path, baseline).unwrap();
+    let recent = work(1100);
+    assert_eq!((recent.commits.len(), recent.truncated), (20, false));
+    assert_eq!(recent.commits[19].subject, "commit 100");
+    assert_eq!(recent.before, Some(recent.commits[19].parents[0].clone()));
+    let exact = work(1020);
+    assert_eq!((exact.commits.len(), exact.truncated), (100, false));
+    let many = work(1010);
+    assert_eq!((many.commits.len(), many.truncated), (100, true));
+    // The files of the unlisted commits still count as this work.
+    let start = repo.git.history(&repo.path, b"HEAD", 110, 1).unwrap();
+    assert_eq!(start.commits[0].subject, "commit 9");
+    assert_eq!(many.before, Some(start.commits[0].oid.clone()));
+    assert_eq!((work(0).before, work(0).truncated), (None, true));
+    assert_eq!(work(5000).commits.len(), 0);
+}
+
+#[test]
+fn a_pull_request_is_described_by_messages_files_and_the_repositorys_template() {
+    let repo = Repo::new();
+    repo.write("kept.txt", b"one\n");
+    repo.write(
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        b"## Why\r\n\r\n## Tests\r\n",
+    );
+    repo.commit("base");
+    repo.run(&["checkout", "-b", "feat"]);
+    repo.write("kept.txt", b"one\ntwo\n");
+    repo.write("server/.env", b"TOKEN=hunter2\n");
+    repo.run(&["add", "-A"]);
+    repo.run(&["commit", "-m", "Add a line\n\nReaders asked for it."]);
+    let work = repo.git.work_base(&repo.path, 0).unwrap();
+    let input = repo
+        .git
+        .pull_request_input(&repo.path, &work, 64 * 1024)
+        .unwrap();
+    assert_eq!(
+        input,
+        "Commits on this branch, newest first:\n- Add a line\n  \n  Readers asked for it.\n\nFiles changed (2):\n- kept.txt (+1 -0)\n- server/.env (contents withheld)\n"
+    );
+    assert!(
+        repo.git
+            .pull_request_input(&repo.path, &work, 160)
+            .unwrap()
+            .len()
+            <= 160
+    );
+    let head = work.head.unwrap();
+    assert_eq!(
+        repo.git.pull_request_template(&repo.path, &head).unwrap(),
+        Some("## Why\n\n## Tests".into())
+    );
+}

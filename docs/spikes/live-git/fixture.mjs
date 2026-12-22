@@ -10,7 +10,7 @@ const encode = (filename) => filename.split(path.sep).join('/');
 
 export async function sandbox(run) {
   const parent = await realpath(tmpdir());
-  const dir = await mkdtemp(path.join(parent, 'igc-live-git-'));
+  const dir = await mkdtemp(path.join(parent, 'getcontext-live-git-'));
   try {
     const home = path.join(dir, 'fake-home');
     const hooks = path.join(dir, 'empty-hooks');
@@ -51,7 +51,7 @@ export async function sandbox(run) {
   } finally {
     const target = await realpath(dir);
     assert.equal(path.dirname(target), parent);
-    assert(path.basename(target).startsWith('igc-live-git-'));
+    assert(path.basename(target).startsWith('getcontext-live-git-'));
     await rm(target, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   }
 }

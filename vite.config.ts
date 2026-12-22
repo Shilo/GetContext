@@ -10,5 +10,6 @@ export default defineConfig({
   optimizeDeps: { include: ['@pierre/diffs', '@pierre/diffs/worker'] },
   build: { target: 'chrome130' },
   // English is registered before any test, so modules that translate return the source text.
-  test: { include: ['src/**/*.test.ts', 'demo/**/*.test.ts', 'site/**/*.test.ts'], setupFiles: ['src/i18n.ts'] },
+  // CSS stays readable, so contrast.test.ts can measure the color tokens.
+  test: { css: true, include: ['src/**/*.test.ts', 'demo/**/*.test.ts', 'site/**/*.test.ts'], setupFiles: ['src/i18n.ts'] },
 });

@@ -167,7 +167,7 @@ int main() {
         Check(CoCreateGuid(&id), "CoCreateGuid");
         wchar_t name[39]{};
         if (!StringFromGUID2(id, name, 39)) throw std::runtime_error("fixture name failed");
-        const fs::path fixture = temp / (std::wstring(L"igc-recycle-") + name);
+        const fs::path fixture = temp / (std::wstring(L"getcontext-recycle-") + name);
         if (!fs::create_directory(fixture)) throw std::runtime_error("fixture already exists");
         std::wcout << L"Fixture retained at " << fixture << std::endl;
         Run(fixture, L"baseline", Case::Baseline);

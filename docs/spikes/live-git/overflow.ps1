@@ -8,7 +8,7 @@ using System;
 using System.IO;
 using System.Threading;
 
-public static class IgcOverflowProbe {
+public static class GetContextOverflowProbe {
     public static int[] Run(string root, int files) {
         int notifications = 0;
         int overflows = 0;
@@ -52,9 +52,9 @@ public static class IgcOverflowProbe {
 '@
 
 $probeParent = (Resolve-Path -LiteralPath ([System.IO.Path]::GetTempPath())).ProviderPath.TrimEnd('\', '/')
-$probeFolder = [System.IO.Directory]::CreateTempSubdirectory('igc-overflow-').FullName
+$probeFolder = [System.IO.Directory]::CreateTempSubdirectory('getcontext-overflow-').FullName
 try {
-    $counts = [IgcOverflowProbe]::Run($probeFolder, $Files)
+    $counts = [GetContextOverflowProbe]::Run($probeFolder, $Files)
     @{
         bufferBytes = 4096
         filesCreated = (Get-ChildItem -LiteralPath $probeFolder -File).Count
@@ -64,7 +64,7 @@ try {
 } finally {
     $probeResolved = (Resolve-Path -LiteralPath $probeFolder).ProviderPath
     if ((Split-Path -Parent $probeResolved) -ne $probeParent -or
-        (Split-Path -Leaf $probeResolved) -notlike 'igc-overflow-*') {
+        (Split-Path -Leaf $probeResolved) -notlike 'getcontext-overflow-*') {
         throw "Unexpected probe directory before cleanup. $probeResolved"
     }
     Remove-Item -LiteralPath $probeResolved -Recurse -Force

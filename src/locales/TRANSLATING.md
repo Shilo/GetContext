@@ -25,7 +25,7 @@ Use the Git words developers in that language use day to day, as the website doe
 | commit | commit | 提交 | commit | コミット | Commit | commit | 커밋 | commit | commit |
 | branch | rama | 分支 | branch | ブランチ | Branch | branche | 브랜치 | branch | branch |
 | worktree | worktree | 工作树 | worktree | ワークツリー | Worktree | worktree | 워크트리 | worktree | worktree |
-| checkout (a repository's working folder) | checkout | 检出 | checkout | チェックアウト | Checkout | checkout | 체크아웃 | checkout | checkout |
+| folder (a repository or worktree folder the app opens) | carpeta | 文件夹 | pasta | フォルダー | Ordner | dossier | 폴더 | klasör | folder |
 | repository | repositorio | 仓库 | repositório | リポジトリ | Repository | dépôt | 저장소 | repo | repositori |
 | pull request | pull request | 拉取请求 | pull request | プルリクエスト | Pull Request | pull request | 풀 리퀘스트 | pull request | pull request |
 | review (verb, noun) | revisar, revisión | 审查 | revisar, revisão | レビュー | prüfen, Review | relire, relecture | 리뷰 | incelemek, inceleme | meninjau, tinjauan |
@@ -35,9 +35,20 @@ Use the Git words developers in that language use day to day, as the website doe
 | agent | agente | 智能体 | agente | エージェント | Agent | agent | 에이전트 | ajan | agen |
 | diff | diff | diff | diff | 差分 | Diff | diff | diff | diff | diff |
 | push, pull, fetch | push, pull, fetch | 推送, 拉取, 获取 | push, pull, fetch | プッシュ, プル, フェッチ | Push, Pull, Fetch | push, pull, fetch | 푸시, 풀, 페치 | push, pull, fetch | push, pull, fetch |
+| publish (a branch for the first time) | publicar | 发布 | publicar | 公開 | veröffentlichen | publier | 게시 | yayınlamak | memublikasikan |
+| merge (verb) | fusionar | 合并 | mesclar | マージ | mergen | fusionner | 병합 | merge etmek | merge |
+| conflict | conflicto | 冲突 | conflito | 競合 | Konflikt | conflit | 충돌 | çakışma | konflik |
+| set aside (Git's stash) | apartar | 搁置 | deixar de lado | 退避 | beiseitelegen | mettre de côté | 따로 보관 | kenara koymak | menyisihkan |
+| restore (what was set aside) | restaurar | 恢复 | restaurar | 復元 | wiederherstellen | restaurer | 복원 | geri yüklemek | memulihkan |
+| discard (changes) | descartar | 放弃 | descartar | 破棄 | verwerfen | abandonner | 버리기 | atmak | membuang |
+| undo (the last step) | deshacer | 撤销 | desfazer | 取り消す | rückgängig machen | annuler | 되돌리기 | geri almak | membatalkan |
+| revert (a new commit that takes an earlier one back) | revertir | 还原 | reverter | リバート | zurücknehmen | faire un revert | 리버트 | revert etmek | revert |
+| ignore (a file) | ignorar | 忽略 | ignorar | 無視 | ignorieren | ignorer | 무시 | yok saymak | mengabaikan |
+| history | historial | 历史 | histórico | 履歴 | Verlauf | historique | 기록 | geçmiş | riwayat |
 
 - "Free up space" is the cleanup page's name; translate it once and use the same words in the menu, the command palette and Settings.
-- "Main folder" is a repository's own checkout, as opposed to a linked worktree.
+- "Main folder" is a repository's own folder, as opposed to a linked worktree. The app never says "checkout" to a reader; key names still do.
+- "Undo", "revert", "discard" and "set aside" are four different actions with different risks. Never use one word for two of them.
 - "Uncommitted" and "To review" are the names of the work list's tabs.
 - "Route" (Settings › AI) is the way the app reaches an AI model: an agent's command line or an API key.
 

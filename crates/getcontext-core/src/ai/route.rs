@@ -67,12 +67,12 @@ pub enum Credential {
 impl Credential {
     pub const ALL: [Self; 3] = [Self::Anthropic, Self::OpenAi, Self::DeepSeek];
 
-    /// Keep the original Credential Manager targets so saved keys survive the GetContext rename.
+    /// The name of this key in the Windows Credential Manager.
     pub fn target(self) -> &'static str {
         match self {
-            Self::Anthropic => "intuitive-git-client/anthropic",
-            Self::OpenAi => "intuitive-git-client/openai",
-            Self::DeepSeek => "intuitive-git-client/deepseek",
+            Self::Anthropic => "getcontext/anthropic",
+            Self::OpenAi => "getcontext/openai",
+            Self::DeepSeek => "getcontext/deepseek",
         }
     }
 }
@@ -182,7 +182,7 @@ impl Route {
     pub fn billing(&self) -> String {
         match self {
             Self::ClaudeSubscription => {
-                "your Claude subscription, plus extra usage at API rates if you turned that on"
+                "your Claude plan, or your organization’s, plus extra usage at API rates if that is on"
                     .into()
             }
             Self::ClaudeApiKey => "your Anthropic API key, billed per request".into(),

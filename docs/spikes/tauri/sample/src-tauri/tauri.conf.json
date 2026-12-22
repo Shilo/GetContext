@@ -1,5 +1,5 @@
 {
-  "productName": "IGC Tauri Baseline",
+  "productName": "GetContext Tauri Baseline",
   "version": "0.1.0",
   "identifier": "dev.shilogic.getcontext.tauribaseline",
   "build": { "frontendDist": "../frontend" },

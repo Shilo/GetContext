@@ -1,5 +1,58 @@
 # Project status
 
+## Everyday Git and a full review of the app, December 22, 2026
+
+[Decision](PROPOSAL.md#everyday-git-2026-12-22) · [Features](FEATURES.md#4-git-actions)
+
+The app gained the Git actions that accepting, rejecting and shipping agents' work needs: branches, discard, set aside, updating from and merging into the base, conflicts and unfinished operations, revert and undo, ignore, file history, creating a repository and publishing it. Every existing area was reviewed and challenged as well: commit, sync, review, history, startup, AI routes, cleanup, security and speed. The commits on this branch name each fix.
+
+| Check | Result |
+| --- | --- |
+| Rust core and app, on the final code | 462 core tests and 71 app tests pass. Clippy has no warnings. |
+| Frontend | 268 unit tests and 215 browser tests in headless Edge pass. Svelte reports no errors or warnings. |
+| Native app in WebView2, on generated repositories | `--everyday`, `--review`, `--cleanup` and the default mode pass with no page errors. They now run on a desktop nobody sees. `--ui` passes there too, last run just before the final merge. |
+| Languages | The release check passes for all nine. 260 captures over 13 screens at 1280 and 900 px show no cut-off or overflowing text. |
+| Website | Built, smoke-tested and all captures retaken. |
+| Installer | 6.02 MB. It holds the app, the license and both third-party notice files. Installed, reinstalled and uninstalled on this PC, open and closed. |
+| Permanent ID | The identifier is `dev.shilogic.getcontext`, and the former name is gone from saved keys, clone folders, test settings and temporary folders. Data and keys saved under the former ID are not carried over: no release used it. |
+
+Optimized builds of `main` and this branch, timed in turns on a quiet computer, three rounds and 21 warm starts each. The branch is a little slower and larger on every line:
+
+| | `main` | This branch | Budget |
+| --- | ---: | ---: | ---: |
+| Warm start to the saved workspace, p50 | 331 ms | 402 ms | 1,000 ms |
+| Hot checkout status, p50 | 115 ms | 134 ms | 100 ms, missed by both |
+| First screen, gzip | 128 kB | 141 kB | 150 kB |
+| Idle private memory | 95.6 MiB | 102.0 MiB | 95.0 MiB, missed by both |
+| Scrolling 30 files | not measured | 60 fps | none |
+
+The most useful finding came from running the real app: its own background status reads kept files open, which made Discard and Set aside fail halfway on Windows. Reads and file-changing writes now take turns.
+
+### Safety, signing and live tests, later the same day
+
+Before merging, three separate passes tried to break the branch. Each fix has a regression test, unless noted.
+
+| Area | Checked | Fixed |
+| --- | --- | --- |
+| No action may lose or half-finish work | Each action ran during constant reads, with files held open, denied or read-only, while an agent kept writing, and with Git or the app killed midway | Set aside no longer uses `git stash push`, which deleted files created meanwhile and stopped halfway on an open file. Discard, its undo and conflict choices look at each file once more before replacing it. A stopped undo or revert names the changed files. An abort can go on after it was cut off |
+| Signing and hooks | GPG and SSH signing for commit, merge, squash and revert; Husky, lint-staged and commitlint | A signing key with a passphrase nobody can enter fails at once with a plain reason |
+| Installer and shell | Install, reinstall, uninstall with and without data, second launch, window place, reload and print keys, held updates, data dialogs, links, a network share on this PC | Uninstalling an open app removes all its data. The window comes back when its monitor is gone. R, F5 and Ctrl+R read a network folder at once. A build from a linked worktree names its own commit (checked by building) |
+| AI, live | Commit and pull request drafts on the Claude, Codex and OpenCode logins and a DeepSeek key, reviews with Claude and OpenCode, and stopping mid-answer | A stopped run removes its folder. Pull request text no longer mentions withheld files (a prompt change, checked live) |
+| GitHub, live | On a private test repository: publish, push, pull, pull requests with every check state, sign-in failures and stopping them; `native.mjs --ui` | A fork of a fork opens its pull request on the right project. Quitting leaves no frozen `git.exe` |
+
+Known limits:
+
+- An edit made in the last instant before Git replaces a file can still be lost in a discard: 1 in 42 tries with an agent writing without pause.
+- Set aside refuses while an agent keeps rewriting a changed file, and when a submodule change is staged. If a clean filter such as Git LFS fails while files are put back, the folder stays half cleared, but every edit is in the saved entry.
+- Merge and revert have no Stop while a GPG prompt waits. Cancel the prompt itself.
+- Ending the app from Task Manager can leave a frozen `git.exe` that keeps its folder in use.
+
+Not verified:
+
+- API keys for Claude, Codex and OpenAI, Git Credential Manager's own window, and a real pull request from an organization fork.
+- A second monitor, a share on another PC, a full disk, a drive without a Recycle Bin, a real LFS server, and killing a pull.
+- The nine translations by a native speaker, and the site in Firefox and Safari.
+
 ## Website: Recent work, ten languages and demo guards, December 14, 2026
 
 [How the site is built](WEBSITE.md)
@@ -267,7 +320,7 @@ Branch `claude/modular-ai-routes`. Settings › AI chooses the writer and the re
     - getcontext-core: 82 unit tests plus its integration suites, with tests for the version range, the init check, Git detection and the separate `TEMP`.
     - The app crate: 15 tests, with the gate defaults and the Codex link that carries only the folder.
     - Clippy clean on both crates.
-    - One live run of the production draft path (`IGC_LIVE_ROUTES=claude-subscription cargo test --test ai live_drafts -- --ignored`).
+    - One live run of the production draft path (`GETCONTEXT_LIVE_ROUTES=claude-subscription cargo test --test ai live_drafts -- --ignored`).
   - **Not verified:**
     - The native WebView2 run (`node tests/e2e/native.mjs --ui`). It was skipped because it opens windows while the owner was using the computer.
     - The AI commit and the T3 and Codex routes clicked inside the native app. The routes were tested with the same commands from a shell; the app passes the Codex link through `explorer.exe` rather than `start`.
@@ -296,6 +349,8 @@ The [user README](../README.md) has setup, launch, build and verification comman
 | Hot checkout status through IPC | 82.6 ms p50 |
 | Idle private working set, app and WebView2 | 87.1 MiB median |
 | Scroll through the large fixture diff | 59.5 fps |
+| Git processes at idle, 60 checkouts, debug build | 0 in 3 minutes (1,463 a minute before) |
+| Git processes at startup, same fixture | 816 (816 before) |
 
 The optimized benchmark build uses the temp-only `fixture-profile` feature. NSIS installed and uninstalled successfully in a temporary location with the feature disabled. A separate read-only scan of `C:\Programming_Files` saved 202 repositories and found 131 available linked worktrees in 6.2 seconds. It reported one discovery warning. The cleanup scan completed with 344 checkout entries after the time budget was raised. [Windows test and benchmark commands](../tests/e2e/README.md)
 
@@ -303,7 +358,7 @@ The 31-minute WebView2 soak passed on integration build `7e5be89`. It processed 
 
 ## Release gates
 
-- The installer configuration carries the MIT license and both third-party notice files. Run `npm run notices` after the last dependency change before a release, and check that the installed app folder has all three files. No installer has been built with them yet.
+- The installer configuration carries the MIT license and both third-party notice files. Run `npm run notices` after the last dependency change before a release, and check that the installed app folder has all three files. The installer built on December 22, 2026 contains them.
 - Closed: the app and the website demo leave out the six Shiki grammars (ada, ahk2, gnuplot, nginx, org, racket) and the aurora-x theme that are under the GPL. [Empty files](../scripts/gpl-grammars.ts) take their place, so those languages show as plain text, and either build fails if an original returns.
 - The five-second comprehension test and pointer-only test still need participants, including the choice between Add folder and Clone repository. Automated keyboard and pointer walkthroughs check interactions in Edge and WebView2.
 - The installed launch needs an isolated Windows profile to avoid migrating an existing app database. Post-reboot cold startup needs its own run.

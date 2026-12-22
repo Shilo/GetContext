@@ -70,7 +70,11 @@ pub struct ParseError(&'static str);
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
+        write!(
+            f,
+            "Git described this repository in a form the app does not know ({}).",
+            self.0
+        )
     }
 }
 
@@ -93,16 +97,18 @@ impl<E: fmt::Display> fmt::Display for RepositoryError<E> {
             Self::Git(error) => write!(f, "{error}"),
             Self::Filesystem(error) => write!(f, "{error}"),
             Self::Output(error) => write!(f, "{error}"),
-            Self::NotCheckoutRoot => f.write_str("Path is not an exact Git checkout root"),
+            Self::NotCheckoutRoot => {
+                f.write_str("This folder is not the top folder of a Git repository.")
+            }
             Self::UnknownCheckout => {
-                f.write_str("Checkout is absent from the repository inventory")
+                f.write_str("Git no longer lists this folder. Refresh the repository list.")
             }
             Self::UnavailableCheckout => {
-                f.write_str("Checkout does not have an available working tree")
+                f.write_str("This folder is not available. Refresh the repository list.")
             }
-            Self::RepositoryChanged => {
-                f.write_str("Checkout now belongs to a different repository")
-            }
+            Self::RepositoryChanged => f.write_str(
+                "This folder now belongs to a different repository. Refresh the repository list.",
+            ),
         }
     }
 }

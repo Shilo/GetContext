@@ -7,7 +7,8 @@ use super::DraftKind;
 use super::ManualFallback::{self, *};
 use super::Secret;
 use super::host::{
-    Budget, CliOutput, Sandbox, absent, base_env, local_canonical, required_directory,
+    Budget, CliOutput, Installs, Place, Sandbox, absent, base_env, check_version, find,
+    local_canonical, required_directory, version,
 };
 use super::review::{self, ReviewKind};
 use super::runner;
@@ -16,7 +17,7 @@ use sha2::{Digest, Sha256};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read};
+use std::io::Read;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -85,7 +86,10 @@ const GENERATE_ARGS: &[&str] = generate_args!(super::draft::COMMIT_PROMPT);
 const PULL_REQUEST_ARGS: &[&str] = generate_args!(super::draft::PULL_REQUEST_PROMPT);
 
 /// Reading around the change takes longer than a draft.
-const REVIEW_TIMEOUT: Duration = Duration::from_secs(180);
+const REVIEW_TIMEOUT: Duration = Duration::from_secs(300);
+/// Every other tool, the files named in [`crate::secrets::GLOBS`], and Git's
+/// own folder, whose settings can hold a token.
+const REVIEW_DENIED: &str = "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*,Read(**/.env),Read(**/.env.*),Read(**/.envrc),Read(**/*.env),Read(**/*.pem),Read(**/*.key),Read(**/*.pfx),Read(**/*.p12),Read(**/*.p8),Read(**/*.jks),Read(**/*.keystore),Read(**/*.ppk),Read(**/*.kdbx),Read(**/id_rsa*),Read(**/id_dsa*),Read(**/id_ecdsa*),Read(**/id_ed25519*),Read(**/.npmrc),Read(**/.netrc),Read(**/_netrc),Read(**/.pypirc),Read(**/.git-credentials),Read(**/.pgpass),Read(**/.htpasswd),Read(**/credentials),Read(**/credentials.json),Read(**/credentials.yml),Read(**/credentials.yaml),Read(**/credentials.toml),Read(**/credentials.ini),Read(**/credentials.xml),Read(**/credentials.csv),Read(**/secrets.json),Read(**/secrets.yml),Read(**/secrets.yaml),Read(**/secrets.toml),Read(**/*.tfvars),Read(**/*.tfvars.json),Read(**/*.tfstate),Read(**/*.tfstate.backup),Read(**/service-account.json),Read(**/service_account.json),Read(**/serviceaccount.json),Read(**/.git/**)";
 /// The read-only command proven in docs/spikes/ai-commit: Read, Grep and Glob
 /// only, in the checkout, with every other tool refused by name as well.
 macro_rules! review_args {
@@ -100,7 +104,7 @@ macro_rules! review_args {
             "--mcp-config",
             r#"{"mcpServers":{}}"#,
             "--disallowedTools",
-            "Bash,PowerShell,Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__*,Read(**/.env),Read(**/.env.*)",
+            REVIEW_DENIED,
             "--permission-mode",
             "dontAsk",
             "--permission-prompts",
@@ -109,7 +113,7 @@ macro_rules! review_args {
             "--settings",
             r#"{"disableAllHooks":true}"#,
             "--max-turns",
-            "8",
+            "20",
             "--input-format",
             "text",
             "--output-format",
@@ -145,13 +149,13 @@ pub(super) fn generate(
         cancelled,
     };
     let paths = HostPaths::discover(auth)?;
-    let checkout = local_canonical(checkout).map_err(|_| IsolationUnverified)?;
-    let launcher = discover_launcher(&paths.home, &checkout)?;
+    let checkout = local_canonical(checkout).map_err(|_| NotStarted)?;
+    let launcher = find(places(&Installs::discover()?), Some(&checkout))?;
     let _verified_file = verify_executable(&launcher, digest, &budget)?;
     paths.check_policy()?;
     // The CLI writes its own scratch files under TEMP (a file-watch probe
     // since 2.1.34x), so TEMP is a sibling and the working folder stays empty.
-    let sandbox = Sandbox::new(Some(&checkout), "igc-ai-claude-")?;
+    let sandbox = Sandbox::new(Some(&checkout), "getcontext-ai-claude-")?;
     let mut invoke = |args: &[&str], input: &[u8]| {
         paths.check_policy()?;
         sandbox.check_empty()?;
@@ -181,14 +185,14 @@ pub(super) fn review(
         cancelled,
     };
     let paths = HostPaths::discover(auth)?;
-    let checkout = local_canonical(checkout).map_err(|_| IsolationUnverified)?;
+    let checkout = local_canonical(checkout).map_err(|_| NotStarted)?;
     if !checkout.is_dir() {
-        return Err(IsolationUnverified);
+        return Err(NotStarted);
     }
-    let launcher = discover_launcher(&paths.home, &checkout)?;
+    let launcher = find(places(&Installs::discover()?), Some(&checkout))?;
     let _verified_file = verify_executable(&launcher, digest, &budget)?;
     paths.check_policy()?;
-    let sandbox = Sandbox::new(Some(&checkout), "igc-ai-review-")?;
+    let sandbox = Sandbox::new(Some(&checkout), "getcontext-ai-review-")?;
     let folder = checkout.to_string_lossy().into_owned();
     let mut invoke = |args: &[&str], input: &[u8]| {
         paths.check_policy()?;
@@ -206,23 +210,19 @@ pub(super) fn review(
     )
 }
 
-fn discover_launcher(home: &Path, checkout: &Path) -> Result<PathBuf, ManualFallback> {
-    let launcher = home.join(r".local\bin\claude.exe");
-    let launcher = local_canonical(&launcher).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => LauncherMissing,
-        _ => UnverifiedLauncher,
-    })?;
-    let install_dir = local_canonical(&home.join(r".local\bin")).map_err(|_| UnverifiedLauncher)?;
-    if !install_dir.starts_with(home)
-        || !launcher.starts_with(&install_dir)
-        || launcher.starts_with(checkout)
-        || launcher
-            .extension()
-            .is_none_or(|ext| !ext.eq_ignore_ascii_case("exe"))
-    {
-        return Err(UnverifiedLauncher);
+/// Where Claude Code's documented installs put its executable: the native
+/// installer, WinGet, a global npm install and Scoop. npm's
+/// `claude-code\bin\claude.exe` is only a copy of the platform package's.
+fn places(installs: &Installs) -> Vec<Place> {
+    let mut places = vec![installs.profile(r".local\bin", "claude.exe")];
+    places.extend(installs.winget("Anthropic.ClaudeCode", "claude.exe"));
+    for package in ["claude-code-win32-x64", "claude-code-win32-arm64"] {
+        for parent in ["", r"@anthropic-ai\claude-code\node_modules\"] {
+            places.extend(installs.npm(&format!(r"{parent}@anthropic-ai\{package}\claude.exe")));
+        }
     }
-    Ok(launcher)
+    places.push(installs.scoop("claude-code", "claude.exe"));
+    places
 }
 
 fn verify_executable(
@@ -304,12 +304,12 @@ impl HostPaths {
                 "managed-mcp.json",
             ] {
                 if !absent(&dir.join(marker)) {
-                    return Err(IsolationUnverified);
+                    return Err(ManagedSettings);
                 }
             }
         }
         if !absent(&self.home.join(r".claude\remote-settings.json")) {
-            return Err(IsolationUnverified);
+            return Err(ManagedSettings);
         }
         for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
             for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
@@ -329,7 +329,7 @@ impl HostPaths {
                     if !key.is_null() {
                         unsafe { RegCloseKey(key) };
                     }
-                    return Err(IsolationUnverified);
+                    return Err(ManagedSettings);
                 }
             }
         }
@@ -347,6 +347,9 @@ impl HostPaths {
             .envs(self.env.iter().map(|(key, value)| (*key, value)))
             .env("PATH", &system)
             .env("ComSpec", system.join("cmd.exe"))
+            // Claude Code sets this itself. It keeps Windows from starting a
+            // `git.exe` that lies in the checkout.
+            .env("NoDefaultCurrentDirectoryInExePath", "1")
             .env("DISABLE_AUTOUPDATER", "1")
             .env("DISABLE_ERROR_REPORTING", "1")
             .env("ENABLE_CLAUDEAI_MCP_SERVERS", "false")
@@ -368,7 +371,12 @@ fn generate_using_cli(
     budget: &Budget<'_>,
     key: bool,
 ) -> Result<String, ManualFallback> {
-    run_cli(invoke, args, diff, budget, key, parse_draft)
+    // A draft gets one turn and no tools. A run that wanted another tried to
+    // use one, so it is no answer rather than a long read.
+    run_cli(invoke, args, diff, budget, key, parse_draft).map_err(|reason| match reason {
+        TurnLimit => InvalidResponse,
+        reason => reason,
+    })
 }
 
 /// Version and sign-in first, then the one request with `input` on stdin,
@@ -382,10 +390,11 @@ fn run_cli<T>(
     parse: impl FnOnce(&[u8]) -> Result<T, ManualFallback>,
 ) -> Result<T, ManualFallback> {
     budget.check()?;
-    let version = invoke(&["--version"], b"")?;
-    if !version.success || !supported_version(&version.stdout) {
-        return Err(UnsupportedVersion);
+    let banner = invoke(&["--version"], b"")?;
+    if !banner.success {
+        return Err(UnreadableVersion);
     }
+    supported_version(&banner.stdout)?;
     budget.check()?;
     let auth = invoke(&["auth", "status", "--json"], b"")?;
     verify_auth(auth, key)?;
@@ -435,7 +444,7 @@ fn verify_auth(output: CliOutput, key: bool) -> Result<(), ManualFallback> {
         || auth.api_provider.as_deref() != Some("firstParty")
         || !matches!(
             auth.subscription_type.as_deref(),
-            Some("pro" | "max" | "ultra")
+            Some("pro" | "max" | "ultra" | "team" | "enterprise")
         )
     {
         return Err(UnsupportedAuthentication);
@@ -444,29 +453,20 @@ fn verify_auth(output: CliOutput, key: bool) -> Result<(), ManualFallback> {
 }
 
 /// `2.1.345 (Claude Code)` at or after [`OLDEST`] within major version 2.
-fn supported_version(stdout: &[u8]) -> bool {
-    let Some(number) = std::str::from_utf8(stdout)
+fn supported_version(stdout: &[u8]) -> Result<(), ManualFallback> {
+    let number = std::str::from_utf8(stdout)
         .ok()
         .and_then(|text| text.trim().strip_suffix(" (Claude Code)"))
-    else {
-        return false;
-    };
-    let parts: Vec<u32> = match number.split('.').map(str::parse).collect() {
-        Ok(parts) => parts,
-        Err(_) => return false,
-    };
-    let [major, minor, patch] = parts[..] else {
-        return false;
-    };
-    major == OLDEST.0 && (minor, patch) >= (OLDEST.1, OLDEST.2)
+        .filter(|number| !number.contains(char::is_whitespace));
+    check_version(number.and_then(|number| version(number.as_bytes())), OLDEST)
 }
 
 /// Whether Claude Code is where the app runs it from. A cheap check for
 /// offering the button; generation repeats every check.
 pub(super) fn installed() -> bool {
-    env::var_os("USERPROFILE")
-        .map(|home| Path::new(&home).join(r".local\bin\claude.exe"))
-        .is_some_and(|path| path.is_file())
+    Installs::discover()
+        .and_then(|installs| find(places(&installs), None))
+        .is_ok()
 }
 
 #[derive(Deserialize)]
@@ -536,20 +536,50 @@ fn parse_draft(stdout: &[u8]) -> Result<String, ManualFallback> {
 /// Why a run that exited with an error failed, from its result event. The
 /// CLI's own text never reaches the user.
 fn failure(stdout: &[u8]) -> ManualFallback {
-    let status = std::str::from_utf8(stdout)
+    let results: Vec<serde_json::Value> = std::str::from_utf8(stdout)
         .ok()
         .into_iter()
         .flat_map(str::lines)
         .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
         .filter(|event| event["type"] == "result")
+        .collect();
+    let status = results
+        .iter()
         .find_map(|event| event["api_error_status"].as_u64());
     match status {
         Some(401 | 403) => InvalidCredentials,
         Some(404) => ModelUnavailable,
         Some(402 | 429) => RateLimited,
         Some(_) => ProviderFailed,
+        None if results
+            .iter()
+            .any(|event| event["subtype"] == "error_max_turns") =>
+        {
+            TurnLimit
+        }
+        None if results.iter().any(unreachable) => NetworkFailed,
         None => CliFailed,
     }
+}
+
+/// The CLI's documented words for a request that never got an answer
+/// (code.claude.com/docs/en/errors). A run with no HTTP status and other
+/// words stays a plain failure.
+fn unreachable(event: &serde_json::Value) -> bool {
+    let text = event["result"].as_str().unwrap_or_default().to_lowercase();
+    [
+        "unable to connect to api",
+        "can't reach the api server",
+        "can’t reach the api server",
+        "no internet route",
+        "connection refused",
+        "couldn't connect through your proxy",
+        "couldn’t connect through your proxy",
+        "connection dropped",
+        "check your internet connection",
+    ]
+    .iter()
+    .any(|words| text.contains(words))
 }
 
 fn parse_result(stdout: &[u8]) -> Result<String, ManualFallback> {

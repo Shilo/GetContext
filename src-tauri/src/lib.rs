@@ -1,37 +1,47 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use getcontext_core::discovery::canonical_folder;
+use getcontext_core::discovery::chosen_folder;
 use getcontext_core::store::{Root, Store};
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State, WebviewWindow};
+use tauri::{Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_window_state::StateFlags;
 
 mod actions;
 mod ai;
 mod ai_review;
+mod branches;
 mod catalog;
 mod cleanup_view;
 mod clone;
 mod commit;
+mod diagnostics;
+mod github;
+mod history;
+mod integrate;
 mod live;
 mod next_step;
 mod notes;
 mod page;
 mod review;
+mod setup;
+mod shell;
+mod startup;
 mod work;
+mod worktree_files;
 
 fn app_data(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
-    if let Some(path) = std::env::var_os("IGC_TEST_APP_DATA") {
+    if let Some(path) = std::env::var_os("GETCONTEXT_TEST_APP_DATA") {
         let path = std::path::PathBuf::from(path).canonicalize()?;
         let temp = std::env::temp_dir().canonicalize()?;
         let fixture = path.parent() == Some(&temp)
             && path
                 .file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with("igc-native-"));
+                .is_some_and(|name| name.to_string_lossy().starts_with("getcontext-native-"));
         if !fixture {
-            return Err("Test app data must be an existing igc-native directory inside the system temp folder".into());
+            return Err("Test app data must be an existing getcontext-native directory inside the system temp folder".into());
         }
         return Ok(path);
     }
@@ -79,10 +89,10 @@ async fn choose_folder(
 
 #[tauri::command]
 async fn add_root(store: State<'_, Mutex<Store>>, path: String) -> Result<Root, String> {
-    let path = tauri::async_runtime::spawn_blocking(move || canonical_folder(Path::new(&path)))
+    let path = tauri::async_runtime::spawn_blocking(move || chosen_folder(Path::new(&path)))
         .await
         .map_err(|error| format!("Cannot check the selected folder: {error}"))?
-        .map_err(|issue| format!("Cannot scan the selected folder: {issue:?}"))?;
+        .map_err(|issue| format!("This folder can’t be added. {issue}"))?;
     store
         .lock()
         .map_err(|_| "App state is unavailable".to_owned())?
@@ -111,7 +121,6 @@ async fn remove_root(app: tauri::AppHandle, id: i64) -> Result<bool, String> {
 enum Preference {
     Theme,
     ColorblindDiff,
-    AutoViewed,
     NativeTitleBar,
     Sidebar,
     SelectedCheckout,
@@ -133,7 +142,6 @@ impl Preference {
         match self {
             Self::Theme => "theme",
             Self::ColorblindDiff => "colorblindDiff",
-            Self::AutoViewed => "autoViewed",
             Self::NativeTitleBar => "nativeTitleBar",
             Self::Sidebar => "sidebar",
             Self::SelectedCheckout => "selectedCheckout",
@@ -149,7 +157,7 @@ impl Preference {
     fn accepts(self, value: &str) -> bool {
         match self {
             Self::Theme => matches!(value, "light" | "dark" | "system"),
-            Self::ColorblindDiff | Self::AutoViewed | Self::NativeTitleBar => {
+            Self::ColorblindDiff | Self::NativeTitleBar => {
                 matches!(value, "true" | "false")
             }
             Self::Sidebar => matches!(value, "open" | "collapsed"),
@@ -157,8 +165,11 @@ impl Preference {
             // The routes whose notice was accepted, one per line.
             Self::AiNotice | Self::AiReviewNotice => value.len() <= 2048 && !value.contains('\0'),
             Self::AiDraftRoute => getcontext_core::ai::Route::from_key(value).is_some(),
-            Self::AiReviewRoute => getcontext_core::ai::Route::from_key(value)
-                .is_some_and(|route| route.supports(getcontext_core::ai::Capability::ReviewFindings)),
+            Self::AiReviewRoute => {
+                getcontext_core::ai::Route::from_key(value).is_some_and(|route| {
+                    route.supports(getcontext_core::ai::Capability::ReviewFindings)
+                })
+            }
             Self::SelectedCheckout | Self::CloneParent => {
                 value.len() <= 32_768 && !value.contains('\0')
             }
@@ -175,7 +186,6 @@ async fn get_preferences(
     for key in [
         Preference::Theme,
         Preference::ColorblindDiff,
-        Preference::AutoViewed,
         Preference::NativeTitleBar,
         Preference::Sidebar,
         Preference::SelectedCheckout,
@@ -212,21 +222,68 @@ async fn set_preference(
         .map_err(|error| format!("Cannot save the preference: {error}"))
 }
 
+/// A second copy would compete for the database and watch everything twice.
+/// Development and test builds run beside the installed app.
+fn single_instance() -> bool {
+    !cfg!(any(debug_assertions, feature = "fixture-profile"))
+        || std::env::var_os("GETCONTEXT_TEST_SINGLE_INSTANCE").is_some()
+}
+
+fn show_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if single_instance() {
+        // First, so a second launch ends before it opens anything.
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            show_window(app);
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data_dir = app_data(app)?;
-            std::fs::create_dir_all(&app_data_dir)?;
-            let store = Store::open(&app_data_dir.join("state.db"))?;
+            diagnostics::start(&app_data_dir);
+            let Some(store) = startup::open_store(&app_data_dir) else {
+                std::process::exit(0);
+            };
+            #[cfg(windows)]
+            getcontext_core::ai::remember_sessions_in(app_data_dir.join("opencode-sessions.txt"));
             app.manage(Mutex::new(store));
             app.manage(catalog::Catalog::default());
             app.manage(cleanup_view::actions::Plans::default());
             app.manage(commit::Commits::default());
             app.manage(ai::DraftRequests::default());
             app.manage(ai::ReviewRequests::default());
-            live::start(app.handle())?;
+            app.handle().plugin(
+                tauri_plugin_window_state::Builder::default()
+                    .with_state_flags(
+                        StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED,
+                    )
+                    .with_filename(app_data_dir.join("window.json").to_string_lossy())
+                    .build(),
+            )?;
+            // Without live updates the app still works, with manual refresh.
+            if let Err(error) = live::start(app.handle()) {
+                diagnostics::note("watch", &error.to_string());
+            }
+            if let Err(error) = startup::open_window(app) {
+                startup::explain_no_window(&error);
+                std::process::exit(1);
+            }
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
+                let minimized = window.is_minimized().unwrap_or(false);
+                live::set_visible(window.app_handle(), !minimized);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_roots,
@@ -253,6 +310,9 @@ pub fn run() {
             page::review_blob,
             actions::sync_checkout,
             actions::review_sync_target,
+            actions::fetch_checkout,
+            actions::cancel_sync,
+            actions::replaced_commits,
             actions::open_checkout,
             notes::review_notes,
             notes::add_review_note,
@@ -261,6 +321,9 @@ pub fn run() {
             commit::prepare_commit,
             commit::confirm_commit,
             commit::rewrite_app_commit,
+            commit::stop_commit,
+            commit::undo_last_commit,
+            commit::set_commit_identity,
             ai::ai_assist,
             ai::ai_options,
             ai::ai_route_info,
@@ -273,6 +336,8 @@ pub fn run() {
             next_step::push_branch,
             next_step::pull_request_state,
             next_step::create_pull_request,
+            next_step::read_pull_request,
+            next_step::pull_request_template,
             next_step::edit_pull_request,
             next_step::open_pull_request,
             ai_review::ai_review,
@@ -284,12 +349,58 @@ pub fn run() {
             cleanup_view::actions::apply_cleanup,
             cleanup_view::actions::cleanup_history,
             cleanup_view::actions::restore_cleanup_branch,
+            branches::branches,
+            branches::switch_branch,
+            branches::create_branch,
+            branches::check_out_remote_branch,
+            branches::rename_branch,
+            branches::delete_branch,
+            branches::restore_branch,
+            branches::check_branch_name,
+            worktree_files::discard_files,
+            worktree_files::undo_discard,
+            worktree_files::ignore_path,
+            worktree_files::open_in_editor,
+            worktree_files::reveal_file,
+            worktree_files::stash_list,
+            worktree_files::stash_changes,
+            worktree_files::apply_stash,
+            worktree_files::drop_stash,
+            worktree_files::restore_stash,
+            integrate::merge_preview,
+            integrate::merge,
+            integrate::merge_into_preview,
+            integrate::merge_into,
+            integrate::undo_merge,
+            integrate::operation_state,
+            integrate::resolve_conflict,
+            integrate::continue_operation,
+            integrate::skip_operation,
+            integrate::abort_operation,
+            shell::git_status,
+            shell::untrusted_folders,
+            shell::trust_folder,
+            shell::forget_repository,
+            shell::app_info,
+            shell::diagnostics_text,
+            shell::report_ui_error,
+            shell::open_app_link,
+            history::search_history,
+            history::commit_details,
+            history::revert_commit,
+            history::web_links,
+            history::open_web,
+            setup::folder_kind,
+            setup::create_repository,
+            setup::publish_target,
+            setup::publish_repository,
         ])
         .build(tauri::generate_context!())
         .expect("build GetContext")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 live::stop(app);
+                getcontext_core::git::stop_starting_processes();
             }
         });
 }
@@ -329,7 +440,7 @@ mod tests {
     #[test]
     fn sidebar_choice_is_saved_and_read_back_after_reopening() {
         let path = std::env::temp_dir().join(format!(
-            "igc-preferences-{}-{}.db",
+            "getcontext-preferences-{}-{}.db",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

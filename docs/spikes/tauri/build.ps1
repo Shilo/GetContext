@@ -9,7 +9,7 @@ if (Test-Path -LiteralPath $cargo) {
     $env:Path = "$cargo;$env:Path"
 }
 
-$buildRoot = Join-Path ([IO.Path]::GetTempPath()) ("igc-tauri-" + [guid]::NewGuid().ToString('N'))
+$buildRoot = Join-Path ([IO.Path]::GetTempPath()) ("getcontext-tauri-" + [guid]::NewGuid().ToString('N'))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'sample') -Destination $buildRoot -Recurse
 Push-Location -LiteralPath $buildRoot
 try {

@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $exePath = (Resolve-Path -LiteralPath $Executable).Path
-$runRoot = Join-Path ([IO.Path]::GetTempPath()) ("igc-tauri-measure-" + [guid]::NewGuid().ToString('N'))
+$runRoot = Join-Path ([IO.Path]::GetTempPath()) ("getcontext-tauri-measure-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $runRoot | Out-Null
 
 function Get-ProfileProcesses([string]$profile) {
@@ -81,8 +81,8 @@ function Get-MemorySample([int]$appId, [string]$profile, [long]$readyMs) {
 function Invoke-Sample([string]$profile, [string]$label, [bool]$measureMemory) {
     $marker = Join-Path $runRoot "$label.ready"
     $info = [Diagnostics.ProcessStartInfo]::new($exePath)
-    $info.Environment['IGC_SPIKE_PROFILE'] = $profile
-    $info.Environment['IGC_SPIKE_READY'] = $marker
+    $info.Environment['GETCONTEXT_SPIKE_PROFILE'] = $profile
+    $info.Environment['GETCONTEXT_SPIKE_READY'] = $marker
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $app = [Diagnostics.Process]::Start($info)
     try {

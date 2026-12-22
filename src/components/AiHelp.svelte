@@ -1,6 +1,6 @@
 <script lang="ts">
   // Choosing a review task is explicit. Opening this menu never sends code.
-  import { ChevronDown, Sparkles } from '@lucide/svelte';
+  import { ChevronDown, Sparkles } from '../icons';
   import { flaggedLabel } from '../ai-review';
   import type { Ask } from '../ai-review';
   import { formatNumber, t } from 'whisper-i18n/svelte';
@@ -39,7 +39,7 @@
   let pending = $state.raw<{ what: Ask; route: RouteInfo }>();
 
   /** The first run names the tool and what it reads, once. */
-  function ask(what: Ask) {
+  export function ask(what: Ask) {
     if (menuOpen) menu.close();
     const route = what === 'review' ? reviewTool : walkTool;
     if (!route) return;

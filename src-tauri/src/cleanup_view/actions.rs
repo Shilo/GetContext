@@ -27,7 +27,7 @@ use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 const EXPIRED: &str = "The selection expired. Scan again to review the current files.";
 const LOG_ERROR: &str = "Could not update cleanup history. Check the project before trying again.";
-const NOT_AVAILABLE: &str = "This project is no longer in the scan or its checkout changed.";
+const NOT_AVAILABLE: &str = "This project is no longer in the scan or its folder changed.";
 
 pub(super) fn key() -> String {
     format!(
@@ -313,7 +313,7 @@ fn current(
                 |(_, open, _)| std::path::Path::new(&open).starts_with(catalog::shown_path(&path)),
             )
         }) {
-            return Err("This checkout is open in the app. Scan again after switching.".into());
+            return Err("This folder is open in the app. Scan again after switching.".into());
         }
     }
     Ok(repo)

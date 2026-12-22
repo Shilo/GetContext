@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageFile, PageSection, ReviewPage, ViewedState } from './review-client';
 import {
-  chipText, changedFiles, doneMessage, nextUnread, readingOrder, scopeOf, sectionDone, sections, step, unreadCount, withState,
+  chipText, changedFiles, doneMessage, nestedNote, nextUnread, readingOrder, scopeOf, sectionDone, sections, unreadCount, withState,
 } from './review-page';
 
 const bytes = (text: string) => [...new TextEncoder().encode(text)];
@@ -46,9 +46,23 @@ describe('the one-page review', () => {
     expect(sample().toReview).toBe(3);
   });
 
+  it('names the repositories inside this one, the first few in the line', () => {
+    expect(nestedNote(sample())).toBeUndefined();
+    const nested = (...paths: string[]) => nestedNote({ ...sample(), nestedRepositories: paths.map(bytes) });
+    expect(nested('tools/cli/')).toEqual({ text: '1 nested repository is not part of this one: tools/cli', all: 'tools/cli' });
+    const many = nested('a/', 'b/', 'c/', 'd/', 'e/')!;
+    expect(many.text).toMatch(/^5 nested repositories are not part of this one: a, b.* and \d more$/);
+    expect(many.all).toBe('a\nb\nc\nd\ne');
+  });
+
   it('says how many generated files an Uncommitted section folds', () => {
     const list = sections(page([{ kind: 'uncommitted', files: [file('a.ts'), file('yarn.lock', { generated: true })] }]), NOW);
     expect(list[0].sub).toBe('2 files · 1 generated');
+  });
+
+  it('lists files in conflict first, since nothing can be finished before them', () => {
+    const list = sections(page([{ kind: 'uncommitted', files: [file('a.ts'), file('z.ts', { source: 'conflict' }), file('b.ts')] }]), NOW);
+    expect(list[0].files.map((item) => item.path)).toEqual(['z.ts', 'a.ts', 'b.ts']);
   });
 
   it('folds a commit once every file in it is reviewed', () => {
@@ -79,15 +93,6 @@ describe('the one-page review', () => {
     expect(marked.toReview).toBe(0);
   });
 
-  it('J and K step through files and stop at either end', () => {
-    const order = readingOrder(sections(sample(), NOW));
-    expect(step(order, undefined, 1)?.name).toBe('base.ts');
-    expect(step(order, undefined, -1)?.name).toBe('coupon.ts');
-    expect(step(order, order[0].key, 1)?.name).toBe('notes.md');
-    expect(step(order, order[0].key, -1)?.name).toBe('base.ts');
-    expect(step(order, order[3].key, 1)?.name).toBe('coupon.ts');
-    expect(step([], undefined, 1)).toBeUndefined();
-  });
 
   it('says what is left once everything is reviewed', () => {
     const allSeen = (target: ReviewPage) => ({

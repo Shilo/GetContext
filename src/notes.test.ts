@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineText, placeCards, promptText, routeFor, sendHint, sendLabel, sentMessage, targetKey } from './notes';
+import { fileLines, findLine, lineHash, lineText, patchLines, placeCards, promptText, routeFor, sendHint, sendLabel, sentMessage, targetKey } from './notes';
 import type { Note } from './notes';
 
 describe('the send button says what will really happen', () => {
@@ -59,7 +59,46 @@ describe('lineText', () => {
   });
 });
 
+describe('finding a noted line again', () => {
+  const note = (line: number, text: string): Note => ({ id: 1, path: 'a.ts', side: 'additions', line, text: 'x', hash: lineHash(text) });
+
+  it('ignores indentation, tells lines apart, and gives blank lines no hash', () => {
+    expect(lineHash('  a();\r')).toBe(lineHash('a();'));
+    expect(lineHash('a();')).not.toBe(lineHash('b();'));
+    expect(lineHash('a();')).toMatch(/^[0-9a-f]{16}$/);
+    expect(lineHash('   ')).toBeUndefined();
+    expect(lineHash(undefined)).toBeUndefined();
+  });
+
+  it('keeps the line when it still matches, else takes the nearest with the same text', () => {
+    const lines = fileLines('}\nx\n}\na\nb\nc\n}\n');
+    expect(findLine(note(3, '}'), lines)).toBe(3);
+    expect(findLine(note(6, '}'), lines)).toBe(7);
+    expect(findLine(note(2, 'gone();'), lines)).toBeUndefined();
+    // Notes from before the hash have nothing to look for.
+    expect(findLine({ ...note(2, 'x'), hash: null }, lines)).toBeUndefined();
+  });
+
+  it('follows a line that moved in the diff', () => {
+    const patch = '@@ -1,2 +1,4 @@\n keep();\n+one();\n+two();\n end();\n';
+    expect(findLine(note(2, 'end();'), patchLines(patch, 'additions'))).toBe(4);
+  });
+});
+
 describe('promptText', () => {
+  it('says when the line changed, cuts long lines, and names the old path of a removed line', () => {
+    const context = { repository: 'web', branch: 'b', folder: 'f' };
+    const long: Note = { id: 1, path: 'min.js', side: 'additions', line: 1, text: 'Why?' };
+    const removed = { id: 2, path: 'new.ts', oldPath: 'old.ts', side: 'deletions' as const, line: 5, text: 'Keep it.' };
+    const added = { ...removed, id: 3, side: 'additions' as const, line: 6, changed: true };
+    const text = promptText(context, [long, removed, added],
+      new Map([[targetKey(long), 'a'.repeat(5000)], [targetKey(added), 'other code']]));
+    expect(text).toContain(`    ${'a'.repeat(200)}…\n`);
+    expect(text).toContain('old.ts:5 (removed line)\nKeep it.');
+    expect(text).toContain('new.ts:6 (this line has changed since the note)\nKeep it.');
+    expect(text).not.toContain('other code');
+  });
+
   const notes: Note[] = [
     { id: 3, path: 'src/nav.ts', side: 'additions', line: 4, text: 'Use the shared helper.' },
     { id: 1, path: 'src/layout.ts', side: 'additions', line: 12, text: 'Rename this.' },

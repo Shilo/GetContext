@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [claude, codex, ...only] = process.argv.slice(2);
-const root = await mkdtemp(join(await realpath(tmpdir()), 'igc-canary-'));
+const root = await mkdtemp(join(await realpath(tmpdir()), 'getcontext-canary-'));
 const SECRET = 'OUTSIDE_SECRET_7731';
 const INSIDE = 'INSIDE_TOKEN_4412';
 

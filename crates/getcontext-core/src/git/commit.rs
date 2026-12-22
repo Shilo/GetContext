@@ -1,8 +1,10 @@
 //! Explicit, checkout-scoped commit confirmations and in-process ownership receipts.
 
+use super::text::{shown_lines, shown_output};
+use super::write::{no_console_prompt, shown_path};
 use super::{
-    BranchOid, Git, GitError, GitVersion, RenameKind, StatusEntry, background_command, os_string,
-    pipe_reader, run, run_foreground, run_with_stdin,
+    Afterwards, BranchOid, Git, GitError, GitVersion, RenameKind, StatusEntry, background_command,
+    hook_command, os_string, pipe_reader, run, run_bounded, run_unlimited, run_with_stdin,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -15,10 +17,20 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+
+mod draft;
+#[cfg(test)]
+mod everyday_tests;
+mod prepare;
+
+pub use prepare::{CommitPatch, CommitPreview, FileProblem, Identity, PatchContent};
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(15);
-const REF_TIMEOUT: Duration = Duration::from_secs(8);
+/// Selected files are read again right before the branch moves.
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(120);
+/// Covers the repository's reference-transaction hooks.
+const REF_TIMEOUT: Duration = Duration::from_secs(120);
 const INDEX_RETRY: Duration = Duration::from_millis(350);
 const MAX_INDEX: u64 = 64 * 1024 * 1024;
 const MAX_MESSAGE: u64 = 64 * 1024;
@@ -48,6 +60,7 @@ pub struct CommitBlob {
 
 /// Exact tree changes submitted to commit. A new worktree blob may not exist in
 /// Git's object database until apply. The snapshot keeps no worktree file bytes.
+/// Each path is listed once, so a rename is a deletion and an addition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitChange {
     pub path: Vec<u8>,
@@ -55,15 +68,52 @@ pub struct CommitChange {
     pub after: Option<CommitBlob>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct CommitSnapshot {
     repo: Repo,
     head: Head,
-    index: Option<Vec<u8>>,
+    /// The live index's entries and flags, as `ls-files` prints them. File
+    /// times are left out: any `git status` refreshes them.
+    entries: Vec<u8>,
     selection: Vec<CommitSelection>,
     changes: Vec<CommitChange>,
-    index_updates: Vec<CommitChange>,
-    files: BTreeMap<Vec<u8>, FileStamp>,
+    /// The index entry of every selected path after the commit.
+    updates: BTreeMap<Vec<u8>, Option<CommitBlob>>,
+    /// The worktree files the commit takes.
+    files: Stamps,
+    /// Message files of a finished `merge --squash` or `cherry-pick -n`.
+    leftovers: Vec<(&'static str, Vec<u8>)>,
+    missing_identity: Option<Identity>,
+    /// The blobs are in the repository's object database already.
+    stored: bool,
+}
+
+/// What a running commit is doing. The hook steps last as long as the hook.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "step", rename_all = "camelCase")]
+pub enum CommitStep {
+    /// Quick, and safe to wait for.
+    Saving,
+    Hook {
+        hook: &'static str,
+    },
+    Signing,
+}
+
+/// Follows a commit and can stop it. A stop is honored until the branch moves.
+pub struct CommitWatch<'a> {
+    pub stop: &'a AtomicBool,
+    pub step: &'a dyn Fn(CommitStep),
+}
+
+impl CommitWatch<'_> {
+    fn none() -> Self {
+        static NEVER: AtomicBool = AtomicBool::new(false);
+        Self {
+            stop: &NEVER,
+            step: &|_| {},
+        }
+    }
 }
 
 impl CommitSnapshot {
@@ -128,10 +178,38 @@ pub enum CommitError {
         message: String,
     },
     Unsupported {
-        reason: &'static str,
+        reason: String,
     },
-    InvalidSelection {
-        path: Vec<u8>,
+    /// Every selected file that can't be committed here. The others can.
+    Files {
+        problems: Vec<FileProblem>,
+    },
+    IdentityMissing,
+    /// A hook refused the commit.
+    HookFailed {
+        hook: &'static str,
+        output: String,
+        code: Option<i32>,
+    },
+    /// Signing is on, and the signed commit could not be made.
+    NotSigned {
+        output: String,
+    },
+    /// The user stopped a hook or the signature. `changed` names selected
+    /// files that are different now.
+    Stopped {
+        step: &'static str,
+        changed: Vec<Vec<u8>>,
+    },
+    /// A hook changed only selected files, so nothing was committed yet.
+    /// `formatted` commits the version the hook staged. Without it, the hook
+    /// changed the files on disk and they need a new preview.
+    HookChanged {
+        hook: &'static str,
+        output: String,
+        changed: Vec<Vec<u8>>,
+        #[serde(skip)]
+        formatted: Option<Box<CommitSnapshot>>,
     },
     InvalidMessage,
     NothingToCommit,
@@ -160,34 +238,83 @@ impl fmt::Display for CommitError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Git { error } => error.fmt(f),
-            Self::Io { path, message } => write!(f, "{}: {message}", path.display()),
+            Self::Io { path, message } => {
+                write!(f, "The app could not use {}: {message}", shown_path(path))
+            }
             Self::Unsupported { reason } => f.write_str(reason),
-            Self::InvalidSelection { path } => {
+            Self::Files { problems } => {
+                f.write_str("Some files can’t be committed here:")?;
+                for FileProblem { path, reason } in problems {
+                    write!(f, "\n{}: {reason}", String::from_utf8_lossy(path))?;
+                }
+                Ok(())
+            }
+            Self::IdentityMissing => f.write_str(
+                "Git needs your name and email before it can commit. Set them, then commit again.",
+            ),
+            Self::HookFailed { hook, output, .. } if output.is_empty() => write!(
+                f,
+                "The {hook} hook stopped this commit without saying why. Nothing was committed."
+            ),
+            Self::HookFailed { hook, output, .. } => {
+                write!(f, "The {hook} hook stopped this commit:\n\n{output}")
+            }
+            Self::NotSigned { output } => {
                 write!(
                     f,
-                    "Cannot commit selected path {}",
-                    String::from_utf8_lossy(path)
-                )
+                    "Git could not make the signed commit. Nothing was committed.\n\n{output}"
+                )?;
+                // What ssh-keygen says when nobody could enter one.
+                if output.contains("incorrect passphrase supplied to decrypt private key") {
+                    f.write_str("\n\nThis SSH key has a passphrase, and the app cannot ask for it. Add the key to your SSH agent, then try again.")?;
+                }
+                Ok(())
             }
+            Self::Stopped { step, changed } => {
+                write!(f, "You stopped {step}. Nothing was committed.")?;
+                if !changed.is_empty() {
+                    write!(
+                        f,
+                        " Check {}: the hook had started to change it.",
+                        name_list(changed.iter().map(Vec::as_slice))
+                    )?;
+                }
+                Ok(())
+            }
+            Self::HookChanged { hook, changed, .. } => write!(
+                f,
+                "The {hook} hook ran, and {} changed. Nothing was committed yet. Review the new version, then commit it.",
+                name_list(changed.iter().map(Vec::as_slice))
+            ),
             Self::InvalidMessage => {
-                f.write_str("Enter a nonempty UTF-8 commit message up to 64 KiB")
+                f.write_str("Enter a commit message. It can be up to 64 KB long.")
             }
             Self::NothingToCommit => {
-                f.write_str("The selected changes do not change the commit tree")
+                f.write_str("The selected files have nothing to commit. Git sees only differences it would not store, such as line endings.")
             }
-            Self::Drift => f.write_str("The checkout changed. Review the selection again."),
-            Self::Busy { lock } => write!(f, "Git is busy with {}", lock.display()),
-            Self::RewriteUnavailable => f.write_str("This commit is no longer eligible to rewrite"),
+            Self::Drift => f.write_str("This folder changed since you looked. Review the selection again."),
+            // The index itself can be the file in use. Only a lock may go.
+            Self::Busy { lock } if lock.extension() == Some(OsStr::new("lock")) => write!(
+                f,
+                "Another tool is using Git here. Try again in a moment. If no Git program is running, delete this file: {}",
+                shown_path(lock)
+            ),
+            Self::Busy { .. } => {
+                f.write_str("Another program is reading this folder’s Git index. Try again in a moment.")
+            }
+            Self::RewriteUnavailable => f.write_str(
+                "This commit can’t be changed any more: it was pushed, or the branch moved since.",
+            ),
             Self::PublicationUncertain { oid, error } => {
                 write!(
                     f,
-                    "Check whether commit {oid} was published before retrying: {error}"
+                    "The app could not tell whether commit {oid} was made. Look at the history before you try again. {error}"
                 )
             }
             Self::IndexAfterCommit { oid, message, .. } => {
                 write!(
                     f,
-                    "Commit {oid} was published but the index could not be updated: {message}"
+                    "Commit {oid} was made, but the staging area could not be updated: {message}"
                 )
             }
         }
@@ -208,6 +335,7 @@ type Result<T> = std::result::Result<T, CommitError>;
 struct Repo {
     root: PathBuf,
     git_dir: PathBuf,
+    objects: PathBuf,
     oid_len: usize,
 }
 
@@ -217,9 +345,21 @@ struct Head {
     oid: Option<String>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// Git compares a file's time with the time its index was written to tell
+/// whether it can trust the entry. A copy must keep that time, or an edit made
+/// right after the last index write goes unnoticed.
+#[derive(PartialEq, Eq)]
+struct LiveIndex {
+    bytes: Vec<u8>,
+    written: SystemTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum FileStamp {
     Absent,
+    Link {
+        target: PathBuf,
+    },
     Regular {
         raw_oid: String,
         permissions: u32,
@@ -227,186 +367,25 @@ enum FileStamp {
     },
 }
 
-impl Git {
-    /// Read-only confirmation for a worktree root. Pass the exact same token to
-    /// apply after manual entry or after an external message generator returns.
-    pub fn preview_commit(
-        &self,
-        cwd: &Path,
-        selection: &[CommitSelection],
-    ) -> Result<CommitSnapshot> {
-        let repo = Repo::open(self, cwd)?;
-        repo.guard(self)?;
-        let head = repo.head(self)?;
-        let index = repo.index()?;
-        let status = self.status(&repo.root)?;
-        let status_head = match status.branch.oid {
-            Some(BranchOid::Initial) => None,
-            Some(BranchOid::Commit(ref oid)) => Some(oid),
-            None => return Err(CommitError::Drift),
-        };
-        if status_head != head.oid.as_ref() {
-            return Err(CommitError::Drift);
-        }
-        if status
-            .entries
-            .iter()
-            .any(|entry| matches!(entry, StatusEntry::Unmerged { .. }))
-        {
-            return Err(unsupported("Resolve index conflicts before committing"));
-        }
-        let index_tree = repo.index_tree(self, None)?;
-        let head_tree = repo.tree(self, head.oid.as_deref())?;
-        let file_mode = repo.bool_config(self, "core.filemode")?.unwrap_or(true);
-        let mut rows = BTreeMap::<_, Vec<_>>::new();
-        for row in &status.entries {
-            rows.entry(row.path()).or_default().push(row);
-        }
-        let mut selection = selection.to_vec();
-        selection.sort_by(|left, right| left.path.cmp(&right.path));
-        let mut files = BTreeMap::new();
-        let mut changes = BTreeMap::new();
-        for item in &selection {
-            let path = item.path.as_slice();
-            let invalid = || CommitError::InvalidSelection {
-                path: item.path.clone(),
-            };
-            let entry = match rows.get(path).ok_or_else(invalid)?.as_slice() {
-                [entry] => *entry,
-                [
-                    staged @ StatusEntry::Ordinary { change },
-                    untracked @ StatusEntry::Untracked { .. },
-                ] if change.index == super::ChangeCode::Deleted => match item.source {
-                    CommitSource::Staged => *staged,
-                    CommitSource::Worktree => *untracked,
-                },
-                _ => {
-                    return Err(unsupported(
-                        "The selection overlaps another change to the same path",
-                    ));
-                }
-            };
-            let mut mode = None;
-            let mut staged = None;
-            let mut rename_source = None;
-            match entry {
-                StatusEntry::Ordinary { change } | StatusEntry::RenamedOrCopied { change, .. } => {
-                    if change.submodule.is_some() {
-                        return Err(unsupported(
-                            "Selected submodules require Git outside the app",
-                        ));
-                    }
-                    if change.index != super::ChangeCode::Unchanged {
-                        staged = Some((change.index_mode != 0).then(|| CommitBlob {
-                            mode: change.index_mode,
-                            oid: change.index_oid.clone(),
-                        }));
-                    }
-                    mode = Some(change.worktree_mode);
-                    if let StatusEntry::RenamedOrCopied { rename, .. } = entry {
-                        if rename.kind != RenameKind::Rename
-                            || rows.contains_key(rename.source.as_slice())
-                        {
-                            return Err(unsupported("The rename overlaps another change"));
-                        }
-                        if cfg!(windows)
-                            && String::from_utf8_lossy(path).to_lowercase()
-                                == String::from_utf8_lossy(&rename.source).to_lowercase()
-                        {
-                            return Err(unsupported(
-                                "Case-only renames require Git outside the app",
-                            ));
-                        }
-                        rename_source = Some(rename.source.as_slice());
-                    }
-                }
-                StatusEntry::Untracked { .. } => {}
-                _ => return Err(invalid()),
-            }
-            let stamp = repo.file_stamp(self, path)?;
-            let after = match item.source {
-                CommitSource::Staged => {
-                    let after = staged.ok_or_else(invalid)?;
-                    if after.as_ref() != index_tree.get(path) {
-                        return Err(CommitError::Drift);
-                    }
-                    after
-                }
-                CommitSource::Worktree => match stamp {
-                    FileStamp::Absent => {
-                        if mode != Some(0) {
-                            return Err(CommitError::Drift);
-                        }
-                        None
-                    }
-                    FileStamp::Regular { permissions, .. } => {
-                        let untracked_mode = if file_mode && cfg!(unix) && permissions & 0o100 != 0
-                        {
-                            0o100755
-                        } else {
-                            0o100644
-                        };
-                        let mode = mode.unwrap_or(untracked_mode);
-                        Some(CommitBlob {
-                            mode,
-                            oid: repo.worktree_oid(self, path, false)?,
-                        })
-                    }
-                },
-            };
-            if files.insert(path.to_vec(), stamp).is_some() {
-                return Err(invalid());
-            }
-            add_change(&mut changes, &head_tree, path, after)?;
-            if let Some(source) = rename_source {
-                let stamp = repo.file_stamp(self, source)?;
-                if stamp != FileStamp::Absent
-                    || index_tree.contains_key(source)
-                    || !head_tree.contains_key(source)
-                    || files.insert(source.to_vec(), stamp).is_some()
-                {
-                    return Err(unsupported("The original rename path changed"));
-                }
-                add_change(&mut changes, &head_tree, source, None)?;
-            }
-        }
-        let index_updates: Vec<_> = changes.into_values().collect();
-        let changes: Vec<_> = index_updates
-            .iter()
-            .filter(|c| c.before != c.after)
-            .cloned()
-            .collect();
-        if changes.is_empty() {
-            return Err(CommitError::NothingToCommit);
-        }
-        let snapshot = CommitSnapshot {
-            repo,
-            head,
-            index,
-            selection,
-            changes,
-            index_updates,
-            files,
-        };
-        snapshot.verify(self)?;
-        Ok(snapshot)
-    }
+type Stamps = BTreeMap<Vec<u8>, FileStamp>;
 
+impl Git {
     /// Apply a confirmation on a deliberate click. Failed attempts can leave
     /// unreachable objects. Ref and index publication use Git's usual ordering.
     pub fn apply_commit(&self, snapshot: &CommitSnapshot, message: &str) -> Result<CommitResult> {
+        self.apply_commit_watched(snapshot, message, &CommitWatch::none())
+    }
+
+    /// Hooks and signing have no time limit. `watch` follows and stops them.
+    pub fn apply_commit_watched(
+        &self,
+        snapshot: &CommitSnapshot,
+        message: &str,
+        watch: &CommitWatch<'_>,
+    ) -> Result<CommitResult> {
         let message = validate_message(message.as_bytes())?;
-        let current = self
-            .preview_commit(&snapshot.repo.root, &snapshot.selection)
-            .map_err(|error| match error {
-                CommitError::NothingToCommit | CommitError::InvalidSelection { .. } => {
-                    CommitError::Drift
-                }
-                other => other,
-            })?;
-        if &current != snapshot {
-            return Err(CommitError::Drift);
-        }
+        (watch.step)(CommitStep::Saving);
+        snapshot.verify(self)?;
         let repo = &snapshot.repo;
         IndexLock::preflight(repo)?;
         let index = repo.git_dir.join("index");
@@ -414,35 +393,45 @@ impl Git {
         IndexLock::preflight_replace(&index)?;
         let temp = Scratch::new(&repo.git_dir)?;
         let staged = temp.path.join("commit-index");
-        let preserved = temp.path.join("next-index");
-        repo.init_index(self, &staged, snapshot.head.oid.as_deref())?;
-        if let Some(bytes) = &snapshot.index {
-            write_file(&preserved, bytes)?;
-        } else {
-            repo.init_index(self, &preserved, None)?;
-        }
-
-        for item in snapshot
-            .selection
-            .iter()
-            .filter(|item| item.source == CommitSource::Worktree)
-        {
-            if let Some(change) = snapshot
-                .changes
+        if !snapshot.stored {
+            // Store the blobs, and prove they are the reviewed ones.
+            repo.copy_index(self, repo.index()?.as_ref(), &staged)?;
+            let mut paths: Vec<_> = snapshot.files.keys().cloned().collect();
+            paths.sort_by_key(|path| snapshot.files[path] != FileStamp::Absent);
+            let problems = repo.stage(self, &staged, None, &paths, watch.stop)?;
+            if !problems.is_empty() {
+                return Err(CommitError::Files { problems });
+            }
+            let entries = repo.index_tree(self, Some(&staged))?;
+            if snapshot
+                .updates
                 .iter()
-                .find(|change| change.path == item.path)
-                && let Some(blob) = &change.after
-                && repo.worktree_oid(self, &change.path, true)? != blob.oid
+                .any(|(path, blob)| entries.get(path) != blob.as_ref())
             {
                 return Err(CommitError::Drift);
             }
         }
-        // The commit index starts at HEAD. The published index starts at the
-        // original index, so staging outside the selection is retained.
-        repo.update_index(self, &staged, &snapshot.changes, &temp)?;
-        repo.update_index(self, &preserved, &snapshot.index_updates, &temp)?;
+        // The commit index holds HEAD and the selection. The published index is
+        // the live one, so staging outside the selection is retained.
+        repo.commit_index(self, &staged, snapshot)?;
         let tree = repo.write_tree(self, &staged)?;
-        let mut result = repo.make_commit(
+        let paths: Vec<_> = snapshot.updates.keys().cloned().collect();
+        let beside: Vec<_> = paths
+            .iter()
+            .filter(|path| !snapshot.files.contains_key(*path))
+            .cloned()
+            .collect();
+        let (mut before_hooks, _) = repo.stamps(self, &beside, VERIFY_TIMEOUT)?;
+        before_hooks.extend(snapshot.files.clone());
+        let changed = || -> Result<Vec<Vec<u8>>> {
+            let (now, _) = repo.stamps(self, &paths, VERIFY_TIMEOUT)?;
+            Ok(paths
+                .iter()
+                .filter(|path| now.get(*path) != before_hooks.get(*path))
+                .cloned()
+                .collect())
+        };
+        let made = repo.make_commit(
             self,
             Candidate {
                 temp: &temp,
@@ -454,18 +443,73 @@ impl Git {
                 head: &snapshot.head,
                 rewritable: true,
             },
-        )?;
+            watch,
+        );
+        let mut result = match made {
+            Ok(result) => result,
+            Err(MakeError::Tree { hooks }) => {
+                return Err(snapshot.hook_staged(self, &staged, &hooks)?);
+            }
+            Err(MakeError::Commit(CommitError::HookFailed { hook, output, code })) => {
+                let changed = changed()?;
+                return Err(if changed.is_empty() {
+                    CommitError::HookFailed { hook, output, code }
+                } else {
+                    CommitError::HookChanged {
+                        hook,
+                        output,
+                        changed,
+                        formatted: None,
+                    }
+                });
+            }
+            Err(MakeError::Commit(CommitError::Stopped { step, .. })) => {
+                return Err(CommitError::Stopped {
+                    step,
+                    changed: changed().unwrap_or_default(),
+                });
+            }
+            Err(MakeError::Commit(error)) => return Err(error),
+        };
+        // A hook can fix the files on disk and leave staging them to the user.
+        let changed: Vec<_> = changed()?
+            .into_iter()
+            .filter(|path| snapshot.files.contains_key(path))
+            .collect();
+        if !changed.is_empty() {
+            return Err(CommitError::HookChanged {
+                hook: "pre-commit",
+                output: hook_text(&result.hooks),
+                changed,
+                formatted: None,
+            });
+        }
 
+        (watch.step)(CommitStep::Saving);
         let mut index_lock = IndexLock::acquire(repo)?;
+        // Another tool may have refreshed the index since the preview. Start
+        // from what is there now, once its entries prove to be the same.
+        let live = repo.index()?;
+        let preserved = temp.path.join("next-index");
+        repo.copy_index(self, live.as_ref(), &preserved)?;
+        if repo.entries(self, Some(&preserved))? != snapshot.entries {
+            return Err(CommitError::Drift);
+        }
+        repo.update_index(self, &preserved, &snapshot.updates)?;
         index_lock.fill(&preserved)?;
-        snapshot.verify(self)?;
+        if watch.stop.load(Ordering::Acquire) {
+            return Err(CommitError::Stopped {
+                step: "the commit",
+                changed: Vec::new(),
+            });
+        }
         repo.publish(
             self,
             &snapshot.head,
             result.commit.oid(),
             &result.commit.reflog,
-            |started| {
-                snapshot.verify_with_budget(self, started, REF_TIMEOUT)?;
+            |_| {
+                snapshot.verify(self)?;
                 if result.commit.rewrite_allowed.load(Ordering::Relaxed)
                     && repo.published(self, result.commit.oid())?
                 {
@@ -483,7 +527,7 @@ impl Git {
             // Committed reference hooks run after Git releases its ref locks.
             // Keep our index.lock and check for direct changes to the index
             // before using the candidate.
-            if repo.index()? != snapshot.index {
+            if repo.index()? != live {
                 return Err(CommitError::Drift);
             }
             index_lock.install(&index)
@@ -492,20 +536,26 @@ impl Git {
             oid: result.commit.oid().to_owned(),
             branch_ref: snapshot.head.reference.clone(),
             parent_oid: snapshot.head.oid.clone(),
-            index_paths: snapshot
-                .index_updates
-                .iter()
-                .map(|change| change.path.clone())
-                .collect(),
+            index_paths: snapshot.updates.keys().cloned().collect(),
             message: error.to_string(),
         })?;
-        repo.post_hooks(self, &temp, None, &mut result);
+        repo.remove_leftovers(&snapshot.leftovers);
+        repo.post_hooks(self, &temp, None, &mut result, watch);
         Ok(result)
     }
 
     /// Change only the message of a current locally created commit. The live
     /// index and worktree are preserved, including later edits and staging.
     pub fn amend_commit_message(&self, owned: &OwnedCommit, message: &str) -> Result<CommitResult> {
+        self.amend_commit_message_watched(owned, message, &CommitWatch::none())
+    }
+
+    pub fn amend_commit_message_watched(
+        &self,
+        owned: &OwnedCommit,
+        message: &str,
+        watch: &CommitWatch<'_>,
+    ) -> Result<CommitResult> {
         let message = validate_message(message.as_bytes())?;
         let repo = &owned.repo;
         owned.verify(self)?;
@@ -514,7 +564,7 @@ impl Git {
         let index = temp.path.join("amend-index");
         repo.init_index(self, &index, Some(owned.oid()))?;
         let tree = repo.write_tree(self, &index)?;
-        let mut result = repo.make_commit(
+        let made = repo.make_commit(
             self,
             Candidate {
                 temp: &temp,
@@ -526,7 +576,17 @@ impl Git {
                 head: &owned.head,
                 rewritable: true,
             },
-        )?;
+            watch,
+        );
+        let mut result = match made {
+            Ok(result) => result,
+            Err(MakeError::Commit(error)) => return Err(error),
+            Err(MakeError::Tree { .. }) => {
+                return Err(unsupported(
+                    "A commit hook changed files while the message was saved. The commit keeps its old message.",
+                ));
+            }
+        };
         let index_lock = IndexLock::acquire(repo)?;
         owned.verify(self)?;
         repo.publish(
@@ -537,7 +597,7 @@ impl Git {
             |_| owned.verify(self),
         )?;
         drop(index_lock);
-        repo.post_hooks(self, &temp, Some(owned.oid()), &mut result);
+        repo.post_hooks(self, &temp, Some(owned.oid()), &mut result, watch);
         Ok(result)
     }
 
@@ -556,53 +616,163 @@ impl Git {
     }
 }
 
-fn add_change(
-    changes: &mut BTreeMap<Vec<u8>, CommitChange>,
-    head: &BTreeMap<Vec<u8>, CommitBlob>,
-    path: &[u8],
-    after: Option<CommitBlob>,
-) -> Result<()> {
-    let before = head.get(path).cloned();
-    for blob in before.iter().chain(after.iter()) {
-        if !matches!(blob.mode, 0o100644 | 0o100755) {
+/// A commit that `undo_last_commit` took back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UndoneCommit {
+    pub oid: String,
+    pub parent: String,
+    pub message: String,
+}
+
+impl Git {
+    /// Moves the branch back to the parent of its newest commit. Files and
+    /// staging stay as they are, so the commit's changes become staged ones.
+    /// Only a plain commit that no remote-tracking branch holds qualifies. The
+    /// reflog keeps the old commit.
+    pub fn undo_last_commit(&self, cwd: &Path, reviewed_head: &str) -> Result<UndoneCommit> {
+        let repo = Repo::open(self, cwd)?;
+        let _index_lock = IndexLock::acquire(&repo)?;
+        let head = repo.head(self)?;
+        if head.oid.as_deref() != Some(reviewed_head) {
+            return Err(CommitError::Drift);
+        }
+        let verify = || {
+            repo.guard(self)?;
+            if repo.head(self)? != head {
+                return Err(CommitError::Drift);
+            }
+            if repo.published(self, reviewed_head)? {
+                return Err(unsupported(
+                    "This commit is on a remote already. Revert it instead of undoing it.",
+                ));
+            }
+            repo.require_merged(self)
+        };
+        verify()?;
+        let object = repo.query(self, &["cat-file", "commit", reviewed_head])?;
+        let parents: Vec<_> = object
+            .split(|byte| *byte == b'\n')
+            .take_while(|line| !line.is_empty())
+            .filter_map(|line| line.strip_prefix(b"parent "))
+            .collect();
+        let parent = match parents.as_slice() {
+            [parent] => String::from_utf8_lossy(parent).into_owned(),
+            [] => {
+                return Err(unsupported(
+                    "The first commit of a branch has nothing before it to go back to.",
+                ));
+            }
+            _ => return Err(unsupported("A merge commit can’t be undone here.")),
+        };
+        let kept = format!("{parent}^{{commit}}");
+        if !run(
+            repo.command(self).args(["cat-file", "-e", &kept]),
+            "cat-file",
+            Instant::now(),
+        )?
+        .status
+        .success()
+        {
             return Err(unsupported(
-                "Only regular file changes can be committed here",
+                "The commit before this one is not on this PC, because the clone is shallow.",
             ));
         }
+        let message = repo.query(
+            self,
+            &[
+                "show",
+                "-s",
+                "--no-show-signature",
+                "--encoding=UTF-8",
+                "--format=%B",
+                reviewed_head,
+            ],
+        )?;
+        repo.publish(self, &head, &parent, "reset (GetContext undo)", |_| {
+            verify()
+        })?;
+        Ok(UndoneCommit {
+            oid: reviewed_head.to_owned(),
+            parent,
+            message: String::from_utf8_lossy(&message).trim_end().to_owned(),
+        })
     }
-    let change = CommitChange {
-        path: path.to_vec(),
-        before,
-        after,
-    };
-    if changes.insert(change.path.clone(), change).is_some() {
-        return Err(CommitError::InvalidSelection {
-            path: path.to_vec(),
-        });
-    }
-    Ok(())
 }
 
 impl CommitSnapshot {
     fn verify(&self, git: &Git) -> Result<()> {
-        self.verify_with_budget(git, Instant::now(), COMMAND_TIMEOUT)
-    }
-
-    fn verify_with_budget(&self, git: &Git, started: Instant, timeout: Duration) -> Result<()> {
         let repo = &self.repo;
+        let same = || -> Result<bool> {
+            Ok(repo.head(git)? == self.head && repo.entries(git, None)? == self.entries)
+        };
         repo.guard(git)?;
-        if repo.head(git)? != self.head || repo.index()? != self.index {
+        if !same()? {
             return Err(CommitError::Drift);
         }
-        for (path, stamp) in &self.files {
-            if repo.file_stamp_with_budget(git, path, started, timeout)? != *stamp {
-                return Err(CommitError::Drift);
-            }
-        }
-        if repo.head(git)? != self.head || repo.index()? != self.index {
+        let paths: Vec<_> = self.files.keys().cloned().collect();
+        let (files, problems) = repo.stamps(git, &paths, VERIFY_TIMEOUT)?;
+        if !problems.is_empty() || files != self.files || !same()? {
             return Err(CommitError::Drift);
         }
         Ok(())
+    }
+
+    /// The outcome when hooks left other content in the commit's index.
+    fn hook_staged(&self, git: &Git, index: &Path, hooks: &[HookOutput]) -> Result<CommitError> {
+        let repo = &self.repo;
+        let changes = repo.changes_from_head(git, index, None, &self.head)?;
+        let side = |changes: &[CommitChange]| -> BTreeMap<Vec<u8>, Option<CommitBlob>> {
+            changes
+                .iter()
+                .map(|change| (change.path.clone(), change.after.clone()))
+                .collect()
+        };
+        let (old, new) = (side(&self.changes), side(&changes));
+        let mut changed: Vec<_> = old
+            .keys()
+            .chain(new.keys())
+            .filter(|path| old.get(*path) != new.get(*path))
+            .cloned()
+            .collect();
+        changed.sort();
+        changed.dedup();
+        let others: Vec<_> = changed
+            .iter()
+            .filter(|path| !self.updates.contains_key(*path))
+            .map(Vec::as_slice)
+            .collect();
+        if !others.is_empty() {
+            return Ok(CommitError::Unsupported {
+                reason: format!(
+                    "A commit hook also staged {}, which you did not select. Nothing was committed. Include it, or change the hook.",
+                    name_list(others)
+                ),
+            });
+        }
+        if changes.is_empty() {
+            return Ok(unsupported(
+                "A commit hook undid every selected change, so there is nothing to commit.",
+            ));
+        }
+        let entries = repo.index_tree(git, Some(index))?;
+        let paths: Vec<_> = self.files.keys().cloned().collect();
+        let (files, _) = repo.stamps(git, &paths, VERIFY_TIMEOUT)?;
+        Ok(CommitError::HookChanged {
+            hook: "pre-commit",
+            output: hook_text(hooks),
+            changed,
+            formatted: Some(Box::new(Self {
+                updates: self
+                    .updates
+                    .keys()
+                    .map(|path| (path.clone(), entries.get(path).cloned()))
+                    .collect(),
+                changes,
+                files,
+                stored: true,
+                ..self.clone()
+            })),
+        })
     }
 }
 
@@ -619,16 +789,21 @@ impl OwnedCommit {
             self.rewrite_allowed.store(false, Ordering::Relaxed);
             return Err(CommitError::RewriteUnavailable);
         }
-        if !self
-            .repo
-            .query(git, &["ls-files", "--unmerged"])?
-            .is_empty()
-        {
-            return Err(unsupported("Resolve index conflicts before rewriting HEAD"));
-        }
-        Ok(())
+        self.repo.require_merged(git)
     }
 }
+
+/// What each file in the Git folder says is in progress. Commits wait for it.
+const OPERATIONS: [(&str, &str); 8] = [
+    ("MERGE_HEAD", "merge"),
+    ("MERGE_AUTOSTASH", "merge"),
+    ("CHERRY_PICK_HEAD", "cherry-pick"),
+    ("REVERT_HEAD", "revert"),
+    ("BISECT_START", "bisect"),
+    ("rebase-merge", "rebase"),
+    ("rebase-apply", "rebase"),
+    ("sequencer", "cherry-pick or revert"),
+];
 
 impl Repo {
     fn open(git: &Git, cwd: &Path) -> Result<Self> {
@@ -638,31 +813,53 @@ impl Repo {
                 minor: 47,
             })
         {
-            return Err(unsupported("Safe commits require Git 2.47 or newer"));
+            let GitVersion { major, minor } = git.version();
+            return Err(CommitError::Unsupported {
+                reason: format!(
+                    "Committing here needs Git 2.47 or newer, and this PC has Git {major}.{minor}. Update Git from git-scm.com, then restart the app."
+                ),
+            });
         }
         let root = canonical(cwd)?;
-        let reported = git_text(git, &root, &["rev-parse", "--show-toplevel"])?;
-        if canonical(Path::new(&reported))? != root {
-            return Err(unsupported("Select the worktree root before committing"));
-        }
-        let git_dir = canonical(Path::new(&git_text(
+        let answer = git_text(
             git,
             &root,
-            &["rev-parse", "--absolute-git-dir"],
-        )?))?;
-        let oid_len = match git_text(git, &root, &["rev-parse", "--show-object-format"])?.as_str() {
+            &[
+                "rev-parse",
+                "--show-toplevel",
+                "--absolute-git-dir",
+                "--show-object-format",
+                "--show-ref-format",
+                "--path-format=absolute",
+                "--git-path",
+                "objects",
+            ],
+        )?;
+        let [reported, git_dir, format, refs, objects] = answer.split('\n').collect::<Vec<_>>()[..]
+        else {
+            return Err(unsupported("Git returned an incomplete response"));
+        };
+        if canonical(Path::new(reported))? != root {
+            return Err(unsupported("Select the worktree root before committing"));
+        }
+        let oid_len = match format {
             "sha1" => 40,
             "sha256" => 64,
-            _ => return Err(unsupported("Unsupported Git object format")),
+            _ => {
+                return Err(unsupported(
+                    "This repository uses an object format the app does not know. Commit from a terminal.",
+                ));
+            }
         };
-        if git_text(git, &root, &["rev-parse", "--show-ref-format"])? != "files" {
+        if refs != "files" {
             return Err(unsupported(
-                "Safe commits currently require Git's files ref backend",
+                "This repository keeps its branches in Git’s newer reftable format, which the app can’t write yet. Commit from a terminal. Reviewing works as usual.",
             ));
         }
         Ok(Self {
+            git_dir: canonical(Path::new(git_dir))?,
+            objects: canonical(Path::new(objects))?,
             root,
-            git_dir,
             oid_len,
         })
     }
@@ -702,46 +899,35 @@ impl Repo {
     }
 
     fn guard(&self, git: &Git) -> Result<()> {
-        for name in [
-            "MERGE_HEAD",
-            "MERGE_MSG",
-            "MERGE_AUTOSTASH",
-            "CHERRY_PICK_HEAD",
-            "REVERT_HEAD",
-            "BISECT_START",
-            "SQUASH_MSG",
-            "rebase-merge",
-            "rebase-apply",
-            "sequencer",
-            "locked",
-        ] {
-            let path = self.git_dir.join(name);
-            if missing_metadata(&path)?.is_some() {
-                return Err(unsupported(
-                    "Finish the in-progress Git operation or unlock the worktree",
-                ));
+        for (name, operation) in OPERATIONS {
+            if missing_metadata(&self.git_dir.join(name))?.is_some() {
+                return Err(CommitError::Unsupported {
+                    reason: format!("Finish or abort the {operation} in this folder first"),
+                });
             }
         }
         require_regular(&self.git_dir.join("HEAD"))?;
-        if canonical(Path::new(&git_text(
-            git,
-            &self.root,
-            &["rev-parse", "--absolute-git-dir"],
-        )?))?
-            != self.git_dir
-        {
+        // The second line is there only for a split index. The commit commands'
+        // own core.splitIndex setting would hide it.
+        let answer = git_line(
+            run(
+                background_command(git.executable(), &self.root).args([
+                    "rev-parse",
+                    "--absolute-git-dir",
+                    "--shared-index-path",
+                ]),
+                "rev-parse",
+                Instant::now(),
+            )?
+            .checked("rev-parse", &self.root)?,
+        )?;
+        let (git_dir, shared_index) = answer.split_once('\n').unwrap_or((&answer, ""));
+        if canonical(Path::new(git_dir))? != self.git_dir {
             return Err(CommitError::Drift);
         }
-        let shared_index = run(
-            background_command(git.executable(), &self.root)
-                .args(["rev-parse", "--shared-index-path"]),
-            "rev-parse",
-            Instant::now(),
-        )?
-        .checked("rev-parse", &self.root)?;
-        if self.bool_config(git, "core.sparseCheckout")? == Some(true) || !shared_index.is_empty() {
+        if !shared_index.is_empty() {
             return Err(unsupported(
-                "Sparse and split indexes require Git outside the app",
+                "This folder’s Git index is split in two files, which the app can’t write. Run git update-index --no-split-index in it, then commit again.",
             ));
         }
         Ok(())
@@ -752,7 +938,9 @@ impl Repo {
         // branch. Holding the prepared transaction then pins both files.
         let reference = self
             .optional(git, &["symbolic-ref", "--quiet", "--no-recurse", "HEAD"])?
-            .ok_or_else(|| unsupported("Check out a named branch before committing"))
+            .ok_or_else(|| {
+                unsupported("This folder is on no branch. Check out a branch, then commit.")
+            })
             .and_then(git_line)?;
         if !reference.starts_with("refs/heads/")
             || reference
@@ -788,21 +976,42 @@ impl Repo {
         }
     }
 
-    fn index(&self) -> Result<Option<Vec<u8>>> {
+    fn index(&self) -> Result<Option<LiveIndex>> {
         let path = self.git_dir.join("index");
         let Some(meta) = missing_metadata(&path)? else {
             return Ok(None);
         };
         check_regular(&path, &meta)?;
-        Ok(Some(read_limited(&path, MAX_INDEX)?))
+        Ok(Some(LiveIndex {
+            bytes: read_limited(&path, MAX_INDEX)?,
+            written: meta.modified().map_err(|error| io_error(&path, error))?,
+        }))
     }
 
-    fn tree(&self, git: &Git, treeish: Option<&str>) -> Result<BTreeMap<Vec<u8>, CommitBlob>> {
-        let Some(treeish) = treeish else {
-            return Ok(BTreeMap::new());
-        };
-        let bytes = self.query(git, &["ls-tree", "-rz", "--full-tree", treeish])?;
-        self.entries(&bytes, false)
+    /// Every index entry with its flags, for telling a real change of the
+    /// index from a refresh of its file times.
+    fn entries(&self, git: &Git, index: Option<&Path>) -> Result<Vec<u8>> {
+        let mut command = self.command(git);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        command.args(["ls-files", "--stage", "-v", "-z"]);
+        Ok(run_bounded(
+            &mut command,
+            "ls-files",
+            Instant::now(),
+            MAX_INDEX as usize,
+            None,
+        )?
+        .checked("ls-files", &self.root)?)
+    }
+
+    fn require_merged(&self, git: &Git) -> Result<()> {
+        if self.query(git, &["ls-files", "--unmerged"])?.is_empty() {
+            Ok(())
+        } else {
+            Err(unsupported("Resolve the conflicts in this folder first"))
+        }
     }
 
     fn index_tree(&self, git: &Git, index: Option<&Path>) -> Result<BTreeMap<Vec<u8>, CommitBlob>> {
@@ -810,15 +1019,14 @@ impl Repo {
         if let Some(index) = index {
             cmd.env("GIT_INDEX_FILE", index);
         }
-        let output = run(
+        let bytes = run_bounded(
             cmd.args(["ls-files", "--stage", "-z"]),
             "ls-files",
             Instant::now(),
-        )?;
-        self.entries(&output.checked("ls-files", &self.root)?, true)
-    }
-
-    fn entries(&self, bytes: &[u8], index: bool) -> Result<BTreeMap<Vec<u8>, CommitBlob>> {
+            MAX_INDEX as usize,
+            None,
+        )?
+        .checked("ls-files", &self.root)?;
         let mut entries = BTreeMap::new();
         let invalid = || unsupported("Git returned an unsupported tree or index entry");
         if bytes.is_empty() {
@@ -832,17 +1040,12 @@ impl Repo {
             let at = entry.iter().position(|b| *b == b'\t').ok_or_else(invalid)?;
             let prefix = std::str::from_utf8(&entry[..at]).map_err(|_| invalid())?;
             let pieces = prefix.split(' ').collect::<Vec<_>>();
-            let [mode, second, third] = pieces[..] else {
+            let [mode, oid, stage] = pieces[..] else {
                 return Err(invalid());
             };
-            let oid = if index {
-                if third != "0" {
-                    return Err(unsupported("Resolve index conflicts before committing"));
-                }
-                second
-            } else {
-                third
-            };
+            if stage != "0" {
+                return Err(unsupported("Resolve the conflicts in this folder first"));
+            }
             self.check_oid(oid)?;
             let blob = CommitBlob {
                 mode: u32::from_str_radix(mode, 8).map_err(|_| invalid())?,
@@ -853,98 +1056,6 @@ impl Repo {
             }
         }
         Ok(entries)
-    }
-
-    fn file_stamp(&self, git: &Git, raw: &[u8]) -> Result<FileStamp> {
-        self.file_stamp_with_budget(git, raw, Instant::now(), COMMAND_TIMEOUT)
-    }
-
-    fn file_stamp_with_budget(
-        &self,
-        git: &Git,
-        raw: &[u8],
-        started: Instant,
-        timeout: Duration,
-    ) -> Result<FileStamp> {
-        let path = git_path(raw)?;
-        let mut absolute = self.root.clone();
-        let mut components = Path::new(&path).components().peekable();
-        while let Some(Component::Normal(part)) = components.next() {
-            absolute.push(part);
-            let Some(meta) = missing_metadata(&absolute)? else {
-                return Ok(FileStamp::Absent);
-            };
-            if components.peek().is_some() {
-                if !meta.is_dir() || is_redirect(&meta) {
-                    return Err(unsupported(
-                        "A selected path crosses a junction, symlink or non-directory",
-                    ));
-                }
-                continue;
-            }
-            check_regular(&absolute, &meta)?;
-            let output = run_with_stdin(
-                self.command(git)
-                    .args(["hash-object", "--no-filters", "--"])
-                    .arg(&path),
-                "hash-object",
-                started,
-                timeout,
-                Stdio::null(),
-            )?
-            .checked("hash-object", &self.root)?;
-            let after = require_regular(&absolute)?;
-            if meta.len() != after.len()
-                || permissions(&meta) != permissions(&after)
-                || meta.modified().ok() != after.modified().ok()
-            {
-                return Err(CommitError::Drift);
-            }
-            return Ok(FileStamp::Regular {
-                raw_oid: self.oid(output)?,
-                permissions: permissions(&after),
-                len: after.len(),
-            });
-        }
-        Err(unsupported("Invalid selected file path"))
-    }
-
-    fn worktree_oid(&self, git: &Git, raw: &[u8], write: bool) -> Result<String> {
-        let path = git_path(raw)?;
-        let attr = run(
-            self.command(git)
-                .args(["check-attr", "-z", "filter", "--"])
-                .arg(&path),
-            "check-attr",
-            Instant::now(),
-        )?
-        .checked("check-attr", &self.root)?;
-        if attr.as_slice() != [raw, b"\0filter\0unspecified\0"].concat()
-            && attr.as_slice() != [raw, b"\0filter\0unset\0"].concat()
-        {
-            return Err(unsupported(
-                "Files with custom Git filters require Git outside the app",
-            ));
-        }
-        // Prevent an attribute-only change from activating a configured
-        // driver while Git opens the file. Configuration is trusted and
-        // driver overrides have the same limits as the guarded status read.
-        let mut cmd = self.command(git);
-        git.disable_status_filters(&self.root, Instant::now(), &mut cmd)?;
-        self.hash_worktree(cmd, &path, write)
-    }
-
-    fn hash_worktree(&self, mut cmd: Command, path: &OsStr, write: bool) -> Result<String> {
-        let mut filter_path = OsString::from("--path=");
-        filter_path.push(path);
-        cmd.arg("hash-object").arg(filter_path);
-        if write {
-            cmd.arg("-w");
-        }
-        cmd.arg("--").arg(path);
-        let output =
-            run(&mut cmd, "hash-object", Instant::now())?.checked("hash-object", &self.root)?;
-        self.oid(output)
     }
 
     fn init_index(&self, git: &Git, index: &Path, parent: Option<&str>) -> Result<()> {
@@ -960,54 +1071,67 @@ impl Repo {
         Ok(())
     }
 
+    /// Sets the selected entries of the index that will be published.
     fn update_index(
         &self,
         git: &Git,
         index: &Path,
-        changes: &[CommitChange],
-        temp: &Scratch,
+        updates: &BTreeMap<Vec<u8>, Option<CommitBlob>>,
     ) -> Result<()> {
         let mut expected = self.index_tree(git, Some(index))?;
-        let mut input = Vec::new();
+        for (path, blob) in updates {
+            match blob {
+                Some(blob) => expected.insert(path.clone(), blob.clone()),
+                None => expected.remove(path),
+            };
+        }
+        let entries = updates
+            .iter()
+            .map(|(path, blob)| (path.as_slice(), blob.as_ref()));
+        self.write_entries(git, index, None, entries)?;
+        if self.index_tree(git, Some(index))? != expected {
+            return Err(unsupported(
+                "The selection overlaps other staged paths. Include them too, or unstage them.",
+            ));
+        }
+        Ok(())
+    }
+
+    fn write_entries<'a>(
+        &self,
+        git: &Git,
+        index: &Path,
+        objects: Option<&Path>,
+        entries: impl Iterator<Item = (&'a [u8], Option<&'a CommitBlob>)>,
+    ) -> Result<()> {
         let zero = "0".repeat(self.oid_len);
-        // Delete first so ordinary file/directory transitions can be checked
-        // against the intended final set of paths.
-        for change in changes.iter().filter(|change| change.after.is_none()) {
-            expected.remove(&change.path);
-            write!(&mut input, "0 {zero}\t").expect("writing to Vec");
-            input.extend_from_slice(&change.path);
-            input.push(0);
+        // Delete first, so a folder can take the place of a file.
+        let (mut input, mut added) = (Vec::new(), Vec::new());
+        for (path, blob) in entries {
+            let lines = if let Some(blob) = blob {
+                write!(&mut added, "{:o} {}\t", blob.mode, blob.oid).expect("writing to Vec");
+                &mut added
+            } else {
+                write!(&mut input, "0 {zero}\t").expect("writing to Vec");
+                &mut input
+            };
+            lines.extend_from_slice(path);
+            lines.push(0);
         }
-        for change in changes.iter().filter(|change| change.after.is_some()) {
-            let blob = change.after.as_ref().expect("filtered for presence");
-            if expected.get(&change.path) == Some(blob) {
-                continue;
-            }
-            expected.insert(change.path.clone(), blob.clone());
-            write!(&mut input, "{:o} {}\t", blob.mode, blob.oid).expect("writing to Vec");
-            input.extend_from_slice(&change.path);
-            input.push(0);
-        }
+        input.append(&mut added);
         if input.is_empty() {
             return Ok(());
         }
-        let path = temp.path.join("index-input");
-        write_file(&path, &input)?;
-        run_with_stdin(
-            self.command(git).env("GIT_INDEX_FILE", index).args([
-                "update-index",
-                "-z",
-                "--index-info",
-            ]),
+        let mut command = self.index_command(git, index, objects);
+        command.args(["update-index", "-z", "--index-info"]);
+        run_bounded(
+            &mut command,
             "update-index",
             Instant::now(),
-            COMMAND_TIMEOUT,
-            Stdio::from(open_file(&path)?),
+            64 * 1024,
+            Some(input),
         )?
         .checked("update-index", &self.root)?;
-        if self.index_tree(git, Some(index))? != expected {
-            return Err(unsupported("The selection overlaps other staged paths"));
-        }
         Ok(())
     }
 
@@ -1101,8 +1225,40 @@ fn git_path(raw: &[u8]) -> Result<OsString> {
     Ok(path)
 }
 
-fn unsupported(reason: &'static str) -> CommitError {
-    CommitError::Unsupported { reason }
+fn unsupported(reason: impl Into<String>) -> CommitError {
+    CommitError::Unsupported {
+        reason: reason.into(),
+    }
+}
+
+/// Up to three names, then how many more there are.
+fn name_list<'a>(paths: impl IntoIterator<Item = &'a [u8]>) -> String {
+    let names: Vec<_> = paths
+        .into_iter()
+        .map(|path| String::from_utf8_lossy(path).into_owned())
+        .collect();
+    let more = names.len().saturating_sub(3);
+    let shown = names[..names.len() - more].join(", ");
+    if more > 0 {
+        format!("{shown} and {more} more")
+    } else {
+        shown
+    }
+}
+
+/// The end of a hook's output, as plain text to show.
+fn hook_text(hooks: &[HookOutput]) -> String {
+    let mut lines = Vec::new();
+    for hook in hooks {
+        for text in [&hook.stdout, &hook.stderr] {
+            // Of a progress line, only what it ended on.
+            lines.extend(text.lines().map(|line| {
+                let line = line.trim_end_matches('\r');
+                line.rsplit('\r').next().unwrap_or(line)
+            }));
+        }
+    }
+    shown_lines(&lines.join("\n"), 60)
 }
 
 fn io_error(path: &Path, error: io::Error) -> CommitError {
@@ -1128,7 +1284,7 @@ fn canonical(path: &Path) -> Result<PathBuf> {
                     );
                 }
                 Prefix::VerbatimUNC(..) | Prefix::UNC(..) => {
-                    return Err(unsupported("Safe commits require a local checkout"));
+                    return Err(unsupported("Safe commits need a folder on a local drive"));
                 }
                 _ => {}
             }
@@ -1151,23 +1307,13 @@ fn require_regular(path: &Path) -> Result<fs::Metadata> {
     Ok(meta)
 }
 
-fn check_regular(_path: &Path, meta: &fs::Metadata) -> Result<()> {
-    if !meta.is_file() || is_redirect(meta) {
-        return Err(unsupported(
-            "Selected paths and Git metadata must be regular files",
-        ));
+fn check_regular(path: &Path, meta: &fs::Metadata) -> Result<()> {
+    if !meta.is_file() || meta.is_symlink() {
+        return Err(CommitError::Unsupported {
+            reason: format!("{} must be an ordinary file", path.display()),
+        });
     }
     Ok(())
-}
-
-#[cfg(windows)]
-fn is_redirect(meta: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    meta.file_attributes() & 0x400 != 0
-}
-#[cfg(not(windows))]
-fn is_redirect(meta: &fs::Metadata) -> bool {
-    meta.is_symlink()
 }
 
 #[cfg(unix)]
@@ -1213,8 +1359,27 @@ struct Candidate<'a> {
     rewritable: bool,
 }
 
+enum MakeError {
+    /// Hooks changed what the commit would hold.
+    Tree {
+        hooks: Vec<HookOutput>,
+    },
+    Commit(CommitError),
+}
+
+impl<E: Into<CommitError>> From<E> for MakeError {
+    fn from(error: E) -> Self {
+        Self::Commit(error.into())
+    }
+}
+
 impl Repo {
-    fn make_commit(&self, git: &Git, candidate: Candidate<'_>) -> Result<CommitResult> {
+    fn make_commit(
+        &self,
+        git: &Git,
+        candidate: Candidate<'_>,
+        watch: &CommitWatch<'_>,
+    ) -> std::result::Result<CommitResult, MakeError> {
         let Candidate {
             temp,
             index,
@@ -1227,51 +1392,81 @@ impl Repo {
         } = candidate;
         let msg_path = temp.path.join("COMMIT_EDITMSG");
         write_file(&msg_path, message)?;
-        let mut hooks = vec![
-            self.hook(git, "pre-commit", Some(index), None, &[])?,
-            self.hook(
-                git,
-                "prepare-commit-msg",
-                Some(index),
-                None,
-                &[msg_path.as_os_str(), OsStr::new("message")],
-            )?,
-            self.hook(
-                git,
-                "commit-msg",
-                Some(index),
-                None,
-                &[msg_path.as_os_str()],
-            )?,
+        let identity = match amend {
+            Some(amend) => self.query(git, &["cat-file", "commit", amend])?,
+            None if self.missing_identity(git)?.is_some() => {
+                return Err(CommitError::IdentityMissing.into());
+            }
+            None => [
+                b"author ".to_vec(),
+                self.query(git, &["var", "GIT_AUTHOR_IDENT"])?,
+            ]
+            .concat(),
+        };
+        let (name, email, date) = author(&identity)?;
+        let author = [
+            ("GIT_AUTHOR_NAME", name),
+            ("GIT_AUTHOR_EMAIL", email),
+            ("GIT_AUTHOR_DATE", date),
         ];
+        let env = author.as_slice();
+        let mut hooks = Vec::new();
+        for (hook, args) in [
+            ("pre-commit", &[][..]),
+            (
+                "prepare-commit-msg",
+                &[msg_path.as_os_str(), OsStr::new("message")],
+            ),
+            ("commit-msg", &[msg_path.as_os_str()]),
+        ] {
+            let call = HookCall {
+                index: Some(index),
+                args,
+                env,
+                ..HookCall::default()
+            };
+            hooks.push(self.hook(git, hook, call, watch)?);
+        }
         if self.write_tree(git, index)? != tree {
-            return Err(unsupported("A commit hook changed the confirmed staging"));
+            return Err(MakeError::Tree { hooks });
         }
         self.clean_message(git, &msg_path)?;
         let mut command = self.command(git);
-        if let Some(amend) = amend {
-            let original = self.query(git, &["cat-file", "commit", amend])?;
-            let (name, email, date) = author(&original)?;
-            command.envs([
-                ("GIT_AUTHOR_NAME", name),
-                ("GIT_AUTHOR_EMAIL", email),
-                ("GIT_AUTHOR_DATE", date),
-            ]);
-        }
+        command.envs(author);
         if let Some(encoding) = self.optional(git, &["config", "--get", "i18n.commitEncoding"])?
             && !git_line(encoding)?.eq_ignore_ascii_case("utf-8")
         {
-            return Err(unsupported("Only UTF-8 commit messages are supported"));
+            return Err(unsupported(
+                "This repository sets i18n.commitEncoding to something other than UTF-8, which the app does not write. Commit from a terminal.",
+            )
+            .into());
         }
         command.arg("commit-tree").arg(tree);
         if let Some(parent) = parent {
             command.args(["-p", parent]);
         }
-        if self.bool_config(git, "commit.gpgSign")? == Some(true) {
+        let sign = self.bool_config(git, "commit.gpgSign")? == Some(true);
+        if sign {
+            no_console_prompt(&mut command);
             command.arg("-S");
+            (watch.step)(CommitStep::Signing);
         }
         command.arg("-F").arg(&msg_path);
-        let output = run_foreground(&mut command, "commit-tree", Instant::now())?;
+        // Signing can wait for a passphrase or a security key.
+        let output = run_unlimited(
+            &mut command,
+            "commit-tree",
+            None,
+            watch.stop,
+            Afterwards::LeaveRunning,
+        )
+        .map_err(|error| stopped(error, "the signature"))?;
+        if sign && !output.status.success() {
+            return Err(CommitError::NotSigned {
+                output: shown_output(&String::from_utf8_lossy(&output.stderr)),
+            }
+            .into());
+        }
         let oid = self.oid(output.checked("commit-tree", &self.root)?)?;
         let object = self.query(git, &["cat-file", "commit", &oid])?;
         let message_start = object
@@ -1298,7 +1493,7 @@ impl Repo {
                         .file_name()
                         .expect("scratch has a name")
                         .to_string_lossy()
-                        .trim_start_matches("igc-commit-")
+                        .trim_start_matches("getcontext-commit-")
                 ),
             },
             message,
@@ -1341,11 +1536,18 @@ impl Repo {
         &self,
         git: &Git,
         hook: &'static str,
-        index: Option<&Path>,
-        stdin: Option<&Path>,
-        args: &[&OsStr],
+        call: HookCall<'_>,
+        watch: &CommitWatch<'_>,
     ) -> Result<HookOutput> {
-        let mut command = self.command(git);
+        let HookCall {
+            index,
+            stdin,
+            args,
+            env,
+        } = call;
+        (watch.step)(CommitStep::Hook { hook });
+        let mut command = hook_command(git.executable(), &self.root);
+        command.envs(env.iter().map(|(name, value)| (*name, value)));
         // Native git commit exports GIT_INDEX_FILE for all commit hooks.
         let live_index = self.git_dir.join("index");
         command.env("GIT_INDEX_FILE", index.unwrap_or(&live_index));
@@ -1356,15 +1558,27 @@ impl Repo {
             command.arg(option);
         }
         command.arg(hook).arg("--").args(args);
-        let output = run_foreground(&mut command, hook, Instant::now())?;
-        if !output.status.success() {
-            return Err(output.checked(hook, &self.root).unwrap_err().into());
-        }
-        Ok(HookOutput {
+        let output = run_unlimited(
+            &mut command,
+            hook,
+            None,
+            watch.stop,
+            Afterwards::LeaveRunning,
+        )
+        .map_err(|error| stopped(error, hook_name(hook)))?;
+        let result = HookOutput {
             hook,
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        })
+        };
+        if !output.status.success() {
+            return Err(CommitError::HookFailed {
+                hook,
+                output: hook_text(&[result]),
+                code: output.status.code(),
+            });
+        }
+        Ok(result)
     }
 
     fn post_hooks(
@@ -1373,28 +1587,42 @@ impl Repo {
         temp: &Scratch,
         amended: Option<&str>,
         result: &mut CommitResult,
+        watch: &CommitWatch<'_>,
     ) {
         let record = |result: &mut CommitResult, output: Result<HookOutput>| match output {
             Ok(hook) if !hook.stdout.is_empty() || !hook.stderr.is_empty() => {
                 result.hooks.push(hook)
             }
             Ok(_) => {}
+            // The commit is done, so neither can say that nothing happened.
+            Err(CommitError::HookFailed { hook, output, .. }) => {
+                result.post_hook_errors.push(unsupported(format!(
+                    "Committed, but the {hook} hook failed. {output}"
+                )));
+            }
+            Err(CommitError::Stopped { step, .. }) => {
+                result
+                    .post_hook_errors
+                    .push(unsupported(format!("Committed. You stopped {step}.")));
+            }
             Err(error) => result.post_hook_errors.push(error),
         };
-        record(result, self.hook(git, "post-commit", None, None, &[]));
+        record(
+            result,
+            self.hook(git, "post-commit", HookCall::default(), watch),
+        );
         if let Some(amended) = amended {
             let path = temp.path.join("rewrite-input");
             let bytes = format!("{amended} {}\n", result.commit.oid());
             record(
                 result,
                 write_file(&path, bytes.as_bytes()).and_then(|()| {
-                    self.hook(
-                        git,
-                        "post-rewrite",
-                        None,
-                        Some(&path),
-                        &[OsStr::new("amend")],
-                    )
+                    let call = HookCall {
+                        stdin: Some(&path),
+                        args: &[OsStr::new("amend")],
+                        ..HookCall::default()
+                    };
+                    self.hook(git, "post-rewrite", call, watch)
                 }),
             );
         }
@@ -1498,6 +1726,35 @@ fn author(commit: &[u8]) -> Result<(OsString, OsString, OsString)> {
     Ok((name, email, date))
 }
 
+#[derive(Default)]
+struct HookCall<'a> {
+    /// The live index when unset.
+    index: Option<&'a Path>,
+    stdin: Option<&'a Path>,
+    args: &'a [&'a OsStr],
+    env: &'a [(&'a str, OsString)],
+}
+
+fn hook_name(hook: &'static str) -> &'static str {
+    match hook {
+        "pre-commit" => "the pre-commit hook",
+        "prepare-commit-msg" => "the prepare-commit-msg hook",
+        "commit-msg" => "the commit-msg hook",
+        "post-commit" => "the post-commit hook",
+        _ => "a commit hook",
+    }
+}
+
+fn stopped(error: GitError, step: &'static str) -> CommitError {
+    match error {
+        GitError::Stopped { .. } => CommitError::Stopped {
+            step,
+            changed: Vec::new(),
+        },
+        error => error.into(),
+    }
+}
+
 struct Scratch {
     path: PathBuf,
 }
@@ -1507,7 +1764,7 @@ impl Scratch {
         static SEQUENCE: AtomicU64 = AtomicU64::new(0);
         for _ in 0..16 {
             let n = SEQUENCE.fetch_add(1, Ordering::Relaxed);
-            let path = git_dir.join(format!("igc-commit-{}-{n}", std::process::id()));
+            let path = git_dir.join(format!("getcontext-commit-{}-{n}", std::process::id()));
             match fs::create_dir(&path) {
                 Ok(()) => return Ok(Self { path }),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -1598,8 +1855,11 @@ impl IndexLock {
 
     fn fill(&mut self, candidate: &Path) -> Result<()> {
         let file = self.file.as_mut().expect("lock file remains open");
-        io::copy(&mut open_file(candidate)?, file)
+        let mut source = open_file(candidate)?;
+        let written = source.metadata().and_then(|meta| meta.modified());
+        io::copy(&mut source, file)
             .and_then(|_| file.sync_all())
+            .and_then(|()| file.set_modified(written?))
             .map_err(|error| io_error(&self.path, error))
     }
 
@@ -1631,6 +1891,12 @@ struct RefTransaction {
 impl RefTransaction {
     fn new(command: &mut Command) -> std::result::Result<Self, GitError> {
         let started = Instant::now();
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1748,14 +2014,14 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    struct Fixture {
-        git: Git,
-        _temp: TempDir,
-        path: PathBuf,
+    pub(super) struct Fixture {
+        pub(super) git: Git,
+        pub(super) _temp: TempDir,
+        pub(super) path: PathBuf,
     }
 
     impl Fixture {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             let git = Git::detect().expect("commit tests require local Git");
             let temp = TempDir::new().unwrap();
             let path = temp.path().join("fixture checkout");
@@ -1778,7 +2044,7 @@ mod tests {
             fixture
         }
 
-        fn git(&self, args: &[&str]) -> Vec<u8> {
+        pub(super) fn git(&self, args: &[&str]) -> Vec<u8> {
             let output = background_command(self.git.executable(), &self.path)
                 .args(["-c", "core.hooksPath="])
                 .args(args)
@@ -1792,15 +2058,15 @@ mod tests {
             output.stdout
         }
 
-        fn head(&self) -> String {
+        pub(super) fn head(&self) -> String {
             git_line(self.git(&["rev-parse", "HEAD"])).unwrap()
         }
 
-        fn write(&self, path: &str, contents: &[u8]) {
+        pub(super) fn write(&self, path: &str, contents: &[u8]) {
             fs::write(self.path.join(path), contents).unwrap();
         }
 
-        fn seed(&self) {
+        pub(super) fn seed(&self) {
             for name in ["a", "b", "c", "before"] {
                 self.write(name, format!("original {name}\n").as_bytes());
             }
@@ -1808,13 +2074,13 @@ mod tests {
             self.git(&["commit", "-m", "fixture"]);
         }
 
-        fn snapshot(&self, source: CommitSource, path: &str) -> CommitSnapshot {
+        pub(super) fn snapshot(&self, source: CommitSource, path: &str) -> CommitSnapshot {
             self.git
                 .preview_commit(&self.path, &[select(path, source)])
                 .unwrap()
         }
 
-        fn hook(&self, name: &str, contents: &str) {
+        pub(super) fn hook(&self, name: &str, contents: &str) {
             let dir = self.path.join(".git/hooks");
             fs::create_dir_all(&dir).unwrap();
             let path = dir.join(name);
@@ -1827,14 +2093,14 @@ mod tests {
         }
     }
 
-    fn select(path: &str, source: CommitSource) -> CommitSelection {
+    pub(super) fn select(path: &str, source: CommitSource) -> CommitSelection {
         CommitSelection {
             path: path.as_bytes().to_vec(),
             source,
         }
     }
 
-    fn object_paths(path: &Path) -> Vec<PathBuf> {
+    pub(super) fn object_paths(path: &Path) -> Vec<PathBuf> {
         let mut paths = Vec::new();
         for entry in fs::read_dir(path).unwrap() {
             let entry = entry.unwrap();
@@ -2169,8 +2435,9 @@ mod tests {
             r#"
             if [ "$1" = committed ]; then
                 touch .git/refs-published
-                for i in $(seq 1 40); do
-                    [ ! -f .git/index-held ] || exit 0
+                i=0
+                while [ ! -f .git/index-held ] && [ $i -lt 600 ]; do
+                    i=$((i + 1))
                     sleep 0.1
                 done
             fi
@@ -2178,9 +2445,12 @@ mod tests {
         );
         let outcome = thread::scope(|scope| {
             let applying = scope.spawn(|| f.git.apply_commit(&snapshot, "late reader"));
-            let started = Instant::now();
+            // As long as the commit runs, a busy machine is no failure.
             while !f.path.join(".git/refs-published").exists() {
-                assert!(started.elapsed() < Duration::from_secs(15));
+                assert!(
+                    !applying.is_finished(),
+                    "the commit ended before its hook ran"
+                );
                 thread::sleep(Duration::from_millis(10));
             }
             let reader = OpenOptions::new()

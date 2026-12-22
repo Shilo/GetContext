@@ -64,7 +64,7 @@ Object.assign(globalThis, { __SNAPSHOT__: built });
 const { installDemo } = await import('../../../demo/backend');
 installDemo(new URLSearchParams(location.search));
 
-const review = (window as unknown as { __IGC_TEST_REVIEW__: { setViewed: (...args: unknown[]) => Promise<unknown> } }).__IGC_TEST_REVIEW__;
+const review = (window as unknown as { __GETCONTEXT_TEST_REVIEW__: { setViewed: (...args: unknown[]) => Promise<unknown> } }).__GETCONTEXT_TEST_REVIEW__;
 const setViewed = review.setViewed.bind(review);
 review.setViewed = async (...args) => {
   const result = await setViewed(...args);

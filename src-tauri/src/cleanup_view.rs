@@ -174,8 +174,8 @@ pub async fn scan_cleanup(
 
 fn tool_home(app: &AppHandle) -> Result<Option<PathBuf>, String> {
     #[cfg(any(debug_assertions, feature = "fixture-profile"))]
-    if std::env::var_os("IGC_TEST_APP_DATA").is_some() {
-        let Some(path) = std::env::var_os("IGC_TEST_CLEANUP_HOME") else {
+    if std::env::var_os("GETCONTEXT_TEST_APP_DATA").is_some() {
+        let Some(path) = std::env::var_os("GETCONTEXT_TEST_CLEANUP_HOME") else {
             return Ok(None);
         };
         let home = plain_directory(Path::new(&path))
@@ -189,11 +189,12 @@ fn tool_home(app: &AppHandle) -> Result<Option<PathBuf>, String> {
                     && world
                         .file_name()
                         .and_then(OsStr::to_str)
-                        .is_some_and(|name| name.starts_with("igc-acceptance-"))
+                        .is_some_and(|name| name.starts_with("getcontext-acceptance-"))
             })
         {
             return Err(
-                "Fixture tool home must be fake-home inside an igc-acceptance temp world.".into(),
+                "Fixture tool home must be fake-home inside a getcontext-acceptance temp world."
+                    .into(),
             );
         }
         return Ok(Some(home));
@@ -332,18 +333,18 @@ fn registrations_for(
 ) -> Result<Vec<Registration>, String> {
     let selected = &repo.selected;
     let root = plain_directory(&selected.root)
-        .map_err(|issue| format!("The catalog checkout path could not be verified ({issue:?})."))?;
+        .map_err(|_| "The folder could not be read. Refresh the list and try again.")?;
     if root != selected.root {
-        return Err("The catalog checkout path changed.".into());
+        return Err("The path of this folder changed.".into());
     }
     if plain_directory(&selected.common_dir).ok().as_ref() != Some(&selected.common_dir) {
         return Err("The catalog Git directory could not be verified.".into());
     }
     if !selected.bare {
         let marker = fs::symlink_metadata(root.join(".git"))
-            .map_err(|error| format!("The checkout's Git marker could not be read: {error}"))?;
+            .map_err(|error| format!("The folder's Git marker could not be read: {error}"))?;
         if is_reparse(&marker) || !(marker.is_dir() || marker.is_file()) {
-            return Err("The checkout's Git marker is a link or an unexpected file type.".into());
+            return Err("The folder's Git marker is a link or an unexpected file type.".into());
         }
         if cleanup::preflight::checkout(&root)? != selected.common_dir {
             return Err("The Git directory changed. Scan the project again.".into());
@@ -374,7 +375,7 @@ fn registrations_for(
         .and_then(|path| path.strip_suffix('\n'))
         .and_then(|path| plain_directory(Path::new(path)).ok());
     if common.as_deref() != Some(selected.common_dir.as_path()) {
-        return Err("Git did not confirm the exact catalog checkout and common directory.".into());
+        return Err("Git did not confirm this folder and its common directory.".into());
     }
     let raw = read(
         &root,
@@ -382,9 +383,7 @@ fn registrations_for(
     )?;
     let mut trees = cleanup::parse_registrations(&raw).map_err(|error| error.to_string())?;
     if trees.iter().any(|tree| !cleanup::volume::local(&tree.path)) {
-        return Err(
-            "A checkout is outside the fixed local drives. The project was skipped.".into(),
-        );
+        return Err("A folder is outside the fixed local drives. The project was skipped.".into());
     }
     // For a separate Git directory Git can list the common directory as the
     // main checkout. Reuse the exact main root that the catalog already verified.
@@ -403,7 +402,7 @@ fn registrations_for(
             && !tree.prunable
             && plain_directory(&tree.path).is_ok_and(|path| path == root)
     }) {
-        return Err("Git no longer registers the catalog checkout.".into());
+        return Err("Git no longer registers this folder.".into());
     }
     Ok(trees)
 }
@@ -512,9 +511,9 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "set IGC_CLEANUP_FIXTURE to the manifest from tests/fixtures/generate.mjs"]
+    #[ignore = "set GETCONTEXT_CLEANUP_FIXTURE to the manifest from tests/fixtures/generate.mjs"]
     fn streams_real_fixture_inventory_without_mutation() {
-        let manifest = std::env::var_os("IGC_CLEANUP_FIXTURE").expect("fixture manifest");
+        let manifest = std::env::var_os("GETCONTEXT_CLEANUP_FIXTURE").expect("fixture manifest");
         let fixture: serde_json::Value =
             serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
         let main = Path::new(fixture["repos"]["studio"].as_str().unwrap());

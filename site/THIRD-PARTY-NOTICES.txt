@@ -927,7 +927,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 
 ==============================================================================
-whisper-i18n 3.0.4 (MIT)
+whisper-i18n 3.1.1 (MIT)
 ==============================================================================
 
 MIT License

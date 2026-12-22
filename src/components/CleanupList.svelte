@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Clipboard, CornerUpRight } from '@lucide/svelte';
+  import { ChevronDown, Clipboard, CornerUpRight } from '../icons';
   import { formatDate, formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import { canSelect, formatBytes, label, name, parts, slot, type Item } from '../cleanup-client';

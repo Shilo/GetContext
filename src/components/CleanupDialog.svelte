@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { Check, CircleAlert, Undo2 } from '@lucide/svelte';
+  import { Check, CircleAlert, Undo2 } from '../icons';
   import { formatDate, formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import {
@@ -293,6 +293,6 @@
     .layout { overflow-y: auto; }
     .scroll { flex-shrink: 0; }
   }
-  .button.primary.danger { background: light-dark(oklch(48% .17 25), oklch(51% .17 25)); }
+  .button.primary.danger { background: light-dark(oklch(48% .17 25), oklch(51% .17 25)); color: white; }
   .button.primary.danger:hover { background: oklch(43% .16 25); }
 </style>

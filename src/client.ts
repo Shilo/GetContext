@@ -27,20 +27,23 @@ export interface Repository {
   rootIds: number[];
   available: boolean;
   hidden: boolean;
+  /** On a network share or in WSL: read at intervals and slower. */
+  network?: boolean;
   checkouts: Checkout[];
 }
 
 export type ScanUpdate =
   | { kind: 'candidate'; path: string }
   | { kind: 'repository'; repository: Repository }
-  | { kind: 'warning'; path: string; message: string };
+  /** ownership: Git waits for trust (see ShellClient.untrustedFolders). limit: the folder is too large to scan to the end. */
+  | { kind: 'warning'; path: string; message: string; code?: 'ownership' | 'limit' };
 
 export interface ScanResult {
   complete: boolean;
   count: number;
 }
 
-export type Preference = 'theme' | 'colorblindDiff' | 'autoViewed' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent' | 'aiNotice' | 'aiDrafts' | 'aiReviewNotice' | 'aiDraftRoute' | 'aiReviewRoute';
+export type Preference = 'theme' | 'colorblindDiff' | 'nativeTitleBar' | 'sidebar' | 'selectedCheckout' | 'cloneParent' | 'aiNotice' | 'aiDrafts' | 'aiReviewNotice' | 'aiDraftRoute' | 'aiReviewRoute';
 
 export type CloneProblem = 'remote' | 'parent' | 'name' | 'destination_exists' | 'destination_unavailable'
   | 'authentication' | 'host_key' | 'connection' | 'timed_out' | 'git_failed' | 'move_failed' | 'path_too_long';
@@ -58,9 +61,8 @@ export interface FileChange {
   kind: 'ordinary' | 'rename' | 'conflict' | 'untracked';
 }
 
-export function fileChangeKey(file: FileChange): string {
-  return `${file.kind === 'untracked' ? 'untracked' : 'tracked'}\0${file.path}`;
-}
+/** What Git is in the middle of here, as a code. The UI has the words for it. */
+export type GitOperation = 'merge' | 'rebase' | 'patch' | 'cherryPick' | 'revert' | 'bisect' | 'other';
 
 export interface CheckoutStatus {
   branch: string | null;
@@ -69,7 +71,15 @@ export interface CheckoutStatus {
   ahead: number;
   behind: number;
   hasRemote: boolean;
-  operation: string | null;
+  operation: GitOperation | null;
+  /** Another Git process held the index just now. The page reads again by itself. */
+  locked: boolean;
+  /** An upstream is configured, but its remote-tracking branch no longer exists. */
+  upstreamGone: boolean;
+  /** A push must create or set a remote branch of the same name: no upstream, a gone one, or one with another name. */
+  publish: boolean;
+  /** Entries on the repository's stash. */
+  stashCount: number;
   files: FileChange[];
 }
 
@@ -91,15 +101,56 @@ export interface GitClient {
   watch(callback: (event: Invalidation) => void): Promise<() => void>;
 }
 
+/** What a folder the user picked is. */
+export interface FolderKind {
+  /** The folder is the top folder of a repository or worktree. */
+  repository: boolean;
+  empty: boolean;
+  /** The repository that has this folder somewhere below its top folder. */
+  inside: string | null;
+  /** Why no repository can be created here, as a finished sentence. */
+  problem: string | null;
+}
+
+export interface CreatedRepository { root: RootFolder; repository: Repository }
+
+/** The account a repository would be published to. */
+export interface PublishTarget { account: string; host: string; suggestedName: string }
+export type RepositoryVisibility = 'private' | 'public';
+
+/** Creates repositories, here and on GitHub. */
+export interface SetupClient {
+  folderKind(path: string): Promise<FolderKind>;
+  /** With a name, in a new folder inside `path`. */
+  createRepository(path: string, name: string | null): Promise<CreatedRepository>;
+  /** Rejects with what to do when gh is missing or signed out. */
+  publishTarget(checkoutId: string): Promise<PublishTarget>;
+  /** Can fail after the repository was created. Calling it again then only pushes. */
+  publishRepository(checkoutId: string, seen: { head: string | null; branch: string | null }, name: string,
+    visibility: RepositoryVisibility, description: string): Promise<{ url: string }>;
+}
+
 declare global {
   interface Window {
-    __IGC_TEST_TRANSPORT__?: GitClient;
+    __GETCONTEXT_TEST_TRANSPORT__?: GitClient;
+    __GETCONTEXT_TEST_SETUP__?: SetupClient;
   }
 }
 
+export function createSetupClient(): SetupClient {
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_SETUP__) return window.__GETCONTEXT_TEST_SETUP__;
+  return {
+    folderKind: (path) => invoke('folder_kind', { path }),
+    createRepository: (path, name) => invoke('create_repository', { path, name }),
+    publishTarget: (checkoutId) => invoke('publish_target', { checkoutId }),
+    publishRepository: (checkoutId, seen, name, visibility, description) =>
+      invoke('publish_repository', { checkoutId, seen, name, visibility, description }),
+  };
+}
+
 export function createClient(): GitClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_TRANSPORT__) {
-    return window.__IGC_TEST_TRANSPORT__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_TRANSPORT__) {
+    return window.__GETCONTEXT_TEST_TRANSPORT__;
   }
   return {
     getRoots: () => invoke('get_roots'),
@@ -124,5 +175,5 @@ export function createClient(): GitClient {
 }
 
 export function hasDesktopTransport(): boolean {
-  return isTauri() || Boolean(import.meta.env.DEV && window.__IGC_TEST_TRANSPORT__);
+  return isTauri() || Boolean(import.meta.env.DEV && window.__GETCONTEXT_TEST_TRANSPORT__);
 }

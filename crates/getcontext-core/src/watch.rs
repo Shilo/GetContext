@@ -1,11 +1,13 @@
 //! Native filesystem invalidations for discovery and Git reads. Consumers should
 //! coalesce reads and prioritize the visible checkout when reconciling.
 
+mod ignored;
 mod routing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
+use std::ops::Bound;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
@@ -15,12 +17,19 @@ use std::time::{Duration, Instant};
 
 use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
+pub use self::ignored::IgnoreFilter;
 use self::routing::route;
+use crate::cleanup::volume::remote;
 
 const QUIET: Duration = Duration::from_millis(300);
 const MAX_WAIT: Duration = Duration::from_secs(2);
-const INGRESS_CAPACITY: usize = 512;
-const DEFAULT_RECONCILE: Duration = Duration::from_secs(30);
+const INGRESS_CAPACITY: usize = 4096;
+/// How often missing watches are retried and unwatched folders are reported.
+const DEFAULT_CHECK: Duration = Duration::from_secs(30);
+/// Network folders are slow to read, so they are reported less often.
+const REMOTE_CHECKS: u32 = 4;
+/// A discovery root without a watch needs a full rescan, which costs more.
+const ROOT_CHECKS: u32 = 10;
 
 /// Paths resolved by discovery or Git. The checkout may live outside any discovery root.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -53,7 +62,22 @@ impl CheckoutPaths {
     }
 }
 
-type IgnorePolicy = dyn Fn(&Path, &Path) -> bool + Send + Sync;
+/// Decides which writes inside a checkout are reported. It runs on the batching
+/// worker, outside the native callback: keep it free of blocking I/O and Git
+/// processes. Paths are lexical and relative to the canonical checkout.
+pub trait PathFilter: Send + Sync {
+    /// Whether the path is known not to matter. Deleted paths come here too,
+    /// and a tracked file that matches an ignore rule still matters.
+    fn ignored(&self, checkout: &Path, relative: &Path) -> bool;
+    /// A path that is not known to be ignored changed.
+    fn changed(&self, _checkout: &Path, _relative: &Path) {}
+}
+
+impl<F: Fn(&Path, &Path) -> bool + Send + Sync> PathFilter for F {
+    fn ignored(&self, checkout: &Path, relative: &Path) -> bool {
+        self(checkout, relative)
+    }
+}
 
 /// The full set of discovery roots and checkouts currently known to the app.
 #[derive(Clone, Default)]
@@ -63,7 +87,7 @@ pub struct WatchPlan {
     git_dirs: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
     common_dirs: BTreeSet<PathBuf>,
     submodules: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
-    ignore: Option<Arc<IgnorePolicy>>,
+    ignore: Option<Arc<dyn PathFilter>>,
 }
 
 impl WatchPlan {
@@ -96,21 +120,34 @@ impl WatchPlan {
         self.checkouts.remove(checkout).is_some()
     }
 
-    /// Supply a cheap, cached policy taking the canonical checkout and a lexical path
-    /// relative to it. The policy must handle deleted paths and preserve tracked files
-    /// that match ignore rules. It runs on the batching worker, outside the native
-    /// callback. Keep it free of blocking I/O and Git processes.
+    /// Supply a cheap, cached filter. Plans that share one filter count as the same
+    /// registration.
     ///
     /// By default the watcher excludes known agent worktree containers and handles
     /// `.git` separately. It does not interpret Git ignore rules or assume generated
     /// directory names are untracked in a checkout. Kernel notifications still arrive
     /// for suppressed paths.
-    pub fn with_ignore(
-        mut self,
-        policy: impl Fn(&Path, &Path) -> bool + Send + Sync + 'static,
-    ) -> Self {
-        self.ignore = Some(Arc::new(policy));
+    pub fn with_ignore(mut self, filter: Arc<dyn PathFilter>) -> Self {
+        self.ignore = Some(filter);
         self
+    }
+
+    /// Checkouts that read their files or Git metadata from this directory.
+    fn users_of<'a>(&'a self, path: &'a Path) -> impl Iterator<Item = &'a PathBuf> {
+        self.checkouts
+            .values()
+            .filter(move |paths| {
+                paths.checkout == path || paths.git_dir == path || paths.common_dir == path
+            })
+            .map(|paths| &paths.checkout)
+    }
+
+    /// Whether a known checkout lies at or below this path.
+    fn holds_checkout(&self, path: &Path) -> bool {
+        self.checkouts
+            .range::<Path, _>((Bound::Included(path), Bound::Unbounded))
+            .next()
+            .is_some_and(|(checkout, _)| checkout.starts_with(path))
     }
 
     fn index(&mut self) {
@@ -168,6 +205,10 @@ pub enum CheckoutChange {
     Operation,
     LocalRefs,
     IgnoreRules,
+    /// Newly watched, or watched again after a gap. Read it once.
+    Registered,
+    /// No native watch covers it, so nothing is known. Sent at intervals.
+    Unwatched,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -180,11 +221,12 @@ pub enum RepositoryChange {
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum ReconcileReason {
+    /// A new plan is in place. Added checkouts are listed as `Registered`, so
+    /// this asks for no read by itself.
     PlanChanged,
     BackendRescan,
     BackendUnavailable,
     QueueOverflow,
-    Periodic,
 }
 
 #[derive(Debug)]
@@ -233,6 +275,7 @@ enum Message {
     Replace(Box<WatchPlan>, SyncSender<()>),
     Pause([PathBuf; 2], SyncSender<()>),
     Resume([PathBuf; 2]),
+    /// Continue the loop after a shared flag changed.
     Wake,
 }
 
@@ -256,30 +299,32 @@ impl Drop for WatchPause {
 pub struct WatchService {
     commands: SyncSender<Message>,
     stopping: Arc<AtomicBool>,
+    checking: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl WatchService {
     pub fn start(plan: WatchPlan) -> io::Result<(Self, InvalidationStream)> {
-        Self::start_with_reconcile_interval(plan, DEFAULT_RECONCILE)
+        Self::start_with_check_interval(plan, DEFAULT_CHECK)
     }
 
-    /// Periodic reconciliation covers silent loss and retries unavailable watches.
-    /// A backend that fails to start still emits invalidations for polling.
-    pub fn start_with_reconcile_interval(
+    /// The periodic check retries unavailable watches and reports only what has
+    /// none. Folders with a working watch cost nothing while they are idle.
+    pub fn start_with_check_interval(
         plan: WatchPlan,
         interval: Duration,
     ) -> io::Result<(Self, InvalidationStream)> {
         if interval.is_zero() || Instant::now().checked_add(interval).is_none() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "invalid reconciliation interval",
+                "invalid check interval",
             ));
         }
         let (commands, messages) = mpsc::sync_channel(INGRESS_CAPACITY);
         let (wake, ready) = mpsc::sync_channel(1);
         let pending = Arc::new(Mutex::new(BTreeSet::new()));
         let stopping = Arc::new(AtomicBool::new(false));
+        let checking = Arc::new(AtomicBool::new(true));
         let worker = {
             let ingress = Ingress {
                 tx: commands.clone(),
@@ -287,20 +332,24 @@ impl WatchService {
             };
             let pending = pending.clone();
             let stopping = stopping.clone();
+            let checking = checking.clone();
             thread::Builder::new()
-                .name("igc-watch".into())
+                .name("getcontext-watch".into())
                 .spawn(move || {
                     let mut worker = Worker {
                         ingress,
                         messages,
                         pending: Mailbox { wake, pending },
                         stopping,
+                        checking,
                         plan: WatchPlan::default(),
                         debounce: Debouncer::default(),
                         backend: None,
                         watches: BTreeMap::new(),
+                        unwatched: BTreeMap::new(),
                         paused: BTreeMap::new(),
                         interval,
+                        checks: 0,
                     };
                     worker.replace(plan);
                     worker.run();
@@ -310,15 +359,25 @@ impl WatchService {
             Self {
                 commands,
                 stopping,
+                checking,
                 worker: Some(worker),
             },
             InvalidationStream { ready, pending },
         ))
     }
 
+    /// Turns the periodic check off while nobody can see the result, and catches
+    /// up on return. Native changes are still reported.
+    pub fn set_checking(&self, on: bool) {
+        if self.checking.swap(on, Ordering::AcqRel) != on {
+            // A full queue means that the worker is awake already.
+            let _ = self.commands.try_send(Message::Wake);
+        }
+    }
+
     /// Applies a complete replacement on the worker before returning. When the
-    /// registration changes, the stream receives a PlanChanged reconciliation
-    /// covering any registration gap. Cloned plans share the same ignore policy.
+    /// registration changes, the stream receives PlanChanged and each added
+    /// checkout. Cloned plans share the same ignore filter.
     pub fn replace_plan(&self, plan: WatchPlan) -> Result<(), WatchClosed> {
         let (ack, applied) = mpsc::sync_channel(1);
         self.commands
@@ -428,17 +487,36 @@ struct Worker {
     messages: Receiver<Message>,
     pending: Mailbox,
     stopping: Arc<AtomicBool>,
+    checking: Arc<AtomicBool>,
     plan: WatchPlan,
     debounce: Debouncer,
     backend: Option<RecommendedWatcher>,
     watches: BTreeMap<PathBuf, DirectoryIdentity>,
+    unwatched: BTreeMap<PathBuf, Gap>,
     paused: BTreeMap<PathBuf, usize>,
     interval: Duration,
+    checks: u32,
+}
+
+/// Why a planned directory has no native watch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Gap {
+    Missing,
+    Refused,
+    /// Network and WSL folders report changes late, partly or not at all.
+    Remote,
+}
+
+/// Directories whose watch state changed between two registrations.
+#[derive(Default)]
+struct Shift {
+    regained: Vec<PathBuf>,
+    lost: Vec<PathBuf>,
 }
 
 impl Worker {
     fn run(&mut self) {
-        let mut next_reconcile = Instant::now() + self.interval;
+        let mut next_check = Instant::now() + self.interval;
         while !self.stopping.load(Ordering::Acquire) {
             let now = Instant::now();
             if self
@@ -451,19 +529,25 @@ impl Worker {
             if self.ingress.overflowed.swap(false, Ordering::AcqRel) {
                 self.reconcile(ReconcileReason::QueueOverflow);
             }
-            if now >= next_reconcile {
-                self.reconcile(ReconcileReason::Periodic);
-                self.sync_watches();
-                next_reconcile = Instant::now() + self.interval;
+            let checking = self.checking.load(Ordering::Acquire);
+            if checking && now >= next_check {
+                self.check();
+                next_check = Instant::now() + self.interval;
             }
-            let deadline = self
-                .debounce
-                .deadline()
-                .map_or(next_reconcile, |time| time.min(next_reconcile));
-            match self
-                .messages
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            {
+            let deadline = [self.debounce.deadline(), checking.then_some(next_check)]
+                .into_iter()
+                .flatten()
+                .min();
+            let message = match deadline {
+                Some(deadline) => self
+                    .messages
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now())),
+                None => self
+                    .messages
+                    .recv()
+                    .map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match message {
                 Ok(Message::Native(event)) => self.native(event),
                 Ok(Message::Replace(plan, ack)) => {
                     if !self.plan.same_registration(&plan) {
@@ -479,16 +563,18 @@ impl Worker {
                     let _ = ack.send(());
                 }
                 Ok(Message::Resume(paths)) => {
-                    for path in paths {
-                        if let Some(count) = self.paused.get_mut(&path) {
+                    for path in &paths {
+                        if let Some(count) = self.paused.get_mut(path) {
                             *count -= 1;
                             if *count == 0 {
-                                self.paused.remove(&path);
+                                self.paused.remove(path);
                             }
                         }
                     }
                     self.sync_watches();
-                    self.reconcile(ReconcileReason::PlanChanged);
+                    let mut changes = self.registered(paths.iter());
+                    changes.insert(Invalidation::Reconcile(ReconcileReason::PlanChanged));
+                    self.debounce.add(Instant::now(), changes);
                 }
                 Ok(Message::Wake) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -518,19 +604,77 @@ impl Worker {
         }
     }
 
+    /// Retry missing watches and report what still has none.
+    fn check(&mut self) {
+        let shift = self.sync_watches();
+        self.checks = self.checks.wrapping_add(1);
+        let mut changes = self.registered(shift.regained.iter());
+        for path in &shift.lost {
+            changes.extend(
+                self.plan
+                    .users_of(path)
+                    .map(|owner| Invalidation::Checkout(owner.clone(), CheckoutChange::Layout)),
+            );
+        }
+        for path in shift.regained.iter().chain(&shift.lost) {
+            if self.plan.roots.contains(path) {
+                changes.insert(Invalidation::Discovery(path.clone()));
+            }
+        }
+        for (path, gap) in &self.unwatched {
+            if *gap == Gap::Missing
+                || (*gap == Gap::Remote && !self.checks.is_multiple_of(REMOTE_CHECKS))
+            {
+                continue;
+            }
+            changes.extend(
+                self.plan
+                    .users_of(path)
+                    .map(|owner| Invalidation::Checkout(owner.clone(), CheckoutChange::Unwatched)),
+            );
+            // Walking a whole network folder again and again is never worth it.
+            if *gap == Gap::Refused
+                && self.checks.is_multiple_of(ROOT_CHECKS)
+                && self.plan.roots.contains(path)
+            {
+                changes.insert(Invalidation::Discovery(path.clone()));
+            }
+        }
+        self.debounce.add(Instant::now(), changes);
+    }
+
+    fn registered<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) -> BTreeSet<Invalidation> {
+        paths
+            .flat_map(|path| self.plan.users_of(path))
+            .map(|owner| Invalidation::Checkout(owner.clone(), CheckoutChange::Registered))
+            .collect()
+    }
+
     fn replace(&mut self, mut plan: WatchPlan) {
         plan.index();
-        self.plan = plan;
+        let previous = std::mem::replace(&mut self.plan, plan);
         self.sync_watches();
         // Publish both previously routed changes and the registration gap.
         // The replacement may have been triggered by a concurrent scan that
         // has already passed the path associated with a pending invalidation.
         let mut changes = self.debounce.take();
+        // The first plan is what the app reads on startup anyway.
+        if !previous.roots.is_empty() || !previous.checkouts.is_empty() {
+            changes.extend(
+                self.plan
+                    .checkouts
+                    .iter()
+                    .filter(|(path, paths)| previous.checkouts.get(*path) != Some(*paths))
+                    .map(|(path, _)| {
+                        Invalidation::Checkout(path.clone(), CheckoutChange::Registered)
+                    }),
+            );
+        }
         changes.insert(Invalidation::Reconcile(ReconcileReason::PlanChanged));
         self.pending.publish(changes);
     }
 
-    fn sync_watches(&mut self) {
+    fn sync_watches(&mut self) -> Shift {
         if self.backend.is_none() {
             let ingress = self.ingress.clone();
             self.backend = RecommendedWatcher::new(
@@ -539,17 +683,14 @@ impl Worker {
             )
             .ok();
         }
-        let Some(backend) = self.backend.as_mut() else {
-            self.reconcile(ReconcileReason::BackendUnavailable);
-            return;
+        let active = match self.backend.as_ref().map(|backend| backend.watched_paths()) {
+            Some(Ok(active)) => active.into_iter().map(|watch| watch.path).collect(),
+            Some(Err(_)) => {
+                self.backend = None;
+                BTreeSet::new()
+            }
+            None => BTreeSet::new(),
         };
-        let Ok(active) = backend.watched_paths() else {
-            self.backend = None;
-            self.watches.clear();
-            self.reconcile(ReconcileReason::BackendUnavailable);
-            return;
-        };
-        let active: BTreeSet<_> = active.into_iter().map(|watch| watch.path).collect();
         let targets: BTreeSet<_> = self
             .plan
             .roots
@@ -559,7 +700,8 @@ impl Worker {
             .chain(self.plan.common_dirs.iter())
             .collect();
         let mut next = BTreeMap::new();
-        let mut unavailable = false;
+        let mut unwatched = BTreeMap::new();
+        let mut shift = Shift::default();
         // BTreeSet sorts parents before descendants. Share a recursive watch when
         // possible. If a parent cannot be registered, still try its descendants.
         for path in targets {
@@ -569,45 +711,64 @@ impl Worker {
             if self.paused.contains_key(path) {
                 continue;
             }
+            let gap = self.unwatched.get(path);
             if path
                 .ancestors()
                 .skip(1)
                 .any(|parent| next.contains_key(parent))
             {
+                if gap.is_some() {
+                    shift.regained.push(path.clone());
+                }
+                continue;
+            }
+            if remote(path) {
+                unwatched.insert(path.clone(), Gap::Remote);
                 continue;
             }
             let Ok(identity) = directory_identity(path) else {
-                unavailable = true;
+                if gap != Some(&Gap::Missing) {
+                    shift.lost.push(path.clone());
+                }
+                unwatched.insert(path.clone(), Gap::Missing);
                 continue;
             };
+            let known = self.watches.get(path);
             let already_watching = active.contains(path);
-            if already_watching && self.watches.get(path) == Some(&identity) {
+            if already_watching && known == Some(&identity) {
                 next.insert(path.clone(), identity);
                 continue;
             }
+            let Some(backend) = self.backend.as_mut() else {
+                unwatched.insert(path.clone(), Gap::Refused);
+                continue;
+            };
             if already_watching {
                 let _ = backend.unwatch(path);
             }
             if backend.watch(path, RecursiveMode::Recursive).is_ok() {
+                if gap.is_some() || known.is_some() {
+                    shift.regained.push(path.clone());
+                }
                 next.insert(path.clone(), identity);
             } else {
-                unavailable = true;
+                unwatched.insert(path.clone(), Gap::Refused);
             }
         }
-        for path in active {
-            if !next.contains_key(&path) {
-                let _ = backend.unwatch(&path);
+        if let Some(backend) = self.backend.as_mut() {
+            for path in active {
+                if !next.contains_key(&path) {
+                    let _ = backend.unwatch(&path);
+                }
             }
         }
         self.watches = next;
-        if unavailable {
-            self.reconcile(ReconcileReason::BackendUnavailable);
-        }
+        self.unwatched = unwatched;
+        shift
     }
 }
 
-// On Windows creation time is a best-effort replacement check. Periodic
-// reconciliation remains necessary for moves or replacements with the same stamp.
+// On Windows creation time is a best-effort replacement check.
 #[cfg(windows)]
 type DirectoryIdentity = u64;
 #[cfg(unix)]

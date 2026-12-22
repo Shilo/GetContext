@@ -3,13 +3,14 @@
    Colours follow docs/design/redesign/ui/app.css (.go, .status, .pulse). */
 .shell {
   --go: var(--accent);
-  --on-go: light-dark(#ffffff, #19152b);
+  --on-go: var(--on-accent);
 }
 
 .next-step { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-family: var(--ui); }
 .next-step .status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .next-step .status.writing { color: var(--amber-text); }
 .next-step .status.warn { color: var(--ink); }
+.next-step .status.reason { display: block; max-width: 320px; }
 .next-step .status svg { width: 14px; height: 14px; }
 .next-step .button svg { width: 15px; height: 15px; }
 .pulse, .writing-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); flex: none; }
@@ -23,10 +24,11 @@
 .go button:only-child { border-radius: 7px; }
 .go .caret { padding: 5px 9px; border-radius: 0 7px 7px 0; border-left: 1px solid color-mix(in srgb, var(--on-go) 25%, transparent); }
 .go .commit-button + .caret { min-width: 36px; justify-content: center; }
-.go button:hover { background: color-mix(in srgb, var(--on-go) 12%, transparent); }
+.go button:hover:enabled { background: color-mix(in srgb, var(--on-go) 12%, transparent); }
+.go button:disabled { opacity: .6; cursor: default; }
 .go button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .reading .go { background: var(--panel); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink); font-weight: 500; }
-.reading .go button:hover { background: var(--row-hover); }
+.reading .go button:hover:enabled { background: var(--row-hover); }
 .reading .go .caret { border-color: var(--rule); }
 .go svg { width: 15px; height: 15px; }
 
@@ -64,9 +66,13 @@
 .step-form h2 { margin: 0; font-size: 16px; }
 .step-form p { margin: 0; }
 .step-form label { display: grid; gap: 5px; }
-.step-form input, .step-form textarea { width: 100%; border: 1px solid var(--line); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
+.step-form input, .step-form textarea { width: 100%; border: 1px solid var(--field); color: var(--label); background: var(--editor); padding: 7px; border-radius: 4px; font: inherit; }
 .step-form footer { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 
 /* Recent work: a folder an agent is writing in now. */
 .work .when.now { display: inline-flex; align-items: center; gap: 6px; color: var(--amber-text); }
-.work-pop .writing-hint { color: var(--amber-text); }
+.step-form .confirm-line { display: flex; align-items: center; gap: 8px; }
+.step-form .confirm-line input { flex: none; width: 16px; height: 16px; }
+.replaced-commits { display: grid; gap: 8px; max-height: 30vh; margin: 0; padding: 10px 12px; overflow: auto; list-style: none; border: 1px solid var(--rule); border-radius: 8px; }
+.replaced-commits li { display: grid; overflow-wrap: anywhere; }
+.replaced-commits small { color: var(--ink2); }

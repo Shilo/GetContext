@@ -13,7 +13,10 @@ use super::DraftKind;
 use super::ManualFallback::{self, *};
 use super::Secret;
 use super::draft;
-use super::host::{Budget, CliOutput, Sandbox, base_env, native_exe, required_directory, version};
+use super::host::{
+    Budget, CliOutput, Installs, Place, Sandbox, base_env, check_version, find, local_canonical,
+    version,
+};
 use super::runner;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -25,7 +28,6 @@ use std::time::{Duration, Instant};
 const OLDEST: (u32, u32, u32) = (0, 176, 0);
 /// An invalid key makes Codex retry for about 17 seconds before it fails.
 const TIMEOUT: Duration = Duration::from_secs(60);
-const NPM_EXE: &str = r"npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe";
 const SCHEMA: &str = r#"{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}"#;
 const ANSWER: &str =
     "Answer with one JSON object whose \"text\" field holds exactly that plain text.";
@@ -80,10 +82,38 @@ pub(super) const EXEC_ARGS: &[&str] = &[
     "never",
 ];
 
-/// Where npm puts the native binary. The `codex.cmd` shim would need a shell.
+/// Where Codex's documented installs put the native binary: a global npm
+/// install, OpenAI's install script, WinGet and Scoop.
+fn places(installs: &Installs, codex_home: Option<&Path>) -> Vec<Place> {
+    const TARGETS: [(&str, &str); 2] = [
+        ("codex-win32-x64", "x86_64-pc-windows-msvc"),
+        ("codex-win32-arm64", "aarch64-pc-windows-msvc"),
+    ];
+    let mut places = Vec::new();
+    for (package, target) in TARGETS {
+        for parent in [r"@openai\codex\node_modules\", ""] {
+            places.extend(installs.npm(&format!(
+                r"{parent}@openai\{package}\vendor\{target}\bin\codex.exe"
+            )));
+        }
+    }
+    // The script links the visible folder to the version it unpacked in
+    // Codex's own home, so the real file must be there.
+    let packages = codex_home
+        .map_or_else(|| installs.home.join(".codex"), Path::to_owned)
+        .join(r"packages\standalone");
+    places.extend(installs.local(r"Programs\OpenAI\Codex\bin\codex.exe", packages));
+    for (_, target) in TARGETS {
+        places.extend(installs.winget("OpenAI.Codex", &format!("codex-{target}.exe")));
+    }
+    places.push(installs.scoop("codex", r"bin\codex.exe"));
+    places
+}
+
 pub(super) fn launcher() -> Result<PathBuf, ManualFallback> {
-    let appdata = required_directory("APPDATA")?;
-    native_exe(&appdata, NPM_EXE, None)
+    let codex_home =
+        std::env::var_os("CODEX_HOME").and_then(|home| local_canonical(Path::new(&home)).ok());
+    find(places(&Installs::discover()?, codex_home.as_deref()), None)
 }
 
 pub(super) fn installed() -> bool {
@@ -102,9 +132,9 @@ pub(super) fn generate(
     };
     let launcher = launcher()?;
     let env = base_env()?;
-    let sandbox = Sandbox::new(None, "igc-ai-codex-")?;
+    let sandbox = Sandbox::new(None, "getcontext-ai-codex-")?;
     let schema = sandbox.scratch.path().join("draft.schema.json");
-    std::fs::write(&schema, SCHEMA).map_err(|_| IsolationUnverified)?;
+    std::fs::write(&schema, SCHEMA).map_err(|_| NotStarted)?;
     let key: Option<OsString> = match auth {
         Auth::ChatGpt => None,
         Auth::ApiKey(secret) => Some(secret.expose().into()),
@@ -174,11 +204,8 @@ pub(super) fn run(
 ) -> Result<String, ManualFallback> {
     budget.check()?;
     let banner = invoke(&["--version"], b"")?;
-    let supported =
-        version(&banner.stdout).is_some_and(|found| found.0 == OLDEST.0 && found >= OLDEST);
-    if !banner.success || !supported {
-        return Err(UnsupportedVersion);
-    }
+    let found = version(&banner.stdout).filter(|_| banner.success);
+    check_version(found, OLDEST)?;
     if chatgpt {
         budget.check()?;
         let status = invoke(&["login", "status"], b"")?;
@@ -285,6 +312,10 @@ fn classify(message: &str) -> ManualFallback {
         RateLimited
     } else if lower.contains("log in") || lower.contains("login") {
         AuthenticationRequired
+    } else if lower.contains("error sending request") || lower.contains("connection failed") {
+        // Codex's own words when no response came (codex-rs `CodexErr`). A
+        // stream cut off halfway says something else and did reach OpenAI.
+        NetworkFailed
     } else {
         ProviderFailed
     }
@@ -306,6 +337,57 @@ mod tests {
     const CODE_MODE: &str = r#"{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Code Mode is unavailable because code-mode host is disabled."}}"#;
     const TURN: &str = r#"{"type":"turn.started"}"#;
     const DONE: &str = r#"{"type":"turn.completed","usage":{}}"#;
+
+    #[test]
+    fn finds_each_documented_install() {
+        for (file, codex_home) in [
+            (
+                r"AppData\Roaming\npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\codex.exe",
+                None,
+            ),
+            (
+                r"AppData\Local\Microsoft\WinGet\Packages\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe\codex-x86_64-pc-windows-msvc.exe",
+                None,
+            ),
+            (r"scoop\apps\codex\current\bin\codex.exe", None),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let home = local_canonical(temp.path()).unwrap();
+            let exe = home.join(file);
+            std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            std::fs::write(&exe, b"inert").unwrap();
+            let found = find(places(&Installs::under(&home), codex_home), None);
+            assert_eq!(found, Ok(exe));
+        }
+    }
+
+    #[test]
+    fn the_install_scripts_link_must_lead_into_codexs_own_packages() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = local_canonical(temp.path()).unwrap();
+        let visible = home.join(r"AppData\Local\Programs\OpenAI\Codex");
+        std::fs::create_dir_all(&visible).unwrap();
+        let version = home.join(r".codex\packages\standalone\releases\0.180.0\bin");
+        std::fs::create_dir_all(&version).unwrap();
+        std::fs::write(version.join("codex.exe"), b"inert").unwrap();
+        let linked = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([visible.join("bin"), version.clone()])
+            .output()
+            .unwrap();
+        assert!(linked.status.success());
+        let installs = Installs::under(&home);
+        assert_eq!(
+            find(places(&installs, None), None),
+            Ok(version.join("codex.exe"))
+        );
+        // With another Codex home, that file is not where the script puts it.
+        let other = home.join("other");
+        assert_eq!(
+            find(places(&installs, Some(&other)), None),
+            Err(UnverifiedLauncher)
+        );
+    }
 
     #[test]
     fn reads_the_schema_answer_from_a_tool_free_turn() {
@@ -357,6 +439,16 @@ mod tests {
         );
         assert_eq!(failed("You've hit your usage limit."), Err(RateLimited));
         assert_eq!(failed("stream disconnected"), Err(ProviderFailed));
+        assert_eq!(
+            failed(
+                "stream disconnected before completion: error sending request for url (https://chatgpt.com/backend-api/codex/responses)"
+            ),
+            Err(NetworkFailed)
+        );
+        assert_eq!(
+            failed("Connection failed: error sending request for url (https://x)"),
+            Err(NetworkFailed)
+        );
     }
 
     #[test]
@@ -390,10 +482,9 @@ mod tests {
         );
         assert!(!sent);
         let mut old = |_: &[&str], _: &[u8]| reply("codex-cli 0.150.2");
-        assert_eq!(
-            run(&mut old, schema, "m", &budget, true),
-            Err(UnsupportedVersion)
-        );
+        assert_eq!(run(&mut old, schema, "m", &budget, true), Err(OlderVersion));
+        let mut new = |_: &[&str], _: &[u8]| reply("codex-cli 1.0.0");
+        assert_eq!(run(&mut new, schema, "m", &budget, true), Err(NewerVersion));
         let mut signed_out = |args: &[&str], _: &[u8]| match args[0] {
             "--version" => reply("codex-cli 0.176.0"),
             _ => reply("Not logged in"),

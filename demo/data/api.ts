@@ -222,6 +222,14 @@ const ORDER_LIMIT = { max: 20, windowMs: 60_000 };`)
   .replace(`  if (request.method !== 'POST') return response.writeHead(405).end();`, `  if (request.method !== 'POST') return response.writeHead(405).end();
   if (!allow(clientKey(request, apiKey), ORDER_LIMIT, response)) return;`);
 
+// Main changed the same lines after the rate limit branch started, so updating that branch shows a conflict.
+const ordersCapped = files['src/routes/orders.ts']
+  .replace(`import { sql } from '../db.ts';`, `import { sql } from '../db.ts';
+
+const MAX_BODY = 64 * 1024;`)
+  .replace(`  if (request.method !== 'POST') return response.writeHead(405).end();`, `  if (request.method !== 'POST') return response.writeHead(405).end();
+  if (Number(request.headers['content-length']) > MAX_BODY) return response.writeHead(413).end('This order is too large.');`);
+
 const rateLimitTest = `import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { allow } from '../src/middleware/rate-limit.ts';
@@ -301,10 +309,13 @@ const readmeWithEnv = files['README.md'].replace('The server listens on `PORT` (
 export function api(): DemoRepository {
   const repository = newRepository('api', 'api', 'C:\\Code\\api', 'https://github.com/example/api.git');
   const main = mainLine(repository, files, history);
+  const newest = branchLine(repository, main, [{
+    subject: 'fix(orders): refuse orders over 64 KB (#60)', author: priya, at: minutesAgo(50), files: { 'src/routes/orders.ts': ordersCapped },
+  }]);
 
   addCheckout(repository, {
     id: 'api-main', path: 'C:\\Code\\api', branch: 'main', tool: null, main: true,
-    head: main, fork: main, base: null, lastChanged: minutesAgo(38),
+    head: newest, fork: newest, base: null, lastChanged: minutesAgo(38),
     working: { 'src/config.ts': configWithLogs, 'README.md': readmeWithEnv },
     ai: {
       findings: [{ path: 'src/config.ts', find: 'logLevel:',

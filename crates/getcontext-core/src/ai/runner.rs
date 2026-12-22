@@ -35,6 +35,7 @@ pub(super) fn run(
 ) -> Result<CliOutput, ManualFallback> {
     budget.check()?;
     let job = kill_on_close_job()?;
+    let starting = crate::git::starting();
     let mut child = command
         .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
         .stdin(Stdio::piped())
@@ -46,8 +47,9 @@ pub(super) fn run(
     // terminate the child before it can run any code.
     if unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) } == 0 {
         let _ = child.kill();
-        return Err(IsolationUnverified);
+        return Err(NotStarted);
     }
+    drop(starting);
 
     let mut stdin = child.stdin.take().ok_or(CliFailed)?;
     let input = input.to_vec();
@@ -147,7 +149,7 @@ fn drain(
 
 fn own_handle(raw: HANDLE) -> Result<OwnedHandle, ManualFallback> {
     if raw.is_null() || raw == INVALID_HANDLE_VALUE {
-        return Err(IsolationUnverified);
+        return Err(NotStarted);
     }
     // Every caller passes a newly opened handle with unique ownership.
     Ok(unsafe { OwnedHandle::from_raw_handle(raw) })
@@ -167,7 +169,7 @@ fn kill_on_close_job() -> Result<OwnedHandle, ManualFallback> {
         )
     } == 0
     {
-        return Err(IsolationUnverified);
+        return Err(NotStarted);
     }
     Ok(job)
 }
@@ -200,5 +202,5 @@ fn resume_initial_thread(child: &Child) -> Result<(), ManualFallback> {
         entry.dwSize = size_of::<THREADENTRY32>() as u32;
         found = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
     }
-    Err(IsolationUnverified)
+    Err(NotStarted)
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GitBranch, Folder, MessageSquareText, Search } from '@lucide/svelte';
+  import { GitBranch, Folder, MessageSquareText, Search } from '../icons';
   import { SvelteSet } from 'svelte/reactivity';
   import { t, formatNumber } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';
@@ -52,6 +52,7 @@
 {/snippet}
 
 {#snippet workRow(row: WorkRow)}
+  {@const finished = Boolean(row.unpushed && !row.toReview && !row.uncommitted)}
   <button
     class={['work', { unread: row.toReview > 0 }]}
     aria-current={row.id === selectedId ? 'true' : undefined}
@@ -59,9 +60,13 @@
     onclick={() => onOpen(row.id)}
   >
     <span class={['tool', row.letter ? row.letter.toLowerCase() : 'n']} aria-hidden="true">{#if row.letter}{row.letter}{:else}<GitBranch />{/if}</span>
-    <span class="name"><span>{row.name}</span>{#if row.branchless}<span class="qual">&nbsp;· {t('work.noBranch')}</span>{/if}</span>
+    <!-- The arrow wraps out of sight when the name needs the whole line. -->
+    <span class="name-line">
+      <span class="name"><span>{row.name}</span>{#if row.branchless}<span class="qual">&nbsp;· {t('work.noBranch')}</span>{/if}</span>
+      {#if row.unpushed && !finished}<span class="unpushed" aria-hidden="true">↑{formatNumber(row.unpushed)}</span>{/if}
+    </span>
     {#if writing.has(row.id)}<span class="when now"><i class="writing-dot"></i>{t('work.justChanged')}</span>{:else}<span class="when">{row.when}</span>{/if}
-    <span class="file-count" aria-hidden="true">{formatNumber(dirty ? row.uncommitted : row.toReview)}</span>
+    <span class={['file-count', { finished }]} aria-hidden="true">{finished ? t('work.toPush') : formatNumber(dirty ? row.uncommitted : row.toReview)}</span>
     {#if row.detail}<span class="sub">{row.detail}</span>{/if}
     {#if row.tool}<span class="tool-name">{toolNames[row.tool]}</span>{/if}
     {#if row.noteCount || row.draft}

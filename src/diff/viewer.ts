@@ -1,6 +1,7 @@
 import { CodeView } from '@pierre/diffs';
 import type { CodeViewOptions, FileDiffMetadata, SelectedLineRange, SelectionSide, SupportedLanguages } from '@pierre/diffs';
 import type { WorkerPoolManager } from '@pierre/diffs/worker';
+import { highlightLanguage } from './language';
 import { parseDiff } from './patch';
 import type { DiffInput } from './patch';
 import { rowLines, selectionText } from './selection';
@@ -32,19 +33,13 @@ export interface ViewerControls {
   linePosition(line: ViewerLine): number | undefined;
   /** The lines in reading order, without those folded away. */
   lines(): ViewerLine[];
-  /** Selects one line, the keyboard's place in the diff. */
-  select(line: ViewerLine | null): void;
+  /** Selects one line, the keyboard's place in the diff, or every line from `from` to it. */
+  select(line: ViewerLine | null, from?: ViewerLine): void;
   /** Marks the lines with notes again, after the notes changed. */
   refreshMarks(): void;
   setOptions(options: ViewerOptions): void;
   destroy(): void;
 }
-
-const languages: Readonly<Record<string, SupportedLanguages>> = {
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript',
-  ts: 'typescript', mts: 'typescript', cts: 'typescript',
-  rs: 'rust', py: 'python', json: 'json',
-};
 
 const diffThemes = {
   light: 'github-light-high-contrast',
@@ -53,26 +48,64 @@ const diffThemes = {
 
 // Inside the viewer's shadow root. The colours come from the shell's
 // custom properties, which cross into it, and so do the labels, in the
-// language of the interface: DiffViewer sets the --igc-* strings.
+// language of the interface: DiffViewer sets the --getcontext-* strings.
 const noteCSS = `
-[data-line][data-igc-note], [data-column-number][data-igc-note] { box-shadow: inset 0 0 0 999px var(--mark); }
-[data-line][data-igc-note="picked"], [data-column-number][data-igc-note="picked"] { box-shadow: inset 0 0 0 999px var(--pick); }
-[data-line][data-igc-note="lit"], [data-column-number][data-igc-note="lit"] { box-shadow: inset 0 0 0 999px var(--pick); }
+[data-line][data-getcontext-note], [data-column-number][data-getcontext-note] { box-shadow: inset 0 0 0 999px var(--mark); }
+[data-line][data-getcontext-note="picked"], [data-column-number][data-getcontext-note="picked"] { box-shadow: inset 0 0 0 999px var(--pick); }
+[data-line][data-getcontext-note="lit"], [data-column-number][data-getcontext-note="lit"] { box-shadow: inset 0 0 0 999px var(--pick); }
 [data-line] { cursor: pointer; }
 [data-line]::after { display: inline-block; vertical-align: top; margin-left: 14px; padding: 0 9px; border-radius: 9px; font: 12px/18px var(--ui, system-ui); }
-[data-line]:hover:not([data-igc-note])::after { content: var(--igc-add-note); color: var(--ink2); }
-[data-line][data-igc-note="note"]::after, [data-line][data-igc-note="lit"]::after { content: var(--igc-your-note); margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
-[data-line][data-igc-note="kept"]::after { content: var(--igc-kept-note); margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
-[data-line][data-igc-note="flag"], [data-column-number][data-igc-note="flag"] { box-shadow: inset 0 0 0 999px var(--flag); }
-[data-line][data-igc-note="flag"]::after { content: "✦ " var(--igc-ai-finding); margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
+[data-line]:hover:not([data-getcontext-note])::after { content: var(--getcontext-add-note); color: var(--ink2); }
+[data-line][data-getcontext-note="note"]::after, [data-line][data-getcontext-note="lit"]::after { content: var(--getcontext-your-note); margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
+[data-line][data-getcontext-note="kept"]::after { content: var(--getcontext-kept-note); margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
+[data-line][data-getcontext-note="flag"], [data-column-number][data-getcontext-note="flag"] { box-shadow: inset 0 0 0 999px var(--flag); }
+[data-line][data-getcontext-note="flag"]::after { content: "✦ " var(--getcontext-ai-finding); margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
 `;
 
-function highlightLanguage(diff: FileDiffMetadata): SupportedLanguages {
-  const lineCount = diff.deletionLines.length + diff.additionLines.length;
-  const charCount = diff.deletionCharacterCount + diff.additionCharacterCount;
-  if (lineCount > 2_000 || charCount > 160_000) return 'text';
-  const extension = /\.([a-z]+)$/i.exec(diff.name)?.[1].toLowerCase() ?? '';
-  return Object.hasOwn(languages, extension) ? languages[extension] : 'text';
+/** The pool that colors `language`, or nothing: the code then stays plain. */
+async function highlightPool(language: SupportedLanguages, signal: AbortSignal): Promise<WorkerPoolManager | undefined> {
+  if (language === 'text' || typeof Worker === 'undefined') return;
+  try {
+    const { createHighlightPool } = await import('./worker');
+    return signal.aborted ? undefined : createHighlightPool(diffThemes);
+  } catch {
+    // Keep showing the code when highlighting cannot start.
+  }
+}
+
+/** Shows a whole file with line numbers. Returns how to change the theme and take it down. */
+export async function mountFile(
+  root: HTMLElement, path: string, text: string, theme: ViewerOptions['theme'], onReady: () => void, signal: AbortSignal,
+): Promise<{ setTheme(theme: ViewerOptions['theme']): void; destroy(): void } | undefined> {
+  const language = highlightLanguage(path, text.split('\n').length, text.length);
+  const pool = await highlightPool(language, signal);
+  if (signal.aborted) return;
+  const codeOptions = (themeType: ViewerOptions['theme']): CodeViewOptions<undefined, undefined> => ({
+    theme: diffThemes,
+    themeType,
+    preferredHighlighter: 'shiki-js',
+    disableFileHeader: true,
+    pointerEventsOnScroll: true,
+    onPostRender: (container, _instance, phase) => {
+      if (phase !== 'unmount' && container.shadowRoot?.querySelector('[data-line]')) onReady();
+    },
+  });
+  const view = new CodeView<undefined, undefined>(codeOptions(theme), pool);
+  function destroy() {
+    try {
+      view.cleanUp();
+    } finally {
+      pool?.terminate();
+    }
+  }
+  try {
+    view.setup(root);
+    view.setItems([{ id: path, type: 'file', file: { name: path, contents: text, lang: pool ? language : 'text' } }]);
+  } catch (error) {
+    destroy();
+    throw error;
+  }
+  return { setTheme: (next) => view.setOptions(codeOptions(next)), destroy };
 }
 
 export async function mountViewer(
@@ -87,17 +120,13 @@ export async function mountViewer(
   const fileDiff = parseDiff(input);
   if (!fileDiff || signal.aborted) return;
 
-  let pool: WorkerPoolManager | undefined;
-  const language = highlightLanguage(fileDiff);
-  if (language !== 'text' && typeof Worker !== 'undefined') {
-    try {
-      const { createHighlightPool } = await import('./worker');
-      if (signal.aborted) return;
-      pool = createHighlightPool(diffThemes);
-    } catch {
-      // Keep rendering the patch when highlighting cannot start.
-    }
-  }
+  const language = highlightLanguage(
+    fileDiff.name,
+    fileDiff.deletionLines.length + fileDiff.additionLines.length,
+    fileDiff.deletionCharacterCount + fileDiff.additionCharacterCount,
+  );
+  const pool = await highlightPool(language, signal);
+  if (signal.aborted) return;
 
   fileDiff.lang = pool ? language : 'text';
   let options = getOptions();
@@ -124,7 +153,7 @@ export async function mountViewer(
       if (phase === 'unmount') return;
       if (notes && container.shadowRoot) mark(container.shadowRoot);
       if (container.shadowRoot?.querySelector('[data-line]')) onReady();
-      root.dispatchEvent(new CustomEvent('igc-layout', { bubbles: true }));
+      root.dispatchEvent(new CustomEvent('getcontext-layout', { bubbles: true }));
     },
   });
 
@@ -136,8 +165,8 @@ export async function mountViewer(
       const deletion = element.dataset.lineType === 'change-deletion'
         || (element.dataset.lineType?.startsWith('context') && Boolean(element.closest('[data-deletions]')));
       const state = marks.get(lineKey({ side: deletion ? 'deletions' : 'additions', line: number }));
-      if (state) element.dataset.igcNote = state;
-      else delete element.dataset.igcNote;
+      if (state) element.dataset.getcontextNote = state;
+      else delete element.dataset.getcontextNote;
     }
   }
   const view = new CodeView<undefined, undefined>(codeOptions(), pool);
@@ -174,9 +203,9 @@ export async function mountViewer(
       const owner = instance();
       return rowLines(fileDiff, options.layout).filter(({ side, line }) => !owner?.isLineInCollapsedContext(line, side));
     },
-    select: (line) => {
-      if (!line) view.clearSelectedLines();
-      else view.setSelectedLines({ id: fileDiff.name, range: { start: line.line, end: line.line, side: line.side } });
+    select: (line, from = line ?? undefined) => {
+      if (!line || !from) view.clearSelectedLines();
+      else view.setSelectedLines({ id: fileDiff.name, range: { start: from.line, side: from.side, end: line.line, endSide: line.side } });
     },
     refreshMarks: () => {
       for (const host of root.querySelectorAll('diffs-container')) if (host.shadowRoot) mark(host.shadowRoot);

@@ -1,6 +1,6 @@
 # Feature overview
 
-*Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Updated 2026-12-12 for [parallel review](design/PARALLEL-REVIEW.md).*
+*Every planned feature, grouped by purpose, AI-native features first. Status tags: **v1**, **v1.1**, **v1.2**, **later**, **out**. Rationale and evidence live in [PROPOSAL.md](PROPOSAL.md) and [research/](research/). Updated 2026-12-22 for [everyday Git](PROPOSAL.md#everyday-git-2026-12-22).*
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
@@ -84,7 +84,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
     - it survives the agent amending or rebasing;
     - a file the agent edits again comes back marked **"Changed since you read it"**. **Show only what is new** compares against the reviewed blob when Git already has it. For a missing blob, the page keeps the badge and shows the full diff. Per-line amber markers are prototype-only.
   - **Generated files fold.** Lockfiles and generated code sit under one line per group ("2 generated files") and are not counted as files to read. They are never hidden.
-  - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)).
+  - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)). Finished work whose commits no remote has stays listed as "To push", without counting as something to review.
   - First run: commits older than 24 h start as reviewed. Uncommitted work is always shown.
 - **AI help with reading, on a click:**
   - **Ask** names the configured reviewer. Choosing **Review changes** runs the user's agent CLI over the unread changes and puts its findings beside the lines. Each finding has **Add to notes** and **Dismiss**. The button names the CLI that will run.
@@ -95,7 +95,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 ### 1.4 Hand-off to agents: **v1**, notes on lines **v1 · redesign**
 - **Why:** the app returns the human to the agent with context, instead of keeping them inside the app.
 - **What:**
-  - **Notes on lines (v1 · redesign, was v1.1):** click a line of code, type a note, press Enter. Notes collect in a margin beside the code, each with its file and line. Findings kept from an AI review join them.
+  - **Notes on lines (v1 · redesign, was v1.1):** click a line of code, type a note, press Enter. Notes collect in a margin beside the code, each with its file and line. Findings kept from an AI review join them. A note follows its line when the code above it changes, and says when that line is gone.
   - **One button under the notes copies a prompt.** The T3 Code and Codex routes then ask the tool to open that folder. Claude uses the clipboard only. Paste and submit in the agent tool when ready. The app supplies no prefilled messages.
   - **See the prompt** freezes a preview for confirmation. If copying or opening the folder fails, the notes remain. After success the app clears only the copied notes. The notes go out as one prompt in the `path:line` form that other review tools use.
   - **Copy as prompt (v1):** `@path:line` plus the selected code, formatted the way Claude Code and Codex accept `@path` mentions. Paste it straight into the agent chat.
@@ -111,20 +111,24 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
   |---|---|---|
   | Recent file changes | "Files changed just now", with **Skip wait** | |
   | Uncommitted files | **Commit 1 file**, **Commit all N files** or **Check versions** | Choose which files · Write the message myself · Commit and push |
-  | Committed, not pushed, on its own branch | **✦ Open pull request**. It says "N files not reviewed" when some are | Push only · Write the title and description myself |
+  | Committed, not pushed, on its own branch | **✦ Open pull request**. It says "N files not reviewed" when some are | Push only · Open as draft · Write the title and description myself |
   | Pull request open | Its number and checks, and **Open on GitHub** | |
+  | No remote on GitHub | **Push N commits** or **Publish branch**, never a pull request | |
+  | `gh` can’t say | Its reason, and **Try again**. Push stays in the header | |
   | Main folder with commits to push | **Push N commits** | |
+  | Everything committed, no remote | **Publish to GitHub…** | |
 
 - **Commit when each path has one version:**
-  1. Clicking uses the configured writer from Settings → AI. The writer receives the included patch and writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled. Context from commit history and convention files is planned.
-  2. The app commits immediately. Hooks run normally.
+  1. Clicking uses the configured writer from Settings → AI. The writer receives the included patch and writes a summary and a description. Inline progress reads "Writing message…" and can be cancelled. It also receives recent subjects. Files that usually hold secrets are named without their contents. Context from convention files is planned.
+  2. The app commits immediately. Hooks run normally. Two cases open the form instead: a new file that usually holds secrets, which stays unticked, and a message whose layout needs a look.
+     When a hook refuses the commit, **Copy for your agent** copies the hook’s output, the exact files and what the agent may not do.
   3. A message shows what was committed, with **Edit message** and **Undo** for eligible app commits. The backend checks HEAD, the reflog and local remote-tracking refs. Publishing elsewhere can escape those local checks. See [CONCERNS §2](CONCERNS.md#2-ai-commit-new-feature-see-features-15-concerns).
 - **Selected files.** Choose which files to commit starts empty for several paths. Select a path to prepare a patch. Check versions opens the form with all paths included when there are partial stages. An optional draft fills an empty message without committing. Changing the selection clears an untouched draft or warns about edited text. Confirm separately.
 - **Pull request:**
-  1. The chosen writer writes the title and description from the branch's commits.
-  2. The app pushes the branch and runs `gh pr create`.
-  3. A message shows the number and title, with **Edit title and description** and **Open on GitHub**. There is no preview first, by the owner's decision, and a pull request has no Undo ([CONCERNS §2b](CONCERNS.md)).
-  4. From then on the header shows the pull request's number and checks. Its state is read through `gh` when the checkout is opened or fetched. Nothing polls in the background.
+  1. The chosen writer writes the title and description from the branch's commit messages and the names and line counts of its files. With a pull request template, the form opens with the template below the draft.
+  2. Once `gh` has read the repository, the app pushes the branch and runs `gh pr create`. From a person’s fork it opens the pull request upstream. From an organization’s fork, which `gh` doesn’t support, it opens GitHub’s own page in the browser.
+  3. A message shows the number and title, with **Edit title and description** and **Open on GitHub**. Editing reads the text on GitHub first and warns when it changed. There is no preview first, by the owner's decision, and a pull request has no Undo ([CONCERNS §2b](CONCERNS.md)).
+  4. From then on the header shows the pull request's number and checks. Its state is read through `gh` when the checkout is opened or fetched, also for the one restored at startup, and when its branch changes. That is the only network request without a click, and it only reads. Nothing polls in the background.
   - **Generate title and description** in the manual form fills both fields for editing when the configured writer is available. Publishing requires the form's Open pull request button. The app does not merge.
 - **Nothing commits, pushes or opens a pull request without a click.** A first push also asks before setting the branch's upstream in local Git config. This includes Commit and push and pull requests for branches without an upstream.
 - **Manual work and previews.** "Write the message myself" opens the summary and description fields. "Choose which files" opens the same form with the checkboxes expanded. Use Generate message there to review a draft before committing.
@@ -137,11 +141,9 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Signals:**
   - **Worktree paths:** `<repo>/.claude/worktrees/*`, `~/.codex/worktrees/<hex>/<repo>`, `~/.t3/worktrees/*`.
   - **Branch prefixes:** `claude/`, `worktree-`, `codex/`, `cursor/`, `copilot/`, `t3/`.
-  - **Commit trailers:** `Co-Authored-By: Claude`, `Claude-Session`, `Made with Cursor`, …
 - **How it's used:**
-  - Commits get a ✦ badge, with a tooltip naming the signal.
-  - Signals are **display only** and never change behaviour. Agents almost always commit as the human, and trailers are inconsistent: a 26% median per repo here.
-  - The signature table ships with each release, plus a local override file for your own conventions.
+  - A folder shows the tool's letter and name. Signals are **display only** and never change behaviour.
+  - Commits carry no agent badge. Agents almost always commit as the human, and trailers are inconsistent: a 26% median per repo here. A badge that is right a quarter of the time misleads.
 
 - **First-class tools:** Claude (Code and Desktop), Codex, and **T3 Code**, the most-used tool on this machine (67 of 91 worktrees). Cursor and Copilot are recognized too.
 
@@ -149,7 +151,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - Background reads never take git locks (`--no-optional-locks`), so the app can't cause the "`index.lock` exists" failures agents hit with other tools.
 - Writes happen only on your click. They check for locks first, retry politely, and **never delete lock files**.
 - Worktrees an agent has locked (Claude locks running sessions) have destructive actions disabled.
-- An in-progress rebase or merge puts the repo in a read-only banner state ("Agent is rebasing").
+- An unfinished rebase or merge, whoever started it, replaces the next step with what is left: the files in conflict, continue, or abort ([§4](#4-git-actions)).
 - Nothing is written into your repos or global git config without an explained opt-in.
 
 ### 1.8 Free up space on Windows
@@ -189,7 +191,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Submodules | v1 | Read from `.gitmodules` |
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
 | Sidebar: **Recent work** | v1 · redesign | Every piece of work with unread files that changed in the last 3 days, grouped by repository. The repository heading opens the main folder. **Uncommitted** lists every available folder with local edits regardless of age or review state. Both filter counts refer to folders. **Open on first run, then as the user left it.** Collapsed, it is a rail with Work (and its count) and Settings. [Redesign](design/REDESIGN.md) |
-| Fast repo and worktree switching | v1 · redesign | The `repo · branch ▾` switcher identifies the folder and offers other checkouts. Branch switching is pending. Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Existing rows keep their relative order during pointer and keyboard interaction. |
+| Fast repo and worktree switching | v1 · redesign | The repository name opens the switcher, which identifies the folder and offers other checkouts. The branch name has its own menu (§4). Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Existing rows keep their relative order during pointer and keyboard interaction. |
 | What a row says | v1 · redesign | The tool's letter, the branch or the work's name, when it last changed, files to review, and uncommitted files. No separate badges. Two rows that would read the same get the folder name |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
@@ -202,27 +204,36 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Tabs: **Review · History · Files** | v1 · redesign | Review replaces Changes ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)) |
 | Diff viewer | v1 | **Unified is always the default** (user decision); split is opt-in via the diff menu or `S` and remembered once chosen. Word-level changes; syntax highlighting; find; copy |
 | Multi-file diff | v1 | One page for the whole piece of work, with sticky file headers |
-| Large or awkward files | v1 | Binary placeholder; image preview; big-file guardrail; "line endings only" notice; generated/lock files collapsed |
+| Large or awkward files | v1 | Binary placeholder; image preview; a diff over 20,000 lines is drawn only on a click; "line endings only" notice; generated/lock files collapsed |
 | Diff scope | v1 · redesign | One scope: everything against the base branch, grouped as Uncommitted and then each commit. The `Uncommitted · Branch vs base` switch goes |
-| History | v1 | Virtualized, unreviewed commits bold, ✦ agent badges |
+| History | v1 | Virtualized, unreviewed commits marked. Search, one file’s history and commit actions in [§4](#4-git-actions) |
 | Files | v1 | Lazy tree plus read-only viewer at any ref; changed files marked; Ctrl+P go-to-file |
-| Blame | later | — |
+| Blame | out | Ask the agent |
 | Single-lane graph gutter | later | — |
 | Show only what is new | v1 · redesign | On a file that changed after it was reviewed ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)). Replaces the v1.2 "since you looked" interdiff. How the earlier version is found without copying file contents is open ([CONCERNS §2b](CONCERNS.md)) |
 
-## 4. Git actions (optional, but always visible)
+## 4. Git actions
+
+What accepting, rejecting and shipping agents' work needs, and nothing more. Each action appears where its situation does: the next-step button, a file's or commit's ⋯ menu (also on right-click), the branch menu or the palette. The branch name is the only always-visible control the everyday Git work added. [Why these](PROPOSAL.md#everyday-git-2026-12-22)
 
 | Feature | Status | Notes |
 |---|---|---|
 | **✦ AI-first commit** | v1 | The next-step button generates the message via the user's agent CLI and commits. Edit or undo afterwards. Manual fields are progressive disclosure (see §1.5) |
 | **✦ Pull request** | v1 · redesign | One click pushes the branch and runs `gh pr create` with an AI-written title and description. Status for the open checkout (see §1.5) |
-| Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes |
-| Push / Pull / Fetch | v1 | Push and Pull appear when relevant. Fetch is in Commands. Pull is fast-forward only. Credentials via Git Credential Manager plus SSH askpass |
-| Discard | v1 | Goes to the Recycle Bin |
-| Undo last commit | v1 | Offered for eligible app commits, with HEAD, reflog and local remote-tracking checks. External publications can escape those checks |
-| Branch switch | v1 · planned | The switcher navigates existing checkouts. Creating or switching branches is pending. |
-| Branch create | v1.1 | — |
-| Hunk staging, stash, cherry-pick, interactive rebase, conflict editor, LFS/submodule/remote management UI | out / later | — |
+| Choosing files | v1 | All files are included. "Choose which files" in the commit menu shows per-file checkboxes, with "Select reviewed" |
+| Any file, any hook | v1 | Binary, large, LFS and non-UTF-8 files, renames and links commit like in Git. Hooks and signing run without a time limit and can be stopped. A hook that reformats files gives a version to review first |
+| Fetch / Pull / Push / Publish | v1 | Shown when relevant. Fetch gets every branch and forgets deleted ones. A branch without its own remote branch is published under its own name, never onto another one. The main button shows how far a push is, and it can be stopped |
+| Diverged branch | v1 | A choice: merge the remote's commits, or replace the remote after its commits are listed (force with lease) |
+| Branches | v1 | From the branch name: switch, create, check out a remote branch, rename, delete with undo. Local changes come along; when Git would overwrite some, they can be set aside first. A branch open in another folder opens that folder |
+| Update from the base, merge into the base | v1 | Conflicts are predicted before anything starts. "Merge into main" accepts work without a pull request, with its commits kept or as one commit. In the branch menu, beside Pull request and Push, and in the palette |
+| Conflicts and unfinished operations | v1 | The files in conflict, each with "use this side", open in the editor, or one prompt for the agent. Continue or abort a merge, rebase, cherry-pick or revert, whoever started it. No merge editor |
+| Discard | v1 | The current version goes to the Recycle Bin first. Undo in the message |
+| Set aside (Git stash) | v1 | Per branch, with untracked files. Restored exactly, or not at all |
+| Ignore a file, its type or folder | v1 | Adds one line to `.gitignore` |
+| Undo last commit, revert a commit | v1 | Undo while it is unpushed; the message goes back into the form. Revert adds a commit |
+| History | v1 | Search by text, author or ID; one file's history; the full message; copy the ID; view on GitHub |
+| Create a repository, publish it to GitHub | v1 | In a folder that has none. Private unless changed |
+| Amend, partial-file commits, blame, graph, tags, interactive rebase, cherry-pick UI, merge editor, LFS, submodule and remote management | out | An agent or a terminal does these on request. Undo and commit again covers amend |
 
 ## 5. Shell and experience
 
@@ -233,7 +244,8 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Themes | v1 | Dark / light / match Windows. A teal/orange colorblind diff mode is available in Settings |
 | Responsive | v1 | The sidebar collapses to a rail on narrow windows. The diff stays unified at every width unless the user chose split. The work list folds to a rail at 900 px. Notes move below the diff at 810 px and narrower |
 | Settings access | v1 | A settings button in both sidebar states, plus the command palette |
-| Settings and onboarding | v1 | Settings view; "Git not installed" onboarding; clear error states |
+| Settings and onboarding | v1 | Settings view; a screen when Git is missing or too old; folders Git won't read because of their owner; missing repositories; About with diagnostics to copy |
+| Startup problems | v1 | Damaged or locked app data is explained in a dialog and set aside only on a click. A second launch focuses the first window |
 | Mica / vibrancy window materials | later | — |
 | macOS and Linux | later | — |
 

@@ -75,6 +75,10 @@
       "title": "Nichts ändert sich ohne deinen Klick",
       "body": "Schreiben, Push, Löschen oder KI-Anfragen passieren nie von selbst."
     },
+    "everyday": {
+      "title": "Auch Git für den Alltag ist dabei",
+      "body": "Branches, Merges mit vorab angezeigten Konflikten, Beiseitelegen, Verwerfen, Zurücknehmen und Verlauf, mit Undo überall, wo Git es erlaubt."
+    },
     "ai": {
       "title": "Deine eigene KI",
       "body": "Claude Code, Codex, OpenCode oder ein DeepSeek- oder OpenAI-API-Schlüssel, gespeichert im Windows Credential Manager."

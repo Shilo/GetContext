@@ -12,15 +12,16 @@
   --chip: light-dark(#e2e2ef, #22222e);
   --chip-hover: var(--row-hover);
   --focus: var(--accent);
-  --tool-t: light-dark(#136e86, #80d7e7);
-  --tool-c: light-dark(#ad450f, #f49a64);
+  --tool-t: light-dark(#0f5a6e, #80d7e7);
+  --tool-c: light-dark(#8f380b, #f49a64);
   --tool-x: light-dark(#5244b9, #c1b4ff);
   --float-shadow: 0 18px 44px light-dark(rgb(19 23 34 / .18), rgb(2 4 10 / .55)), 0 2px 8px light-dark(rgb(19 23 34 / .1), rgb(2 4 10 / .35));
   --toolbar-height: 48px;
   --side: 276px;
   font-family: var(--ui);
 }
-.shell.side-collapsed { --side: 64px; }
+/* The labels under the icons are longer in some languages. */
+.shell.side-collapsed { --side: 64px; grid-template-columns: minmax(var(--side), max-content) minmax(0, 1fr); }
 
 /* The parts built so far read the redesign's palette through the names the
    existing controls inside them already use. */
@@ -48,6 +49,10 @@
 .crumb .where { padding-inline-start: 12px; border-inline-start: 1px solid var(--line); }
 .crumb .where + .where { padding-inline-start: 0; border: 0; }
 .toolbar .button { min-height: 30px; gap: 8px; padding: 4px 12px; }
+.sync-status { display: inline-flex; align-items: center; gap: 7px; color: var(--ink2); white-space: nowrap; }
+.sync-status.local { animation: sync-late 0s .5s both; }
+@keyframes sync-late { from { visibility: hidden; } }
+.sync-status .percent { font-variant-numeric: tabular-nums; }
 .toolbar .button.outlined { border-color: transparent; }
 .toolbar kbd { font: 11px var(--code); color: var(--ink2); border-color: var(--rule); padding: 1px 5px; }
 .crumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -61,8 +66,8 @@
 .crumb .checkout-trigger > svg:first-child { color: var(--focus); width: 18px; height: 18px; }
 .crumb .chip { padding-inline: 6px; }
 .crumb .chip > svg { flex: none; }
-.checkout-trigger .branch { font-size: 13px; }
-.checkout-trigger .detached { color: var(--amber-text); font-size: 12px; }
+.branch-trigger { flex: 0 1 auto; margin-inline-start: -8px; }
+.branch-trigger .detached { color: var(--amber-text); font-size: 12px; }
 .crumb .where { flex-shrink: 4; }
 .where { color: var(--ink2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
 
@@ -88,6 +93,12 @@
 .group[aria-current="true"], .work[aria-current="true"] { background: var(--row-selected); color: var(--selected-label); }
 .work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 9px 10px; }
 .work:hover:enabled:not([aria-current]) { background: var(--row-hover); }
+.work .name-line { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; height: 20px; overflow: hidden; min-width: 0; }
+.work:focus-visible .name-line { height: auto; }
+.work .name-line .name { max-width: 100%; }
+.work .unpushed { color: var(--ink2); font-size: 12px; }
+.work .file-count.finished { font-size: 12px; font-weight: 400; }
+.work[aria-current] .unpushed { color: var(--selected-label); }
 .work .name { display: flex; font-size: 14px; white-space: nowrap; min-width: 0; }
 .work .name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .work .name .qual { flex: none; }
@@ -128,13 +139,13 @@
 .work-filters button span { margin-left: 3px; font-variant-numeric: tabular-nums; }
 .work-pop .work-filters { margin: 6px; }
 .work[aria-current] .sub, .work[aria-current] .when, .work[aria-current] .tool-name { color: var(--selected-label); }
-.folder-filter { display: flex; gap: 7px; align-items: center; border-radius: 6px; border: 1px solid var(--line); background: var(--editor); padding-inline: 8px; margin-top: 8px; color: var(--muted); }
+.folder-filter { display: flex; gap: 7px; align-items: center; border-radius: 6px; border: 1px solid var(--field); background: var(--editor); padding-inline: 8px; margin-top: 8px; color: var(--muted); }
 .folder-filter:focus-within { border-color: var(--accent); }
 .folder-filter input { width: 100%; min-width: 0; padding: 0; border: 0; height: 30px; background: none; color: var(--ink); outline: none; }
 .folder-filter input::placeholder { color: var(--muted); }
 
 .dense .work { min-height: 34px; padding-block: 5px; }
-.work .sub:not(.folder), .work .when:not(.now), .work .tool-name {
+.visually-hidden, .work .sub:not(.folder), .work .when:not(.now), .work .tool-name {
   position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap;
 }
 .dense .work-group { margin-top: 7px; }
@@ -154,7 +165,6 @@
 /* ── menus under the header ── */
 .work-pop { position: fixed; inset: auto; margin: 0; padding: 0; width: 300px; max-width: calc(100vw - 16px); max-height: calc(100vh - 110px); overflow: auto; border: 0; border-radius: 10px; background: var(--float); box-shadow: var(--float-shadow); }
 .work-pop::backdrop { background: transparent; }
-.work-pop.mid { width: 430px; }
 .work-pop.wide { width: 460px; }
 .pop-content { display: flex; flex-direction: column; max-height: inherit; padding: 6px; }
 .work-pop h2 { font-size: 12px; line-height: 20px; font-weight: 500; color: var(--ink2); padding: 8px 10px 4px; }
@@ -164,7 +174,9 @@
 .work-pop .work-list { padding: 0 0 6px; }
 .work-pop .work-list .work-group:first-child { margin-top: 4px; }
 .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; text-align: left; }
-button.menu-item:hover { background: var(--row-hover); }
+button.menu-item:hover:enabled { background: var(--row-hover); }
+.menu-rule { width: calc(100% - 20px); margin: 6px 10px; border: 0; border-top: 1px solid var(--rule); }
+.menu-item:disabled { color: var(--ink2); opacity: .6; cursor: default; }
 .menu-item > svg { color: var(--ink2); }
 .menu-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

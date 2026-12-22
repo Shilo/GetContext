@@ -58,12 +58,12 @@ interface CleanupClient {
 }
 
 declare global {
-  interface Window { __IGC_TEST_CLEANUP__?: CleanupClient }
+  interface Window { __GETCONTEXT_TEST_CLEANUP__?: CleanupClient }
 }
 
 let sequence = 0;
 export function createCleanupClient(): CleanupClient {
-  if (import.meta.env.DEV && window.__IGC_TEST_CLEANUP__) return window.__IGC_TEST_CLEANUP__;
+  if (import.meta.env.DEV && window.__GETCONTEXT_TEST_CLEANUP__) return window.__GETCONTEXT_TEST_CLEANUP__;
   return {
     scan: scanCleanup,
     prepare: (ids) => invoke('prepare_cleanup', { ids }),

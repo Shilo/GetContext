@@ -3,6 +3,30 @@
 
 use std::io;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
+
+static STARTED: AtomicU64 = AtomicU64::new(0);
+
+/// Held by everything that is starting a process, until its job ends it
+/// together with the app. An app that quits before that leaves the process
+/// behind, suspended for good and with its folder in use.
+static STARTING: RwLock<()> = RwLock::new(());
+
+pub(crate) fn starting() -> RwLockReadGuard<'static, ()> {
+    STARTING.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// For an app that quits: waits until no process is half started, and lets no
+/// other start. A thread that still tries waits until the app is gone.
+pub fn stop_starting_processes() {
+    std::mem::forget(STARTING.write().unwrap_or_else(PoisonError::into_inner));
+}
+
+/// Git processes started since launch, for diagnostics and idle checks.
+pub fn started_processes() -> u64 {
+    STARTED.load(Ordering::Relaxed)
+}
 
 pub(super) struct Process {
     pub(super) child: Child,
@@ -27,48 +51,50 @@ impl Process {
             Ok(())
         }
     }
-}
 
-enum Mode {
-    Background { allow_children: bool },
-    Foreground,
+    /// Let the process finish even if the app quits before it does. Ending Git
+    /// while it changes files would leave them half updated and locked.
+    pub(super) fn outlive_app(&self) -> io::Result<()> {
+        #[cfg(windows)]
+        windows::release(&self.job)?;
+        Ok(())
+    }
+
+    /// Reap a process that ended on its own, and leave alone what it started.
+    pub(super) fn release(self) -> io::Result<()> {
+        self.outlive_app()?;
+        let mut child = self.child;
+        child.wait().map(|_| ())
+    }
 }
 
 /// The returned process owns the restriction for the lifetime of the query.
+/// With `allow_children`, a command the user asked for may start helpers and
+/// hooks.
+///
+/// No console window ever opens. On Windows the process gets a console without
+/// a window, and hooks, SSH and signing tools inherit it instead of opening
+/// their own. This hides consoles only: a helper with a graphical window, such
+/// as Git Credential Manager's sign-in, still shows it.
 pub(super) fn spawn(
     command: &mut Command,
     stdin: Stdio,
     allow_children: bool,
 ) -> Result<Process, (&'static str, io::Error)> {
-    spawn_with_mode(command, stdin, Mode::Background { allow_children })
-}
-
-/// Keep ownership of the foreground tree while allowing Git to start helpers.
-pub(super) fn spawn_foreground(
-    command: &mut Command,
-) -> Result<Process, (&'static str, io::Error)> {
-    spawn_with_mode(command, Stdio::null(), Mode::Foreground)
-}
-
-fn spawn_with_mode(
-    command: &mut Command,
-    stdin: Stdio,
-    mode: Mode,
-) -> Result<Process, (&'static str, io::Error)> {
+    STARTED.fetch_add(1, Ordering::Relaxed);
+    let _starting = starting();
     command
         .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
     {
-        windows::spawn(command, mode)
+        windows::spawn(command, allow_children)
     }
     #[cfg(not(windows))]
     {
         // Development fallback. The runner can terminate only the direct child.
-        if let Mode::Background { allow_children } = mode {
-            let _ = allow_children;
-        }
+        let _ = allow_children;
         let child = command.spawn().map_err(|error| ("spawn", error))?;
         Ok(Process { child })
     }
@@ -96,16 +122,10 @@ mod windows {
 
     pub(super) fn spawn(
         command: &mut Command,
-        mode: Mode,
+        allow_children: bool,
     ) -> Result<Process, (&'static str, io::Error)> {
-        let (active_limit, flags) = match mode {
-            Mode::Background { allow_children } => {
-                ((!allow_children).then_some(1), CREATE_NO_WINDOW)
-            }
-            Mode::Foreground => (None, 0),
-        };
-        let job = new_job(active_limit)?;
-        let child = spawn_in_job(command, &job, flags)?;
+        let job = new_job((!allow_children).then_some(1))?;
+        let child = spawn_in_job(command, &job, CREATE_NO_WINDOW)?;
         Ok(Process { child, job })
     }
 
@@ -115,6 +135,11 @@ mod windows {
         drop(job);
         let reaped = child.wait();
         stopped.and(reaped.map(|_| ()))
+    }
+
+    /// Closing the job then no longer ends its members.
+    pub(super) fn release(job: &OwnedHandle) -> io::Result<()> {
+        apply_limits(job, &JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default())
     }
 
     fn stop_tree(job: &OwnedHandle) -> io::Result<()> {
@@ -218,13 +243,20 @@ mod windows {
             limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
             limits.BasicLimitInformation.ActiveProcessLimit = limit;
         }
+        apply_limits(job, &limits)
+    }
+
+    fn apply_limits(
+        job: &OwnedHandle,
+        limits: &JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    ) -> io::Result<()> {
         // SAFETY: The buffer matches the requested information class and remains
         // valid for the call. The job handle remains owned by this function.
         if unsafe {
             SetInformationJobObject(
                 job.as_raw_handle(),
                 JobObjectExtendedLimitInformation,
-                (&raw const limits).cast(),
+                std::ptr::from_ref(limits).cast(),
                 size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
             )
         } == 0
@@ -292,12 +324,21 @@ mod windows {
         use std::thread;
         use std::time::{Duration, Instant};
 
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetConsoleWindow() -> *mut std::ffi::c_void;
+        }
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn IsWindowVisible(window: *mut std::ffi::c_void) -> i32;
+        }
+
         fn fixture_command(action: &str, marker: &Path) -> Command {
             let mut command = Command::new(env::current_exe().unwrap());
             command
                 .args(["--exact", "git::isolation::windows::tests::fixture"])
-                .env("IGC_ISOLATION_FIXTURE", action)
-                .env("IGC_ISOLATION_MARKER", marker);
+                .env("GETCONTEXT_ISOLATION_FIXTURE", action)
+                .env("GETCONTEXT_ISOLATION_MARKER", marker);
             command
         }
 
@@ -356,6 +397,21 @@ mod windows {
         }
 
         #[test]
+        fn a_command_and_its_helpers_have_no_console_window() {
+            let temp = tempfile::tempdir().unwrap();
+            let marker = temp.path().join("helper-checked");
+            let mut command = fixture_command("console", &marker);
+            let process = super::super::spawn(&mut command, Stdio::null(), true).unwrap();
+            let output = process.child.wait_with_output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            assert!(marker.is_file());
+        }
+
+        #[test]
         fn nests_under_an_inherited_job() {
             let temp = tempfile::tempdir().unwrap();
             let outer = new_job(None).unwrap();
@@ -384,6 +440,43 @@ mod windows {
             drop(job);
             child.wait().unwrap();
             assert!(started.elapsed() < Duration::from_secs(10));
+        }
+
+        #[test]
+        fn a_released_child_survives_the_job() {
+            let temp = tempfile::tempdir().unwrap();
+            let mut command = fixture_command("sleep", &temp.path().join("started"));
+            let process = super::super::spawn(&mut command, Stdio::null(), true).unwrap();
+            process.outlive_app().unwrap();
+            let Process { mut child, job } = process;
+            drop(job);
+            thread::sleep(Duration::from_millis(200));
+            assert!(child.try_wait().unwrap().is_none());
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+
+        #[test]
+        fn quitting_leaves_no_half_started_process() {
+            let marker = tempfile::tempdir().unwrap().path().join("unused");
+            for _ in 0..5 {
+                // Whatever the fixture starts belongs to this job from its first moment.
+                let everything = new_job(None).unwrap();
+                let mut quitting = spawn_in_job(
+                    &mut fixture_command("quit", &marker),
+                    &everything,
+                    CREATE_NO_WINDOW,
+                )
+                .unwrap();
+                assert!(quitting.wait().unwrap().success());
+                let quit = Instant::now();
+                let mut left = member_handles(&everything).unwrap().len();
+                while left > 0 && quit.elapsed() < Duration::from_secs(2) {
+                    thread::sleep(Duration::from_millis(10));
+                    left = member_handles(&everything).unwrap().len();
+                }
+                assert_eq!(left, 0, "processes outlived the app that started them");
+            }
         }
 
         #[test]
@@ -438,16 +531,42 @@ mod windows {
 
         #[test]
         fn fixture() {
-            let Ok(action) = env::var("IGC_ISOLATION_FIXTURE") else {
+            let Ok(action) = env::var("GETCONTEXT_ISOLATION_FIXTURE") else {
                 return;
             };
-            let marker = env::var_os("IGC_ISOLATION_MARKER").unwrap();
+            let marker = env::var_os("GETCONTEXT_ISOLATION_MARKER").unwrap();
             let marker = Path::new(&marker);
             match action.as_str() {
+                "console" | "helper-console" => {
+                    // SAFETY: Plain queries of this process's own console.
+                    let window = unsafe { GetConsoleWindow() };
+                    assert!(window.is_null() || unsafe { IsWindowVisible(window) } == 0);
+                    if action == "console" {
+                        let mut helper = fixture_command("helper-console", marker);
+                        assert!(helper.status().unwrap().success());
+                    } else {
+                        fs::write(marker, "").unwrap();
+                    }
+                }
                 "mark" => fs::write(marker, "").unwrap(),
                 "sleep" => {
                     fs::write(marker, "").unwrap();
                     thread::sleep(Duration::from_secs(30));
+                }
+                "quit" => {
+                    let git = Git::detect().unwrap();
+                    for _ in 0..8 {
+                        let mut command = background_command(git.executable(), Path::new("."));
+                        command.arg("--version");
+                        thread::spawn(move || {
+                            while let Ok(process) = spawn_restricted(&mut command, false) {
+                                let _ = process.finish();
+                            }
+                        });
+                    }
+                    thread::sleep(Duration::from_millis(300));
+                    crate::git::stop_starting_processes();
+                    std::process::exit(0);
                 }
                 "allow" => assert!(fixture_command("mark", marker).status().unwrap().success()),
                 "deny" => assert!(fixture_command("mark", marker).status().is_err()),

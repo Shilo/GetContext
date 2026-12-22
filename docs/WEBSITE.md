@@ -57,7 +57,7 @@ To add a language, add its file, its row in the menu, its entry in the head scri
 
 ## Live demo
 
-The demo is the shipping interface. The frontend's clients already return fakes from `window.__IGC_TEST_*__` hooks in development, and the demo build keeps those hooks by defining `import.meta.env.DEV` as true. `demo/backend.ts` installs them over the sample data in `demo/data/`. Nothing reaches Git, disk or a network, and AI drafts are canned.
+The demo is the shipping interface. The frontend's clients already return fakes from `window.__GETCONTEXT_TEST_*__` hooks in development, and the demo build keeps those hooks by defining `import.meta.env.DEV` as true. `demo/backend.ts` installs them over the sample data in `demo/data/`. Nothing reaches Git, disk or a network, and AI drafts are canned.
 
 On the page the demo starts inside the hero window when that window is at least 940 px wide. Narrower windows and phones open it in a new tab, where the app uses its narrow layout. `?theme=dark|light|system` and `?checkout=<id>` choose the starting state. A visitor who picked a theme on the page gets the demo in that theme.
 
@@ -71,7 +71,7 @@ The demo is the app itself, built from `src/` on every publish, so its screens a
 
 - Every publish runs `npm run check` and `npm test`, builds the site, then runs `npm run site:smoke`. Any failure stops the publish, and the last good site stays up.
 - A new method on a client (`src/*-client.ts`) fails `npm run check` until `demo/backend.ts` or `demo/cleanup.ts` answers it.
-- A new `window.__IGC_TEST_*__` hook fails `npm test` until `demo/backend.ts` installs it.
+- A new `window.__GETCONTEXT_TEST_*__` hook fails `npm test` until `demo/backend.ts` installs it.
 - Use `import.meta.env.DEV` only to gate a test hook. The demo build turns DEV on, so anything else behind it would ship on the public site. `npm test` checks this.
 - A new first-run notice or preference needs a default in `preferences` in `demo/backend.ts`, so visitors are not stopped by a prompt.
 - The captures do not update on their own. After a visible change, run `npm run site:build`, then `npm run site:shots`, and look at the new images.

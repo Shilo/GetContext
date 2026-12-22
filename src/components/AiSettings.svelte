@@ -34,9 +34,11 @@
 
   const kindOf = (key: string) => key.startsWith('opencode:') ? 'opencode' : key.startsWith('api:openai:') ? 'openai' : key;
   const modelOf = (key: string) => key.slice(key.indexOf(':', key.startsWith('api:') ? 4 : 0) + 1);
-  const label = (route: RouteInfo) => route.model
-    ? t('ai.routeLabelModel', { tool: route.tool, model: route.model, billing: route.billing })
-    : t('ai.routeLabel', { tool: route.tool, billing: route.billing });
+  /** Who pays, up to the first comma: the line below the list says the rest about the chosen one. */
+  const label = ({ tool, model, billing }: RouteInfo) => {
+    const paidBy = billing.split(',')[0];
+    return model ? t('ai.routeLabelModel', { tool, model, billing: paidBy }) : t('ai.routeLabel', { tool, billing: paidBy });
+  };
 
   let draftKind = $derived(kindOf(draftRoute));
   let reviewKind = $derived(kindOf(reviewRoute));
@@ -210,6 +212,6 @@
   .ai-key { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .setting-row .ai-text {
     width: 190px; height: auto; padding: 5px 8px; border-radius: 5px;
-    background: var(--surface); border: 1px solid var(--line);
+    background: var(--surface); border: 1px solid var(--field);
   }
 </style>

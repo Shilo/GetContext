@@ -13,6 +13,7 @@ import { build } from 'vite';
 import { git, loadManifest, put, temp } from '../fixtures/common.mjs';
 import { checkReview, reviewFixture } from './native-review.mjs';
 import { checkCleanup, cleanupFixture } from './native-cleanup.mjs';
+import { checkEveryday, everydayFixture } from './native-everyday.mjs';
 
 const project = fileURLToPath(new URL('../../', import.meta.url));
 const here = path.join(project, 'tests', 'e2e');
@@ -20,13 +21,15 @@ const fixtureScripts = path.join(project, 'tests', 'fixtures');
 const exec = promisify(execFile);
 const timeout = { build: 900_000, fixture: 120_000, launch: 30_000, ipc: 30_000, watch: 8_000, cleanup: 10_000 };
 const watchFile = 'native-e2e-watch.txt';
-const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--cleanup | --review | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/igc-native-verification-ID> | --live-handoff[=t3|=codex]]';
+const usage = 'Usage: node tests/e2e/native.mjs [--exe <debug.exe>] [--visible] [--cleanup | --review | --everyday | --ui [--screenshots <folder>] | --read-only-root <path> | --live-repo <owner/getcontext-native-verification-ID> | --live-handoff[=t3|=codex]]';
 
 function options(args) {
   let executable;
   let ui = false;
   let review = false;
   let cleanupOnly = false;
+  let everyday = false;
+  let visible = false;
   let readOnlyRoot;
   let screenshots;
   let liveRepo;
@@ -37,6 +40,10 @@ function options(args) {
       executable = path.resolve(args.shift());
     } else if (option === '--cleanup' && !cleanupOnly) {
       cleanupOnly = true;
+    } else if (option === '--visible' && !visible) {
+      visible = true;
+    } else if (option === '--everyday' && !everyday) {
+      everyday = true;
     } else if (option === '--review' && !review) {
       review = true;
     } else if (option === '--ui' && !ui) {
@@ -45,7 +52,7 @@ function options(args) {
       readOnlyRoot = path.resolve(args.shift());
     } else if (option === '--screenshots' && !screenshots && args[0] && !args[0].startsWith('--')) {
       screenshots = path.resolve(args.shift());
-    } else if (option === '--live-repo' && !liveRepo && /^[\w-]+\/igc-native-verification-[\w-]+$/.test(args[0] ?? '')) {
+    } else if (option === '--live-repo' && !liveRepo && /^[\w-]+\/getcontext-native-verification-[\w-]+$/.test(args[0] ?? '')) {
       liveRepo = args.shift();
     } else if (/^--live-handoff(?:=(t3|codex))?$/.test(option) && !liveHandoff) {
       liveHandoff = option.split('=')[1] ?? 'both';
@@ -53,8 +60,10 @@ function options(args) {
       throw new Error(usage);
     }
   }
-  if ([ui, review, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
-  return { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
+  if ([ui, review, everyday, cleanupOnly, readOnlyRoot, liveRepo, liveHandoff].filter(Boolean).length > 1 || (screenshots && !ui)) throw new Error(usage);
+  // Moving, minimizing and restoring the window needs the real desktop.
+  if (ui || liveHandoff) visible = true;
+  return { executable, visible, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff };
 }
 
 function deadline(promise, milliseconds, label) {
@@ -150,10 +159,15 @@ state.calls.push(args);
 const save = () => writeFileSync(file, JSON.stringify(state));
 const option = (name) => args[args.indexOf(name) + 1];
 const input = () => readFileSync(0, 'utf8');
-const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [] });
+const json = () => ({ ...state.pullRequest, state: 'OPEN', isDraft: false, statusCheckRollup: [], isCrossRepository: false });
 save();
-if (args[0] === 'auth') {
-  if (!state.signedIn) { process.stderr.write('You are not logged into any GitHub hosts.\n'); process.exit(1); }
+// gh exits with 4 when it needs a sign-in.
+if (!state.signedIn) { process.stderr.write('To get started with GitHub CLI, please run:  gh auth login\n'); process.exit(4); }
+if (args[0] === 'repo' && args[1] === 'view') {
+  process.stdout.write(JSON.stringify({ name: 'shop', owner: { login: 'fixture' }, url: 'https://github.invalid/fixture/shop',
+    isFork: false, parent: null, isInOrganization: false }));
+} else if (args[0] === 'pr' && args[1] === 'list') {
+  process.stdout.write(JSON.stringify(state.pullRequest?.head === option('--head') ? [json()] : []));
 } else if (args[0] === 'pr' && args[1] === 'view' && args.includes('--web')) {
   // Records the call; nothing opens.
 } else if (args[0] === 'pr' && args[1] === 'view') {
@@ -191,15 +205,15 @@ async function fakeGh(appData) {
 
 function appEnvironment(fixture, appData, profile, port, ghDir) {
   const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|IGC_TEST_|CODEX_HOME$|PATH$)/i.test(key)));
+    .filter(([key]) => !/^(?:GIT_|WEBVIEW2_|GETCONTEXT_TEST_|CODEX_HOME$|PATH$)/i.test(key)));
   const gitControl = path.join(fixture.world, 'git-control');
   const searchPath = Object.entries(process.env).find(([key]) => key.toUpperCase() === 'PATH')?.[1] ?? '';
   return {
     ...env,
     // Unless the caller opted into the live fixture, only the fake gh is used.
     PATH: ghDir ? `${ghDir}${path.delimiter}${searchPath}` : searchPath,
-    IGC_TEST_APP_DATA: appData,
-    IGC_TEST_CLEANUP_HOME: fixture.fakeHome,
+    GETCONTEXT_TEST_APP_DATA: appData,
+    GETCONTEXT_TEST_CLEANUP_HOME: fixture.fakeHome,
     WEBVIEW2_USER_DATA_FOLDER: profile,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
     CODEX_HOME: path.join(fixture.fakeHome, '.codex'),
@@ -223,7 +237,7 @@ async function probeBundle() {
     logLevel: 'silent',
     build: {
       target: 'chrome130', write: false, minify: false,
-      lib: { entry: path.join(here, 'native-ipc.mjs'), name: 'igcNativeProbe', formats: ['iife'] },
+      lib: { entry: path.join(here, 'native-ipc.mjs'), name: 'getcontextNativeProbe', formats: ['iife'] },
     },
   });
   const [output] = Array.isArray(bundle) ? bundle : [bundle];
@@ -342,7 +356,7 @@ async function watchCheckout(ipc, fixture, checkout) {
 }
 
 /** The switcher title identifies the active folder. */
-const folderTitle = (folder) => `Switch checkout · ${folder}`;
+const folderTitle = (folder) => `Switch folder · ${folder}`;
 
 /** Open checkout search from the header. */
 async function openSearch(page, wait) {
@@ -377,7 +391,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await row.click(wait);
   const folderOf = page.locator('.checkout-trigger');
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
-  await expect(folderOf.locator('.branch')).toHaveText('t3/dirty', wait);
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/dirty', wait);
   await expect(page.locator('.toolbar .where').first()).toHaveText('T3 Code', wait);
   await expect(row).toHaveAttribute('aria-current', 'true', wait);
   // Review is one page: the sidebar and the page, with no file-list column.
@@ -385,11 +399,12 @@ async function checkShell(page, fixture, screenshotDir) {
   const probe = panel.getByRole('region', { name: watchFile, exact: true });
   await expect(probe, 'The Review page should show the file unique to the external T3 worktree').toBeVisible(wait);
   const commitButton = page.locator('.page-bar .commit-button');
-  const uncommitted = async () => Number(/Commit (?:all )?(\d+) file/.exec(await commitButton.innerText())?.[1] ?? 0);
+  const heading = panel.locator('h2.sec', { hasText: 'Uncommitted' });
+  const uncommitted = async () => Number(/(\d+) files?/.exec(await heading.innerText())?.[1] ?? 0);
   await expect.poll(uncommitted, wait).toBeGreaterThan(0);
   const dirtyFiles = await uncommitted();
   await expect.poll(async () => (await rowCounts(row)).uncommitted,
-    { ...wait, message: 'The row should count the uncommitted files the Review page commits' }).toBe(dirtyFiles);
+    { ...wait, message: 'The row should count the uncommitted files the Review page lists' }).toBe(dirtyFiles);
   await expect.poll(async () => Number.parseInt(await page.locator('.file-chip .n').innerText(), 10) || 0,
     { ...wait, message: 'Review progress and the row should count the same files' }).toBe((await rowCounts(row)).review);
 
@@ -400,7 +415,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(folderOf).toHaveAttribute('title', folderTitle(mainFolder), wait);
   await expect(page.locator('.where')).toHaveText('Main folder', wait);
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill('t3/dirty', wait);
   await search.press('Enter', wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
@@ -435,9 +450,11 @@ async function checkShell(page, fixture, screenshotDir) {
   }
   await capture('review-dark');
 
+  // README.md is staged and was edited again, so the button asks which version to commit and the form lists the files.
+  await expect(commitButton).toHaveText('Check versions…', wait);
   await commitButton.click(wait);
   const commit = page.getByRole('dialog', { name: 'Commit changes' });
-  await commit.getByText('Choose files', { exact: false }).click(wait);
+  await expect(commit.getByLabel('Version of README.md')).toBeVisible(wait);
   await commit.getByLabel('README.md', { exact: true }).uncheck(wait);
   await commit.getByLabel('Summary').fill('Commit native acceptance marker', wait);
   await expect(commit.getByRole('region', { name: `Patch for ${watchFile}` })).toContainText('+Native watcher probe', wait);
@@ -468,7 +485,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
   await page.getByRole('button', { name: 'Free up space' }).click(wait);
   await expect(page.getByRole('heading', { name: 'Free up space' })).toBeVisible(wait);
-  await expect(page.getByText('Actual savings may be smaller.', { exact: false })).toBeVisible(wait);
+  await expect(page.getByText('Kept out of cleanup', { exact: true })).toBeVisible(wait);
   await expect(page.getByText('Build folders kept', { exact: false })).toBeVisible(wait);
   await capture('cleanup-dark');
 
@@ -508,7 +525,7 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(side).toBeHidden(wait);
   await expect(folderOf).toHaveAttribute('title', folderTitle(dirty), wait);
   await folderOf.click(wait);
-  const folderMenu = page.getByRole('dialog', { name: 'Switch checkout' });
+  const folderMenu = page.getByRole('dialog', { name: 'Switch folder' });
   await expect(folderMenu).toContainText(dirty, wait);
   await expect(folderMenu).toHaveAccessibleDescription(/Its Git branch stays unchanged/, wait);
   await capture('branch-menu-dark');
@@ -528,12 +545,12 @@ async function checkShell(page, fixture, screenshotDir) {
   await expect(writingRow).toHaveAttribute('title', /files changed recently/, wait);
   await expect(writingRow.locator('.when.now')).toHaveText('just changed', wait);
   await folderOf.click(wait);
-  await expect(page.getByRole('dialog', { name: 'Switch checkout' })).toContainText('Files changed just now', wait);
+  await expect(page.getByRole('dialog', { name: 'Switch folder' })).toContainText('Files changed just now', wait);
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
   await capture('settle-gate-dark');
   await pageBar.getByRole('button', { name: 'Skip wait' }).click(wait);
-  await expect(commitButton).toHaveText(/Commit (?:all )?\d+ files?/, wait);
+  await expect(commitButton).toHaveText('Check versions…', wait);
   if (screenshotDir) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('light', wait);
@@ -546,14 +563,17 @@ async function checkShell(page, fixture, screenshotDir) {
   }
 }
 
+/** Fetch in the command list. The page has a button with the same name when there is nothing to review. */
+const fetchCommand = (page) => page.getByRole('dialog', { name: 'Commands' }).getByRole('button', { name: 'Fetch', exact: true });
+
 async function checkSync(page, fixture) {
   const wait = { timeout: timeout.ipc };
   const trigger = page.locator('.checkout-trigger');
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   const toolbar = page.locator('.toolbar');
   for (const [path, label, result] of [
-    [fixture.sync.ahead, /^Push 1 commit$/, 'Pushed 1 commit.'],
-    [fixture.sync.behind, /^Pull \d+$/, 'Checkout updated.'],
+    [fixture.sync.ahead, /^Push 1 commit$/, 'Commits pushed.'],
+    [fixture.sync.behind, /^Pull \d+$/, 'Pulled the newest commits.'],
   ]) {
     await openSearch(page, wait);
     await search.fill(path, wait);
@@ -563,20 +583,23 @@ async function checkSync(page, fixture) {
     await (path === fixture.sync.ahead ? step : toolbar).getByRole('button', { name: label }).click(wait);
     await expect(page.getByText(result, { exact: true })).toBeVisible(wait);
     await page.keyboard.press('Control+k');
-    await expect(page.getByRole('button', { name: 'Fetch', exact: true })).toBeEnabled(wait);
+    await expect(fetchCommand(page)).toBeEnabled(wait);
     await page.keyboard.press('Escape');
   }
 }
 
-/** The next step on an agent's branch: commit, Push while gh is signed out, then a pull request once it is signed in. */
+/** The next step on an agent's branch: commit, Publish branch while gh is signed out, then a pull request once it is signed in. */
 async function checkNextStep(page, fixture, gh, screenshotDir) {
   const wait = { timeout: timeout.ipc };
   const capture = async (name) => {
     if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), animations: 'disabled' });
   };
   const folder = fixture.sync.feature;
+  // The fixture pushes to a local folder. A second remote makes it a GitHub repository, and nothing fetches from it.
+  const added = spawnSync('git', ['-C', folder, 'remote', 'add', 'github', 'https://github.invalid/fixture/shop.git'], { encoding: 'utf8' });
+  assert.equal(added.status, 0, added.stderr);
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(folder, wait);
   await search.press('Enter', wait);
   await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
@@ -587,19 +610,19 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   await commit.getByLabel('Summary').fill('Add the feature', wait);
   await commit.getByRole('button', { name: /^Commit \d+ files?$/ }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('“Add the feature”', wait);
-  // Signed out of gh, the step after a commit is Push, and its menu says how to enable pull requests.
-  await expect(step.getByRole('button', { name: 'Push 1 commit' })).toBeVisible(wait);
+  // Signed out of gh, the step after a commit is Publish branch, and its menu says how to enable pull requests.
+  await expect(step.getByRole('button', { name: 'Publish branch' })).toBeVisible(wait);
   await step.getByRole('button', { name: 'About pull requests' }).click(wait);
   await expect(page.getByRole('dialog', { name: 'Other ways to do this' })).toContainText('gh auth login', wait);
   await page.keyboard.press('Escape');
-  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
-  const upstream = page.getByRole('dialog', { name: 'Publish claude/feature and set its upstream?' });
-  await expect(upstream).toContainText('local Git config', wait);
+  await step.getByRole('button', { name: 'Publish branch' }).click(wait);
+  const upstream = page.getByRole('dialog', { name: 'Publish claude/feature?' });
+  await expect(upstream).toContainText('Git settings', wait);
   await upstream.getByRole('button', { name: 'Cancel', exact: true }).click(wait);
   const localConfig = () => spawnSync('git', ['-C', folder, 'config', '--local', '--get', 'branch.claude/feature.remote'], { encoding: 'utf8' });
   assert.equal(localConfig().status, 1, 'Cancel must leave the branch without an upstream');
-  await step.getByRole('button', { name: 'Push 1 commit' }).click(wait);
-  await upstream.getByRole('button', { name: 'Publish and set upstream' }).click(wait);
+  await step.getByRole('button', { name: 'Publish branch' }).click(wait);
+  await upstream.getByRole('button', { name: 'Publish branch' }).click(wait);
   await expect(page.getByRole('region', { name: 'Last commit' })).toContainText('Pushed.', wait);
   assert.equal(localConfig().stdout.trim(), 'origin');
   const remoteHead = spawnSync('git', ['--git-dir', fixture.sync.remote, 'rev-parse', 'refs/heads/claude/feature'], { encoding: 'utf8' });
@@ -607,7 +630,7 @@ async function checkNextStep(page, fixture, gh, screenshotDir) {
   // Signed in, a fetch reads gh again and the step becomes Open pull request.
   await gh.signIn();
   await page.keyboard.press('Control+k');
-  await page.getByRole('button', { name: 'Fetch', exact: true }).click(wait);
+  await fetchCommand(page).click(wait);
   await step.getByRole('button', { name: 'Open pull request' }).click(wait);
   const form = page.getByRole('dialog', { name: 'Open a pull request on main' });
   await expect(form.getByLabel('Title')).toHaveValue('Add the feature', wait);
@@ -668,7 +691,7 @@ async function prepareLiveRepo(fixture, name) {
 async function selectFixtureCheckout(page, folder) {
   const wait = { timeout: timeout.ipc };
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill(folder, wait);
   await search.press('Enter', wait);
   await expect(page.locator('.checkout-trigger')).toHaveAttribute('title', folderTitle(folder), wait);
@@ -702,7 +725,7 @@ async function checkLiveRepo(page, fixture, repo, summary) {
 
   const startedPullRequest = performance.now();
   await page.getByRole('button', { name: 'Open pull request', exact: true }).click(wait);
-  const publish = page.getByRole('dialog', { name: /and set its upstream/ });
+  const publish = page.getByRole('dialog', { name: /^Publish .*\?$/ });
   const form = page.getByRole('dialog', { name: /^Open a pull request on/ });
   await expect(publish.or(form)).toBeVisible({ timeout: 60_000 });
   const drafted = await form.isHidden();
@@ -712,7 +735,7 @@ async function checkLiveRepo(page, fixture, repo, summary) {
     await form.getByLabel('Description').fill('Exercise native pull request creation against a private disposable repository.', wait);
     await form.getByRole('button', { name: 'Open pull request', exact: true }).click(wait);
   }
-  await publish.getByRole('button', { name: 'Publish and set upstream', exact: true }).click(wait);
+  await publish.getByRole('button', { name: 'Publish branch', exact: true }).click(wait);
   const requests = await until(async () => {
     const list = await ghJSON(['pr', 'list', '-R', repo.name, '--head', liveBranch,
       '--json', 'number,url,state,baseRefName,headRefOid,title,body'], fixture.world);
@@ -771,7 +794,7 @@ async function checkNotes(page, appData, screenshotDir) {
     const db = new DatabaseSync(path.join(appData, 'state.db'), { readOnly: true });
     try {
       return { columns: db.prepare("SELECT name FROM pragma_table_info('review_notes')").all().map((row) => row.name),
-        notes: db.prepare('SELECT path, side, line, text, source FROM review_notes').all().map((row) => ({ ...row })) };
+        notes: db.prepare('SELECT path, side, line, text, source, line_hash FROM review_notes').all().map((row) => ({ ...row })) };
     } finally {
       db.close();
     }
@@ -784,14 +807,15 @@ async function checkNotes(page, appData, screenshotDir) {
   await field.press('Enter', wait);
   const card = margin.getByRole('group', { name: /^Your note on / });
   await expect(card).toHaveCount(1, wait);
-  await expect(line).toHaveAttribute('data-igc-note', 'note', wait);
-  // The app's SQLite store holds the file, line, side, note and who wrote it (you or a kept AI finding): no code.
+  await expect(line).toHaveAttribute('data-getcontext-note', 'note', wait);
+  // The app's SQLite store holds the file, line, side, note, who wrote it (you or a kept AI finding) and a hash of the line: no code.
   await expect.poll(() => rows().notes.length, wait).toBe(1);
   const stored = rows();
-  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text', 'source']);
+  assert.deepEqual(stored.columns, ['id', 'checkout', 'path', 'side', 'line', 'text', 'source', 'line_hash']);
   assert.equal(stored.notes[0].text, 'Say what the feature does.');
   assert.equal(stored.notes[0].side, 'additions');
   assert.equal(stored.notes[0].source, null, 'A handwritten note must have no Claude source');
+  assert.match(stored.notes[0].line_hash, /^[0-9a-f]{1,32}$/, 'The line itself must not be stored');
   // Notes outlive the window's page.
   await page.reload(wait);
   await expect(margin.getByRole('group', { name: /^Your note on / })).toHaveCount(1, wait);
@@ -832,7 +856,7 @@ async function checkClone(page, fixture) {
     const destination = path.join(parent, 'review copy');
     await expect(dialog.getByText(destination, { exact: true })).toBeVisible(wait);
     await name.press('Enter', wait);
-    await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing checkout…)$/, wait);
+    await expect(page.locator('.clone-notice strong')).not.toHaveText(/^(Cloning repository…|Preparing folder…)$/, wait);
     await expect(page.locator('.clone-notice strong')).toHaveText('Repository cloned', wait);
     await expect(trigger).toHaveAttribute('title', folderTitle(destination), wait);
     await expect(page.getByRole('heading', { name: /^(Nothing new here|No changes against .+)$/ })).toBeVisible(wait);
@@ -847,7 +871,7 @@ async function checkClone(page, fixture) {
   await page.reload(wait);
   await expect(trigger).toHaveAttribute('title', folderTitle(path.join(fixture.roots[0], 'review copy')), wait);
   await openSearch(page, wait);
-  const search = page.getByRole('combobox', { name: 'Search all checkouts' });
+  const search = page.getByRole('combobox', { name: 'Search all folders' });
   await search.fill('review copy', wait);
   await expect(page.getByRole('option')).toHaveCount(2, wait);
   await search.fill(path.join(external, 'review copy'), wait);
@@ -915,11 +939,11 @@ async function checkWindowControls(page, processId, executable) {
 }
 
 async function run(args) {
-  const { executable, ui, review, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
+  const { executable, visible, ui, review, everyday, cleanupOnly, readOnlyRoot, screenshots, liveRepo, liveHandoff } = options(args);
   assert.equal(process.platform, 'win32', 'Native acceptance requires Windows and installed WebView2');
   const exe = executable ?? await debugBuild();
-  assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('IGC_TEST_APP_DATA'),
-    'Expected a debug executable with IGC_TEST_APP_DATA support');
+  assert(path.extname(exe).toLowerCase() === '.exe' && readFileSync(exe).includes('GETCONTEXT_TEST_APP_DATA'),
+    'Expected a debug executable with GETCONTEXT_TEST_APP_DATA support');
 
   let manifest;
   let isolated;
@@ -927,6 +951,7 @@ async function run(args) {
   let app;
   let appExit;
   let browser;
+  let shown;
   let failure;
   let stage = 'prepare test inputs';
   const summary = { repositories: 0, linkedWorktrees: 0, scanWarnings: 0, consoleErrors: 0, pageErrors: 0 };
@@ -934,6 +959,7 @@ async function run(args) {
     const bundle = await deadline(probeBundle(), timeout.launch, 'Bundle the IPC probe');
     if (cleanupOnly) isolated = cleanupFixture();
     else if (review) isolated = reviewFixture();
+    else if (everyday) isolated = everydayFixture();
     else {
       manifest = await runNode([path.join(fixtureScripts, 'generate.mjs')], {
         label: 'Generate Git fixture', limit: timeout.fixture, capture: true, quiet: true,
@@ -946,14 +972,21 @@ async function run(args) {
         put(fixture.world, path.join(folder, 'native-handoff.txt'), 'Disposable note target\n');
       }
     }
-    appData = await mkdtemp(path.join(temp(), 'igc-native-'));
+    appData = await mkdtemp(path.join(temp(), 'getcontext-native-'));
     const profile = path.join(appData, 'webview2');
     const port = await localPort();
     const endpoint = `http://127.0.0.1:${port}`;
 
     stage = 'launch Windows app and attach to WebView2';
     const gh = github ? undefined : await fakeGh(appData);
-    app = spawn(exe, [], { cwd: appData, env: appEnvironment(fixture, appData, profile, port, gh?.dir), windowsHide: true, stdio: 'ignore' });
+    const env = appEnvironment(fixture, appData, profile, port, gh?.dir);
+    app = visible ? spawn(exe, [], { cwd: appData, env, windowsHide: true, stdio: 'ignore' }) : spawn('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'hidden-desktop.ps1'), exe, appData,
+    ], {
+      cwd: appData, windowsHide: true, stdio: 'ignore',
+      // Edge stops drawing a window that nobody can see.
+      env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding` },
+    });
     appExit = exitOf(app);
     const exited = appExit.then((code) => { throw new Error(`App exited before the IPC test completed (${code ?? 'terminated'})`); });
     // It can exit between phases. Mark the failure handled until the next race observes it.
@@ -965,8 +998,9 @@ async function run(args) {
     browser = await chromium.connectOverCDP(endpoint, { timeout: timeout.launch, noDefaults: true });
     const page = await until(async () => browser.contexts().flatMap((context) => context.pages())
       .find((candidate) => /^https?:\/\/tauri\.localhost\//.test(candidate.url())), timeout.launch, 'Packaged Tauri WebView page');
+    shown = page;
     page.on('console', (message) => { if (message.type() === 'error') summary.consoleErrors += 1; });
-    page.on('pageerror', () => { summary.pageErrors += 1; });
+    page.on('pageerror', (error) => { summary.pageErrors += 1; if (!readOnlyRoot) console.error('Page error:', error.stack ?? error); });
     await expect(page).toHaveTitle('GetContext', { timeout: timeout.launch });
     await page.waitForFunction(() => typeof window.__TAURI_INTERNALS__?.invoke === 'function', undefined, { timeout: timeout.launch });
     const cdp = await deadline(page.context().newCDPSession(page), timeout.launch, 'Create the IPC probe CDP session');
@@ -974,7 +1008,7 @@ async function run(args) {
     assert(!injected.exceptionDetails, 'The IPC probe could not initialize in WebView2');
 
     const ipc = (method, ...parameters) => Promise.race([exited, deadline(page.evaluate(
-      ({ method, parameters }) => window.igcNativeProbe[method](...parameters), { method, parameters },
+      ({ method, parameters }) => window.getcontextNativeProbe[method](...parameters), { method, parameters },
     ), readOnlyRoot ? 300_000 : timeout.ipc, `Tauri IPC ${method}`)]);
 
     if (cleanupOnly) {
@@ -985,6 +1019,11 @@ async function run(args) {
     } else if (review) {
       stage = 'verify review across actual local checkouts';
       await checkReview(page, ipc, fixture, summary);
+      assert.equal(summary.pageErrors, 0);
+      assert.equal(summary.consoleErrors, 0);
+    } else if (everyday) {
+      stage = 'verify everyday Git on a disposable repository';
+      await checkEveryday(page, ipc, fixture, summary);
       assert.equal(summary.pageErrors, 0);
       assert.equal(summary.consoleErrors, 0);
     } else if (github) {
@@ -1054,6 +1093,8 @@ async function run(args) {
       }
     }
   } catch (error) {
+    // Set GETCONTEXT_TEST_FAILURE_SHOT to a .png path to see what the app showed.
+    if (process.env.GETCONTEXT_TEST_FAILURE_SHOT) await shown?.screenshot({ path: process.env.GETCONTEXT_TEST_FAILURE_SHOT, timeout: 5000 }).catch(() => {});
     failure = new Error(`${stage}: ${String(error?.message ?? error).split('\n').slice(0, 12).join('\n')}`);
   } finally {
     const cleanup = async (action) => {
@@ -1071,7 +1112,7 @@ async function run(args) {
     if (appData) await cleanup(async () => {
       assert.equal(await realpath(appData), appData);
       assert.equal(path.dirname(appData), temp());
-      assert(path.basename(appData).startsWith('igc-native-'));
+      assert(path.basename(appData).startsWith('getcontext-native-'));
       await rm(appData, { recursive: true, maxRetries: 6, retryDelay: 100 });
     });
     console.log(JSON.stringify(summary));

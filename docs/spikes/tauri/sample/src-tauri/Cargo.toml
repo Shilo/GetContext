@@ -1,5 +1,5 @@
 [package]
-name = "igc-tauri-baseline"
+name = "getcontext-tauri-baseline"
 version = "0.1.0"
 description = "Disposable Windows Tauri baseline"
 edition = "2021"

@@ -1,5 +1,5 @@
 import {
-  addCheckout, branchLine, daysAgo, hoursAgo, mainLine, markReviewed, minutesAgo, newRepository,
+  addCheckout, branchLine, daysAgo, demoBranch, hoursAgo, mainLine, markReviewed, minutesAgo, newRepository,
 } from '../model';
 import type { CommitInput, DemoRepository, Excerpt } from '../model';
 import * as f from './storefront-files';
@@ -328,7 +328,7 @@ formatDiscount for the discount row.`,
     id: 'storefront-fix-cart-totals', path: 'C:\\Users\\dev\\.codex\\worktrees\\7f3a\\storefront',
     branch: 'codex/fix-cart-totals', tool: 'codex', head: fix, fork: main, base: 'main', lastChanged: hoursAgo(3.4),
     gh: { gh: 'ready', pullRequest: {
-      number: 128, title: 'Keep cart stepper quantities whole', state: 'OPEN', draft: false, checks: 'Checks running',
+      number: 128, title: 'Keep cart stepper quantities whole', state: 'OPEN', draft: false, checkState: 'pending',
       body: 'Rounds fractional quantities down and treats a cleared field as one item.', url: 'https://github.com/example/storefront/pull/128',
     } },
     ai: {
@@ -384,6 +384,18 @@ price. Shows a message when nothing matches.`,
     id: 'storefront-promo-banner', path: 'D:\\worktrees\\storefront\\promo-banner', branch: 'feature/promo-banner',
     tool: null, head: main, fork: main, base: 'main', lastChanged: daysAgo(9),
   });
+
+  // Branches no folder has: one merged, one spike that exists only here and is in the way of the redesign's edits, and a teammate's on the remote.
+  const spike = branchLine(repository, main, [{
+    subject: 'spike: pay with a wallet button', author: maya, at: daysAgo(4),
+    files: { 'src/lib/wallet.ts': 'export const walletReady = () => \'PaymentRequest\' in window;\n', 'src/lib/money.ts': f.moneyReviewed },
+  }]);
+  const cards = branchLine(repository, main, [{
+    subject: 'feat(cart): redeem gift cards', author: sam, at: daysAgo(1),
+    files: { 'src/lib/gift-cards.ts': 'export const isGiftCard = (code: string) => /^GC-\\d{8}$/.test(code);\n' },
+  }]);
+  repository.branches.push(demoBranch('fix/image-sizes', main, main), demoBranch('spike/wallet-button', spike, main, null));
+  repository.remotes.push(demoBranch('sam/gift-cards', cards, main));
   return repository;
 }
 

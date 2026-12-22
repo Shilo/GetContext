@@ -47,6 +47,18 @@ export const fileKey = (section: string, path: string): string => `${section}\0$
 /** A reviewed file is done. Generated files are never counted as files to read. */
 export const toRead = (file: PageFile): boolean => !file.generated && file.state !== 'seen';
 
+/** How many nested repositories the page names before it only counts them. */
+const NAMED_REPOSITORIES = 3;
+
+/** One line for folders with a Git of their own, whose files this page leaves out. */
+export function nestedNote(page: ReviewPage): { text: string; all: string } | undefined {
+  const names = (page.nestedRepositories ?? []).map((path) => textOf(path).replace(/\/$/, ''));
+  if (!names.length) return undefined;
+  const more = names.length - NAMED_REPOSITORIES;
+  const listed = [...names.slice(0, NAMED_REPOSITORIES), ...more > 0 ? [t('review.nested.more', { count: more, n: formatNumber(more) })] : []];
+  return { text: t('review.nested.text', { count: names.length, n: formatNumber(names.length), names: listed.join(', ') }), all: names.join('\n') };
+}
+
 /** A commit's line under its subject: "committed 2 h ago". */
 export function committedAgo(seconds: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.round((now / 1000 - seconds) / 60));
@@ -73,6 +85,8 @@ export function sections(page: ReviewPage, now = Date.now()): Section[] {
     const files = all.filter((item) => !item.file.generated);
     const generated = all.filter((item) => item.file.generated);
     if (section.kind === 'uncommitted') {
+      // Nothing can be finished before these are settled.
+      files.sort((a, b) => Number(b.file.source === 'conflict') - Number(a.file.source === 'conflict'));
       const count = { count: all.length, n: formatNumber(all.length) };
       const sub = generated.length
         ? t('review.section.filesGenerated', { ...count, generated: formatNumber(generated.length) })
@@ -103,13 +117,6 @@ export function nextUnread(order: Entry[], key: string | undefined): Entry | und
   return after.find((item) => toRead(item.file));
 }
 
-/** J and K: the neighbour of `key` in page order, staying at either end. */
-export function step(order: Entry[], key: string | undefined, direction: 1 | -1): Entry | undefined {
-  if (!order.length) return undefined;
-  const index = order.findIndex((item) => item.key === key);
-  if (index < 0) return direction > 0 ? order[0] : order.at(-1);
-  return order[Math.max(0, Math.min(order.length - 1, index + direction))];
-}
 
 /** The page bar's file menu: "Overview · cart.ts". */
 export function chipText(order: Entry[], at: string | undefined): string {
@@ -152,7 +159,7 @@ export function withState(page: ReviewPage, section: string, path: number[], sta
 /** How many files differ between the page on screen and a newer read. */
 export function changedFiles(shown: ReviewPage, next: ReviewPage): number {
   const describe = (page: ReviewPage) => new Map(page.sections.flatMap((section) => section.files.map((file) =>
-    [textOf(file.path), `${sectionKey(section)}|${file.status}|${file.source}|${file.state}|${file.identity?.after?.oid ?? ''}`] as const)));
+    [textOf(file.path), `${sectionKey(section)}|${file.status}|${file.source}|${file.state}|${file.identity?.after?.oid ?? ''}|${file.stamp ?? ''}`] as const)));
   const before = describe(shown);
   let changed = 0;
   for (const [path, value] of describe(next)) {
@@ -160,6 +167,14 @@ export function changedFiles(shown: ReviewPage, next: ReviewPage): number {
     before.delete(path);
   }
   return changed + before.size;
+}
+
+/** Whether a newer read certainly shows the same thing. A second edit to a changed file shows only in its stamp. */
+export function samePage(shown: ReviewPage, next: ReviewPage): boolean {
+  return shown.head === next.head && shown.base === next.base && shown.before === next.before
+    && shown.truncated === next.truncated && !changedFiles(shown, next)
+    && JSON.stringify(shown.nestedRepositories ?? []) === JSON.stringify(next.nestedRepositories ?? [])
+    && next.sections.every((section) => section.kind !== 'uncommitted' || section.files.every((file) => file.stamp));
 }
 
 /** What the page says once every file is reviewed: what is left to do here. */

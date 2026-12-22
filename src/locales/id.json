@@ -11,18 +11,19 @@
     "addFolderFailed": "Tidak bisa menambahkan folder. {error}",
     "removeFolderFailed": "Tidak bisa menghapus folder dari klien. {error}",
     "reviewMarksFailed": "Tidak bisa memperbarui tanda tinjauan. Segarkan perubahan untuk mencoba lagi.",
-    "checkoutRemoved": "Checkout ini sudah dihapus. Pilih checkout lain.",
+    "checkoutRemoved": "Folder ini sudah dihapus. Pilih folder lain.",
+    "checkoutGone": "{folder} tidak ada lagi di daftar kamu, jadi folder lain sekarang terbuka.",
     "titleBarFailed": "Tidak bisa mengubah bilah judul.",
     "visibilityFailed": "Tidak bisa memperbarui visibilitas repositori. {error}",
-    "pathCopied": "Path checkout disalin.",
+    "pathCopied": "Path folder disalin.",
     "elsewhere": "{destination} — {message}",
     "pushed": "Commit sudah di-push.",
-    "fetched": "Upstream sudah di-fetch.",
-    "updated": "Checkout diperbarui.",
+    "fetched": "Branch terbaru sudah di-fetch.",
+    "updated": "Commit terbaru sudah di-pull.",
     "cleanupTitle": "Kosongkan ruang di semua proyek",
     "cleanup": "Pembersihan",
     "settings": "Pengaturan",
-    "switchCheckoutTitle": "Ganti checkout · {path}",
+    "switchCheckoutTitle": "Ganti folder · {path}",
     "inQualifier": "(di {qualifier})",
     "noBranch": "Tanpa branch",
     "push": "Push {n}",
@@ -56,7 +57,7 @@
       "failedTitle": "Tidak bisa membuka workspace kamu",
       "findingTitle": "Mencari repositori",
       "findingText": "Repositori akan muncul begitu ditemukan.",
-      "noneTitle": "Tidak ada checkout Git yang ditemukan",
+      "noneTitle": "Tidak ada repositori Git yang ditemukan",
       "startTitle": "Temukan repositori kamu",
       "noneText": "Pilih folder lain atau periksa folder pemindaian di Pengaturan.",
       "openingPicker": "Membuka pemilih…",
@@ -64,7 +65,11 @@
       "addFolderHelp": "Temukan proyek lokal dan worktree tertaut di dalam folder induk.",
       "clone": "Clone repositori",
       "cloneHelp": "Unduh proyek dari URL Git."
-    }
+    },
+    "aiStopped": "Tinjauan AI berhenti karena perubahan disegarkan.",
+    "staleChanges": "Tidak bisa membaca perubahan terbaru, jadi tampilan ini mungkin sudah usang. {error}",
+    "undo": "Batalkan",
+    "writeBusy": "Tindakan lain masih berjalan di folder ini. Coba lagi setelah selesai."
   },
   "settings": {
     "storage": "Penyimpanan",
@@ -94,28 +99,52 @@
     "label": "Perintah",
     "title": "Perintah (Ctrl+K)",
     "search": "Cari perintah",
-    "none": "Tidak ada perintah yang tersedia.",
-    "switchCheckout": "Ganti checkout",
-    "previousCheckout": "Checkout sebelumnya",
+    "switchCheckout": "Ganti folder…",
+    "previousCheckout": "Folder sebelumnya",
     "nextReview": "Folder berikutnya untuk ditinjau",
-    "addFolder": "Tambah folder",
-    "cloneRepository": "Clone repositori",
+    "addFolder": "Tambah folder…",
+    "cloneRepository": "Clone repositori…",
     "hideRepository": "Sembunyikan repositori ini",
     "refreshChanges": "Segarkan perubahan",
-    "compare": "Bandingkan dengan branch",
+    "compare": "Bandingkan branch…",
     "fetch": "Fetch",
-    "openIn": "Buka di",
+    "openIn": "Buka di…",
     "hideSidebar": "Sembunyikan sidebar",
     "showSidebar": "Tampilkan sidebar",
     "settings": "Pengaturan",
-    "freeUpSpace": "Kosongkan ruang"
+    "freeUpSpace": "Kosongkan ruang",
+    "nextFile": "File berikutnya",
+    "previousFile": "File sebelumnya",
+    "nextUnread": "File belum dibaca berikutnya",
+    "markReviewed": "Tandai sudah ditinjau dan buka file berikutnya",
+    "aiReview": "Minta {who} meninjau perubahan",
+    "aiWalk": "Minta urutan baca dari {who}",
+    "commitAll": "Commit semua file",
+    "push": "Push",
+    "viewPullRequest": "Lihat pull request di GitHub",
+    "noMatch": "Tidak ada perintah yang cocok.",
+    "shortcuts": "Pintasan keyboard",
+    "closeShortcuts": "Tutup pintasan keyboard",
+    "pull": "Pull",
+    "showReview": "Tampilkan tinjauan",
+    "showHistory": "Tampilkan riwayat",
+    "showFiles": "Jelajahi file repositori",
+    "viewBranchOn": "Lihat branch ini di {site}",
+    "viewRepositoryOn": "Lihat repositori di {site}",
+    "switchBranch": "Ganti atau buat branch…",
+    "createBranch": "Buat branch…",
+    "renameBranch": "Ganti nama branch…",
+    "discard": "Buang perubahan…",
+    "setAside": "Sisihkan perubahan…",
+    "setAsideList": "Perubahan yang disisihkan…",
+    "fileMenu": "Tindakan untuk {name}…"
   },
   "handoff": {
-    "copyPath": "Salin path checkout",
-    "copyPathFor": "Salin path checkout untuk {tool}",
+    "copyPath": "Salin path folder",
+    "copyPathFor": "Salin path folder untuk {tool}",
     "explorer": "File Explorer",
     "terminal": "Terminal",
-    "pathLabel": "Path checkout"
+    "pathLabel": "Path folder"
   },
   "work": {
     "title": "Pekerjaan terbaru",
@@ -202,28 +231,32 @@
     "showFewer": "Tampilkan lebih sedikit",
     "more": {
       "other": "+{n} lainnya"
-    }
+    },
+    "unpushedCount": {
+      "other": "{n} untuk di-push"
+    },
+    "toPush": "Untuk di-push"
   },
   "checkouts": {
     "detached": "Detached · {head}",
     "noCommits": "Belum ada commit"
   },
   "picker": {
-    "title": "Ganti checkout",
-    "back": "Kembali ke checkout",
+    "title": "Ganti folder",
+    "back": "Kembali ke folder",
     "browse": "Jelajahi repositori",
     "commands": "Perintah",
-    "search": "Cari di semua checkout",
+    "search": "Cari di semua folder",
     "searchHint": "Buka folder tanpa mengubah branch Git-nya",
     "repositories": "Repositori",
-    "matching": "Checkout yang cocok",
-    "checkouts": "Checkout",
+    "matching": "Folder yang cocok",
+    "checkouts": "Folder",
     "unavailable": "Tidak tersedia",
     "noRepositories": "Tidak ada repositori untuk dijelajahi.",
     "filesChanged": "File baru saja berubah",
-    "mainCheckout": "Checkout utama",
+    "mainCheckout": "Folder utama",
     "help": "Buka folder untuk meninjaunya. Branch Git-nya tetap sama.",
-    "noMatches": "Tidak ada checkout yang cocok."
+    "noMatches": "Tidak ada folder yang cocok."
   },
   "clone": {
     "title": "Clone repositori",
@@ -237,10 +270,10 @@
     "cancel": "Batal",
     "submit": "Clone",
     "cloning": "Meng-clone repositori…",
-    "finishing": "Menyiapkan checkout…",
+    "finishing": "Menyiapkan folder…",
     "cloned": "Repositori sudah di-clone",
-    "unlisted": "Hasil clone ada di disk. Pakai Tambah folder untuk membuka checkout ini di aplikasi.",
-    "downloadedAt": "Checkout yang diunduh disimpan di {path}\\checkout. Pakai Tambah folder untuk membukanya di sana.",
+    "unlisted": "Hasil clone ada di disk. Pakai Tambah folder untuk membukanya di aplikasi.",
+    "downloadedAt": "Hasil unduhan ada di {path}\\checkout. Pakai Tambah folder untuk membukanya dari sana.",
     "incompleteAt": "Clone yang belum lengkap mungkin masih ada di {path}. Periksa di File Explorer sebelum menghapusnya.",
     "interrupted": "Clone terputus. Periksa folder tujuan sebelum mencoba lagi.",
     "pickerFailed": "Tidak bisa membuka pemilih folder. Masukkan path folder induk di sini.",
@@ -271,8 +304,8 @@
     "stateFailed": "Tidak bisa mengubah status jendela."
   },
   "compare": {
-    "back": "Perubahan",
-    "title": "Perbandingan branch",
+    "back": "Tinjauan",
+    "title": "Bandingkan dengan",
     "finding": "Mencari branch…",
     "base": "Basis perbandingan",
     "chooseBase": "Pilih branch basis",
@@ -304,8 +337,8 @@
     },
     "refreshChanges": "Segarkan perubahan",
     "unavailable": {
-      "title": "Checkout tidak tersedia",
-      "text": "Hubungkan ulang folder atau pilih checkout lain."
+      "title": "Folder tidak tersedia",
+      "text": "Hubungkan ulang folder atau pilih folder lain."
     },
     "responseIncomplete": "Respons tinjauan tidak lengkap.",
     "metadataIncomplete": "Metadata tinjauan tidak lengkap.",
@@ -360,7 +393,7 @@
       "stopped": "Dihentikan. Tidak ada yang diubah.",
       "unfinished": "{tool} tidak bisa menyelesaikan tinjauan.",
       "omitted": {
-        "other": "{n} patch dilewati karena ukurannya. {reviewer} bisa membaca file tersebut di checkout."
+        "other": "{n} patch dilewati karena ukurannya. {reviewer} bisa membaca file tersebut di folder."
       },
       "failed": "{tool} tidak bisa menjawab. {error}"
     },
@@ -446,7 +479,6 @@
       "unfold": "Bentangkan file ini",
       "changedShort": "Berubah",
       "copyPrompt": "Salin sebagai prompt",
-      "copyPromptFor": "Salin {name} sebagai prompt",
       "onlyNewTitle": "Sembunyikan baris yang sudah kamu baca",
       "showWhole": "Tampilkan seluruh perubahan",
       "showOnlyNew": "Tampilkan hanya yang baru",
@@ -459,7 +491,11 @@
       "mark": "Tandai ditinjau",
       "onlyNewNote": "Hanya yang berubah sejak kamu meninjau file ini.",
       "conflict": "File ini punya konflik merge.",
-      "conflictHelp": "Selesaikan di editor atau alat agen kamu.",
+      "conflictHelp": "Pilih versi di bagian atas halaman ini, atau edit file-nya.",
+      "turned": {
+        "other": "{n} baris, mulai dari baris {line}, punya karakter tersembunyi yang mengubah arah baca. Kode mungkin tidak melakukan apa yang terlihat."
+      },
+      "turnedName": "Nama file ini punya karakter tersembunyi yang mengubah arah baca. Nama aslinya berbeda dari yang kamu lihat.",
       "diffFailed": "Tidak bisa membuka diff.",
       "retry": "Coba lagi",
       "reading": "Membaca diff…",
@@ -467,12 +503,26 @@
       "lfs": "File Git LFS.",
       "binary": "File biner berubah.",
       "large": "Diff ini melewati batas pratinjau. Buka folder di editor untuk melihat seluruh file.",
+      "long": {
+        "other": "{n} baris berubah. Menampilkan semuanya butuh beberapa detik."
+      },
+      "showLong": "Tampilkan diff",
       "lineEndings": "Hanya akhir baris yang berubah.",
       "noText": "Tidak ada perubahan teks untuk ditampilkan.",
       "cantCompare": "File ini tidak bisa dibandingkan baris per baris.",
       "reviewedUnreadable": "Tidak bisa membaca versi yang kamu tinjau.",
       "contextCopied": "Konteks tinjauan disalin.",
-      "clipboardFailed": "Tidak bisa mengakses clipboard."
+      "clipboardFailed": "Tidak bisa mengakses clipboard.",
+      "actions": "Tindakan file",
+      "actionsFor": "Tindakan untuk {name}"
+    },
+    "nested": {
+      "text": {
+        "other": "{n} repositori bersarang bukan bagian dari repositori ini: {names}"
+      },
+      "more": {
+        "other": "dan {n} lainnya"
+      }
     }
   },
   "history": {
@@ -512,8 +562,62 @@
     "patchFailed": "Tidak bisa memuat patch.",
     "filesFailed": "Tidak bisa memuat file yang berubah.",
     "failed": "Tidak bisa memuat riwayat commit.",
-    "viewed": "Dilihat",
-    "viewedFailed": "Tidak bisa menyimpan status dilihat."
+    "actions": "Tindakan commit",
+    "copyId": "Salin ID commit",
+    "idCopied": "ID commit disalin.",
+    "idCopyFailed": "Tidak bisa mengakses clipboard.",
+    "showMore": "Tampilkan seluruh pesan",
+    "showLess": "Tampilkan lebih sedikit",
+    "search": "Cari commit",
+    "searchHint": "Cari pesan, penulis, dan ID commit (Ctrl+F)",
+    "searching": "Mencari…",
+    "searchFailed": "Tidak bisa mencari commit.",
+    "matches": {
+      "other": "{n} commit ditemukan"
+    },
+    "matchesSoFar": {
+      "other": "{n} commit ditemukan sejauh ini"
+    },
+    "noMatches": "Tidak ada commit yang cocok.",
+    "searched": {
+      "other": "Pencarian mencakup {n} commit terbaru."
+    },
+    "keepSearching": "Lanjutkan pencarian",
+    "moreMatches": "Tampilkan lagi",
+    "file": {
+      "entry": "Riwayat file",
+      "chip": "Riwayat {name}",
+      "clear": "Tampilkan semua commit",
+      "none": "Belum ada commit yang memuat file ini."
+    },
+    "copyMessage": "Salin pesan",
+    "messageCopied": "Pesan commit disalin.",
+    "messageCopyFailed": "Tidak bisa menyalin pesan.",
+    "viewOn": "Lihat di {site}",
+    "createBranch": "Buat branch dari sini…",
+    "undoLast": "Batalkan commit terakhir",
+    "revert": "Revert commit ini",
+    "why": {
+      "busy": "Tindakan lain sedang berjalan",
+      "noBranch": "Tidak di branch mana pun",
+      "operation": "Operasi Git belum selesai",
+      "merge": "Ini commit merge",
+      "first": "Ini commit pertama",
+      "pushed": "Sudah di-push",
+      "notThere": "Belum di-push"
+    },
+    "undone": "Commit “{subject}” dibatalkan. Perubahannya kembali belum di-commit, dan pesannya ada di formulir commit.",
+    "undoneOwnText": "Commit “{subject}” dibatalkan. Perubahannya kembali belum di-commit. Formulir commit tetap berisi teks yang kamu tulis di sana.",
+    "reverted": "“{subject}” di-revert dengan commit baru.",
+    "revertUndone": "Commit revert sudah tidak ada. Perubahan yang dibuatnya sekarang belum di-commit.",
+    "revertConflicts": "Revert “{subject}” berhenti karena konflik. Selesaikan konfliknya, lalu selesaikan revert.",
+    "revertHeading": "Revert “{subject}”?",
+    "revertWillConflict": "Commit setelahnya mengubah baris yang sama di file berikut. Jika dilanjutkan, kamu harus menyelesaikan konfliknya sebelum revert selesai.",
+    "revertAnyway": "Revert dan selesaikan konflik",
+    "close": "Tutup",
+    "moreFiles": {
+      "other": "dan {n} file lagi"
+    }
   },
   "files": {
     "tab": "Jelajahi repo",
@@ -564,7 +668,9 @@
     "binary": "File biner · {size}",
     "empty": "File kosong.",
     "failed": "Tidak bisa memuat file.",
-    "select": "Pilih file untuk melihat pratinjaunya."
+    "select": "Pilih file untuk melihat pratinjaunya.",
+    "onDisk": "File di disk",
+    "noFilesOnDisk": "Folder ini belum punya file."
   },
   "notes": {
     "send": {
@@ -636,7 +742,12 @@
     "promptTitle": "Prompt untuk disalin ke {tool}",
     "promptTitleAgent": "Prompt untuk disalin ke agen kamu",
     "promptText": "Tempel ini ke percakapan yang tepat. Aplikasi tidak akan mengirimkannya untuk kamu.",
-    "close": "Tutup"
+    "close": "Tutup",
+    "edit": "Ubah catatan ini",
+    "editLabel": "{text}. Ubah catatan ini",
+    "lineChanged": "Baris ini sudah berubah sejak catatan dibuat.",
+    "save": "Simpan catatan",
+    "restore": "Pulihkan catatan"
   },
   "diff": {
     "state": {
@@ -668,25 +779,33 @@
   },
   "next": {
     "enablePullRequests": "Untuk membuka pull request dari sini, instal GitHub CLI dan jalankan “gh auth login” sekali.",
-    "finishOperation": "Selesaikan dulu operasi {operation} di agen kamu atau terminal",
     "resolveConflicts": "Selesaikan konflik dulu",
     "noBranchCommit": "Folder ini tidak berada di branch mana pun, jadi tidak bisa commit di sini",
     "noBranch": "Folder ini tidak berada di branch mana pun.",
     "publishCanceled": "Publikasi dibatalkan.",
-    "writerChanged": "Checkout atau penulis berubah. Periksa file kamu sebelum commit.",
+    "writerChanged": "Folder atau penulis berubah. Periksa file kamu sebelum commit.",
     "writingMessage": "Menulis pesan…",
     "committing": "Melakukan commit…",
     "pushing": "Melakukan push…",
     "writingPullRequest": "Menulis judul dan deskripsi…",
     "openingPullRequest": "Membuka pull request…",
+    "readingPullRequest": "Membaca pull request…",
+    "inBrowser": "Sudah di-push. Selesaikan pull request di halaman GitHub di browser kamu, karena gh tidak bisa membukanya dari fork milik organisasi.",
+    "inBrowserCopy": "Sudah di-push. Selesaikan pull request di halaman GitHub di browser kamu, karena gh tidak bisa membukanya dari fork milik organisasi. Deskripsinya terlalu panjang untuk ikut dikirim, jadi salin dari sini.",
     "saving": "Menyimpan…",
     "stoppedCommit": "Dihentikan. Tidak ada yang di-commit.",
     "failedCommit": "{error} Tidak ada yang di-commit.",
-    "pushed": {
-      "other": "{n} commit sudah di-push."
-    },
     "stoppedPublish": "Dihentikan. Tidak ada yang dipublikasikan.",
     "branchChangedCheck": "Branch berubah saat teks ditulis. Periksa sebelum membuka pull request.",
+    "check": {
+      "secondLine": "Periksa di mana judul berakhir, lalu buka pull request.",
+      "longSubject": "{tool} menulis judul lebih dari 72 karakter. Periksa, lalu buka pull request.",
+      "longBody": "{tool} menulis deskripsi yang panjang. Periksa, lalu buka pull request.",
+      "extraText": "Beberapa baris tidak terlihat seperti bagian dari deskripsi. Periksa, lalu buka pull request."
+    },
+    "fillTemplate": "Repositori ini punya template pull request. Isi dulu, lalu buka pull request.",
+    "changedOnGitHub": "Teks di GitHub berubah sejak terakhir dibaca aplikasi. Ini teks terkininya.",
+    "changedWhileEditing": "Teks di GitHub berubah saat kamu mengedit. Simpan lagi untuk menggantinya, atau pilih Batal untuk mempertahankannya.",
     "failedPublish": "{error} Tidak ada yang dipublikasikan.",
     "stoppedUnchanged": "Dihentikan. Judul dan deskripsi kamu tidak berubah.",
     "draftFailed": "{tool} tidak bisa menulis draf. Kamu bisa mencoba lagi.",
@@ -694,7 +813,7 @@
     "targetChanged": "Branch atau basis berubah sebelum dipublikasikan. Tidak ada yang dipublikasikan.",
     "stop": "Hentikan",
     "filesChanged": "File baru saja berubah",
-    "skipWaitHint": "Tampilkan opsi commit sampai penyimpanan atau pergantian checkout berikutnya",
+    "skipWaitHint": "Tampilkan opsi commit sampai penyimpanan berikutnya atau sampai kamu membuka folder lain",
     "skipWait": "Lewati tunggu",
     "chooseVersions": "Pilih antara versi staged dan versi kerja sebelum commit.",
     "commitToolWrites": "{tool} menulis pesannya. Kamu bisa mengedit atau membatalkannya setelahnya.",
@@ -716,6 +835,7 @@
     "toolWritesPullRequest": "{tool} menulis judul dan deskripsi.",
     "youWritePullRequest": "Kamu menulis judul dan deskripsi.",
     "openPullRequest": "Buka pull request",
+    "openAsDraft": "Buka sebagai draf",
     "otherWays": "Cara lain untuk melakukannya",
     "pushHint": "Push branch ini ke remote-nya",
     "pushCommits": {
@@ -725,6 +845,13 @@
     "prStatus": "PR #{number} · {checks}",
     "prStatusDraft": "PR #{number} (draf) · {checks}",
     "openOnGitHub": "Buka di GitHub",
+    "tryAgain": "Coba lagi",
+    "checks": {
+      "passing": "Pemeriksaan lolos",
+      "failing": "Pemeriksaan gagal",
+      "pending": "Pemeriksaan berjalan",
+      "none": "Tidak ada pemeriksaan"
+    },
     "pullRequest": "Pull request",
     "prOpened": "PR #{number} “{title}” dibuka.",
     "prUpdated": "PR #{number} “{title}” diperbarui.",
@@ -742,21 +869,47 @@
     "mainButtonPushes": "Tombol utama melakukan push branch dan membuka pull request ke {base} dengan gh.",
     "mainButtonOpens": "Tombol utama membuka pull request ke {base} dengan gh.",
     "writesIt": "{tool} yang menulis",
-    "notice": "Aplikasi memberi {tool} patch yang dipilih untuk commit, atau subjek commit branch untuk pull request. Data dikirim ke {recipient}. Biayanya ditanggung oleh {billing}.",
-    "noticeModel": "Aplikasi memberi {tool} patch yang dipilih untuk commit, atau subjek commit branch untuk pull request. Data dikirim ke {recipient} ({model}). Biayanya ditanggung oleh {billing}.",
+    "notice": "Aplikasi memberi {tool} patch yang dipilih dan subjek commit terbaru untuk commit, atau pesan commit branch dan nama file yang berubah untuk pull request. File yang biasanya berisi rahasia, seperti .env, disebut namanya tanpa isinya. Data dikirim ke {recipient}. Biayanya ditanggung oleh {billing}.",
+    "noticeModel": "Aplikasi memberi {tool} patch yang dipilih dan subjek commit terbaru untuk commit, atau pesan commit branch dan nama file yang berubah untuk pull request. File yang biasanya berisi rahasia, seperti .env, disebut namanya tanpa isinya. Data dikirim ke {recipient} ({model}). Biayanya ditanggung oleh {billing}.",
     "noticeSettings": "Pilih penulis lain, atau matikan fitur ini, di Pengaturan › AI.",
     "cancel": "Batal",
     "continue": "Lanjutkan",
-    "publishHeading": "Publikasikan {branch} dan atur upstream-nya?",
-    "publishBody": "Aplikasi melakukan push branch ini dan menyimpan upstream-nya di konfigurasi Git lokal repositori ini. Push dan pull berikutnya akan memakai upstream tersebut.",
-    "publish": "Publikasikan dan atur upstream",
+    "publishHeading": "Publikasikan {branch}?",
+    "publishBody": "Ini melakukan push branch ke remote dan menautkan keduanya di pengaturan Git repositori ini, jadi push dan pull berikutnya menuju ke sana.",
+    "publish": "Publikasikan branch",
     "formHeading": "Buka pull request ke {base}",
+    "formHeadingDraft": "Buka draf pull request ke {base}",
     "editHeading": "Edit pull request",
     "formHint": "Aplikasi melakukan push {branch} dan membuka pull request dengan gh.",
     "titleLabel": "Judul",
     "descriptionLabel": "Deskripsi",
     "generatePullRequest": "Buat judul dan deskripsi",
-    "save": "Simpan"
+    "save": "Simpan",
+    "finish": {
+      "merge": "Selesaikan dulu merge di agen kamu atau terminal",
+      "rebase": "Selesaikan dulu rebase di agen kamu atau terminal",
+      "cherryPick": "Selesaikan dulu cherry-pick di agen kamu atau terminal",
+      "revert": "Selesaikan dulu revert di agen kamu atau terminal",
+      "bisect": "Selesaikan dulu bisect di agen kamu atau terminal",
+      "patch": "Selesaikan dulu penerapan patch di agen kamu atau terminal",
+      "other": "Selesaikan dulu operasi Git di agen kamu atau terminal"
+    },
+    "noBranchCommits": {
+      "other": "{n} commit tidak ada di branch mana pun"
+    },
+    "createBranch": "Buat branch…",
+    "showFirst": "Tampilkan perubahan baru",
+    "showFirstHint": "Ada file yang berubah sejak kamu membuka halaman ini. Lihat dulu sebelum commit.",
+    "diverged": "{ahead} untuk di-push, {behind} untuk di-pull",
+    "chooseSync": "Pilih cara sinkronisasi…",
+    "publishBranch": "Publikasikan branch",
+    "publishHint": "Push {branch} ke branch remote dengan nama yang sama",
+    "publishOnly": "Publikasikan saja",
+    "published": "{branch} sudah dipublikasikan.",
+    "busy": "Sinkronisasi lain sedang berjalan di folder ini. Coba lagi setelah selesai.",
+    "merged": "PR #{number} sudah di-merge",
+    "cleanUp": "Bersihkan…",
+    "publishRelink": "Branch ini sekarang tertaut ke {upstream}. Jika dipublikasikan, branch ini akan ditautkan ke branch remote miliknya sendiri."
   },
   "commit": {
     "indexNeedsReview": "Commit {oid} dibuat secara lokal. Periksa perubahan staged sebelum commit lagi.",
@@ -764,6 +917,18 @@
     "reviewIncomplete": "Tinjauan commit tidak lengkap.",
     "stopUnreached": "Tidak bisa menjangkau penulis untuk menghentikannya. Jawabannya akan diabaikan.",
     "generateFailed": "Tidak bisa membuat pesan. Tulis sendiri di bawah.",
+    "check": {
+      "secondLine": "{tool} tidak memberi baris kosong setelah ringkasan. Periksa di mana deskripsi dimulai, lalu commit.",
+      "longSubject": "{tool} menulis ringkasan lebih dari 72 karakter. Periksa, lalu commit.",
+      "longBody": "{tool} menulis deskripsi yang panjang. Periksa, lalu commit.",
+      "extraText": "Beberapa baris tidak terlihat seperti bagian dari pesan commit. Periksa, lalu commit."
+    },
+    "secretsLeftOut": {
+      "other": "{n} file baru biasanya berisi rahasia, misalnya {path}, jadi tidak dipilih. Centang jika tetap ingin meng-commit-nya."
+    },
+    "copyForAgent": "Salin untuk agen kamu",
+    "copiedForAgent": "Disalin. Tempel ke chat agen kamu.",
+    "copyFailed": "Tidak bisa menyalin teks.",
     "selectionChanged": "File yang dipilih berubah. Periksa pesan yang kamu edit sebelum commit.",
     "lastCommit": "Commit terakhir",
     "committed": {
@@ -802,10 +967,6 @@
     "description": "Deskripsi",
     "prepared": "Perubahan yang disiapkan",
     "changesToCommit": "Perubahan untuk di-commit",
-    "lastToStaged": "Commit terakhir → staged",
-    "newFileContents": "Isi file baru",
-    "stagedToWorking": "Staged → file kerja",
-    "lastToWorking": "Commit terakhir → file kerja",
     "patchFor": "Patch untuk {path}",
     "prepareAgain": "Siapkan lagi",
     "reading": "Membaca perubahan yang dipilih…",
@@ -816,6 +977,49 @@
     "selectFiles": "Pilih file untuk di-commit",
     "commitFiles": {
       "other": "Commit {n} file"
+    },
+    "attempt": "Percobaan commit",
+    "failedElsewhere": "Commit tidak berhasil. Buka folder itu untuk melihat penyebabnya.",
+    "dismissFailure": "Tutup pesan commit gagal",
+    "openForm": "Buka formulir commit",
+    "runningHook": "Menjalankan hook {hook}…",
+    "signing": "Menandatangani commit…",
+    "stopWarning": "Menghentikan hook bisa meninggalkan file dalam keadaan setengah berubah.",
+    "stopAnyway": "Tetap hentikan",
+    "keepWaiting": "Tetap tunggu",
+    "stopping": "Menghentikan…",
+    "hide": "Sembunyikan",
+    "leftBeforePush": "kamu membuka folder lain lebih dulu. Push kalau sudah siap.",
+    "selectReviewed": "Pilih yang sudah ditinjau",
+    "needsFiles": "Pilih setidaknya satu file.",
+    "needsLeavingOut": "Keluarkan file yang tidak bisa di-commit.",
+    "needsAuthor": "Atur nama dan email kamu dulu.",
+    "needsSummary": "Tulis ringkasan untuk commit.",
+    "shortcut": "Ctrl+Enter",
+    "commitFormatted": "Commit versi yang sudah diformat",
+    "problems": "File yang tidak bisa di-commit",
+    "problemsHeading": {
+      "other": "{n} file tidak bisa di-commit di sini:"
+    },
+    "leaveOut": "Keluarkan file ini",
+    "authorMissing": "Git butuh nama dan email untuk commit kamu. Keduanya hanya disimpan untuk repositori ini.",
+    "authorName": "Nama",
+    "authorEmail": "Email",
+    "saveAuthor": "Simpan untuk repositori ini",
+    "unchanged": {
+      "1": "{path} tidak punya perubahan yang akan disimpan Git, misalnya hanya akhir baris.",
+      "other": "{n} file tidak punya perubahan yang akan disimpan Git, misalnya hanya akhir baris."
+    },
+    "binary": "Biner",
+    "tooLarge": "Terlalu besar untuk ditampilkan",
+    "notUtf8": "Bukan teks UTF-8",
+    "noPatch": "File ini di-commit utuh. Tidak ada teks untuk ditampilkan di sini.",
+    "moreLines": {
+      "other": "{n} baris lagi. Tinjauan menampilkan seluruh file."
+    },
+    "showAll": {
+      "1": "Tampilkan {n} file",
+      "other": "Tampilkan semua {n} file"
     }
   },
   "ai": {
@@ -844,10 +1048,10 @@
     "walkAgain": "Jelaskan lagi alurnya",
     "walk": "Jelaskan alurnya",
     "walkHint": "{who} menyusun file dalam urutan baca dan menjelaskan fungsi masing-masing",
-    "canRead": "{tool} bisa membaca checkout ini selama tinjauan dan urutan baca.",
+    "canRead": "{tool} bisa membaca folder ini selama tinjauan dan urutan baca.",
     "readsThis": "{tool} membaca ini",
-    "notice": "Aplikasi memberi {tool} daftar file belum dibaca dan patch yang muat. Alat ini bisa membaca file lain di checkout ini, hanya-baca, dan mengirim yang dibacanya ke {recipient}. Biayanya ditanggung oleh {billing}.",
-    "noticeModel": "Aplikasi memberi {tool} daftar file belum dibaca dan patch yang muat. Alat ini bisa membaca file lain di checkout ini, hanya-baca, dan mengirim yang dibacanya ke {recipient} ({model}). Biayanya ditanggung oleh {billing}.",
+    "notice": "Aplikasi memberi {tool} daftar file belum dibaca dan patch yang muat. Alat ini bisa membaca file lain di folder ini, hanya-baca, dan mengirim yang dibacanya ke {recipient}. File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Biayanya ditanggung oleh {billing}.",
+    "noticeModel": "Aplikasi memberi {tool} daftar file belum dibaca dan patch yang muat. Alat ini bisa membaca file lain di folder ini, hanya-baca, dan mengirim yang dibacanya ke {recipient} ({model}). File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Biayanya ditanggung oleh {billing}.",
     "noticeSettings": "Pilih peninjau lain, atau matikan fitur ini, di Pengaturan › AI.",
     "cancel": "Batal",
     "continue": "Lanjutkan",
@@ -870,7 +1074,7 @@
     "openAiModel": "Model OpenAI",
     "use": "Pakai",
     "reviewer": "Peninjau",
-    "scope": "Penulis menerima patch yang dipilih atau subjek commit. Tinjauan bisa membaca file lain di checkout, hanya-baca. Masing-masing hanya berjalan saat diminta. Jika rute yang dipilih gagal, aplikasi berhenti.",
+    "scope": "Penulis menerima patch yang dipilih, atau pesan commit branch dan nama file yang berubah. Tinjauan bisa membaca file lain di folder, hanya-baca. File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Masing-masing hanya berjalan saat diminta. Jika rute yang dipilih gagal, aplikasi berhenti.",
     "apiKeys": "API key",
     "keysKept": "Disimpan di Windows Credential Manager, tidak pernah di file aplikasi. Langganan memakai login dari alat itu sendiri.",
     "keySaved": "Tersimpan.",
@@ -892,7 +1096,7 @@
     "stopScan": "Hentikan pemindaian",
     "scanAgain": "Pindai lagi",
     "addFolder": "Tambah folder",
-    "checkoutChanged": "Checkout yang terbuka berubah. Pindai lagi sebelum memilih apa pun.",
+    "checkoutChanged": "Folder yang terbuka berubah. Pindai lagi sebelum memilih apa pun.",
     "skippedChecks": {
       "other": "{n} pemeriksaan dilewati"
     },
@@ -1056,7 +1260,7 @@
       "worktree": {
         "title": "Hapus worktree",
         "note": "Branch tetap ada",
-        "consequence": "Folder kerja ini beserta registrasi Git-nya akan dihapus permanen. Branch-nya tetap ada. Tutup sesi yang memakai folder ini. Gangguan di tengah proses bisa meninggalkan checkout yang terhapus sebagian."
+        "consequence": "Folder kerja ini beserta registrasi Git-nya akan dihapus permanen. Branch-nya tetap ada. Tutup sesi yang memakai folder ini. Gangguan di tengah proses bisa meninggalkan folder yang terhapus sebagian."
       },
       "branch": {
         "title": "Hapus branch lokal",
@@ -1103,7 +1307,7 @@
       "unknownBranch": "Sumber tidak diketahui. Git tidak mencatat aplikasi mana yang membuat branch ini.",
       "unknownFolder": "Sumber tidak diketahui. Git tidak mencatat aplikasi mana yang membuat folder ini.",
       "copyPath": "Salin path",
-      "reviewCheckout": "Tinjau checkout",
+      "reviewCheckout": "Tinjau folder",
       "showMore": {
         "other": "Tampilkan {n} lagi"
       }
@@ -1139,7 +1343,7 @@
       },
       "errors": {
         "outcome": "Tidak bisa memastikan hasilnya. Periksa proyek lalu pindai lagi.",
-        "checkoutChanged": "Checkout aktif berubah. Pindai lagi.",
+        "checkoutChanged": "Folder aktif berubah. Pindai lagi.",
         "stop": "Tidak bisa menghentikan batch. Tunggu tindakan saat ini selesai."
       },
       "overview": "{title} ({n})",
@@ -1166,7 +1370,7 @@
       "mergedInto": "Di-merge ke {base}",
       "outcomeUnknown": "Hasil tidak diketahui",
       "skipped": "Dilewati",
-      "checkoutChanged": "Checkout yang terbuka berubah. Batalkan lalu pindai lagi.",
+      "checkoutChanged": "Folder yang terbuka berubah. Batalkan lalu pindai lagi.",
       "stopAfterCurrent": "Berhenti setelah item ini",
       "editSelection": "Edit pilihan",
       "cancel": "Batal",
@@ -1175,5 +1379,454 @@
       "restoring": "Memulihkan…",
       "recreateBranch": "Buat ulang branch"
     }
+  },
+  "shell": {
+    "network": "Folder jaringan: diperiksa setiap beberapa menit",
+    "copyCommand": "Salin perintah",
+    "copied": "Disalin",
+    "copyFailed": "Tidak bisa menyalin. Pilih teksnya secara manual.",
+    "cancel": "Batal",
+    "git": {
+      "missingTitle": "GetContext butuh Git",
+      "missingText": "Git for Windows tidak ditemukan di PC ini.",
+      "oldTitle": "Versi Git terlalu lama",
+      "oldText": "PC ini punya Git {version}. GetContext butuh versi {minimum} atau yang lebih baru.",
+      "brokenTitle": "Git tidak bisa dijalankan",
+      "brokenText": "Git ditemukan, tetapi tidak merespons. Menginstal ulang biasanya membantu.",
+      "install": "Jalankan ini di terminal untuk menginstal atau memperbaruinya, lalu kembali ke sini:",
+      "retry": "Periksa lagi",
+      "checking": "Memeriksa…",
+      "download": "Unduh dari git-scm.com",
+      "stillThere": "Git masih belum siap. Instalasi baru bisa butuh satu menit."
+    },
+    "trust": {
+      "heading": "Folder yang tidak mau dibaca Git",
+      "text": "Folder ini dimiliki pengguna Windows lain, misalnya karena dibuat sebagai administrator. Percayai hanya folder yang isinya kamu percayai: repositori bisa menentukan program yang dijalankan Git.",
+      "action": "Percayai folder ini…",
+      "actionLabel": "Percayai {path}…",
+      "confirmTitle": "Percayai folder ini?",
+      "confirmText": "Ini mengubah pengaturan Git global kamu, jadi setiap program yang memakai Git di PC ini akan memercayai folder tersebut. Perintah yang dijalankan:",
+      "confirm": "Percayai folder"
+    },
+    "missing": {
+      "heading": "Repositori yang hilang",
+      "text": "Repositori ini tidak ada lagi di tempat semula. Jika ada yang berada di drive yang tidak terhubung, hubungkan drive-nya lalu pindai lagi.",
+      "action": "Lupakan…",
+      "actionLabel": "Lupakan {path}…",
+      "confirmTitle": "Lupakan {name}?",
+      "confirmText": "Ini menghapus repositori dari GetContext, beserta tanda tinjauan dan catatannya. Tidak ada yang dihapus di disk. Jika repositori kembali, pemindaian akan menemukannya lagi tanpa tanda dan catatan itu.",
+      "confirm": "Lupakan repositori"
+    },
+    "about": {
+      "heading": "Tentang",
+      "updates": "Periksa pembaruan",
+      "updatesHint": "Membuka halaman rilis di browser kamu",
+      "license": "Gratis dan open source (MIT)",
+      "source": "Kode sumber",
+      "licenseText": "Lisensi",
+      "notices": "Lisensi pihak ketiga",
+      "rustNotices": "Lisensi Rust",
+      "diagnostics": "Laporkan masalah",
+      "diagnosticsHint": "Versi, jumlah, dan error terbaru. Tanpa isi file, diff, atau key.",
+      "copyDiagnostics": "Salin diagnostik",
+      "openLogs": "Buka folder log"
+    }
+  },
+  "branch": {
+    "menu": "Branch",
+    "menuTitle": "Branch · {branch}",
+    "compare": "Bandingkan branch…",
+    "noRemote": "Repositori ini tidak punya remote untuk di-fetch.",
+    "find": "Cari atau buat branch",
+    "found": {
+      "other": "{n} branch"
+    },
+    "reading": "Membaca branch…",
+    "openIn": "Buka di {folder}",
+    "openInMain": "Buka di folder utama",
+    "opensFolder": "Membuka folder yang memakai branch ini · {path}",
+    "unlistedFolder": "Sedang di-checkout di {path}, folder yang tidak ditampilkan aplikasi. Satu branch hanya bisa ada di satu folder pada satu waktu.",
+    "inUse": "Sedang di-checkout di {path}. Lakukan ini dari sana.",
+    "toPull": {
+      "other": "{n} untuk di-pull"
+    },
+    "remoteTitle": "Branch remote",
+    "checkOutHint": "Membuat {branch} di sini dan menautkannya ke {remote}",
+    "createNamed": "Buat branch “{branch}”",
+    "createHint": "Dimulai dari commit saat ini. File kamu yang berubah ikut terbawa.",
+    "showRemote": {
+      "other": "Tampilkan {n} branch remote"
+    },
+    "moreHidden": {
+      "other": "{n} lagi. Ketik untuk mencarinya."
+    },
+    "truncated": "Hanya 1.000 branch terbaru yang tercantum.",
+    "actions": "Tindakan branch",
+    "actionsFor": "Tindakan untuk {branch}",
+    "newFrom": "Buat branch dari sini…",
+    "copyName": "Salin nama",
+    "nameCopied": "Nama branch disalin.",
+    "rename": "Ganti nama…",
+    "delete": "Hapus…",
+    "deleteCurrent": "Kamu sedang di branch ini. Pindah ke branch lain untuk menghapusnya.",
+    "switched": "Pindah ke {branch}.",
+    "created": "{branch} dibuat.",
+    "cameAlong": {
+      "other": "{n} file yang berubah ikut terbawa."
+    },
+    "renamed": "Nama {old} diganti menjadi {branch}.",
+    "deleted": "{branch} dihapus.",
+    "restored": "{branch} sudah kembali.",
+    "aside": "Perubahan kamu disisihkan.",
+    "asideOn": "Perubahan kamu di {branch} disisihkan.",
+    "createHeading": "Buat branch",
+    "startsHere": "Dimulai dari commit saat ini.",
+    "startsAt": "Dimulai dari commit terbaru {branch}.",
+    "startsAtCommit": "Dimulai dari commit “{subject}”.",
+    "willCome": {
+      "other": "{n} file kamu yang berubah ikut terbawa."
+    },
+    "name": "Nama",
+    "savedAs": "Akan diberi nama {branch}",
+    "nameFirst": "Masukkan nama dulu",
+    "createButton": "Buat branch",
+    "renameHeading": "Ganti nama {branch}",
+    "renameRemote": "Hanya branch di PC ini yang diganti namanya. Nama {upstream} tetap sama.",
+    "renameButton": "Ganti nama",
+    "deleteHeading": "Hapus {branch}?",
+    "unmerged": {
+      "other": "{n} commit ini tidak ada di branch lain dan tidak ada di remote mana pun:"
+    },
+    "deleteUndo": "Kamu bisa membatalkan ini dari pesan yang muncul setelahnya.",
+    "deleteButton": "Hapus branch",
+    "blockedHeading": "Perubahan kamu menghalangi",
+    "blocked": {
+      "other": "Pindah ke {branch} akan menimpa {n} file yang berubah ini, jadi belum ada yang dilakukan:"
+    },
+    "asideHelp": {
+      "1": "Menyisihkan akan menyimpan {n} file yang berubah di tempat terpisah.",
+      "other": "Menyisihkan akan menyimpan semua {n} file yang berubah di tempat terpisah."
+    },
+    "asideHelpOn": "Kamu bisa memulihkan pekerjaan ini saat kembali ke {branch}.",
+    "asideAndSwitch": "Sisihkan dan pindah"
+  },
+  "sync": {
+    "pushing": "Melakukan push…",
+    "pulling": "Melakukan pull…",
+    "fetching": "Melakukan fetch…",
+    "stopping": "Menghentikan…",
+    "stop": "Hentikan",
+    "stopped": "Dihentikan.",
+    "reverting": "Melakukan revert…",
+    "undoing": "Membatalkan…",
+    "switching": "Berpindah…",
+    "updatingFiles": "Memperbarui file…",
+    "merging": "Melakukan merge…",
+    "working": "Memproses…",
+    "checking": "Memeriksa merge…"
+  },
+  "diverged": {
+    "heading": "Branch kamu dan remote sama-sama berubah",
+    "counts": "Hanya di sini: {ahead}. Hanya di {upstream}: {behind}.",
+    "help": "Merge commit dari remote ke branch kamu, atau ganti branch remote dengan milikmu.",
+    "helpNoMerge": "Untuk mempertahankan keduanya, lakukan merge atau rebase di agen kamu atau terminal. Atau ganti branch remote dengan milikmu.",
+    "merge": "Merge perubahan remote",
+    "replace": "Ganti branch remote…",
+    "reading": "Membaca commit dari remote…",
+    "lost": {
+      "other": "Force push menghapus {n} commit ini dari {upstream}:"
+    },
+    "more": "Ada lebih banyak commit daripada yang tercantum di sini.",
+    "confirm": "Hapus commit tersebut dari remote. Aplikasi ini tidak bisa membatalkannya.",
+    "replaceNow": "Force push"
+  },
+  "setup": {
+    "optional": "(opsional)",
+    "create": {
+      "command": "Buat repositori…",
+      "heading": "Buat repositori",
+      "folder": "Folder",
+      "folderMissing": "Pilih folder dulu.",
+      "name": "Folder baru di dalamnya",
+      "inFolder": "Repositori akan berada di",
+      "keepsFiles": "File di folder ini tetap seperti semula dan muncul sebagai file baru. Repositori akan berada di",
+      "submit": "Buat repositori",
+      "busy": "Membuat…",
+      "here": "Buat repositori di sini",
+      "hereHelp": "Mulai lacak folder ini dengan Git.",
+      "noneFound": "Tidak ada repositori di {path}.",
+      "insideOther": "{path} adalah bagian dari repositori {inside}. Tambahkan folder itu saja."
+    },
+    "publish": {
+      "command": "Publikasikan ke GitHub…",
+      "stepHint": "Repositori ini hanya ada di PC ini",
+      "heading": "Publikasikan repositori ini ke GitHub",
+      "checking": "Memeriksa akun GitHub kamu…",
+      "checkAgain": "Periksa lagi",
+      "account": "Untuk akun {account} di {host}.",
+      "name": "Nama repositori",
+      "nameMissing": "Masukkan nama repositori.",
+      "nameLong": "Nama terlalu panjang. GitHub mengizinkan 100 karakter.",
+      "nameCharacters": "Pakai hanya huruf tanpa aksen, angka, tanda hubung, titik, dan garis bawah.",
+      "nameReserved": "GitHub tidak mengizinkan nama ini. Pilih nama lain.",
+      "visibility": "Siapa yang bisa melihatnya",
+      "private": "Privat",
+      "privateHint": "Hanya kamu dan orang yang kamu undang",
+      "public": "Publik",
+      "publicHint": "Siapa pun di internet",
+      "description": "Deskripsi",
+      "pushes": "Push branch {branch} dengan semua commit-nya. Branch lain tetap di PC ini.",
+      "left": {
+        "other": "{n} file yang belum di-commit tidak disertakan."
+      },
+      "defaultBranch": "GitHub menjadikan branch pertama yang di-push sebagai branch default, jadi {branch} akan menjadi default. Pindah dulu ke branch utama kamu jika bukan itu yang kamu inginkan.",
+      "submit": "Publikasikan sebagai privat",
+      "submitPublic": "Publikasikan sebagai publik",
+      "busy": "Memublikasikan…",
+      "pushAgain": "Push lagi",
+      "done": "Dipublikasikan ke {url}."
+    }
+  },
+  "working": {
+    "open": "Buka di editor",
+    "openAtLine": "Buka di editor pada baris {line}",
+    "reveal": "Tampilkan di File Explorer",
+    "copyPath": "Salin path",
+    "copyRelativePath": "Salin path relatif",
+    "pathCopied": "Path disalin.",
+    "ignoreFile": "Abaikan file ini",
+    "ignoreExtension": "Abaikan {pattern}",
+    "ignoreFolder": "Abaikan folder ini",
+    "ignoreHint": "Menambahkan {what} ke .gitignore",
+    "ignored": "Ditambahkan ke .gitignore.",
+    "discardChanges": "Buang perubahan",
+    "discardHint": "Kembali ke commit terakhir. Versi kamu masuk ke Recycle Bin.",
+    "discardedOne": "Perubahan di {file} dibuang.",
+    "discarded": {
+      "other": "Perubahan di {n} file dibuang."
+    },
+    "inBin": {
+      "other": "Versi kamu ada di Recycle Bin."
+    },
+    "notesGone": {
+      "other": "{n} catatan juga dihapus."
+    },
+    "notesKept": "Tidak bisa menghapus catatan dari file yang perubahannya dibuang. {error}",
+    "undone": {
+      "other": "{n} file sudah kembali."
+    },
+    "discardHeading": "Buang perubahan",
+    "discardHelp": "File yang kamu pilih kembali ke commit terakhir, dan file baru dihapus. Versi kamu masuk ke Recycle Bin.",
+    "chooseFiles": "File yang perubahannya akan dibuang",
+    "allFiles": {
+      "1": "{n} file",
+      "other": "Semua {n} file"
+    },
+    "nothingToDiscard": "Tidak ada perubahan di sini yang bisa dibuang aplikasi.",
+    "chooseFirst": "Pilih file dulu",
+    "discardFiles": {
+      "other": "Buang perubahan {n} file"
+    }
+  },
+  "aside": {
+    "heading": "Sisihkan perubahan",
+    "help": {
+      "1": "Menyimpan {n} file yang berubah di tempat terpisah dan kembali ke commit terakhir. Kamu bisa memulihkannya di sini nanti. Git menyebutnya stash.",
+      "other": "Menyimpan semua {n} file yang berubah di tempat terpisah dan kembali ke commit terakhir. Kamu bisa memulihkannya di sini nanti. Git menyebutnya stash."
+    },
+    "name": "Nama (opsional)",
+    "namePlaceholder": "Apa isinya?",
+    "justNow": "baru saja",
+    "button": "Sisihkan",
+    "done": {
+      "other": "{n} file disisihkan."
+    },
+    "line": {
+      "other": "Disisihkan {when}: {n} file"
+    },
+    "lineNamed": {
+      "other": "Disisihkan {when}: {name}, {n} file"
+    },
+    "more": {
+      "other": "{n} lagi…"
+    },
+    "restore": "Pulihkan",
+    "delete": "Hapus",
+    "restored": {
+      "other": "{n} file dipulihkan."
+    },
+    "kept": "File sudah dipulihkan, tetapi status staged-nya tidak. Salinan yang kamu sisihkan masih ada.",
+    "deleted": {
+      "other": "{n} file yang disisihkan telah dihapus."
+    },
+    "back": "Perubahan disisihkan lagi.",
+    "listHeading": "Perubahan yang disisihkan",
+    "listHelp": "Semua folder repositori ini berbagi daftar ini. Memulihkan akan membawa file ke folder ini.",
+    "reading": "Membaca daftar…",
+    "none": "Tidak ada yang disisihkan di repositori ini.",
+    "unnamed": "Tanpa nama",
+    "otherTool": "dibuat oleh alat lain",
+    "close": "Tutup"
+  },
+  "merge": {
+    "updateFrom": "Perbarui dari {base}",
+    "into": "Merge ke {base}…",
+    "branchInto": "Merge ke {current}…",
+    "chooseBranch": "Merge branch ke {current}…",
+    "undoMerge": "Batalkan merge terakhir",
+    "undone": "Merge dibatalkan.",
+    "cleanUp": "Bersihkan…",
+    "updated": {
+      "other": "Diperbarui dari {source}: {n} commit."
+    },
+    "merged": {
+      "other": "{source} di-merge ke {target}: {n} commit."
+    },
+    "staged": "Semua perubahan dari {source} sudah di-stage sebagai satu commit. Periksa pesannya, lalu commit.",
+    "upToDate": "Sudah sesuai dengan {source}.",
+    "needsLook": "{source} tidak bisa di-merge di sini tanpa keputusan, jadi tidak ada yang berubah. Buka folder ini dan coba lagi.",
+    "targetBusy": "Ada proses lain yang berjalan di folder yang memakai {target}. Coba lagi setelah selesai.",
+    "heading": "Merge {source} ke {target}",
+    "updateHeading": "Perbarui {branch} dari {source}",
+    "chooseHeading": "Merge branch ke {current}",
+    "searchBranches": "Cari branch",
+    "readingBranches": "Membaca branch…",
+    "noBranches": "Tidak ada branch lain.",
+    "noMatch": "Tidak ada branch yang cocok.",
+    "reading": "Memeriksa merge…",
+    "conflicts": {
+      "other": "{n} file berubah di kedua sisi, dan Git tidak bisa melakukan merge sendiri:"
+    },
+    "conflictsHelp": "Jika tetap dimulai, merge menunggu sampai konflik ini diselesaikan di sini atau oleh agen kamu. Kamu bisa melakukan abort kapan saja.",
+    "dirty": {
+      "other": "{n} file di folder ini menghalangi:"
+    },
+    "dirtyHelp": "Commit, sisihkan, atau pindahkan file tersebut, lalu coba lagi.",
+    "dirtyThere": {
+      "other": "{n} file di folder {target} menghalangi:"
+    },
+    "dirtyThereHelp": "Commit atau sisihkan dulu di folder tersebut.",
+    "setAside": "Sisihkan dan coba lagi",
+    "startAnyway": "Tetap mulai",
+    "merge": "Merge",
+    "cancel": "Batal",
+    "close": "Tutup",
+    "tryAgain": "Coba lagi",
+    "arriving": {
+      "other": "{n} commit akan masuk:"
+    },
+    "moreCommits": "dan {n} lagi",
+    "folder": "Mengubah folder {path}",
+    "noFolder": "Tidak ada folder yang men-checkout {target}, jadi hanya branch-nya yang berpindah.",
+    "leftOut": {
+      "other": "{n} file yang belum di-commit tetap di sini dan tidak disertakan."
+    },
+    "staysLocal": "Tidak ada yang di-push.",
+    "how": "Cara merge",
+    "keep": "Pertahankan commit",
+    "keepHelp": "{target} mendapat setiap commit apa adanya.",
+    "one": "Jadikan satu commit",
+    "oneHelp": "Semua perubahan di-stage di {target} dengan pesan, untuk kamu periksa dan commit.",
+    "oneHelpHere": "Semua perubahan di-stage di sini dengan pesan, untuk kamu periksa dan commit.",
+    "squashConflicts": "Satu commit hanya bisa dibuat dari merge tanpa konflik.",
+    "squashNeedsFolder": "Satu commit butuh folder di aplikasi ini yang men-checkout {target}.",
+    "updateFirst": "Perbarui dulu branch ini dari {target}",
+    "prepareOne": "Stage sebagai satu commit",
+    "openFolder": "Buka folder itu",
+    "intoUpToDate": "{target} sudah punya semua yang ada di {source}.",
+    "waiting": "Merge belum selesai. Buka folder ini untuk menyelesaikan yang tersisa."
+  },
+  "operation": {
+    "title": {
+      "merge": "Merge {source} ke {target}",
+      "rebase": "Rebase {source} ke atas {target}",
+      "rebaseStep": "Rebase {source} ke atas {target}, langkah {step} dari {steps}",
+      "cherryPick": "Menyalin commit {source}",
+      "revert": "Revert commit {source}",
+      "patch": "Menerapkan patch",
+      "patchStep": "Menerapkan patch, langkah {step} dari {steps}",
+      "bisect": "Mencari commit penyebab masalah",
+      "conflicts": "File yang konflik",
+      "other": "Ada operasi Git yang belum selesai"
+    },
+    "kind": {
+      "bothModified": "Diubah di kedua sisi",
+      "bothBinary": "Diubah di kedua sisi, bukan file teks",
+      "bothAdded": "Ditambahkan di kedua sisi",
+      "deletedHere": "Dihapus di {this}, diubah di {other}",
+      "deletedThere": "Diubah di {this}, dihapus di {other}",
+      "other": "Konflik"
+    },
+    "left": {
+      "other": "{n} file perlu diselesaikan"
+    },
+    "readyHelp": "Semua file sudah diselesaikan. Tinjau hasilnya, lalu selesaikan.",
+    "help": "Pakai editor kamu, pilih versi, atau serahkan konflik ke agen kamu.",
+    "noneLeft": "Tidak ada konflik. Tinjau hasilnya, lalu selesaikan.",
+    "reading": "Membaca apa yang sedang dilakukan Git…",
+    "readFailed": "Tidak bisa membaca operasi yang belum selesai.",
+    "tryAgain": "Coba lagi",
+    "markers": "Masih ada penanda konflik",
+    "noMarkers": "Tidak ada penanda lagi",
+    "choose": "Perlu dipilih",
+    "resolved": "Sudah diselesaikan",
+    "useSide": "Pakai versi dari {side}",
+    "deleteLike": "Hapus file, seperti di {side}",
+    "keepFile": "Pertahankan file seperti sekarang",
+    "keepDeleted": "Biarkan file terhapus",
+    "markResolved": "Tandai selesai",
+    "openInEditor": "Buka di editor",
+    "chooseVersion": "Pilih versi…",
+    "actionsFor": "Pilihan untuk {name}",
+    "actions": "Pilihan lain",
+    "files": "File yang konflik",
+    "replaces": "Versi yang kamu pilih menggantikan file. Jika file sudah diedit seseorang, salinan itu masuk ke Recycle Bin.",
+    "copyPrompt": "Salin prompt",
+    "copyPromptFor": "Salin prompt untuk {tool}",
+    "promptCopied": "Prompt disalin. Tempel ke {tool}.",
+    "promptCopiedAgent": "Prompt disalin. Tempel ke agen kamu.",
+    "copyFailed": "Tidak bisa menyalin prompt. Coba lagi.",
+    "finish": {
+      "merge": "Selesaikan merge",
+      "rebase": "Lanjutkan rebase",
+      "cherryPick": "Selesaikan commit",
+      "revert": "Selesaikan revert",
+      "patch": "Lanjutkan patch"
+    },
+    "skip": "Lewati commit ini",
+    "abort": {
+      "merge": "Abort merge…",
+      "rebase": "Abort rebase…",
+      "cherryPick": "Abort penyalinan…",
+      "revert": "Abort revert…",
+      "patch": "Abort patch…",
+      "bisect": "Akhiri pencarian…"
+    },
+    "abortHeading": {
+      "merge": "Abort merge ini?",
+      "rebase": "Abort rebase ini?",
+      "cherryPick": "Abort penyalinan commit?",
+      "revert": "Abort revert ini?",
+      "patch": "Abort penerapan patch?",
+      "bisect": "Akhiri pencarian?"
+    },
+    "abortBody": "{branch} kembali ke posisi sebelum ini dimulai. Penyelesaian konflik yang dibuat kamu atau agen kamu di file yang konflik akan hilang, dan aplikasi tidak bisa membatalkannya.",
+    "abortBodyHere": "Folder ini kembali ke posisi sebelum ini dimulai. Penyelesaian konflik yang dibuat kamu atau agen kamu di file yang konflik akan hilang, dan aplikasi tidak bisa membatalkannya.",
+    "abortBisect": "Git kembali ke {branch}. Tanda untuk commit yang baik dan buruk dihapus.",
+    "abortStart": "posisi awalnya",
+    "abortNow": "Abort",
+    "endNow": "Akhiri pencarian",
+    "keepGoing": "Biarkan berjalan",
+    "finished": {
+      "merge": "Merge selesai.",
+      "rebase": "Rebase selesai.",
+      "cherryPick": "Commit disalin.",
+      "revert": "Revert selesai.",
+      "patch": "Patch diterapkan.",
+      "other": "Selesai."
+    },
+    "aborted": "Sudah di-abort. Branch kembali ke posisi semula.",
+    "searchEnded": "Pencarian sudah berakhir.",
+    "changed": "Folder ini berubah sejak terakhir kamu lihat. Segarkan dan coba lagi."
   }
 }

@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { t, getLocale } from 'whisper-i18n/svelte';
   import { intl } from 'whisper-i18n';
-  import { ArrowLeft, Check, ChevronRight, FolderGit2, Search } from '@lucide/svelte';
+  import { ArrowLeft, Check, ChevronRight, FolderGit2, Search } from '../icons';
   import { checkoutLabel, choicesFor, searchCheckouts, toolNames } from '../checkouts';
   import type { RecentWork, WorkSummary } from '../recent-work';
   import type { Repository } from '../client';
@@ -153,7 +153,7 @@
         <button class="button" bind:this={browseButton} onclick={browse}>
           {#if browsing}<ArrowLeft /> {t('picker.back')}{:else}<FolderGit2 /> {t('picker.browse')}{/if}
         </button>
-        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>{t('picker.commands')} <kbd>Ctrl K</kbd></button>
+        <button class="button" onclick={() => { dialog.close(); onCommands(); }}>{t('picker.commands')} <kbd>Ctrl+K</kbd></button>
       </div>
 
       {#if !browsing}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Files, History } from '@lucide/svelte';
+  import { ChevronDown, Files, History } from '../icons';
   import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
   import type { Checkout } from '../client';

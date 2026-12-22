@@ -46,12 +46,12 @@
 |---|---|---|
 | 1 | **Root folders + live discovery** | Add 1..n folders. Pass 1 stops at each repo root and streams results. Worktrees are read from `.git/worktrees`, submodules from `.gitmodules`. Root folders are watched for new or removed repos. Ignored nested repos are hidden; "Scan inside repos" is a manual action. |
 | 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
-| 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. Branch switching remains pending. Tabs **Review · History · Files**. |
+| 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. The branch name has its own menu. Tabs **Review · History · Files**. |
 | 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
 | 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Skip wait". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
-| 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`, with guided "Pull with rebase" on divergence. Credentials come from Git Credential Manager, plus an askpass helper for SSH passphrases. Background fetch is optional and off by default. |
+| 6 | **Push / Pull / Fetch** | Visible buttons in the repo header: "Push ↑2" only when ahead, "Pull ↓1" when behind. Pull is `--ff-only`; a diverged branch offers a choice between merging the remote and replacing it. Credentials come from Git Credential Manager or the SSH agent. Nothing is fetched in the background. |
 | 7 | **Discard / undo** | Discarded files go to the **Recycle Bin**. "Undo last commit" (`reset --soft`) is offered only while the commit is unpushed. |
-| 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are bold. Agent commits carry a ✦ tool badge, with a tooltip saying which signal it came from. |
+| 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are marked. No agent badge: trailers are too inconsistent to trust. |
 | 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. **Unified by default at every width** (user decision, simplicity: one view to learn); split is opt-in and remembered. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
 | 11 | **Review marks + Recent work** | Per-file review marks keyed by **git blob ID** (see §5), set by "Mark reviewed". A commit is reviewed when its files are, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as reviewed. Recent work replaces "What's new". |
@@ -61,16 +61,16 @@
 | 15 | **Free up space** | Sidebar, rail, Settings and palette access to scoped local scans, agent hints, ignored build file compression, verified ordinary worktree removal, merged local branch deletion and branch name recovery. Confirm an exact selection and recheck each item. [Design](design/CLEANUP.md) · [FEATURES §1.8](FEATURES.md#18-free-up-space-on-windows) |
 | 16 | **Clone repository** | Clone from a URL into an explicit Windows destination. Save the checkout directly into the catalog. [Clone design](design/CLONE.md) |
 | 17 | **AI help with reading, on a click** (redesign) | Ask → Review changes runs the user's agent CLI over the unread changes and puts findings beside the lines, to add to the notes or dismiss. "Walk me through it" has the CLI order the files, with a sentence on each. Nothing runs without the click. See [FEATURES §1.3](FEATURES.md). |
-| 18 | **Branch switch** (redesign, was v1.1) | From the branch name in the header, which says which folder will change. Refused while an agent is writing there. |
+| 18 | **Everyday Git** (redesign, was v1.1) | Branches, set aside, update from the base, merge into the base, conflicts and unfinished operations, revert, ignore. [Decision](#everyday-git-2026-12-22) · [FEATURES §4](FEATURES.md#4-git-actions) |
 
 ### v1.1
-Branch creation. Overlap warning when two active worktrees touch the same file. Cross-repo search of commit subjects and file names. Opt-in notification when an agent stops writing.
+Overlap warning when two active worktrees touch the same file. Cross-repo search of commit subjects and file names. Opt-in notification when an agent stops writing.
 
 ### v1.2
 `getcontext` CLI and `getcontext://` deep link (`open`, then `notify` for agent hooks). Opt-in reads of `~/.claude/sessions` and Codex threads to show "Agent working" and session titles. Pull requests from cloud agents that have no local folder, opt-in. Session titles on Recent work rows.
 
 ### Explicitly out (or much later)
-Launching or orchestrating agents · embedded terminal · API keys outside Windows Credential Manager · AI fallback between routes · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase, cherry-pick or stash UI · hunk/line staging (later, palette) · conflict editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
+Launching or orchestrating agents · embedded terminal · API keys outside Windows Credential Manager · AI fallback between routes · MCP server (revisit for "agent pulls my review notes") · full commit graph (maybe a single-lane gutter later) · interactive rebase or cherry-pick UI · hunk/line staging · blame · tags · merge editor · LFS, submodule and remote management UI · issues, team features · any AI run the user did not click for · plugins · general operation log (until more write verbs exist).
 
 ---
 
@@ -81,12 +81,12 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Shell | **Tauri 2.13**, selected after the [Windows baseline](spikes/tauri/README.md) | Rust core, binary IPC and a 1.09 MiB baseline installer. | Electron, Avalonia, browser, terminal ([03](research/03-app-shell-and-frontend.md), [06 §6](research/06-challenge-review.md)) |
 | Rust/TS split | **Thin Rust core**: spawn git, discovery, watchers, SQLite, IPC channels (~2–4k lines). Parsing, the seen model and grouping may live in TypeScript. | Solo developer, new to Rust, AI-assisted | A fat Rust core |
 | Frontend | **Svelte 5 (runes) + plain Vite + TypeScript**, no SvelteKit | 13 KB runtime and fine-grained updates; a single window needs no router | React, Solid |
-| UI kit | **bits-ui** primitives plus our CSS tokens; **Lucide** icons | Accessible and headless | Full component suites |
+| UI kit | Native elements (`<dialog>`, `<button>`) with our CSS tokens; **Lucide** icons | Accessible and headless | Full component suites |
 | Lists | **@tanstack/svelte-virtual** | Virtualizes history, file lists and the sidebar | — |
 | Diff viewer | **@pierre/diffs 1.7.2** as the integration candidate, lazy-loaded through an app adapter | Preserved Git hunks, found deleted and added text, and reached 60 FPS in the [headless Edge bake-off](spikes/diff-viewer/README.md). Measure plain-text-first launch, mixed-side copy and reduced syntax assets on WebView2. | CodeMirror with Git ranges remains the fallback, with deleted-line find to be addressed. |
 | Highlighting | Shiki core + JS regex engine in a worker, lazy languages (~53 KB gz), via whichever viewer wins | VS Code-quality grammars, light on weight | Shiki WASM, highlight.js |
-| Git engine | **git CLI only in v1**, behind a `GitRead`/`GitWrite` trait. One persistent `git cat-file --batch` per open repo for blobs. HEAD, branch and in-progress state come from plain file reads. **gix becomes a later optimization**, used only if measured latency misses budget. | Log is 28 ms p50 and status 31 ms p50. The real cost is the **23–30 ms Windows process spawn**, which the persistent process and file reads avoid. gix ships breaking releases monthly and risks diff and CRLF parity. ([04](research/04-git-engine-and-architecture.md)) | libgit2/git2 |
-| Git install | **System Git for Windows ≥ 2.37**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
+| Git engine | **git CLI only in v1**, in one Rust module. HEAD, branch and in-progress state come from plain file reads; reads are coalesced and stop when idle. A persistent `git cat-file --batch` per open repo was planned and is not built: nothing measured needs it yet. **gix becomes a later optimization**, used only if measured latency misses budget. | Log is 28 ms p50 and status 31 ms p50. The real cost is the **23–30 ms Windows process spawn**, which file reads and coalescing avoid. gix ships breaking releases monthly and risks diff and CRLF parity. ([04](research/04-git-engine-and-architecture.md)) | libgit2/git2 |
+| Git install | **System Git for Windows ≥ 2.47**, detected at first run with a winget one-liner if missing. Not bundled. | Saves ~40–50 MB and uses the user's credential, SSH and LFS config | Bundled MinGit (revisit if support load demands it) |
 | Persistence | **SQLite** (rusqlite, WAL) in app data for repos, worktrees, settings, seen-marks and scan state. Persist Git identities and metadata. | One local store with indexed review state and schema versioning | Snapshot cache (cut, see §10) |
 | Watching | **Recursive watcher per worktree root** (on Windows, one handle per root; ~230 here). Events are filtered through the ignore matcher, with a 300 ms trailing debounce, 2 s max wait, and storm or overflow fallback to polling. Fallback if the spike fails: watch the hot repo, plus `.git` fingerprints for the rest. | Live "Changing" state everywhere is the feature | Setting `core.fsmonitor` on user repos |
 | Fonts | **Segoe UI Variable** for the UI and **Cascadia Code** for code, with Segoe UI, Cascadia Mono and Consolas fallbacks (2026-12-12). | Native rendering, no font payload and readable narrow rows | Bahnschrift and bundled fonts |
@@ -109,8 +109,8 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 │ scheduler (priority: visible > user action > background; ~8 git slots;       │
 │            coalesce per repo; cancel stale)                                  │
 │      │                                                                       │
-│ git runner (real git.exe; lock-free env; -z porcelain; persistent            │
-│             cat-file --batch per open repo; askpass for user network ops)    │
+│ git runner (real git.exe; lock-free env for reads; -z porcelain;             │
+│             one process per read; the user’s credential helper for network)   │
 │      │                                                                       │
 │ ipc: commands (queries) · channels (scan stream, status, progress) ·         │
 │      raw bytes (blobs)                                                       │
@@ -169,7 +169,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 
 | State | UX |
 |---|---|
-| Git missing or < 2.37 | Onboarding screen with a winget command and a link |
+| Git missing or < 2.47 | Onboarding screen with a winget command and a link |
 | Dubious ownership (`safe.directory`; 10 repos here) | Row warning, an explanation, an opt-in fix that shows the exact config line |
 | Invalid gitfile / broken worktree | Greyed row, "Forget" |
 | Detached HEAD | Label "detached @ abc123" (normal for Codex) |
@@ -178,7 +178,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | Push rejected (non-fast-forward) | "Pull first" with guided pull |
 | Auth failed | git stderr plus Retry; never store credentials |
 | Hook failed | Show the hook output in a sheet |
-| WSL or network path | "Slow repo" mode: status `-uno`, no watcher |
+| WSL or network path | Labeled "network folder": no watcher, read every 2 minutes, one at a time and last. Untracked files stay listed, since hiding new files would break a review |
 | Line-ending-only change | A notice instead of a full red/green diff |
 
 ---
@@ -231,7 +231,7 @@ Launching or orchestrating agents · embedded terminal · API keys outside Windo
 | WebView2 RAM higher than hoped | Measure in Phase 0 and freeze the shell then. The user-facing goal is relative (≤ 25% of VS Code) |
 | Recursive watchers on ~230 worktrees are too costly | Phase 0 storm test. Fallback: hot repo watched, `.git` fingerprints elsewhere |
 | A bought diff viewer is a young API (@pierre/diffs 1.2 → 1.7 in 2026) | Wrap it behind our own component. CodeMirror 6 is the stable alternative |
-| Windows spawn cost (23–30 ms) | Persistent `cat-file --batch`, file reads for HEAD and refs, scheduler coalescing; gix later if needed |
+| Windows spawn cost (23–30 ms) | File reads for HEAD and refs, coalesced reads, none while idle; a persistent `cat-file --batch` or gix later if needed |
 | Convention churn (paths, prefixes, trailers) | Bundled signature table plus user overrides |
 | Discovery noise (two-thirds of repos found are nested; 271 inside ignored paths) | Pass 1 only, ignored nested repos hidden, Active/Dormant grouping, Hide repo |
 | GitButler or the Copilot app adds multi-repo review | Move fast on multi-repo + worktree-aware + unread; stay agent-agnostic |
@@ -438,3 +438,23 @@ The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow 
 | Cleanup discovery | One Cleanup shortcut in the workspace footer and rail. Keep Settings and palette access. | The owner found the feature hard to locate. Its scope crosses checkouts, and [one footer button](design/CLEANUP.md#workspace-shortcut) keeps the diff and commit controls unchanged. |
 
 [Interaction design](design/CLEANUP.md) · [Sources](research/14-agent-cleanup.md) · [Safety limits](CONCERNS.md#4b-free-up-space)
+
+### Everyday Git (2026-12-22)
+
+The owner asked for a production-ready app that also works for everyday Git, and left the choice of features open. The measure was the loop an AI-assisted developer repeats all day: see what an agent did, accept it, reject it, or send it back, across several folders at once.
+
+| Decision | Reason |
+| --- | --- |
+| Accepting work without a pull request is part of the app: merge into the base, keeping the commits or as one. | Many projects have no pull requests. Without it, reviewed work could only be finished in a terminal. |
+| Rejecting is as easy as accepting: discard to the Recycle Bin with Undo, revert, undo the last commit. | Half of reviewing agents' work is saying no. Nothing may be lost on the way. |
+| Branches get a menu on the branch name, the one new always-visible control. A branch open elsewhere opens that folder. | Git refuses to check out a branch twice, and with agent worktrees that is the normal case, not an error. |
+| Stash is called "set aside", belongs to its branch in the UI and is found by commit ID. | The stash list is shared by all worktrees, so positions move while agents work. |
+| Setting aside builds the stash entry itself, and Git then clears the folder only where every file is still the saved one. | `git stash push` stops halfway on an open file and deletes files that an agent creates while it runs. The entry stays an ordinary stash. |
+| Conflicts get a list, whole-file choices and a prompt for the agent, but no merge editor. | The agent that wrote the code resolves them best. The app shows what is left and finishes the operation. |
+| Merges are predicted with `git merge-tree` before they start. | A preview that touches nothing beats cleaning up afterwards. |
+| Every write goes through one checked context: expected branch and commit, one write per repository, lock retries, no time limit, no `--force`. | Agents write in the same repositories at the same moment. A timer that kills Git mid-checkout destroys work. |
+| The app's own background reads and the writes that change files take turns, each waiting at most four seconds. | Windows does not let Git replace a file that is being read. The app's own status reads could make its Discard or Set aside fail halfway. |
+| The interface says "folder", not "checkout". The code and these documents keep "checkout". | A reader knows folders. "Checkout" names a Git command, a branch switch and a working copy at once. |
+| Left out: partial-file staging, amend, blame, graph, tags, rebase and cherry-pick UI, merge editor, LFS and submodule management. | An agent does these on request. Each would add screens that reviewing does not need. |
+
+[Feature list](FEATURES.md#4-git-actions)

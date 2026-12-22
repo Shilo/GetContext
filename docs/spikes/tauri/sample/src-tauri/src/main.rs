@@ -4,7 +4,7 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
 fn report_ready() -> Result<(), String> {
-    if let Some(path) = std::env::var_os("IGC_SPIKE_READY") {
+    if let Some(path) = std::env::var_os("GETCONTEXT_SPIKE_READY") {
         std::fs::write(path, b"ready").map_err(|error| error.to_string())?;
     }
     Ok(())
@@ -17,7 +17,7 @@ fn main() {
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("Tauri baseline")
                     .inner_size(800.0, 600.0);
-            if let Some(path) = std::env::var_os("IGC_SPIKE_PROFILE") {
+            if let Some(path) = std::env::var_os("GETCONTEXT_SPIKE_PROFILE") {
                 window = window.data_directory(path.into());
             }
             window.build()?;

@@ -4,7 +4,10 @@
 //! to a repository.
 
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
 
 use getcontext_core::git::{
     ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status,
@@ -34,6 +37,9 @@ pub struct ReviewPage {
     /// What uncommitted files are compared with. None is the empty tree.
     pub before: Option<String>,
     pub sections: Vec<PageSection>,
+    /// Folders in this checkout that are repositories or worktrees of their
+    /// own. Their files belong to them, so commits leave them out too.
+    pub nested_repositories: Vec<Vec<u8>>,
     /// Files to read: not generated and not reviewed. Recent work shows this.
     pub to_review: usize,
     pub truncated: bool,
@@ -101,6 +107,10 @@ pub struct PageFile {
     /// For a file changed since it was reviewed: the reviewed version, when
     /// Git still has it, so the page can show only what is new.
     pub reviewed_blob: Option<String>,
+    /// The size and write time of an uncommitted file, so a second edit to a
+    /// file Git already lists as changed can be told from no edit at all.
+    /// None when that is unknown.
+    pub stamp: Option<String>,
 }
 
 /// Resolve the checkout once. The action and the reader share one Git status.
@@ -166,6 +176,35 @@ pub async fn review_blob(
     .await
 }
 
+/// Git lists every new file by itself. It ends only on a slash where another
+/// repository starts.
+pub(super) fn is_nested_repository(entry: &StatusEntry) -> bool {
+    matches!(entry, StatusEntry::Untracked { .. }) && entry.path().ends_with(b"/")
+}
+
+/// Git lists a file twice that was taken out of the index and is still on
+/// disk: as deleted, and then as new. The first of the two stands for both.
+pub(super) fn listed_once(status: &Status) -> impl Iterator<Item = &StatusEntry> {
+    let mut listed = HashSet::new();
+    status
+        .entries
+        .iter()
+        .filter(move |entry| listed.insert(entry.path()))
+}
+
+/// A folder (a submodule) has no stamp: what changed inside does not show on it.
+fn stamp(root: &Path, path: &[u8]) -> Option<String> {
+    let path = std::str::from_utf8(path).ok()?;
+    match std::fs::symlink_metadata(root.join(path)) {
+        Ok(found) if !found.is_dir() => {
+            let written = found.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            Some(format!("{}@{}", found.len(), written.as_nanos()))
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Some("gone".into()),
+        _ => None,
+    }
+}
+
 pub(super) fn build_page(
     git: &Git,
     checkout: &CheckoutIdentity,
@@ -191,8 +230,13 @@ pub(super) fn build_page(
 
     // Uncommitted, in status order.
     let mut uncommitted = Vec::new();
+    let mut nested_repositories = Vec::new();
     let mut compared = 0;
-    for entry in &status.entries {
+    for entry in listed_once(status) {
+        if is_nested_repository(entry) {
+            nested_repositories.push(entry.path().to_vec());
+            continue;
+        }
         let (source, status_name, old_path) = match entry {
             StatusEntry::Ignored { .. } => continue,
             StatusEntry::Untracked { .. } => (PageSource::Untracked, "added", None),
@@ -237,6 +281,7 @@ pub(super) fn build_page(
         };
         uncommitted.push(PageFile {
             generated: is_generated(&path),
+            stamp: stamp(root, &path),
             path,
             old_path,
             status: status_name,
@@ -316,6 +361,7 @@ pub(super) fn build_page(
                 state,
                 before_baseline,
                 reviewed_blob: None,
+                stamp: None,
             };
             match commit {
                 Some(index) => grouped[index].push(file),
@@ -367,6 +413,7 @@ pub(super) fn build_page(
         base,
         before,
         sections,
+        nested_repositories,
         to_review,
         truncated,
     })

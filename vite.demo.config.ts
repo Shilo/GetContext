@@ -10,7 +10,7 @@ export default defineConfig({
   base: './',
   publicDir: '../public',
   plugins: [svelte({ configFile: fileURLToPath(new URL('./svelte.config.js', import.meta.url)) }), withoutGplGrammars()],
-  // The app's clients use the window.__IGC_TEST_*__ backends only when
+  // The app's clients use the window.__GETCONTEXT_TEST_*__ backends only when
   // import.meta.env.DEV is true, so desktop builds never contain that path.
   // The demo installs its backend through those same hooks, so its production
   // build keeps the check true without changing the client files.

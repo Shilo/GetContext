@@ -22,9 +22,8 @@ pub(super) struct Stamp {
 }
 
 const UNSAFE: &str =
-    "A file is in use, linked, unreadable or has extra NTFS data. Keep this checkout.";
-const PATH: &str =
-    "Check the checkout path. Cleanup needs an exact local NTFS path without links or junctions.";
+    "A file is in use, linked, unreadable or has extra NTFS data. Keep this folder.";
+const PATH: &str = "Check the path of this folder. Cleanup needs an exact local NTFS path without links or junctions.";
 
 pub(super) fn normalize(p: &Path) -> Result<PathBuf> {
     let s = p.to_str().ok_or(PATH)?.replace('/', "\\");

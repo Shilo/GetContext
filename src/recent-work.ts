@@ -1,4 +1,4 @@
-import { t, getLocale } from 'whisper-i18n/svelte';
+import { formatNumber, t, getLocale } from 'whisper-i18n/svelte';
 import { intl } from 'whisper-i18n';
 import { repoPathQualifier, distinctSuffix } from './checkouts';
 import type { AgentTool, Checkout, Repository } from './client';
@@ -22,6 +22,8 @@ export interface WorkSummary {
   firstUncommitted: string | null;
   subject: string | null;
   lastChanged: number | null;
+  /** Commits on this branch that no remote has, when the core counts them. */
+  unpushed?: number;
 }
 
 export type ToolLetter = 'T' | 'C' | 'X' | '';
@@ -46,6 +48,8 @@ export interface WorkRow {
   main: boolean;
   toReview: number;
   uncommitted: number;
+  /** Commits no remote has yet. */
+  unpushed: number;
   lastChanged: number | null;
 }
 
@@ -130,6 +134,7 @@ function detailOf(summary: WorkSummary | undefined): string {
   const parts: string[] = [];
   if (summary?.toReview) parts.push(t('work.toReviewCount', { count: summary.toReview }));
   if (summary?.uncommitted) parts.push(t('work.uncommittedCount', { count: summary.uncommitted }));
+  if (summary?.unpushed) parts.push(t('work.unpushedCount', { count: summary.unpushed, n: formatNumber(summary.unpushed) }));
   if (summary && !parts.length) parts.push(t('work.nothingToReview'));
   return parts.join(' · ');
 }
@@ -162,6 +167,7 @@ function rowsOf(repository: Repository, label: string, summaries: ReadonlyMap<st
       main: checkout.main,
       toReview: summary?.toReview ?? 0,
       uncommitted: summary?.uncommitted ?? 0,
+      unpushed: summary?.unpushed ?? 0,
       lastChanged: summary?.lastChanged ?? null,
     };
   });
@@ -175,7 +181,9 @@ function withinWindow(row: WorkRow, now: number): boolean {
 
 /**
  * Recent work: every available checkout with files to review that changed
- * inside the window, grouped by repository. `now` is in milliseconds.
+ * inside the window, grouped by repository, and work that was reviewed but not
+ * pushed. `keptId` stays listed after its last file is reviewed, until the
+ * reader opens another checkout. `now` is in milliseconds.
  */
 export function recentWork(
   repositories: readonly Repository[],
@@ -184,6 +192,7 @@ export function recentWork(
   currentId?: string,
   notes?: ReadonlyMap<string, readonly unknown[]>,
   drafts?: ReadonlyMap<string, { text: string }>,
+  keptId?: string,
 ): RecentWork {
   const shown = repositories.filter((repository) => !repository.hidden);
   const groups: WorkGroup[] = [];
@@ -204,9 +213,10 @@ export function recentWork(
       row.noteCount = notes?.get(row.id)?.length ?? row.noteCount;
       all.set(row.id, row);
     }
-    const fresh = rows.filter((row) => row.toReview > 0 && withinWindow(row, now)).sort(newestFirst);
+    const listed = rows.filter((row) => row.id === keptId
+      || ((row.toReview > 0 || summaries.get(row.id)?.unpushed) && withinWindow(row, now))).sort(newestFirst);
     const mainCheckout = repository.checkouts.find((checkout) => checkout.main && usable.has(checkout.id));
-    count += fresh.length;
+    count += listed.filter((row) => row.toReview > 0).length;
     const dirty = rows.filter((row) => row.uncommitted > 0).sort(newestFirst);
     dirtyCount += dirty.length;
 
@@ -225,7 +235,7 @@ export function recentWork(
         more: matches.slice(REPOSITORY_ROW_LIMIT).filter((row) => row !== current),
       });
     }
-    addGroup(groups, fresh);
+    addGroup(groups, listed);
     addGroup(uncommitted, dirty);
   }
 
@@ -257,8 +267,9 @@ export function holdOrder(shown: RecentWork, latest: RecentWork): RecentWork {
   return { ...latest, groups: refresh(shown.groups, latest.groups), uncommitted: refresh(shown.uncommitted, latest.uncommitted) };
 }
 
+/** The checkouts "Next folder to review" goes through. */
 export function workOrder(work: RecentWork, writing?: ReadonlySet<string>): string[] {
-  return work.groups.flatMap(group => group.matches.filter(row => !writing?.has(row.id)).map(row => row.id));
+  return work.groups.flatMap(group => group.matches.filter(row => row.toReview > 0 && !writing?.has(row.id)).map(row => row.id));
 }
 
 /** The native bridge accepts at most 500 IDs and has a time limit per call. */
