@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, Clipboard } from '@lucide/svelte';
+  import { Check, Clipboard } from '../../icons';
   import { t } from 'whisper-i18n/svelte';
 
   let { text, label }: {

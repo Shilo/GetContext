@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, GitCompare } from '@lucide/svelte';
+  import { ArrowLeft, GitCompare } from '../icons';
   import { onMount } from 'svelte';
   import { t } from 'whisper-i18n/svelte';
   import { textOf } from '../review-client';

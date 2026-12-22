@@ -1,6 +1,6 @@
 <script lang="ts">
   // "Open in": hands the checkout's folder to another tool.
-  import { ChevronDown, Clipboard, FolderOpen, SquareTerminal } from '@lucide/svelte';
+  import { ChevronDown, Clipboard, FolderOpen, SquareTerminal } from '../icons';
   import { t } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';
   import type { Checkout } from '../client';

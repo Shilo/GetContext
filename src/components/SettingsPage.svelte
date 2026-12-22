@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, FolderPlus } from '@lucide/svelte';
+  import { ArrowLeft, FolderPlus } from '../icons';
   import type { Snippet } from 'svelte';
   import { getChoice, getLocales, localeName, resetLocale, setLocale, t } from 'whisper-i18n/svelte';
   import type { Catalog } from '../catalog.svelte';
@@ -44,12 +44,29 @@
   </header>
 
   {#if desktop}
-    <section class="settings-section" aria-labelledby="storage-heading">
-      <h2 id="storage-heading">{t('settings.storage')}</h2>
-      <div class="setting-row">
-        <span>{t('settings.storageHint')}</span>
-        <button id="storage-cleanup" class="button bordered" onclick={onCleanup}>{t('settings.freeUpSpace')}</button>
+    {@render folders?.()}
+    <section class="settings-section" aria-labelledby="folder-heading">
+      <div class="section-heading">
+        <h2 id="folder-heading">{t('settings.repositoryFolders')}</h2>
+        <button class="button bordered" onclick={() => catalog.chooseFolder()} disabled={catalog.choosing}><FolderPlus /> {t('settings.addFolder')}</button>
       </div>
+      {#each catalog.roots as root (root.id)}
+        {@const state = catalog.scans.get(root.id)}
+        <div class="root-row">
+          <div>
+            <div class="path" title={root.path}>{root.path}</div>
+            {#if root.checkoutOnly}<p class="muted">{t('settings.clonedRepository')}</p>{/if}
+            {#if state?.running}<p class="muted">{t('settings.scanning')}</p>{/if}
+            {#if state?.warning}<p class="warning-text">{state.warning}</p>{/if}
+          </div>
+          {#if state?.warning && !state.running}
+            <button class="button" onclick={() => catalog.scan(root.id)}>{t('settings.retryScan')}</button>
+          {/if}
+          <button class="button" disabled={state?.running || catalog.removing !== undefined} aria-label={t('settings.removeFolderLabel', { path: root.path })} onclick={() => catalog.removeFolder(root)}>{t('settings.removeFolder')}</button>
+        </div>
+      {:else}
+        <p class="muted">{t('settings.noFolders')}</p>
+      {/each}
     </section>
   {/if}
 
@@ -99,29 +116,12 @@
   {@render ai?.()}
 
   {#if desktop}
-    {@render folders?.()}
-    <section class="settings-section" aria-labelledby="folder-heading">
-      <div class="section-heading">
-        <h2 id="folder-heading">{t('settings.repositoryFolders')}</h2>
-        <button class="button bordered" onclick={() => catalog.chooseFolder()} disabled={catalog.choosing}><FolderPlus /> {t('settings.addFolder')}</button>
+    <section class="settings-section" aria-labelledby="storage-heading">
+      <h2 id="storage-heading">{t('settings.storage')}</h2>
+      <div class="setting-row">
+        <span>{t('settings.storageHint')}</span>
+        <button id="storage-cleanup" class="button bordered" onclick={onCleanup}>{t('settings.freeUpSpace')}</button>
       </div>
-      {#each catalog.roots as root (root.id)}
-        {@const state = catalog.scans.get(root.id)}
-        <div class="root-row">
-          <div>
-            <div class="path" title={root.path}>{root.path}</div>
-            {#if root.checkoutOnly}<p class="muted">{t('settings.clonedRepository')}</p>{/if}
-            {#if state?.running}<p class="muted">{t('settings.scanning')}</p>{/if}
-            {#if state?.warning}<p class="warning-text">{state.warning}</p>{/if}
-          </div>
-          {#if state?.warning && !state.running}
-            <button class="button" onclick={() => catalog.scan(root.id)}>{t('settings.retryScan')}</button>
-          {/if}
-          <button class="button" disabled={state?.running || catalog.removing !== undefined} aria-label={t('settings.removeFolderLabel', { path: root.path })} onclick={() => catalog.removeFolder(root)}>{t('settings.removeFolder')}</button>
-        </div>
-      {:else}
-        <p class="muted">{t('settings.noFolders')}</p>
-      {/each}
     </section>
     {@render about?.()}
   {/if}

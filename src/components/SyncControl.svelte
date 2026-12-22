@@ -1,7 +1,7 @@
 <script lang="ts">
   // The header's one sync button, or what is running in its place. The
   // button is never dead: when a sync cannot run, clicking says why.
-  import { ArrowDown, ArrowUp, ArrowUpDown } from '@lucide/svelte';
+  import { ArrowDown, ArrowUp, ArrowUpDown } from '../icons';
   import { formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import type { CheckoutStatus } from '../client';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GitBranch, Folder, MessageSquareText, Search } from '@lucide/svelte';
+  import { GitBranch, Folder, MessageSquareText, Search } from '../icons';
   import { SvelteSet } from 'svelte/reactivity';
   import { t, formatNumber } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';

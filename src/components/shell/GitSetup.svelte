@@ -1,6 +1,6 @@
 <script lang="ts">
   // Shown in place of the workspace while Git is missing, too old or broken.
-  import { SquareTerminal } from '@lucide/svelte';
+  import { SquareTerminal } from '../../icons';
   import { t } from 'whisper-i18n/svelte';
   import { WINGET } from '../../shell-client';
   import type { GitReport, ShellClient } from '../../shell-client';

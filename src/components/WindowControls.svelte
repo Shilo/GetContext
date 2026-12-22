@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Minus, Square, X } from '@lucide/svelte';
+  import { Minus, Square, X } from '../icons';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount } from 'svelte';
   import { t } from 'whisper-i18n/svelte';

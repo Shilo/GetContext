@@ -1,7 +1,7 @@
 <script lang="ts">
   // Every message at the foot of the window. The region is always there, so a
   // screen reader hears what is added to it.
-  import { X } from '@lucide/svelte';
+  import { X } from '../icons';
   import type { Snippet } from 'svelte';
   import { t } from 'whisper-i18n/svelte';
   import { STACK_ID } from '../message-stack';

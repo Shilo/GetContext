@@ -2,7 +2,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import type { NextStepClient, RouteInfo } from '../next-step-client';
   import { newRequest } from '../next-step-client';
-  import { Sparkles, X } from '@lucide/svelte';
+  import { Sparkles, X } from '../icons';
   import type { CheckoutStatus } from '../client';
   import { commitRecovery, groupFiles, selectionOf } from '../commit-client';
   import type { CommitClient, CommitMemory, CommitPreview, CommitPreviewFile, CommitReceipt, HookChange } from '../commit-client';

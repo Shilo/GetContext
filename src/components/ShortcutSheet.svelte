@@ -1,6 +1,6 @@
 <script lang="ts">
   // "?": every keyboard shortcut, read from the registry.
-  import { X } from '@lucide/svelte';
+  import { X } from '../icons';
   import { t } from 'whisper-i18n/svelte';
   import type { Actions } from '../actions.svelte';
 

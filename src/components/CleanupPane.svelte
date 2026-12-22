@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, ChevronRight, FolderPlus, HardDrive, History, RefreshCw, Search, ShieldCheck, SlidersHorizontal } from '@lucide/svelte';
+  import { ArrowLeft, ChevronRight, FolderPlus, HardDrive, History, RefreshCw, Search, ShieldCheck, SlidersHorizontal } from '../icons';
   import { onMount, tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { formatNumber, t } from 'whisper-i18n/svelte';

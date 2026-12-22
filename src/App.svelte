@@ -5,7 +5,7 @@
   import { isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { SvelteMap } from 'svelte/reactivity';
-  import { ArrowLeft, HardDrive, PanelLeft, Settings2 } from '@lucide/svelte';
+  import { ArrowLeft, HardDrive, PanelLeft, Settings2 } from './icons';
   import { Actions, isTyping, provideActions } from './actions.svelte';
   import { createAiReviewClient } from './ai-review-client';
   import type { AiState } from './ai-review';

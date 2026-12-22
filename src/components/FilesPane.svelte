@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, File, Folder, GitBranch, Link2 } from '../icons';
   import CodeFile from './CodeFile.svelte';
   import type { ViewerOptions } from '../diff/viewer';
   import { onDisk, onlyOnDisk } from './disk-tree';

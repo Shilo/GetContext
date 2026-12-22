@@ -92,3 +92,8 @@ describe('the registry', () => {
     expect(actions.list).toHaveLength(0);
   });
 });
+
+it('the palette lists what the open work needs first and the app last', () => {
+  const list = ['app.settings', 'checkout.switch', 'other', 'commit.all', 'git.fetch'].map((id) => action({ id }));
+  expect(registry(...list).search('', 'en').map(({ id }) => id)).toEqual(['commit.all', 'git.fetch', 'checkout.switch', 'other', 'app.settings']);
+});

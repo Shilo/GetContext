@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { t, getLocale } from 'whisper-i18n/svelte';
   import { intl } from 'whisper-i18n';
-  import { ArrowLeft, Check, ChevronRight, FolderGit2, Search } from '@lucide/svelte';
+  import { ArrowLeft, Check, ChevronRight, FolderGit2, Search } from '../icons';
   import { checkoutLabel, choicesFor, searchCheckouts, toolNames } from '../checkouts';
   import type { RecentWork, WorkSummary } from '../recent-work';
   import type { Repository } from '../client';

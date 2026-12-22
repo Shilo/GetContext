@@ -258,7 +258,8 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 5px;
 }
-.commands-popover { inset-inline: auto 12px; width: min(405px, calc(100vw - 24px)); }
+.commands-popover { inset-inline: 0; margin-inline: auto; width: min(560px, calc(100vw - 24px)); }
+.command-list .picker-row { justify-content: space-between; }
 .search-field {
   min-height: 36px;
   display: flex;

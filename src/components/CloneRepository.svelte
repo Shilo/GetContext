@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { FolderOpen, X } from '@lucide/svelte';
+  import { FolderOpen, X } from '../icons';
   import { t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import type { CloneProblem, CloneResult, GitClient } from '../client';

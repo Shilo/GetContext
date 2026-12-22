@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Ellipsis } from '@lucide/svelte';
+  import { Ellipsis } from '../icons';
   import { onDestroy, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import ActionMenu from './ActionMenu.svelte';

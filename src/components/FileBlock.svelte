@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Ellipsis, Search } from '@lucide/svelte';
+  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Ellipsis, Search } from '../icons';
   import { untrack } from 'svelte';
   import DiffViewer from './DiffViewer.svelte';
   import { bytesOf, textOf } from '../review-client';

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The branch name in the header, as a button with a menu under it.
-  import { ChevronDown, GitBranch } from '@lucide/svelte';
+  import { ChevronDown, GitBranch } from '../icons';
   import type { Snippet } from 'svelte';
   import { t } from 'whisper-i18n/svelte';
   import type { CheckoutStatus } from '../client';

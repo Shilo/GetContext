@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { Check, CircleAlert, Undo2 } from '@lucide/svelte';
+  import { Check, CircleAlert, Undo2 } from '../icons';
   import { formatDate, formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import {

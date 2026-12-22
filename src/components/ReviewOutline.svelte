@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Check, Search } from '@lucide/svelte';
+  import { Check, Search } from '../icons';
   import { toRead } from '../review-page';
   import type { Section } from '../review-page';
   import { formatNumber, t } from 'whisper-i18n/svelte';
@@ -82,7 +82,7 @@
   .summary { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 1.4fr); align-items: center; gap: 8px 14px; padding: 14px 18px 8px; }
   .total { font-size: 15px; font-weight: 600; color: var(--ink); }
   .outline :global(svg) { width: 16px; height: 16px; flex: none; }
-  .scope, h2, .name b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scope, .entries h2, .name b, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scope { text-align: right; }
   .summary p { grid-row: 2; grid-column: 1 / -1; }
   .summary progress + p { grid-column: 2; justify-self: end; }
@@ -94,6 +94,9 @@
   .find-row .only[aria-pressed="true"] { background: var(--selected); color: var(--selected-label); border-color: var(--accent); }
   label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; margin: 0; padding-inline: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--editor); }
   input { min-width: 0; flex: 1; height: 32px; background: transparent; border: none; color: var(--ink); }
+  /* The box around it shows the focus. */
+  input:focus-visible { outline: none; }
+  label:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
   input::placeholder { color: var(--ink2); }
   .actions { display: flex; flex-wrap: wrap; gap: 2px; padding-inline: 12px; }
   .actions:empty { display: none; }
@@ -102,7 +105,7 @@
   .actions :global(.revisit) { color: var(--amber-text); }
   .actions :global(button:hover) { background: var(--row-hover); }
   .entries { min-height: 0; overflow-y: auto; padding: 0 8px 12px; scrollbar-width: thin; }
-  h2 { margin: 9px 10px 3px; font-size: 13px; color: var(--ink); }
+  .entries h2 { margin: 9px 0 0; padding: 8px 10px 4px; font-size: 13px; color: var(--ink); }
   button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; text-align: left; background: transparent; border: none; border-radius: 6px; font-size: 12px; }
   button:hover { background: var(--row-hover); }
   button[aria-current] { background: var(--selected); }

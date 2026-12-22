@@ -1,6 +1,6 @@
 <script lang="ts">
   // Choosing a review task is explicit. Opening this menu never sends code.
-  import { ChevronDown, Sparkles } from '@lucide/svelte';
+  import { ChevronDown, Sparkles } from '../icons';
   import { flaggedLabel } from '../ai-review';
   import type { Ask } from '../ai-review';
   import { formatNumber, t } from 'whisper-i18n/svelte';

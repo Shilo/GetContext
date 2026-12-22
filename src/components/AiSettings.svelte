@@ -34,9 +34,11 @@
 
   const kindOf = (key: string) => key.startsWith('opencode:') ? 'opencode' : key.startsWith('api:openai:') ? 'openai' : key;
   const modelOf = (key: string) => key.slice(key.indexOf(':', key.startsWith('api:') ? 4 : 0) + 1);
-  const label = (route: RouteInfo) => route.model
-    ? t('ai.routeLabelModel', { tool: route.tool, model: route.model, billing: route.billing })
-    : t('ai.routeLabel', { tool: route.tool, billing: route.billing });
+  /** Who pays, up to the first comma: the line below the list says the rest about the chosen one. */
+  const label = ({ tool, model, billing }: RouteInfo) => {
+    const paidBy = billing.split(',')[0];
+    return model ? t('ai.routeLabelModel', { tool, model, billing: paidBy }) : t('ai.routeLabel', { tool, billing: paidBy });
+  };
 
   let draftKind = $derived(kindOf(draftRoute));
   let reviewKind = $derived(kindOf(reviewRoute));

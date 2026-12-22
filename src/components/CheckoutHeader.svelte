@@ -1,6 +1,6 @@
 <script lang="ts">
   // The toolbar: which checkout this is, its branch, its sync, and where to open it.
-  import { ChevronDown, FolderGit2, Search, Settings2 } from '@lucide/svelte';
+  import { ChevronDown, FolderGit2, Search, Settings2 } from '../icons';
   import type { Snippet } from 'svelte';
   import { t } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, CircleCheck, Columns2, Search } from '@lucide/svelte';
+  import { Check, CircleCheck, Columns2, Search } from '../icons';
   import DiffViewer from './DiffViewer.svelte';
   import type { HistoryPatch } from './review-pane';
   import { textOf, type ReviewClient, type ViewedState } from '../review-client';

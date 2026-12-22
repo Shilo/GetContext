@@ -1,7 +1,7 @@
 <script lang="ts">
   // The margin beside the Review (layout A): notes on lines, each card beside
   // its line, and one button under them that hands them to the agent's tool.
-  import { Sparkles, Trash2 } from '@lucide/svelte';
+  import { Sparkles, Trash2 } from '../icons';
   import { tick } from 'svelte';
   import { baseName, fromClaude, placeCards, sendHint, sendLabel, targetKey } from '../notes';
   import type { Note, NoteTarget, Route } from '../notes';

@@ -28,6 +28,13 @@ export interface Action {
 
 const KEY = Symbol('actions');
 
+/** The palette's order: the open work first, the app last. An action's area is its id up to the dot. */
+const AREAS = ['commit', 'pullRequest', 'git', 'branch', 'files', 'review', 'history', 'checkout', 'view', 'changes', 'repository', 'sidebar', 'app'];
+const rank = ({ id }: Action): number => {
+  const at = AREAS.indexOf(id.slice(0, id.indexOf('.')));
+  return at < 0 ? AREAS.indexOf('view') : at;
+};
+
 export class Actions {
   readonly #sources = new SvelteMap<symbol, () => readonly Action[]>();
   readonly list: readonly Action[] = $derived([...this.#sources.values()].flatMap((source) => source()));
@@ -47,7 +54,8 @@ export class Actions {
   search(query: string, locale: string): Action[] {
     const text = query.trim().toLocaleLowerCase(locale);
     return this.list.filter((action) => action.enabled && !action.keyOnly
-      && `${action.label} ${action.keywords ?? ''}`.toLocaleLowerCase(locale).includes(text));
+      && `${action.label} ${action.keywords ?? ''}`.toLocaleLowerCase(locale).includes(text))
+      .toSorted((a, b) => rank(a) - rank(b));
   }
 
   /**

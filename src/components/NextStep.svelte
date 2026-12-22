@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUp, Check, ChevronDown, ExternalLink, GitMerge, Sparkles, X } from '@lucide/svelte';
+  import { ArrowUp, Check, ChevronDown, ExternalLink, GitMerge, Sparkles, X } from '../icons';
   import { onDestroy } from 'svelte';
   import type { Snippet } from 'svelte';
   import CommitBox from './CommitBox.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FolderGit2, FolderPlus, GitFork } from '@lucide/svelte';
+  import { FolderGit2, FolderPlus, GitFork } from '../icons';
   import { t } from 'whisper-i18n/svelte';
   import type { Catalog } from '../catalog.svelte';
 

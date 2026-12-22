@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '@lucide/svelte';
+  import { ArrowRight, ChevronDown, ChevronRight, RefreshCw, Sparkles } from '../icons';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';

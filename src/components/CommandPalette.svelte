@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Search } from '@lucide/svelte';
+  import { Search } from '../icons';
   import { getLocale, t } from 'whisper-i18n/svelte';
   import type { Actions } from '../actions.svelte';
   import { menuKeys } from './menu';
