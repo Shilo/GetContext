@@ -224,6 +224,10 @@ pub enum WriteError {
     FileOpen {
         path: String,
     },
+    /// Windows lets this account read this file at most.
+    FileDenied {
+        path: String,
+    },
     /// The user stopped the transfer.
     Cancelled {
         push: bool,
@@ -374,6 +378,10 @@ impl fmt::Display for WriteError {
             Self::FileOpen { path } => write!(
                 f,
                 "Another program has {path} open, so nothing changed. Close it there and try again.",
+            ),
+            Self::FileDenied { path } => write!(
+                f,
+                "Windows does not let the app replace {path}, so nothing changed. Check the permissions of that file and try again.",
             ),
             Self::Cancelled { push: false } => f.write_str("Stopped. Your files did not change."),
             Self::Cancelled { push: true } => f.write_str(
@@ -676,8 +684,23 @@ impl CheckoutWrite<'_> {
         input: Option<Vec<u8>>,
     ) -> Result<WriteOutput, WriteError> {
         self.recheck()?;
+        self.run_now(None, args, input)
+    }
+
+    /// Like [`Self::run_with_input`] right after the caller has looked: that
+    /// look takes longer than an agent needs to write a file. With `index`,
+    /// Git uses that file in place of the checkout's own index.
+    pub(super) fn run_now(
+        &self,
+        index: Option<&Path>,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+        input: Option<Vec<u8>>,
+    ) -> Result<WriteOutput, WriteError> {
         let mut command = self.git.user_command(&self.state)?;
         no_console_prompt(&mut command);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
         command.args(args);
         Ok(written(run_local(&mut command, input, &mut |_| {})?))
     }

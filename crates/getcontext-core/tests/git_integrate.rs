@@ -811,3 +811,43 @@ fn a_path_that_is_too_long_is_found_before_anything_changes() {
     fixture.run(&["config", "core.longpaths", "true"]);
     fixture.merge("deep", MERGE).unwrap();
 }
+
+/// As with Git LFS when its server cannot be reached.
+#[test]
+fn an_action_that_stops_halfway_says_which_files_changed() {
+    let fixture = Fixture::new();
+    fixture.commit(&[(".gitattributes", "z.txt filter=away\n"), ("a.txt", "1\n")]);
+    fixture.commit(&[("z.txt", "1\n")]);
+    let feat = fixture.branch("feat", &[("a.txt", "2\n"), ("z.txt", "2\n")]);
+    fixture.run(&["config", "filter.away.required", "true"]);
+    let away = |away: bool| {
+        let command = if away { "false" } else { "cat" };
+        fixture.run(&["config", "filter.away.smudge", command]);
+        fixture.run(&["config", "filter.away.clean", "cat"]);
+    };
+    let halfway = |result: Result<(), String>, action: &str| {
+        let message = result.unwrap_err();
+        let expected = format!("stopped in the middle of {action} and left a.txt and 1 more file");
+        assert!(message.contains(&expected), "{message}");
+        away(false);
+        fixture.run(&["reset", "-q", "--hard"]);
+    };
+
+    away(true);
+    let merged = fixture.merge("feat", MERGE).map(drop);
+    halfway(merged.map_err(|error| error.to_string()), "the merge");
+    let undo = fixture.merge("feat", MERGE).unwrap().undo.unwrap();
+    away(true);
+    let undone = fixture.git.undo_merge(&undo).map(drop);
+    halfway(
+        undone.map_err(|error| error.to_string()),
+        "undoing the merge",
+    );
+    away(true);
+    let reverted = fixture.git.revert_commit(&fixture.state(), &feat, false);
+    halfway(
+        reverted.map(drop).map_err(|error| error.to_string()),
+        "the revert",
+    );
+    assert_eq!((fixture.head(), fixture.status()), (feat, String::new()));
+}

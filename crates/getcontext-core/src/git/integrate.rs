@@ -305,7 +305,18 @@ impl Git {
         let failure = output.checked("undo the merge").err();
         match (failure, write.refresh()?.head.oid()) {
             (None, Some(head)) if head == undo.before => Ok(undo.before.clone()),
-            (Some(error), _) => Err(error.into()),
+            (Some(error), _) => {
+                let next = match undo.kind {
+                    UndoKind::Squash { .. } => "Discard those files to finish.",
+                    _ => "Discard those files to get back to where you were.",
+                };
+                match stopped_halfway(&entries, &self.changes(&state)?, &changed.all) {
+                    Some(files) => {
+                        refused(halfway_message("undoing the merge", &files, next, &error))
+                    }
+                    None => Err(error.into()),
+                }
+            }
             _ => Err(WriteError::CheckoutChanged.into()),
         }
     }
@@ -605,16 +616,15 @@ impl Git {
         let Err(error) = output.checked("merge") else {
             return Err(WriteError::CheckoutChanged.into());
         };
-        let now = self.changes(&state)?;
-        let (now, was) = (local(&now).0, local(&entries).0);
-        let new: Vec<String> = now.difference(&was).cloned().collect();
-        if !new.is_empty() && !overlap(&new.iter().cloned().collect(), &changed.all).is_empty() {
-            return refused(format!(
-                "Git stopped in the middle of the merge and left {} changed. Another program may have a file open. Discard those files to get back to where you were.\n\n{error}",
-                counted(&new)
-            ));
+        match stopped_halfway(&entries, &self.changes(&state)?, &changed.all) {
+            Some(files) => refused(halfway_message(
+                "the merge",
+                &files,
+                "Discard those files to get back to where you were.",
+                &error,
+            )),
+            None => Err(error.into()),
         }
-        Err(error.into())
     }
 
     fn merge_source(&self, state: &CheckoutState, source: &MergeSource) -> Result<Source> {
@@ -777,7 +787,7 @@ impl Git {
     }
 
     /// The status as Git itself sees it, without touching the index.
-    fn changes(&self, state: &CheckoutState) -> Result<Vec<StatusEntry>> {
+    pub(super) fn changes(&self, state: &CheckoutState) -> Result<Vec<StatusEntry>> {
         const STEP: &str = "read the changes in this folder";
         let output = self
             .user_read(
@@ -994,6 +1004,29 @@ fn local(entries: &[StatusEntry]) -> (BTreeSet<String>, BTreeSet<String>) {
         all.insert(path);
     }
     (all, staged)
+}
+
+/// The files among `changed` that Git left different when it failed.
+pub(super) fn stopped_halfway(
+    was: &[StatusEntry],
+    now: &[StatusEntry],
+    changed: &BTreeSet<String>,
+) -> Option<Vec<String>> {
+    let new = now.iter().filter(|entry| !was.contains(entry));
+    let new = overlap(&new.map(|entry| lossy(entry.path())).collect(), changed);
+    (!new.is_empty()).then_some(new)
+}
+
+pub(super) fn halfway_message(
+    action: &str,
+    files: &[String],
+    next: &str,
+    error: &WriteError,
+) -> String {
+    format!(
+        "Git stopped in the middle of {action} and left {} changed. Another program may have a file open. {next}\n\n{error}",
+        counted(files)
+    )
 }
 
 fn is_are(files: &BTreeSet<String>) -> String {
