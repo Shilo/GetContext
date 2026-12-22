@@ -6,6 +6,7 @@
 //! stopped.
 
 use super::branches::{counted, lossy, names, overlap, user_status};
+use super::integrate::{halfway_message, stopped_halfway};
 use super::review::{
     ROW_FIELDS, Review, ReviewChangeKind, ReviewCommit, ReviewError, capped, commit_row, number,
     oid, parse_parents, trim_lf, validate_path,
@@ -557,6 +558,7 @@ impl Git {
         }
         changed.extend(conflicts);
         clear_way(self, &write, &changed)?;
+        let before = self.changes(expected);
         if !write.run(["var", "GIT_COMMITTER_IDENT"])?.success() {
             return refused(
                 "Git needs your name and email before it can commit. Set them, then try again.",
@@ -573,7 +575,8 @@ impl Git {
             commit,
         ])?;
         write.refresh()?;
-        if output.success() && write.state() == expected {
+        let prepared = output.success();
+        if prepared && write.state() == expected {
             output = match write.run(["commit", "--no-edit", "--cleanup=whitespace"]) {
                 Ok(output) => output,
                 Err(error) => return take_back(&mut write, &head, error),
@@ -597,7 +600,7 @@ impl Git {
                 head,
             });
         }
-        let silent = output.output.is_empty();
+        let silent = prepared && output.output.is_empty();
         let failure = output
             .checked("revert this commit")
             .err()
@@ -610,6 +613,17 @@ impl Git {
             },
             failure => failure,
         };
+        if write.operation().is_none()
+            && let (Ok(before), Ok(now)) = (before, self.changes(expected))
+            && let Some(files) = stopped_halfway(&before, &now, &changed)
+        {
+            return refused(halfway_message(
+                "the revert",
+                &files,
+                "Discard those files to get back to where you were.",
+                &failure,
+            ));
+        }
         take_back(&mut write, &head, failure)
     }
 }
