@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conflictText, hookFailedText } from './handoff';
+import { hookFailedText } from './handoff';
 
 const place = { folder: 'C:\\work\\shop', repository: 'shop', branch: 'feat/cart' };
 
@@ -36,27 +36,5 @@ If the failure has nothing to do with these files, tell me instead of changing o
 
   it('says so when the hook printed nothing', () => {
     expect(hookFailedText(place, { hook: 'commit-msg', output: '', code: 2 }, ['a'])).toContain('The hook printed nothing (exit code 2).');
-  });
-});
-
-describe('conflictText', () => {
-  it('says what each side did and leaves the operation to the user', () => {
-    expect(conflictText(place, {
-      operation: 'rebase', ours: 'main', theirs: 'feat/cart',
-      files: [{ path: 'a.ts', code: 'UU' }, { path: 'b.ts', code: 'DU' }, { path: 'c.ts', code: 'AA' }],
-    })).toBe(
-      `Resolve the merge conflicts in C:\\work\\shop (repository shop, branch feat/cart).
-
-Git is in the middle of a rebase: main with feat/cart.
-Files in conflict (3):
-- a.ts (both changed)
-- b.ts (deleted here, changed there)
-- c.ts (added on both sides)
-
-Keep the intent of both sides. If they contradict each other, ask me instead of choosing.
-Remove every conflict marker, then run the project's checks for these files.
-Do not commit, stage, abort or continue the rebase. I will review the result and finish it.
-Tell me in one line per file what you kept.`,
-    );
   });
 });

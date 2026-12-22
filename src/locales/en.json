@@ -526,7 +526,7 @@
       "mark": "Mark reviewed",
       "onlyNewNote": "Only what changed since you reviewed this file.",
       "conflict": "This file has a merge conflict.",
-      "conflictHelp": "Resolve it in your editor or agent tool.",
+      "conflictHelp": "Choose a version at the top of this page, or edit the file.",
       "diffFailed": "Couldn’t open the diff.",
       "retry": "Retry",
       "reading": "Reading diff…",

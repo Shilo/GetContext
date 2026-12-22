@@ -263,6 +263,10 @@ test.describe('an unfinished operation', () => {
   test('lists conflicts first in the review and hands them to the agent', async ({ page }) => {
     await open(page, unfinished('src/zoo.ts'), { state: state({ files: [file('src/zoo.ts')] }) });
     await expect(page.locator('[data-wrap]').first()).toHaveAttribute('data-wrap', /src\/zoo\.ts$/);
+    // The file itself is readable, markers included, though Git has no diff for it.
+    const block = page.getByRole('region', { name: 'src/zoo.ts', exact: true });
+    await expect(block).toContainText('This file has a merge conflict.');
+    await expect(block).toContainText('<<<<<<< t3/nav');
     await panel(page).getByRole('button', { name: /^Copy prompt/ }).click();
     const text = await page.evaluate(() => window.flow.clipboard);
     expect(text).toContain('- src/zoo.ts (both changed)');

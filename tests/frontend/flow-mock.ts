@@ -186,7 +186,11 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       tree: async (_id, _revision, dir) => ({ commit: '5'.repeat(40), entries: dir.length
         ? ['menu.ts', 'nav.ts'].map((name) => ({ name: encode(name), oid: oidOf(name), mode: 0o100644, kind: 'file' as const }))
         : [{ name: encode('src'), oid: oidOf('src'), mode: 0o040000, kind: 'directory' as const }] }),
-      file: async () => ({ metadata: { size: 9, too_large: false, binary: false, lfs: null, line_endings: 'lf' }, bytes: bytes('one\ntwo\n') }),
+      file: async (id, path, revision) => {
+        const conflicted = !revision && checkouts[id].status.files.some((item) => item.kind === 'conflict' && item.path === new TextDecoder().decode(new Uint8Array(path)));
+        const text = conflicted ? 'one\n<<<<<<< t3/nav\ntwo\n=======\nzwei\n>>>>>>> main\n' : 'one\ntwo\n';
+        return { metadata: { size: text.length, too_large: false, binary: false, lfs: null, line_endings: 'lf' }, bytes: bytes(text) };
+      },
       blob: async () => ({ metadata: { size: 9, too_large: false, binary: false, lfs: null, line_endings: 'lf' }, bytes: bytes('one\ntwo\n') }),
       patch: async (_id, _scope, path) => {
         const name = decode(path);
