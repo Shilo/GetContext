@@ -7,6 +7,7 @@ pub mod cleanup_trees;
 pub mod clone;
 pub mod commit;
 mod ignored;
+pub mod integrate;
 mod isolation;
 mod review;
 mod runner;

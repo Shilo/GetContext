@@ -593,6 +593,20 @@ impl Git {
         command.env("GIT_WORK_TREE", git_directory(&state.root)?);
         Ok(command)
     }
+
+    /// A look at a checkout for something the user asked for. Like
+    /// [`Self::user_command`] it may run filters and merge drivers and has no
+    /// time limit, but it takes no locks and leaves the index alone.
+    pub(super) fn user_read(
+        &self,
+        state: &CheckoutState,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+        input: Option<Vec<u8>>,
+    ) -> Result<WriteOutput, WriteError> {
+        let mut command = self.user_command(state)?;
+        command.env("GIT_OPTIONAL_LOCKS", "0").args(args);
+        Ok(written(run_local(&mut command, input, &mut |_| {})?))
+    }
 }
 
 impl CheckoutWrite<'_> {
@@ -652,18 +666,7 @@ impl CheckoutWrite<'_> {
         self.recheck()?;
         let mut command = self.git.user_command(&self.state)?;
         command.args(args);
-        let Finished {
-            status,
-            stdout,
-            output,
-            ..
-        } = run_local(&mut command, input, &mut |_| {})?;
-        Ok(WriteOutput {
-            code: status.code(),
-            stdout,
-            problem: classify_local(&output),
-            output: shown_output(&output),
-        })
+        Ok(written(run_local(&mut command, input, &mut |_| {})?))
     }
 
     /// A read in this checkout. It takes no locks. None is Git's quiet "no
@@ -691,6 +694,21 @@ impl CheckoutWrite<'_> {
     /// The operation in progress that this write works on.
     pub fn operation(&self) -> Option<Operation> {
         self.allowed
+    }
+}
+
+fn written(finished: Finished) -> WriteOutput {
+    let Finished {
+        status,
+        stdout,
+        output,
+        ..
+    } = finished;
+    WriteOutput {
+        code: status.code(),
+        stdout,
+        problem: classify_local(&output),
+        output: shown_output(&output),
     }
 }
 
