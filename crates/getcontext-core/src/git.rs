@@ -6,13 +6,16 @@ pub mod cleanup_trees;
 #[cfg(windows)]
 pub mod clone;
 pub mod commit;
+pub mod history_actions;
 mod ignored;
 mod isolation;
 mod review;
 mod runner;
+pub mod setup;
 mod status;
 pub mod sync;
 mod text;
+pub mod web;
 pub mod worktree_files;
 pub mod write;
 
