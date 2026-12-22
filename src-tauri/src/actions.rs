@@ -259,15 +259,13 @@ pub async fn open_checkout(
         .await
 }
 
+/// Where a tool is installed. T3 Code and Codex have launchers of their own.
 #[cfg(windows)]
-fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
-    #[cfg(windows)]
-    use std::os::windows::process::CommandExt;
-
+pub(super) fn handoff_program(tool: HandoffTool) -> Option<PathBuf> {
     let local = env_directory("LOCALAPPDATA");
     let system = env_directory("SystemRoot");
     let installed = env_directory("ProgramFiles");
-    let executable = match tool {
+    match tool {
         HandoffTool::Explorer => program(&system, "explorer.exe"),
         HandoffTool::Terminal => program(&local, "Microsoft/WindowsApps/wt.exe")
             .or_else(|| program(&system, "System32/cmd.exe")),
@@ -275,10 +273,28 @@ fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
             .or_else(|| program(&installed, "Microsoft VS Code/Code.exe")),
         HandoffTool::Cursor => program(&local, "Programs/cursor/Cursor.exe")
             .or_else(|| program(&installed, "Cursor/Cursor.exe")),
-        HandoffTool::T3Code => return open_t3(&local, path),
-        HandoffTool::Codex => return open_codex(&local, &system, path),
+        HandoffTool::T3Code | HandoffTool::Codex => None,
     }
-    .ok_or("This tool could not be found in its standard Windows locations.")?;
+}
+
+#[cfg(windows)]
+fn open(path: &Path, tool: HandoffTool) -> Result<(), String> {
+    #[cfg(windows)]
+    use std::os::windows::process::CommandExt;
+
+    match tool {
+        HandoffTool::T3Code => return open_t3(&env_directory("LOCALAPPDATA"), path),
+        HandoffTool::Codex => {
+            return open_codex(
+                &env_directory("LOCALAPPDATA"),
+                &env_directory("SystemRoot"),
+                path,
+            );
+        }
+        _ => {}
+    }
+    let executable = handoff_program(tool)
+        .ok_or("This tool could not be found in its standard Windows locations.")?;
     let mut command = Command::new(&executable);
     let shown = shown_path(path);
     match tool {
