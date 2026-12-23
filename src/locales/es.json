@@ -86,7 +86,7 @@
     "themeSystem": "Sistema",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
-    "colorblind": "Colores de diff para daltonismo",
+    "colorblind": "Colores para daltonismo: turquesa para lo añadido, naranja para lo eliminado",
     "windowsTitleBar": "Usar la barra de título de Windows",
     "repositoryFolders": "Carpetas de repositorios",
     "addFolder": "Añadir carpeta",

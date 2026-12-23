@@ -26,7 +26,9 @@ Windows desktop, keyboard and pointer. Keep one checkout in view. Project switch
 | Focus and active actions | #5341bc | #b9adff |
 | Selected row | #e6e4f5 | #2e2c40 |
 
-Use the shared [shell tokens](src/shell.css), [workspace aliases](src/work.css) and [diff tokens](src/diff.css). System follows the OS. Use a tinted row for the selected folder and an underline for the current view. Pair changed lines with signs and review states with text. Respect the alternate diff palette. Keep shadows for floating content.
+Use the shared [shell tokens](src/shell.css), [workspace aliases](src/work.css) and [diff tokens](src/diff.css). System follows the OS. The purple fill, with a bar at its edge, marks what is being read: a file, a commit. The open folder is a bordered card on every tab. The current view, and the sidebar's current filter, have an underline. Keep shadows for floating content.
+
+**Never by color alone.** Red-green color blindness is the common kind. Every state has a sign, a word or a shape as well. Added lines have `+` and a solid bar, removed lines `−` and a broken bar. Removed is also darker than added, because lightness survives when hue does not. [contrast.test.ts](src/contrast.test.ts) measures each pair of change colors as people without red, green or blue cones see it. Settings has a second palette, teal and orange, for anyone who wants more.
 
 In a diff the changed words are the loudest thing, then the gutter, then the row, which is faint. Green and red mean added and removed and nothing else, so no syntax color uses them. A new or deleted file is plain code with a colored gutter and a label, because a tint on every line marks nothing. [Why, with measurements](docs/design/READABLE-REVIEW.md)
 

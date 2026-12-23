@@ -84,7 +84,7 @@
     "themeSystem": "跟随系统",
     "themeLight": "浅色",
     "themeDark": "深色",
-    "colorblind": "色盲友好的 diff 配色",
+    "colorblind": "色盲友好配色：新增为青色，删除为橙色",
     "windowsTitleBar": "使用 Windows 标题栏",
     "repositoryFolders": "仓库文件夹",
     "addFolder": "添加文件夹",

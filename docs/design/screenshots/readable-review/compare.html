@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GetContext, before and after</title><style>
+:root { color-scheme: dark; --background: #101114; --foreground: #e8e9ee; --muted-foreground: #a4a8b3; --border: #33353d; --card: #1b1c21; --primary: #b9adff; --primary-foreground: #17122c; --radius: 8px; }
+html, body { margin: 0; height: 100%; background: var(--background); color: var(--foreground); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+body { display: grid; grid-template-rows: auto 1fr; } .top { padding: 8px 16px; } .stage { border-radius: 0; } .stage img { margin-inline: auto; } .stage.fit img { width: auto; max-width: 100%; max-height: calc(100vh - 96px); }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+button { font: inherit; font-size: 13px; padding: 5px 11px; border: 0; background: none; color: var(--foreground); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+button[aria-pressed=true] { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, .stage:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.keys { font-size: 13px; color: var(--muted-foreground); }
+kbd { font: 12px ui-monospace, Consolas, monospace; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; color: var(--foreground); }
+.stage { margin-top: 10px; border-radius: var(--radius); box-shadow: 0 0 0 1px var(--border); overflow: auto; min-height: 0; }
+.stage img { display: block; width: 1440px; max-width: none; } .stage.fit img { width: 100%; } .stage img[hidden] { display: none; }
+.stage { scrollbar-width: thin; }
+</style></head><body>
+<div class="top">
+  <span class="seg" id="v"><button type="button" data-v="before">1&ensp;Before</button><button type="button" data-v="after">2&ensp;After</button><button type="button" data-v="colorblind">3&ensp;After, colorblind colors</button></span>
+  <span class="seg" id="s"><button type="button" data-s="review">Review</button><button type="button" data-s="money">An edited file</button><button type="button" data-s="history">History</button><button type="button" data-s="settings">Settings</button></span>
+  <span class="keys"><kbd>Space</kbd> before or after &ensp;<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> version &ensp;<kbd>←</kbd> <kbd>→</kbd> screen &ensp;<kbd>T</kbd> dark or light &ensp;<kbd>Z</kbd> actual size</span>
+</div>
+<div class="stage fit" tabindex="0" role="group" aria-label="Screen"><img id="review-dark-before" src="./before/review-dark.webp" alt="Review, before, dark theme" hidden><img id="review-dark-after" src="./after/review-dark.webp" alt="Review, after, dark theme" hidden><img id="review-dark-colorblind" src="./colorblind/review-dark.webp" alt="Review, after, colorblind colors, dark theme" hidden><img id="review-light-before" src="./before/review-light.webp" alt="Review, before, light theme" hidden><img id="review-light-after" src="./after/review-light.webp" alt="Review, after, light theme" hidden><img id="review-light-colorblind" src="./colorblind/review-light.webp" alt="Review, after, colorblind colors, light theme" hidden><img id="money-dark-before" src="./before/money-dark.webp" alt="An edited file, before, dark theme" hidden><img id="money-dark-after" src="./after/money-dark.webp" alt="An edited file, after, dark theme" hidden><img id="money-dark-colorblind" src="./colorblind/money-dark.webp" alt="An edited file, after, colorblind colors, dark theme" hidden><img id="money-light-before" src="./before/money-light.webp" alt="An edited file, before, light theme" hidden><img id="money-light-after" src="./after/money-light.webp" alt="An edited file, after, light theme" hidden><img id="money-light-colorblind" src="./colorblind/money-light.webp" alt="An edited file, after, colorblind colors, light theme" hidden><img id="history-dark-before" src="./before/history-dark.webp" alt="History, before, dark theme" hidden><img id="history-dark-after" src="./after/history-dark.webp" alt="History, after, dark theme" hidden><img id="history-dark-colorblind" src="./colorblind/history-dark.webp" alt="History, after, colorblind colors, dark theme" hidden><img id="history-light-before" src="./before/history-light.webp" alt="History, before, light theme" hidden><img id="history-light-after" src="./after/history-light.webp" alt="History, after, light theme" hidden><img id="history-light-colorblind" src="./colorblind/history-light.webp" alt="History, after, colorblind colors, light theme" hidden><img id="settings-dark-before" src="./before/settings-dark.webp" alt="Settings, before, dark theme" hidden><img id="settings-dark-after" src="./after/settings-dark.webp" alt="Settings, after, dark theme" hidden><img id="settings-light-before" src="./before/settings-light.webp" alt="Settings, before, light theme" hidden><img id="settings-light-after" src="./after/settings-light.webp" alt="Settings, after, light theme" hidden></div>
+<script>
+const screens = ["review","money","history","settings"], stage = document.querySelector('.stage');
+let v = 'before', s = 'review', t = 'dark';
+function show() {
+  const id = (x) => document.getElementById(s + '-' + t + '-' + x);
+  if (!id(v)) v = 'after';
+  const { scrollLeft, scrollTop } = stage;
+  for (const img of stage.children) img.hidden = img !== id(v);
+  stage.scrollTo(scrollLeft, scrollTop);
+  for (const b of document.querySelectorAll('[data-v]')) { b.setAttribute('aria-pressed', b.dataset.v === v); b.disabled = !id(b.dataset.v); }
+  for (const b of document.querySelectorAll('[data-s]')) b.setAttribute('aria-pressed', b.dataset.s === s);
+}
+function zoom() { stage.classList.toggle('fit'); if (!stage.classList.contains('fit')) stage.scrollTo(290, 90); }
+const step = (by) => { s = screens[(screens.indexOf(s) + by + screens.length) % screens.length]; };
+const keys = { ' ': () => { v = v === 'before' ? 'after' : 'before'; }, 1: () => { v = 'before'; }, 2: () => { v = 'after'; }, 3: () => { v = 'colorblind'; }, ArrowRight: () => step(1), ArrowLeft: () => step(-1), t: () => { t = t === 'dark' ? 'light' : 'dark'; }, z: zoom };
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; const act = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!act) return; e.preventDefault(); act(); show(); });
+document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b?.dataset.v) v = b.dataset.v; if (b?.dataset.s) s = b.dataset.s; show(); stage.focus({ preventScroll: true }); });
+show(); stage.focus({ preventScroll: true });
+</script></body></html>

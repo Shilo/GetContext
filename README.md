@@ -62,7 +62,7 @@ Check any paused sessions first. Recognized agent worktrees, unmatched folders a
 - **Ctrl+\\** toggles the sidebar. The rail reopens Recent work with the same filter.
 - **Open in** opens the selected folder in Explorer, a terminal, or a supported editor. Copy as prompt includes the folder, file, and selected lines for pasting into an agent session.
 
-Choose **Commands** in the folder switcher or press **Ctrl+K** for Fetch and other actions. Settings has light, dark, and system themes, and a colorblind diff palette. The three window buttons share the toolbar. **Use Windows title bar** restores the system caption.
+Choose **Commands** in the folder switcher or press **Ctrl+K** for Fetch and other actions. Settings has light, dark, and system themes, and a colorblind palette of teal and orange. The three window buttons share the toolbar. **Use Windows title bar** restores the system caption.
 
 ## Run on Windows
 

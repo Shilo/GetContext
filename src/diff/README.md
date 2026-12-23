@@ -10,7 +10,7 @@ Import `DiffViewer` from `src/components/DiffViewer.svelte` and give its contain
 | `context` | `WholeVersions \| undefined` | Reads both whole versions when the reader unfolds lines the patch leaves out, and hears when that failed. The viewer refuses versions the patch was not made from, such as a file edited since. Without it folded lines stay folded. |
 | `metadata` | `{ previousPath?: string }` | Optional pathname override for a rename or move. |
 | `theme` | `'system' \| 'light' \| 'dark'` | Defaults to `'system'`. |
-| `colorblind` | `boolean` | Defaults to `false`. `true` selects teal and orange change colors. |
+| `colorblind` | `boolean` | Defaults to `false`. `true` selects teal and orange change colors. In both palettes added lines have a solid bar and removed lines a broken one. |
 | `split` | `boolean` | Defaults to `false` (unified) at every width. |
 | `state` | `'text' \| 'loading' \| 'empty' \| 'binary' \| 'large' \| 'long' \| 'error'` | Defaults to `'text'`. The parent classifies the response and supplies the other states. An empty patch in text mode renders the empty state. |
 | `placeholder` | `Snippet<['loading' \| 'empty' \| 'binary' \| 'large' \| 'long' \| 'error']>` | Optional parent-supplied content for the selected state, such as a retry, external open action, or image preview. |

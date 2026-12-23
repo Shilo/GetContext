@@ -52,10 +52,10 @@
 .file .fold { display: flex; align-items: center; gap: 4px; min-width: 130px; padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--ink); }
 .file .fold svg { width: 16px; height: 16px; color: var(--ink2); flex: none; }
 /* The folder gives way before the name does. */
-.file .path { display: flex; min-width: 0; white-space: nowrap; font: 14px var(--code); direction: ltr; }
-.file .path > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.file .path .dir { flex-shrink: 1000; color: var(--ink2); }
-.file .path b { font-weight: 600; color: var(--ink); }
+:is(.file, .patch-actions) .path { display: flex; min-width: 0; white-space: nowrap; font: 14px var(--code); direction: ltr; }
+:is(.file, .patch-actions) .path > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(.file, .patch-actions) .path .dir { flex-shrink: 1000; color: var(--ink2); }
+:is(.file, .patch-actions) .path b { font-weight: 600; color: var(--ink); }
 .file.seen .path b { font-weight: 400; color: var(--ink2); }
 .file .grow { flex: 1; }
 .file > .stat, .file > em, .file > .button, .file > .kind, .file > .tools { flex: none; }

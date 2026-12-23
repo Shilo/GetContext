@@ -22,17 +22,27 @@ const QUALITY = 0.9;
 // in both themes, the same dates and the same commit ID.
 const CAPTURE_TIME = new Date('2026-12-14T18:30:00Z');
 
+/** Waits until every diff in view has its syntax colors, which arrive after its text. On a busy PC that takes seconds. */
+async function colored(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('diffs-container')].filter((diff) => {
+    const { top, bottom } = diff.getBoundingClientRect();
+    return bottom > 100 && top < innerHeight;
+  }).every((diff) => diff.shadowRoot.querySelector('[data-line] span[style*="--diffs-token"]')), null, { timeout: 30_000 });
+}
+
 /** Waits until the first diff has painted and the pointer rests where it lights up nothing. */
 async function settle(page) {
   await page.waitForFunction(() => document.querySelector('.viewport:not(.waiting)') !== null, null, { timeout: 30_000 });
   await page.mouse.move(1, 1);
   await page.waitForTimeout(1200);
+  await colored(page);
 }
 
 /** Lets a change finish drawing, with the pointer where it lights up nothing. */
 async function rest(page) {
   await page.mouse.move(1, 1);
   await page.waitForTimeout(700);
+  await colored(page);
 }
 
 async function open(page, theme, width, height) {

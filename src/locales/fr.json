@@ -86,7 +86,7 @@
     "themeSystem": "Système",
     "themeLight": "Clair",
     "themeDark": "Sombre",
-    "colorblind": "Couleurs de diff pour daltoniens",
+    "colorblind": "Couleurs pour daltoniens : bleu-vert pour les ajouts, orange pour les suppressions",
     "windowsTitleBar": "Utiliser la barre de titre Windows",
     "repositoryFolders": "Dossiers de dépôts",
     "addFolder": "Ajouter un dossier",

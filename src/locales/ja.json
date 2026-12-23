@@ -84,7 +84,7 @@
     "themeSystem": "システム",
     "themeLight": "ライト",
     "themeDark": "ダーク",
-    "colorblind": "色覚に配慮した差分の色",
+    "colorblind": "色覚に配慮した色: 追加は青緑、削除はオレンジ",
     "windowsTitleBar": "Windowsのタイトルバーを使う",
     "repositoryFolders": "リポジトリのフォルダー",
     "addFolder": "フォルダーを追加",

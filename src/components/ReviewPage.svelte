@@ -211,7 +211,9 @@
   $effect(() => {
     const guide = [...shown.guided.map(({ entry }) => entry), ...shown.rest];
     const groups = [...guide.length ? [{ key: 'walk', title: t('review.walk.title', { reviewer }), files: guide, generated: [] }] : [], ...shown.others];
-    onOutline(originId, { groups, current: at && list.some((section) => section.generated.some(({ key }) => key === at)) ? at : current?.key, choose: (key) => void jump(key, true) });
+    // A file in a folded section is not on the page, so the sidebar names none.
+    const reading = current && (guide.includes(current) || shown.others.some((section) => section.files.includes(current) && sectionOpen(section))) ? current.key : undefined;
+    onOutline(originId, { groups, current: at && list.some((section) => section.generated.some(({ key }) => key === at)) ? at : reading, choose: (key) => void jump(key, true) });
   });
   const isOpen = (key: string, byDefault: boolean, on: string) => {
     const choice = chosen.get(key);
@@ -258,6 +260,15 @@
     chosen.set(key, { open: !open, on });
   }
   const foldSection = (section: Section) => fold(`sec\0${section.key}`, sectionOpen(section), sectionOn(section));
+
+  /** When folding a section takes away the file being read, the first file still on the page is next. */
+  async function closeOrOpen(section: Section) {
+    const reading = current?.key;
+    foldSection(section);
+    await tick();
+    if (current?.key !== reading || (reading && blocks[reading]?.element()?.isConnected)) return;
+    at = topFile()?.dataset.wrap ?? at;
+  }
 
   function top(element: Element) {
     return element.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0);
@@ -847,7 +858,7 @@
         {@const open = sectionOpen(section)}
         {@const complete = sectionDone(section)}
         <h2 class={['sec', { done: complete }]}>
-          <button onclick={() => foldSection(section)} aria-expanded={open}>
+          <button onclick={() => void closeOrOpen(section)} aria-expanded={open}>
             {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
             <span class="title">{section.title}</span>
             <span class="sub">{complete ? t('review.section.reviewed', counted(section.files.length)) : section.sub}</span>

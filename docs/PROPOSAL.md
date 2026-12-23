@@ -419,6 +419,9 @@ The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow 
 | List the open folder's files in the sidebar. A long review then opens on its code. | Nothing visible said how many files there were or which were left. It replaces "no permanent file list" and takes no new column. |
 | Say "reviewed" and "left", not "unread". | One state had five names. |
 | Match lines by likeness before comparing their words. | An edit below an added line was compared with the wrong one. |
+| Green and red that people with red-green color blindness can tell apart, plus a bar beside every changed line: solid for added, broken for removed. | The old pairs were 0.2 to 2 apart in simulation, so only the signs told them apart. Standard colors that work beat a setting people have to find. |
+| Keep one colorblind setting, teal and orange, and make it stronger. | Blue would sit too close to the purple accent. People who miss blue cones are served by the standard colors. |
+| Purple fill only for what is being read. Settings and Cleanup name no folder above them. | History filled four things at once. A folder's name above app-wide pages said they were about that folder. |
 
 ### Workflow audit (2026-12-12)
 

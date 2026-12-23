@@ -6,6 +6,8 @@ export type WriteKind = 'push' | 'pull' | 'fetch' | 'forcePush' | 'pullRequest'
 
 /** What can put other contents into the files of a folder. */
 const CHANGES_FILES: ReadonlySet<WriteKind> = new Set(['pull', 'switch', 'files', 'stash', 'revert', 'merge', 'operation']);
+/** Talks to a remote and can take long, so the header offers to stop it. The rest ends soon on this PC. */
+export const STOPPABLE: ReadonlySet<WriteKind> = new Set(['push', 'pull', 'fetch', 'forcePush']);
 /** File events are held back for up to two seconds, so ours still arrive after the write. */
 export const OWN_EVENTS_MS = 2500;
 

@@ -84,7 +84,7 @@
     "themeSystem": "시스템",
     "themeLight": "라이트",
     "themeDark": "다크",
-    "colorblind": "색각 이상용 diff 색상",
+    "colorblind": "색각 이상용 색상: 추가는 청록색, 삭제는 주황색",
     "windowsTitleBar": "Windows 제목 표시줄 사용",
     "repositoryFolders": "저장소 폴더",
     "addFolder": "폴더 추가",

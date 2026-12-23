@@ -26,6 +26,13 @@ const changeCSS = `
   &[data-line-type=change-addition] { --diffs-computed-diff-line-bg: var(--add-gutter); color: var(--line-number-changed); }
   &[data-line-type=change-deletion] { --diffs-computed-diff-line-bg: var(--remove-gutter); color: var(--line-number-changed); }
 }
+/* Not by color alone, for anyone to whom green and red look alike: added is a solid bar and
+   removed a broken one, three dashes to a line, and the signs are bold. */
+[data-column-number]:is([data-line-type=change-addition], [data-line-type=change-deletion])::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; }
+[data-column-number][data-line-type=change-addition]::before { background: color-mix(in srgb, var(--add-text) 65%, var(--add-gutter)); }
+[data-column-number][data-line-type=change-deletion]::before { background: repeating-linear-gradient(var(--remove-text) 0 4px, transparent 4px 7px); }
+[data-indicators=classic] [data-line]::before { font-weight: 700; }
+[data-indicators=classic] [data-line][data-line-type=change-deletion]::before { content: "\u2212"; }
 [data-line-type=change-deletion] span { color: var(--remove-ink); }
 /* In a mark the text has one plain ink, so the mark can be strong. */
 [data-line]:not([data-getcontext-rewritten]) :is([data-diff-span], [data-diff-span] span, span:has(> [data-diff-span])) { color: var(--word-ink); }
@@ -59,8 +66,9 @@ const noteCSS = `
 [data-line][data-getcontext-note="kept"]::after { content: var(--getcontext-kept-note); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
 [data-line][data-getcontext-note="flag"], [data-column-number][data-getcontext-note="flag"] { box-shadow: inset 0 0 0 999px var(--flag); }
 [data-line][data-getcontext-note="flag"]::after { content: "✦ " var(--getcontext-ai-finding); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
+[data-column-number][data-getcontext-note] { color: var(--word-ink); }
 /* One tint at a time: two on one row hide its code. */
-[data-line][data-selected-line][data-getcontext-note] { box-shadow: none; }
+:is([data-line], [data-column-number])[data-selected-line][data-getcontext-note] { box-shadow: none; }
 `;
 
 export interface DiffStyle {
@@ -76,7 +84,6 @@ export const diffCSS = ({ whole, notes, endsFile }: DiffStyle) => [
   changeCSS,
   whole ? `
 [data-column-number] { background: var(${whole === 'new' ? '--add-gutter' : '--remove-gutter'}); color: var(--line-number-changed); }
-[data-column-number]::before { background: var(${whole === 'new' ? '--add-text' : '--remove-text'}) !important; }
 ` : '',
   // The viewer keeps room for the row, so it goes blank and not away.
   endsFile ? '[data-separator-last] { visibility: hidden; }' : '',

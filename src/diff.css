@@ -3,23 +3,23 @@
    mean added and removed and nothing else, so no syntax color uses them. */
 .shell, .diff-viewer, .code-file {
   --editor: light-dark(#ffffff, #17181c);
-  --add-bg: light-dark(#eafbf0, #16271f);
-  --add-gutter: light-dark(#caf1d9, #17392a);
-  --add-word: light-dark(#9ae5b6, #155b3d);
-  --add-text: light-dark(#00673a, #6cd79d);
-  --remove-bg: light-dark(#ffefef, #311d1c);
-  --remove-gutter: light-dark(#ffdada, #4c2626);
-  --remove-word: light-dark(#ffbebf, #7a3336);
-  --remove-text: light-dark(#a12f31, #fc918e);
+  --add-bg: light-dark(#e9fcf4, #142c23);
+  --add-gutter: light-dark(#c8f6e3, #1a4536);
+  --add-word: light-dark(#8feec9, #14624c);
+  --add-text: light-dark(#006445, #78e7bc);
+  --remove-bg: light-dark(#fee7e2, #321712);
+  --remove-gutter: light-dark(#fecbc1, #492018);
+  --remove-word: light-dark(#fa9d8c, #71291d);
+  --remove-text: light-dark(#972d23, #fb836f);
   /* Removed code is one ink. Only code that is in the file now gets syntax colors. */
-  --remove-ink: light-dark(#6b4343, #d4b5b4);
+  --remove-ink: light-dark(#69403b, #d8b5ae);
   /* The words that changed are the brightest text there is. */
   --word-ink: light-dark(#16171b, #ffffff);
   --line-number: light-dark(#666b77, #8b909c);
   --line-number-changed: light-dark(#4b505b, #b4b9c4);
   --syn-text: light-dark(#24262d, #dcdfe6);
-  --syn-punctuation: light-dark(#5f636a, #9a9fa6);
-  --syn-comment: light-dark(#5d646f, #989fab);
+  --syn-punctuation: light-dark(#5c6067, #b1b6be);
+  --syn-comment: light-dark(#5a616c, #afb6c2);
   --syn-keyword: light-dark(#673ba2, #c4a8ec);
   --syn-function: light-dark(#1b589e, #91bff0);
   --syn-type: light-dark(#226174, #95c7d4);
@@ -28,13 +28,13 @@
 
 /* Teal and orange. Strings leave the orange family. */
 .shell[data-colorblind="true"], .diff-viewer[data-colorblind="true"] {
-  --add-bg: light-dark(#e5f9fe, #11262d);
-  --add-gutter: light-dark(#c0eefa, #0b3945);
-  --add-word: light-dark(#8de0f4, #00596e);
+  --add-bg: light-dark(#e3f9ff, #0e2b34);
+  --add-gutter: light-dark(#c4f0fc, #094151);
+  --add-word: light-dark(#8de3fc, #0d5d75);
   --add-text: light-dark(#005f7b, #69cee6);
-  --remove-bg: light-dark(#fef2e5, #302014);
-  --remove-gutter: light-dark(#fddfbe, #4a2e16);
-  --remove-word: light-dark(#f9c68c, #714318);
+  --remove-bg: light-dark(#ffebd7, #301d0b);
+  --remove-gutter: light-dark(#ffd1a7, #492907);
+  --remove-word: light-dark(#f5a663, #6c3801);
   --remove-text: light-dark(#8c4a11, #f1af64);
   --remove-ink: light-dark(#644933, #d3c1ac);
   --syn-string: light-dark(#7f426c, #e0b6d0);

@@ -492,13 +492,13 @@ async function checkShell(page, fixture, screenshotDir) {
   if (screenshotDir) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click(wait);
     await page.getByLabel('Theme').selectOption('light', wait);
-    await page.getByLabel('Colorblind diff colors').check(wait);
+    await page.getByLabel(/^Colorblind colors/).check(wait);
     await capture('settings-light-colorblind');
     await page.getByRole('button', { name: 'Free up space' }).click(wait);
     await expect(page.getByText('Build folders kept', { exact: false })).toBeVisible(wait);
     await capture('cleanup-light');
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
-    await page.getByLabel('Colorblind diff colors').uncheck(wait);
+    await page.getByLabel(/^Colorblind colors/).uncheck(wait);
     await page.getByRole('button', { name: 'Back', exact: true }).click(wait);
     await expect(probe.locator('.fold'), 'A reviewed file stays folded').toHaveAttribute('aria-expanded', 'false', wait);
     await page.mouse.move(1, 1);

@@ -15,7 +15,7 @@
   import SyncControl from './SyncControl.svelte';
   import WindowControls from './WindowControls.svelte';
 
-  let { target, qualifier, branch, name, where, status, sync, running, client, notify, theme, integrated, firstRun,
+  let { target, qualifier, branch, name, where, status, sync, running, client, notify, theme, integrated, firstRun, appPage,
     web, branchList, onSwitch, onFetch, onCompare, onSync, onStop, onSettings, onCommands }: {
     /** The open checkout. Undefined on first run and in an empty workspace. */
     target: CheckoutChoice | undefined;
@@ -34,6 +34,8 @@
     /** The toolbar is also the window's title bar. */
     integrated: boolean;
     firstRun: boolean;
+    /** Settings and Cleanup are about the whole app, so no checkout is named above them. */
+    appPage: boolean;
     /** The website entry of "Open in" (see OpenIn). */
     web?: { label: string; url: string; open: () => void };
     /** The branch menu's list (see BranchMenu). */
@@ -65,7 +67,7 @@
 </script>
 
 <header class={['toolbar', { 'integrated-toolbar': integrated }]}>
-  {#if target}
+  {#if target && !appPage}
     <div class="crumb">
       <button class="chip checkout-trigger" bind:this={trigger} aria-haspopup="dialog" aria-controls="checkout-picker"
         aria-keyshortcuts="Control+P" title={t('app.switchCheckoutTitle', { path: target.checkout.path })} onclick={onSwitch}>
@@ -89,7 +91,7 @@
   {#if integrated}<div class="toolbar-drag" data-tauri-drag-region aria-hidden="true"></div>{/if}
 
   <div class="toolbar-actions">
-    {#if target}
+    {#if target && !appPage}
       <SyncControl {status} {sync} {running} {onSync} {onStop} />
       <OpenIn bind:this={handoff} checkout={target.checkout} {client} {notify} {web} />
     {/if}

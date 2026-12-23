@@ -53,7 +53,7 @@
         event.preventDefault();
         onChoose(matches[0].entries[0].key);
       }} /></label>
-    <button class="only" aria-pressed={unreadOnly} onclick={() => { unreadOnly = !unreadOnly; }}>{t('review.outline.unreadOnly')}</button>
+    <button class="only" aria-pressed={unreadOnly} onclick={() => { unreadOnly = !unreadOnly; }}>{#if unreadOnly}<Check />{/if}{t('review.outline.unreadOnly')}</button>
   </div>
   <div class="actions">{@render actions()}</div>
   <div class="entries">
@@ -90,7 +90,7 @@
   progress::-webkit-progress-bar { background: var(--rule); border-radius: 2px; }
   progress::-webkit-progress-value { background: var(--focus); border-radius: 2px; }
   .find-row { display: flex; align-items: center; padding: 4px 14px; gap: 8px; }
-  .find-row .only { width: auto; flex: none; border: 1px solid var(--rule); white-space: nowrap; }
+  .find-row .only { gap: 5px; width: auto; flex: none; border: 1px solid var(--rule); white-space: nowrap; }
   .find-row .only[aria-pressed="true"] { background: var(--selected); color: var(--selected-label); border-color: var(--accent); }
   label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; margin: 0; padding-inline: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--editor); }
   input { min-width: 0; flex: 1; height: 32px; background: transparent; border: none; color: var(--ink); }
@@ -109,7 +109,7 @@
   .entries p { padding: 7px 10px; }
   button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; text-align: left; background: transparent; border: none; border-radius: 6px; font-size: 12px; }
   button:hover { background: var(--row-hover); }
-  button[aria-current] { background: var(--selected); }
+  button[aria-current] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
   .name { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
   .name b { color: var(--ink); font-size: 13px; font-weight: 500; flex-shrink: 0; max-width: 80%; }
   small { font-size: 12px; }

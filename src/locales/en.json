@@ -86,7 +86,7 @@
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "colorblind": "Colorblind diff colors",
+    "colorblind": "Colorblind colors: teal for added, orange for removed",
     "windowsTitleBar": "Use Windows title bar",
     "repositoryFolders": "Repository folders",
     "addFolder": "Add folder",

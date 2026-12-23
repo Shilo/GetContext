@@ -2,14 +2,15 @@
 
 ## Readable review, December 23, 2026
 
-[Decision, measurements and costs](design/READABLE-REVIEW.md) · [Captures](design/screenshots/readable-review/) · Owner feedback: pending
+[Decision, measurements and costs](design/READABLE-REVIEW.md) · [Before and after](design/screenshots/readable-review/compare.html) · Owner feedback: pending
 
-The diff, the file cards, the theme and the sidebar's file list were redesigned after comparing GitHub, GitKraken, GitHub Desktop and other diff readers. Only the frontend changed.
+The diff, the file cards, the theme and the sidebar's file list were redesigned after comparing GitHub, GitKraken, GitHub Desktop and other diff readers. A second pass changed the colors so that colorblind people can tell added from removed, and made the sections outside the diff easier to tell apart. Only the frontend changed.
 
 | Check | Result |
 | --- | --- |
-| Frontend | 280 unit tests, 225 browser tests in headless Edge and 3 viewer tests pass. Svelte reports no errors or warnings. |
+| Frontend | 284 unit tests, 226 browser tests in headless Edge and 4 viewer tests pass. In the full run 225 of the 226 passed: one test needed a fast PC to see a file before it was read. It now decides that itself, and passes in its own file's run. Svelte reports no errors or warnings. |
 | Languages | The release check passes for all nine. A changed file's header fits the smallest window in English, Spanish and French. The other languages were not looked at on screen. |
+| Color blindness | Measured in simulation for people without red, green or blue cones, and held by a unit test. **Nobody colorblind has judged it.** |
 | First screen | 141 kB gzip, added up from the build's files, the same as 0.1.1. |
 | Website | Built, smoke-tested and all captures retaken. |
 | Native app in WebView2 | **Not run.** The names the native tests look for were compared with the app by reading. Run `--review` and the default mode before a release. |

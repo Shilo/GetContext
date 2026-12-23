@@ -86,7 +86,7 @@
     "themeSystem": "System",
     "themeLight": "Hell",
     "themeDark": "Dunkel",
-    "colorblind": "Diff-Farben für Farbenblinde",
+    "colorblind": "Farben für Farbenblinde: Türkis für hinzugefügt, Orange für entfernt",
     "windowsTitleBar": "Windows-Titelleiste verwenden",
     "repositoryFolders": "Repository-Ordner",
     "addFolder": "Ordner hinzufügen",

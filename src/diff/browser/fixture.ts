@@ -9,7 +9,10 @@ const large = fixture === 'limited';
 const start = fixture === 'offset' ? 5 : 1;
 const added = Array.from({ length: large ? 2_100 : 240 }, (_, i) =>
   i === 229 ? 'const addedMarker = true;' : `const line${i + 1} = ${i + 1};`);
-const patch = [
+const deleted = [
+  `diff --git a/${path} b/${path}`, 'deleted file mode 100644', `--- a/${path}`, '+++ /dev/null', '@@ -1,2 +0,0 @@', '-first line', '-second line', '',
+].join('\n');
+const patch = fixture === 'deleted' ? deleted : [
   `diff --git a/${path} b/${path}`,
   `--- a/${path}`,
   `+++ b/${path}`,

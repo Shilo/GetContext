@@ -79,7 +79,7 @@
   import { canDiscard } from './working-files';
   import { WorkingFiles } from './working-files.svelte';
   import { createWorktreeClient } from './worktree-client';
-  import { errorText, WriteRunner } from './write-runner.svelte';
+  import { errorText, STOPPABLE, WriteRunner } from './write-runner.svelte';
   import type { WriteKind } from './write-runner.svelte';
   import { t } from 'whisper-i18n/svelte';
 
@@ -349,6 +349,8 @@
   });
   const incomplete = $derived(choices.filter(({ repository, checkout }) =>
     repository.available && checkout.available && workQueue.missing.has(checkout.id)).length);
+  /** A running push or fetch keeps the header, which can stop it. */
+  const appPage = $derived((page === 'settings' || page === 'cleanup') && !(running && STOPPABLE.has(running.kind)));
   const checking = $derived(page === 'cleanup' ? 'paused' : initializing || workQueue.busy);
   const pendingNotes = $derived([...work.all.values()].reduce((sum, row) => sum + row.noteCount, 0));
   const firstRun = $derived(!target && !catalog.roots.length && page === 'review');
@@ -900,7 +902,7 @@
       { id: 'repository.web', label: t('commands.viewRepositoryOn', { site: site ?? '' }), enabled: Boolean(site), run: () => openWeb({ kind: 'repository' }) },
       { id: 'repository.publish', label: t('setup.publish.command'), keywords: 'push remote upload', enabled: canPublishRepository, run: () => { if (targetId && status) publishDialog.show(targetId, status); } },
       { id: 'repository.create', label: t('setup.create.command'), keywords: 'new init', enabled: desktop && !initializing, run: () => createDialog.show() },
-      { id: 'branch.switch', label: t('commands.switchBranch'), keywords: 'checkout new delete remote', enabled: Boolean(status), run: () => header.branches() },
+      { id: 'branch.switch', label: t('commands.switchBranch'), keywords: 'checkout new delete remote', enabled: Boolean(status) && !appPage, run: () => header.branches() },
       { id: 'branch.create', label: t('commands.createBranch'), keywords: 'new', enabled: Boolean(status && !running), run: createBranchHere },
       { id: 'branch.rename', label: t('commands.renameBranch'), enabled: Boolean(status?.branch && status.head && !running),
         run: () => { if (targetId) return branches.askRenameCurrent(targetId); } },
@@ -919,7 +921,7 @@
         run: () => { if (targetId) workingFiles.showList(targetId); } },
       { id: 'branch.compare', label: t('commands.compare'), keywords: 'diff', enabled: Boolean(status?.head), run: () => { page = 'compare'; } },
       { id: 'branch.web', label: t('commands.viewBranchOn', { site: site ?? '' }), keywords: 'open browser', enabled: Boolean(webSites.get(targetId)?.branch), run: () => openWeb({ kind: 'branch' }) },
-      { id: 'checkout.openIn', label: t('commands.openIn'), keywords: 'vs code cursor editor explorer terminal shell', enabled: has, run: () => header.openIn() },
+      { id: 'checkout.openIn', label: t('commands.openIn'), keywords: 'vs code cursor editor explorer terminal shell', enabled: has && !appPage, run: () => header.openIn() },
       { id: 'repository.add', label: t('commands.addFolder'), keywords: 'open existing local repository', enabled: desktop && !catalog.choosing, run: () => catalog.chooseFolder() },
       { id: 'repository.clone', label: t('commands.cloneRepository'), keywords: 'download', enabled: desktop && !initializing, run: () => clone.show() },
       { id: 'repository.hide', label: t('commands.hideRepository'), keywords: 'remove', enabled: has, run: () => { if (target) return hideRepository(target.repository); } },
@@ -961,7 +963,7 @@
   <CheckoutHeader bind:this={header} {target} qualifier={target && repoPathQualifier(target.repository, shownRepositories)}
     branch={targetBranch} name={targetName} {where} {status} sync={headerAction}
     running={running ?? (merging.checking(targetId) ? { kind: 'mergeCheck' } : undefined)} client={reviewClient}
-    notify={notices.about(targetId)} {web} {theme} integrated={integratedTitleBar} {firstRun}
+    notify={notices.about(targetId)} {web} {theme} integrated={integratedTitleBar} {firstRun} {appPage}
     onSwitch={() => picker.show(target?.repository.id)}
     onFetch={() => { if (targetId) void sync.fetch(targetId); }} onCompare={() => { page = 'compare'; }}
     onSync={runSync} onStop={() => { if (targetId) void sync.stop(targetId); }}

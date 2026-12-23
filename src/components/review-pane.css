@@ -78,7 +78,7 @@
 
 .review-pane-row[aria-current="true"] {
   background: var(--selected);
-  box-shadow: inset 1px 0 var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 .review-pane-row span {

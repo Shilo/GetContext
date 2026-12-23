@@ -84,7 +84,7 @@
     "themeSystem": "Sistem",
     "themeLight": "Terang",
     "themeDark": "Gelap",
-    "colorblind": "Warna diff ramah buta warna",
+    "colorblind": "Warna ramah buta warna: hijau kebiruan untuk yang ditambahkan, oranye untuk yang dihapus",
     "windowsTitleBar": "Pakai bilah judul Windows",
     "repositoryFolders": "Folder repositori",
     "addFolder": "Tambah folder",

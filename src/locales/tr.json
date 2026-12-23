@@ -86,7 +86,7 @@
     "themeSystem": "Sistem",
     "themeLight": "Açık",
     "themeDark": "Koyu",
-    "colorblind": "Renk körlüğüne uygun diff renkleri",
+    "colorblind": "Renk körlüğüne uygun renkler: eklenenler camgöbeği, silinenler turuncu",
     "windowsTitleBar": "Windows başlık çubuğunu kullan",
     "repositoryFolders": "Repo klasörleri",
     "addFolder": "Klasör ekle",

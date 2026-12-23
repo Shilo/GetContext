@@ -645,6 +645,7 @@ test('long lists take one tab stop and a History mark returns to Review', async 
   await expect(page.getByRole('button', { name: 'Commit actions' })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('.change-rows .review-pane-row').first()).toBeFocused();
+  await expect(page.locator('.patch-actions .path')).toHaveText('src/nav.ts');
   // The same button as in Review, so on and off look different.
   await page.getByRole('button', { name: 'Mark nav.ts reviewed' }).click();
   await expect(page.getByRole('button', { name: /nav.ts is reviewed/ })).toHaveText('Reviewed');
@@ -873,7 +874,9 @@ test('restores cached identity, searches and browses exact checkouts, and applie
   await page.getByRole('searchbox', { name: 'Search commands' }).fill('settings');
   await page.keyboard.press('Enter');
   await page.getByLabel('Theme').selectOption('light');
-  await page.getByLabel('Colorblind diff colors').check();
+  // Settings are about the whole app, so no folder or branch is named above them.
+  await expect(page.locator('.checkout-trigger')).toHaveCount(0);
+  await page.getByLabel(/^Colorblind colors/).check();
   await expect(page.locator('.shell')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('.shell')).toHaveAttribute('data-colorblind', 'true');
   await page.setViewportSize({ width: 720, height: 480 });
@@ -1125,6 +1128,21 @@ test('J and K step between files, and the file menu jumps to one', async ({ page
   await expect(menu).toBeHidden();
   await expect(chip).toHaveAttribute('title', /nav\.ts/);
   await expect.poll(reached).toBe(true);
+  // Folding the section being read moves on to a file that can be seen.
+  await page.keyboard.press('k');
+  await expect(chip).toHaveAttribute('title', /layout\.ts/);
+  const section = (name: RegExp) => page.locator('.sec').getByRole('button', { name });
+  await section(/^Uncommitted/).click();
+  await expect(chip).toHaveAttribute('title', /nav\.ts/);
+  // With everything folded the sidebar names no file, and unfolding one section reads that one.
+  const inSidebar = page.locator('.side .changed-file[aria-current]');
+  await expect(inSidebar).toHaveText(/nav\.ts/);
+  await section(/^Build navigation/).click();
+  await expect(inSidebar).toHaveCount(0);
+  await section(/^Uncommitted/).click();
+  await expect(inSidebar).toHaveText(/layout\.ts/);
+  await section(/^Build navigation/).click();
+  await expect(inSidebar).toHaveText(/layout\.ts/);
   // J and K stay out of the way while typing.
   await page.keyboard.press('Control+k');
   await page.keyboard.type('jk');

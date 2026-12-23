@@ -89,10 +89,10 @@
   progress::-webkit-progress-value { background: var(--accent); border-radius: 2px; }
   /* A long review scrolls in its own space, so the other folders stay in sight. */
   .list { position: relative; max-height: 46vh; overflow-y: auto; scrollbar-width: thin; }
-  h3 { margin: 0; padding: 8px 4px 2px 10px; font-size: 12px; font-weight: 400; line-height: 18px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h3 { margin: 0; padding: 8px 4px 2px 10px; font-size: 13px; font-weight: 600; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .changed-file { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 3px 8px 3px 6px; font-size: 13px; line-height: 20px; }
   .changed-file:hover { background: var(--row-hover); }
-  .changed-file[aria-current] { background: var(--selected); color: var(--selected-label); }
+  .changed-file[aria-current] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); color: var(--selected-label); }
   .state { flex: none; display: grid; place-items: center; width: 16px; }
   .state :global(svg) { width: 14px; height: 14px; color: var(--ink2); }
   .state i { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }

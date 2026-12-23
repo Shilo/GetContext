@@ -135,6 +135,25 @@ test('finds both sides with the keyboard and copies 200+ virtualized and mixed-s
   }
 });
 
+test('a deleted file has the broken bar of removed lines, on every line', async () => {
+  const page = await browser.newPage({ viewport: { width: 900, height: 300 } });
+  try {
+    await page.goto(fixtureUrl + '?fixture=deleted');
+    const numbers = page.locator('[data-column-number][data-line-type="change-deletion"]');
+    await expect(numbers).toHaveCount(2);
+    for (const bar of await numbers.evaluateAll((cells) => cells.map((cell) => {
+      const { backgroundImage, width, height } = getComputedStyle(cell, '::before');
+      return { backgroundImage, width, height };
+    }))) {
+      assert.match(bar.backgroundImage, /^repeating-linear-gradient/);
+      assert.equal(bar.width, '4px');
+      assert.equal(bar.height, '21px');
+    }
+  } finally {
+    await page.close();
+  }
+});
+
 test('split is explicit, curated highlighting uses a worker, and larger files stay plain', async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 520 } });
   try {

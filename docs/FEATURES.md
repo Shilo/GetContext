@@ -247,7 +247,7 @@ What accepting, rejecting and shipping agents' work needs, and nothing more. Eac
 |---|---|---|
 | Command palette | v1 | Ctrl+K, with Ctrl+Shift+P as an alias; every action with its shortcut shown |
 | Keyboard accelerators | v1 | J/K between files, Enter on a code line starts a note, arrow keys in menus, Ctrl+K, Ctrl+P; listed in a `?` sheet; everything also clickable. The redesign's full key list is not settled |
-| Themes | v1 | Dark / light / match Windows. A teal/orange colorblind diff mode is available in Settings |
+| Themes | v1 | Dark / light / match Windows. The standard green and red are chosen so that colorblind people can tell them apart, and signs and bars say it too. Settings has teal and orange colors as well |
 | Responsive | v1 | The sidebar collapses to a rail on narrow windows. The diff stays unified at every width unless the user chose split. The work list folds to a rail at 900 px. Notes move below the diff at 810 px and narrower |
 | Settings access | v1 | A settings button in both sidebar states, plus the command palette |
 | Settings and onboarding | v1 | Settings view; a screen when Git is missing or too old; folders Git won't read because of their owner; missing repositories; About with diagnostics to copy |

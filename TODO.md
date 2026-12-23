@@ -77,7 +77,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 - [ ] Small things from the December 22 review: long commit subjects are cut in History at 900 px, and search words in the command palette are English in every language.
 - [x] Bring the default screen within the persistent control budget. See [measurements and remaining human checks](docs/design/QUIET-REVIEW.md).
 - [x] Colorblind diff mode in the redesign's palette, held to the same contrast by a test.
-- [ ] **Test the [readable review](docs/design/READABLE-REVIEW.md) with people.** Show the middle of a new file and ask what changed: every other tool tints it green. Ask what "changed again" means. See whether they notice work in other folders with a long file list open.
+- [ ] **Test the [readable review](docs/design/READABLE-REVIEW.md) with people.** Show the middle of a new file and ask what changed: every other tool tints it green. Ask what "changed again" means. See whether they notice work in other folders with a long file list open. Include colorblind people: the colors were checked by simulation only.
 - [ ] Layout below about 1040 px wide, and the remaining keyboard paths.
 
 ## Verify

@@ -6,6 +6,7 @@
   import type { WhisperKey } from 'whisper-i18n';
   import type { CheckoutStatus } from '../client';
   import type { HeaderSync } from '../next-step';
+  import { STOPPABLE } from '../write-runner.svelte';
   import type { RunningWrite, WriteKind } from '../write-runner.svelte';
 
   let { status, sync, running, onSync, onStop }: {
@@ -26,7 +27,7 @@
     merge: 'sync.merging', mergeCheck: 'sync.checking', operation: 'sync.working',
   };
   /** Work on this PC ends soon and is never cut short. It is only named when it takes a while. */
-  const local = $derived(['switch', 'files', 'stash', 'revert', 'undoCommit', 'merge', 'mergeCheck', 'operation'].includes(running?.kind ?? ''));
+  const local = $derived(running && !STOPPABLE.has(running.kind));
   const word = $derived(running && words[running.kind]);
 </script>
 

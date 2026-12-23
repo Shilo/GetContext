@@ -38,7 +38,7 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 
 ## Accessibility & Inclusion
 
-Dark, light and system themes, a colorblind diff palette, keyboard navigation with discoverable shortcuts, and reduced motion are part of v1.
+Dark, light and system themes, change colors that colorblind people can tell apart, a stronger teal and orange palette, keyboard navigation with discoverable shortcuts, and reduced motion are part of v1.
 
 ## Evidence on Hand
 

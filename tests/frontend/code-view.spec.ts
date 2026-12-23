@@ -50,12 +50,27 @@ for (const language of ['en', 'es', 'fr']) {
 
 test('a file stays where it was reached while it is drawn, and is read from its top when it gets shorter', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 560 });
+  // Until the files above are drawn, every file is near the view, and a slow start reads this one too.
+  // It counts as reached only once the test goes there.
+  await page.addInitScript(() => {
+    const Observer = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Observer {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          const seen = entries.filter(({ target }) => 'reached' in window || !target.matches('[data-wrap$="src/lib/money.ts"]'));
+          if (seen.length) callback(seen, observer);
+        }, options);
+      }
+    };
+  });
   await page.goto('/demo/index.html');
   await expect(page.locator('.viewport:not(.waiting)').first()).toBeAttached({ timeout: 15_000 });
   const file = page.locator('[data-wrap$="src/lib/money.ts"]');
   const scroller = page.locator('.page-scroll');
   const top = () => file.evaluate((element) => Math.round(element.getBoundingClientRect().top - document.querySelector('.page-scroll')!.getBoundingClientRect().top));
+  await expect.poll(top).toBeGreaterThan(560 + 1200);
   await expect(file.locator('.viewport:not(.waiting)')).toHaveCount(0);
+  await page.evaluate(() => { Object.assign(window, { reached: true }); });
   await file.evaluate((element) => element.scrollIntoView({ block: 'start' }));
   await expect(file.locator('.viewport:not(.waiting)')).toBeAttached();
   expect(Math.abs(await top())).toBeLessThanOrEqual(2);
@@ -65,6 +80,23 @@ test('a file stays where it was reached while it is drawn, and is read from its 
   await expect(file.getByText('Only what changed since you reviewed this file.')).toBeInViewport();
   await expect(file.locator('.viewport:not(.waiting)')).toBeAttached();
   expect(Math.abs(await top())).toBeLessThanOrEqual(2);
+});
+
+test('added and removed lines differ by shape and sign, not only by color', async ({ page }) => {
+  await page.goto('/demo/index.html');
+  const first = page.locator('.filewrap', { hasText: 'CartLine.svelte' }).first();
+  const before = (cell: string, kind: 'addition' | 'deletion', property: string) =>
+    first.locator(`[${cell}][data-line-type="change-${kind}"]`).first().evaluate((element, name) => getComputedStyle(element, '::before').getPropertyValue(name), property);
+  await expect(first.locator('[data-line-type="change-deletion"]').first()).toBeVisible({ timeout: 15_000 });
+  for (const kind of ['addition', 'deletion'] as const) {
+    expect(await before('data-column-number', kind, 'content')).toBe('""');
+    expect(await before('data-column-number', kind, 'width')).toBe('4px');
+  }
+  expect(await before('data-column-number', 'addition', 'background-image')).toBe('none');
+  expect(await before('data-column-number', 'addition', 'background-color')).not.toMatch(/transparent|, 0\)|\/ 0\)/);
+  expect(await before('data-column-number', 'deletion', 'background-image')).toContain('repeating-linear-gradient');
+  expect(await before('data-line', 'addition', 'content')).toBe('"+"');
+  expect(await before('data-line', 'deletion', 'content')).toBe('"\u2212"');
 });
 
 test('the lines around a change unfold in place', async ({ page }) => {

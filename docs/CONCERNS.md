@@ -339,7 +339,7 @@ The current, consolidated list is [TODO.md](../TODO.md). This section keeps the 
 - [x] **Build the five redesign steps** in [PROPOSAL §7](PROPOSAL.md). They are merged on `main`.
 - [ ] **Run the redesign's first-use tasks with people** ([design/redesign/tests/](design/redesign/tests/)). Every run so far used AI participants, and the fixes made after the last run and the design review are untested.
 - [ ] Bring the redesign's default screen toward the clutter target, or decide the target does not fit a work list (§1).
-- [ ] Draw the colorblind diff mode in the redesign's palette.
+- [x] Draw the colorblind diff mode in the redesign's palette. Done on 2026-12-23, and the standard colors were changed for colorblind people too ([READABLE-REVIEW.md](design/READABLE-REVIEW.md)).
 - [ ] Design the redesign below about 1040 px wide, and finish its keyboard paths.
 - [ ] Decide whether a pull request gets a one-line preview before it is published (§2b).
 - [ ] Decide light-mode word-diff contrast (1.25:1 separation is the weakest token; 05 §5.3).
