@@ -18,6 +18,7 @@ import type {
   SyncProgress, ViewedState,
 } from '../src/review-client';
 import type { WorkSummary } from '../src/recent-work';
+import { version } from '../package.json';
 import type { ShellClient } from '../src/shell-client';
 import {
   blob, blobText, createCommit, isGenerated, lineOf, oidOf, treeAt, unifiedDiff, versionOf, workingContent,
@@ -780,7 +781,7 @@ export function installDemo(params: URLSearchParams) {
       if (index >= 0) repositories.splice(index, 1);
       return [];
     },
-    appInfo: async () => ({ version: '0.1.0', commit: null }),
+    appInfo: async () => ({ version, commit: null }),
     diagnostics: async () => 'GetContext live demo',
     reportError: async () => {},
     openLink: async () => {

@@ -1,5 +1,13 @@
 # Project status
 
+## Commits with Git LFS, 0.1.1, December 22, 2026
+
+[Release](https://github.com/Shilo/GetContext/releases/tag/v0.1.1)
+
+Running the core tests three times in a row on GitHub's machine made one fail once, and that was a fault in the app. Git reads a file again when it is as new as the index, as after a clone or checkout, and runs its clean filter to do so. The app let staging start such a filter, but not the steps that write the commit's own index, so `git write-tree` stopped with `clean filter 'lfs' failed`. Nothing was lost, and the commit worked once another Git command had refreshed the index.
+
+Those steps may now start filters too, take as long as the filters need, and end when the user stops the commit. A regression test fails every time without the fix. A commit beside a real 3 MB Git LFS file failed before it and passes with it.
+
 ## First release, 0.1.0, December 22, 2026
 
 [Release](https://github.com/Shilo/GetContext/releases/tag/v0.1.0) · [How to release](RELEASING.md)
