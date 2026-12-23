@@ -3,8 +3,9 @@
 use super::text::{shown_lines, shown_output};
 use super::write::{no_console_prompt, shown_path};
 use super::{
-    Afterwards, BranchOid, Git, GitError, GitVersion, RenameKind, StatusEntry, background_command,
-    hook_command, os_string, pipe_reader, run, run_bounded, run_unlimited, run_with_stdin,
+    Afterwards, BranchOid, Git, GitError, GitVersion, Output, RenameKind, StatusEntry,
+    background_command, hook_command, os_string, pipe_reader, run, run_bounded, run_unlimited,
+    run_with_stdin,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -413,8 +414,8 @@ impl Git {
         }
         // The commit index holds HEAD and the selection. The published index is
         // the live one, so staging outside the selection is retained.
-        repo.commit_index(self, &staged, snapshot)?;
-        let tree = repo.write_tree(self, &staged)?;
+        repo.commit_index(self, &staged, snapshot, watch.stop)?;
+        let tree = repo.write_tree(self, &staged, watch.stop)?;
         let paths: Vec<_> = snapshot.updates.keys().cloned().collect();
         let beside: Vec<_> = paths
             .iter()
@@ -495,7 +496,7 @@ impl Git {
         if repo.entries(self, Some(&preserved))? != snapshot.entries {
             return Err(CommitError::Drift);
         }
-        repo.update_index(self, &preserved, &snapshot.updates)?;
+        repo.update_index(self, &preserved, &snapshot.updates, watch.stop)?;
         index_lock.fill(&preserved)?;
         if watch.stop.load(Ordering::Acquire) {
             return Err(CommitError::Stopped {
@@ -563,7 +564,7 @@ impl Git {
         let temp = Scratch::new(&repo.git_dir)?;
         let index = temp.path.join("amend-index");
         repo.init_index(self, &index, Some(owned.oid()))?;
-        let tree = repo.write_tree(self, &index)?;
+        let tree = repo.write_tree(self, &index, watch.stop)?;
         let made = repo.make_commit(
             self,
             Candidate {
@@ -1077,6 +1078,7 @@ impl Repo {
         git: &Git,
         index: &Path,
         updates: &BTreeMap<Vec<u8>, Option<CommitBlob>>,
+        stop: &AtomicBool,
     ) -> Result<()> {
         let mut expected = self.index_tree(git, Some(index))?;
         for (path, blob) in updates {
@@ -1088,7 +1090,7 @@ impl Repo {
         let entries = updates
             .iter()
             .map(|(path, blob)| (path.as_slice(), blob.as_ref()));
-        self.write_entries(git, index, None, entries)?;
+        self.write_entries(git, index, None, entries, stop)?;
         if self.index_tree(git, Some(index))? != expected {
             return Err(unsupported(
                 "The selection overlaps other staged paths. Include them too, or unstage them.",
@@ -1103,6 +1105,7 @@ impl Repo {
         index: &Path,
         objects: Option<&Path>,
         entries: impl Iterator<Item = (&'a [u8], Option<&'a CommitBlob>)>,
+        stop: &AtomicBool,
     ) -> Result<()> {
         let zero = "0".repeat(self.oid_len);
         // Delete first, so a folder can take the place of a file.
@@ -1124,27 +1127,32 @@ impl Repo {
         }
         let mut command = self.index_command(git, index, objects);
         command.args(["update-index", "-z", "--index-info"]);
-        run_bounded(
-            &mut command,
-            "update-index",
-            Instant::now(),
-            64 * 1024,
-            Some(input),
-        )?
-        .checked("update-index", &self.root)?;
+        self.write_index(&mut command, "update-index", Some(input), stop)?
+            .checked("update-index", &self.root)?;
         Ok(())
     }
 
-    fn write_tree(&self, git: &Git, index: &Path) -> Result<String> {
-        let output = run(
-            self.command(git)
-                .env("GIT_INDEX_FILE", index)
-                .arg("write-tree"),
-            "write-tree",
-            Instant::now(),
-        )?
-        .checked("write-tree", &self.root)?;
+    fn write_tree(&self, git: &Git, index: &Path, stop: &AtomicBool) -> Result<String> {
+        let mut command = self.index_command(git, index, None);
+        command.arg("write-tree");
+        let output = self
+            .write_index(&mut command, "write-tree", None, stop)?
+            .checked("write-tree", &self.root)?;
         self.oid(output)
+    }
+
+    /// Runs a command that writes an index, which `write-tree` also does. Git
+    /// then reads every file as new as the index again, such as those of a
+    /// fresh checkout, and that runs their clean filters (Git LFS, for example).
+    fn write_index(
+        &self,
+        command: &mut Command,
+        label: &'static str,
+        input: Option<Vec<u8>>,
+        stop: &AtomicBool,
+    ) -> Result<Output> {
+        run_unlimited(command, label, input, stop, Afterwards::EndTree)
+            .map_err(|error| stopped(error, "the commit"))
     }
 
     /// A commit is published once any remote-tracking ref contains it. The
@@ -1427,7 +1435,7 @@ impl Repo {
             };
             hooks.push(self.hook(git, hook, call, watch)?);
         }
-        if self.write_tree(git, index)? != tree {
+        if self.write_tree(git, index, watch.stop)? != tree {
             return Err(MakeError::Tree { hooks });
         }
         self.clean_message(git, &msg_path)?;

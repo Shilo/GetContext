@@ -270,6 +270,33 @@ fn clean_filters_run_as_they_do_for_git_add() {
 }
 
 #[test]
+fn files_as_new_as_the_index_run_their_filter_again() {
+    let f = seeded();
+    f.git(&["config", "filter.upper.clean", "tr a-z A-Z"]);
+    f.git(&["config", "filter.upper.required", "true"]);
+    f.write(".gitattributes", b"*.up filter=upper\n");
+    f.write("x.up", b"pointer\n");
+    // Git cannot trust the time of such a file, as after a checkout, and reads
+    // it again whenever it writes an index. A later time keeps it that way.
+    File::options()
+        .write(true)
+        .open(f.path.join("x.up"))
+        .unwrap()
+        .set_modified(SystemTime::now() + Duration::from_secs(3600))
+        .unwrap();
+    f.git(&["add", "."]);
+    f.git(&["commit", "-m", "filtered"]);
+    f.write("a", b"selected\n");
+    f.commit(&["a"]);
+    f.write("b", b"staged\n");
+    f.git(&["add", "b"]);
+    let preview = f.preview(&[select("b", CommitSource::Staged)]);
+    f.git.apply_commit(&preview.snapshot, "staged").unwrap();
+    assert_eq!(f.status(), "");
+    assert_eq!(f.git(&["show", "HEAD:x.up"]), b"POINTER\n");
+}
+
+#[test]
 fn renames_of_every_kind_commit() {
     // Moved with git mv, then edited, and a new file at the old path.
     let f = seeded();

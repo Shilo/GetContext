@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::git::review::{ReviewChange, ReviewChangeKind, diff_options, parse_raw};
-use crate::git::{Capture, ChangeCode, LocalDiff, Status, run_bounded, run_process, run_unlimited};
+use crate::git::{Capture, ChangeCode, LocalDiff, Status, run_bounded, run_process};
 use std::collections::BTreeSet;
 use std::env;
 
@@ -178,7 +178,7 @@ impl Git {
             .iter()
             .map(|path| (path.clone(), staged.get(path).cloned()))
             .collect();
-        let changes = repo.narrow(self, &index, Some(&objects), raw, &updates)?;
+        let changes = repo.narrow(self, &index, Some(&objects), raw, &updates, stop)?;
         if changes.is_empty() {
             return Err(CommitError::NothingToCommit);
         }
@@ -213,7 +213,7 @@ impl Git {
         let repo = &snapshot.repo;
         let temp = Scratch::new(&env::temp_dir())?;
         let index = temp.path.join("index");
-        repo.commit_index(self, &index, &snapshot)?;
+        repo.commit_index(self, &index, &snapshot, &AtomicBool::new(false))?;
         let files = snapshot.patches(self, &index, None)?;
         snapshot.verify(self)?;
         Ok(snapshot.into_preview(files, Vec::new()))
@@ -724,14 +724,7 @@ impl Repo {
             "-z",
             "--stdin",
         ]);
-        let output = run_unlimited(
-            &mut command,
-            "update-index",
-            Some(input),
-            stop,
-            Afterwards::EndTree,
-        )
-        .map_err(|error| stopped(error, "the commit"))?;
+        let output = self.write_index(&mut command, "update-index", Some(input), stop)?;
         let done = output
             .stdout
             .split(|byte| *byte == b'\n')
@@ -784,6 +777,7 @@ impl Repo {
         objects: Option<&Path>,
         changes: Vec<CommitChange>,
         updates: &BTreeMap<Vec<u8>, Option<CommitBlob>>,
+        stop: &AtomicBool,
     ) -> Result<Vec<CommitChange>> {
         let (chosen, others): (Vec<_>, Vec<_>) = changes
             .into_iter()
@@ -795,6 +789,7 @@ impl Repo {
             others
                 .iter()
                 .map(|change| (change.path.as_slice(), change.before.as_ref())),
+            stop,
         )?;
         Ok(chosen)
     }
@@ -807,6 +802,7 @@ impl Repo {
         git: &Git,
         index: &Path,
         snapshot: &CommitSnapshot,
+        stop: &AtomicBool,
     ) -> Result<()> {
         if missing_metadata(index)?.is_none() {
             self.copy_index(git, self.index()?.as_ref(), index)?;
@@ -814,23 +810,15 @@ impl Repo {
                 .updates
                 .iter()
                 .map(|(path, blob)| (path.as_slice(), blob.as_ref()));
-            self.write_entries(git, index, None, updates)?;
+            self.write_entries(git, index, None, updates, stop)?;
         }
         let raw = self.changes_from_head(git, index, None, &snapshot.head)?;
-        self.narrow(git, index, None, raw, &snapshot.updates)?;
+        self.narrow(git, index, None, raw, &snapshot.updates, stop)?;
         // Exits with 1 when a file differs from its entry, which is expected
         // for unstaged edits outside the commit.
         let mut command = self.index_command(git, index, None);
         command.args(["update-index", "-q", "--refresh"]);
-        run_process(
-            &mut command,
-            "update-index",
-            Instant::now(),
-            DIFF_TIMEOUT,
-            STAGE_BATCH * 1024,
-            None,
-            Capture::Partial,
-        )?;
+        self.write_index(&mut command, "update-index", None, stop)?;
         if self.changes_from_head(git, index, None, &snapshot.head)? != snapshot.changes {
             return Err(CommitError::Drift);
         }
