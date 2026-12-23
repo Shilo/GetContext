@@ -115,7 +115,7 @@
     "freeUpSpace": "释放空间",
     "nextFile": "下一个文件",
     "previousFile": "上一个文件",
-    "nextUnread": "下一个未读文件",
+    "nextUnread": "下一个待审查文件",
     "markReviewed": "标记为已审查并转到下一个文件",
     "aiReview": "让 {who} 审查改动",
     "aiWalk": "让 {who} 排列阅读顺序",
@@ -195,7 +195,7 @@
     "filterFolders": "筛选文件夹",
     "toReview": "待审查",
     "toReviewHint": {
-      "other": "最近 {count} 天内有未读改动的文件夹"
+      "other": "最近 {count} 天内有待审查改动的文件夹"
     },
     "uncommitted": "未提交",
     "uncommittedHint": "所有有未提交改动的文件夹，审查后也算",
@@ -209,7 +209,7 @@
       "other": "文件夹 · 最近 {count} 天"
     },
     "localFiles": "本地文件",
-    "unreadFiles": "未读文件",
+    "unreadFiles": "待审查文件",
     "paused": "离开清理后，最近工作会恢复更新。",
     "checkingFolders": "正在检查文件夹…",
     "partial": {
@@ -322,18 +322,15 @@
     "tab": "审查",
     "tabs": {
       "label": "审查视图",
-      "findTitle": "查找改动的文件 · {current} · 按 N 跳到下一个未读",
-      "unread": {
-        "other": "{n} 个未读"
+      "findTitle": "查找改动的文件 · {current} · 按 N 跳到下一个待审查文件",
+      "left": {
+        "other": "剩 {n} 个"
       },
       "reviewed": "已审查",
       "changed": {
         "other": "{n} 个有改动"
       },
-      "files": {
-        "other": "{n} 个文件"
-      },
-      "help": "按 Enter 或下方向键打开改动文件列表。按 N 跳到下一个未读文件。"
+      "help": "按 Enter 或下方向键打开改动文件列表。按 N 跳到下一个待审查文件。"
     },
     "refreshChanges": "刷新改动",
     "unavailable": {
@@ -400,12 +397,12 @@
     "menu": {
       "generatedFiles": "生成的文件",
       "label": "此审查中的文件",
-      "openUnread": "打开未读",
-      "nextUnread": "下一个未读",
+      "openUnread": "打开并审查",
+      "nextUnread": "下一个待审查",
       "revisit": {
         "other": "重看 {n} 个有改动的文件"
       },
-      "expand": "展开未读 diff",
+      "expand": "展开待审查文件",
       "scan": "浏览文件名"
     },
     "empty": {
@@ -452,7 +449,9 @@
       "generatedOnly": "仅生成的文件",
       "filter": "筛选文件",
       "find": "查找改动的文件",
-      "unreadOnly": "仅未读",
+      "unreadOnly": "未审查",
+      "new": "新",
+      "changed": "再次更改",
       "generated": "生成的",
       "reviewedMark": "已审查",
       "status": {
@@ -488,7 +487,6 @@
       "unmarkLabel": "{name} 已审查。标记为未审查",
       "markLabel": "将 {name} 标记为已审查",
       "reviewed": "已审查",
-      "mark": "标记为已审查",
       "onlyNewNote": "只显示你审查此文件后的改动。",
       "conflict": "此文件有合并冲突。",
       "conflictHelp": "请在此页面顶部选择版本，或编辑此文件。",
@@ -772,6 +770,11 @@
     "linesWithNotes": "Diff 行。用方向键在行间移动，按 Enter 添加笔记。按 Ctrl+F 查找。",
     "lines": "Diff 行。按 Ctrl+F 或 Command+F 查找。",
     "copyLines": "复制这些行",
+    "unchanged": {
+      "other": "{n} 行未改动"
+    },
+    "rest": "文件其余部分",
+    "restFailed": "无法读取此改动周围的行。请刷新后重试。",
     "find": "在 diff 中查找",
     "findIn": "在 {name} 中查找",
     "unified": "合并视图 diff",
@@ -1042,15 +1045,15 @@
     "reviewAgain": "重新审查",
     "reviewChanges": "审查改动",
     "lookForIssues": {
-      "other": "在 {n} 个未读文件中查找问题"
+      "other": "在 {n} 个待审查文件中查找问题"
     },
     "walkAgain": "再带我看一遍",
     "walk": "带我看一遍",
     "walkHint": "{who} 会为文件排出阅读顺序，并说明每个文件的作用",
     "canRead": "在审查和排列阅读顺序时，{tool} 可以读取此文件夹。",
     "readsThis": "{tool} 会读取这些内容",
-    "notice": "应用会把未读文件列表和放得下的补丁交给 {tool}。它能以只读方式读取此文件夹中的其他文件，并把读取的内容发送给 {recipient}。通常含有机密信息的文件（例如 .env）会被排除。费用：{billing}。",
-    "noticeModel": "应用会把未读文件列表和放得下的补丁交给 {tool}。它能以只读方式读取此文件夹中的其他文件，并把读取的内容发送给 {recipient}（{model}）。通常含有机密信息的文件（例如 .env）会被排除。费用：{billing}。",
+    "notice": "应用会把待审查文件列表和放得下的补丁交给 {tool}。它能以只读方式读取此文件夹中的其他文件，并把读取的内容发送给 {recipient}。通常含有机密信息的文件（例如 .env）会被排除。费用：{billing}。",
+    "noticeModel": "应用会把待审查文件列表和放得下的补丁交给 {tool}。它能以只读方式读取此文件夹中的其他文件，并把读取的内容发送给 {recipient}（{model}）。通常含有机密信息的文件（例如 .env）会被排除。费用：{billing}。",
     "noticeSettings": "可在“设置 › AI”中选择其他审查者或关闭此功能。",
     "cancel": "取消",
     "continue": "继续",

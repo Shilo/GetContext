@@ -30,14 +30,14 @@
   import {
     chipText, doneMessage, nestedNote, nextUnread, readingOrder, scopeOf, sectionDone, sections, toRead, withState,
   } from '../review-page';
-  import type { Entry, Section, ReadingPlace, ReviewMenu } from '../review-page';
+  import type { Entry, PageOutline, Section, ReadingPlace, ReviewMenu } from '../review-page';
   import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
   import { intl } from 'whisper-i18n';
   import '../review-page.css';
   import '../notes.css';
   import '../ai-review.css';
 
-  let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, actions, nextReview, onNextReview,
+  let { checkoutId, places, drafts, page, revision, client, theme, colorblind, context, updated, onRefresh, onPage, notify, tabs, listed, onOutline, actions, nextReview, onNextReview,
     banner, blankActions, fileActions, notes, notesClient, agent, about, onNotes, ai, aiTool, walkTool, aiState, aiNoticed, onAi, onAiNotice }: {
     checkoutId: string;
     places: Map<string, ReadingPlace>;
@@ -56,6 +56,10 @@
     onPage: (origin: string, version: number, update: (page: ReviewPage) => ReviewPage) => ReviewPage | undefined;
     notify: Notify;
     tabs: Snippet<[ReviewMenu?]>;
+    /** The sidebar lists this page's files. */
+    listed: boolean;
+    /** What the page shows now, for that list. Undefined once the page is gone. */
+    onOutline: (origin: string, outline: PageOutline | undefined) => void;
     nextReview: WorkRow | undefined;
     onNextReview: () => void;
     actions?: Snippet;
@@ -132,6 +136,10 @@
   let frame = 0;
   // A jump moves the page itself; the spy leaves the jumped-to file named.
   let quietUntil = 0;
+  // The file the reader is at, and where it stood. Diffs above it are drawn late and change its place.
+  let kept: { element: HTMLElement; top: number } | undefined;
+  /** The height of a file's header, in pixels. */
+  const FILE_HEADER = 40;
 
   // Notes on lines: the line a note is being written for, the line whose
   // card is pointed at, and a counter that moves the cards with the page.
@@ -167,8 +175,9 @@
 
   const list = $derived(sections(page));
   const nested = $derived(nestedNote(page));
-  // Choose once per visit. Incoming edits never switch the reading mode.
-  let compact = $state(resume?.compact ?? untrack(() => readingOrder(list).filter(item => toRead(item.file)).length > 8));
+  // Without the sidebar's list, a long review starts as names alone. Choose
+  // once per visit. Incoming edits never switch the reading mode.
+  let compact = $state(resume?.compact ?? untrack(() => !listed && readingOrder(list).filter(item => toRead(item.file)).length > 8));
   const walk = $derived(aiState?.walk);
   /** The page in Claude's order while it guides, else as delivered. */
   function layoutOf(sectioned: Section[]) {
@@ -199,6 +208,11 @@
   const hasNotes = $derived(Boolean(shownNotes.length || findings.length || compose));
   const scan = $derived(compact && !walk);
   const chipLabel = $derived(chipText(order, at));
+  $effect(() => {
+    const guide = [...shown.guided.map(({ entry }) => entry), ...shown.rest];
+    const groups = [...guide.length ? [{ key: 'walk', title: t('review.walk.title', { reviewer }), files: guide, generated: [] }] : [], ...shown.others];
+    onOutline(originId, { groups, current: at && list.some((section) => section.generated.some(({ key }) => key === at)) ? at : current?.key, choose: (key) => void jump(key, true) });
+  });
   const isOpen = (key: string, byDefault: boolean, on: string) => {
     const choice = chosen.get(key);
     return choice?.on === on ? choice.open : byDefault;
@@ -235,6 +249,7 @@
     compact = !compact;
     for (const item of order) chosen.delete(item.key);
     if (scroller) scroller.scrollTop = 0;
+    kept = undefined;
     at = undefined;
   }
 
@@ -248,6 +263,42 @@
     return element.getBoundingClientRect().top - (scroller?.getBoundingClientRect().top ?? 0);
   }
 
+  /** Moves a file to the top of the page, where it stays while the diffs above it are drawn. */
+  function toTop(element: HTMLElement) {
+    if (!scroller) return;
+    quietUntil = performance.now() + 250;
+    scroller.scrollTop += top(element);
+    kept = { element, top: 0 };
+  }
+
+  /** The first file in view. */
+  function topFile(): HTMLElement | undefined {
+    if (!scroller) return undefined;
+    const limit = scroller.getBoundingClientRect().top + 2;
+    return [...scroller.querySelectorAll<HTMLElement>('[data-wrap]')]
+      .find((element) => !element.closest('.generated-files') && element.getBoundingClientRect().bottom > limit);
+  }
+
+  /** At the very top nothing is kept, so what appears there is seen. */
+  function keepPlace() {
+    let element = scroller?.scrollTop ? topFile() : undefined;
+    // A file that scrolls in from above changes height as it is drawn. Until then the one below it is what is read.
+    if (element && top(element) < 0 && element.querySelector('.viewport.waiting')) {
+      const files = [...scroller!.querySelectorAll<HTMLElement>('[data-wrap]')];
+      const next = files[files.indexOf(element) + 1];
+      if (next && top(next) < scroller!.clientHeight) element = next;
+    }
+    kept = element && { element, top: top(element) };
+  }
+
+  function holdPlace() {
+    if (!scroller || !kept?.element.isConnected) return;
+    // A file that got shorter than what was read of it, as with only what is new, is read from its top.
+    if (kept.top < 0 && kept.element.offsetHeight + kept.top < FILE_HEADER) kept.top = 0;
+    const moved = top(kept.element) - kept.top;
+    if (Math.abs(moved) > 1) scroller.scrollTop += moved;
+  }
+
   async function jump(key: string, focus = false) {
     const item = order.find((entry) => entry.key === key)
       ?? list.flatMap(section => section.generated).find(entry => entry.key === key);
@@ -258,9 +309,8 @@
     at = key;
     await tick();
     const element = blocks[key]?.element();
-    if (!element || !scroller) return;
-    quietUntil = performance.now() + 250;
-    scroller.scrollTop += top(element);
+    if (!element) return;
+    toTop(element);
     if (focus) element.querySelector<HTMLElement>('.fold')?.focus({ preventScroll: true });
   }
 
@@ -296,10 +346,7 @@
       await tick();
       // A file read from inside folds to its header, kept at the top.
       const folded = blocks[item.key]?.element();
-      if (above && folded && scroller) {
-        quietUntil = performance.now() + 250;
-        scroller.scrollTop += top(folded);
-      }
+      if (above && folded) toTop(folded);
     } catch {
       notify(t('review.markFailed'));
     }
@@ -356,17 +403,11 @@
 
   /** The file at the top of the page is the one the file menu names. */
   function spy() {
+    if (performance.now() >= quietUntil) keepPlace();
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (!scroller || performance.now() < quietUntil) return;
-      const limit = scroller.getBoundingClientRect().top + 2;
-      for (const element of scroller.querySelectorAll<HTMLElement>('[data-wrap]')) {
-        if (element.closest('.generated-files')) continue;
-        if (element.getBoundingClientRect().bottom > limit) {
-          at = element.dataset.wrap;
-          return;
-        }
-      }
+      if (performance.now() < quietUntil) return;
+      at = topFile()?.dataset.wrap ?? at;
     });
   }
 
@@ -470,18 +511,27 @@
       const scope = item ? scopeOf(page, item.file) : undefined;
       if (!item || !scope) continue;
       const oldPath = item.file.oldPath ? textOf(item.file.oldPath) : undefined;
-      let whole: Map<number, string> | undefined;
+      let whole: Map<number, string> | null | undefined;
       try {
-        const patch = textOf((await client.patch(checkoutId, scope, bytesOf(path), item.file.oldPath ?? undefined)).bytes);
+        const response = await client.patch(checkoutId, scope, bytesOf(path), item.file.oldPath ?? undefined);
+        const patch = textOf(response.bytes);
+        const after = item.file.source === 'committed' ? response.metadata.review_identity?.after?.oid : undefined;
         for (const note of all.filter((entry) => entry.path === path)) {
           let lines = patchLines(patch, note.side);
           let line = findLine(note, lines);
-          if (note.hash && line === undefined && note.side === 'additions') {
-            const file = whole ? undefined : await client.file(checkoutId, bytesOf(path));
-            if (file && (file.metadata.too_large || file.metadata.binary)) continue;
-            whole ??= fileLines(textOf(file!.bytes));
-            line = findLine(note, whole);
-            if (line !== undefined) lines = whole;
+          // A line outside the patch was unfolded, or the change around it is gone. One with the
+          // same text inside the patch is another line while this one is still in its place.
+          if (note.hash && line !== note.line && note.side === 'additions') {
+            if (whole === undefined) {
+              const file = after && client.blob ? await client.blob(checkoutId, after) : await client.file(checkoutId, bytesOf(path));
+              whole = file.metadata.too_large || file.metadata.binary ? null : fileLines(textOf(file.bytes));
+            }
+            if (!whole && line === undefined) continue;
+            const there = whole ? findLine(note, whole) : undefined;
+            if (whole && there !== undefined && (line === undefined || there === note.line)) {
+              line = there;
+              lines = whole;
+            }
           }
           const at = { ...note, line: line ?? note.line, changed: Boolean(note.hash) && line === undefined, oldPath };
           found.set(note.id, at);
@@ -580,7 +630,10 @@
   $effect(() => {
     const element = pageElement;
     if (!element) return;
-    const observer = new ResizeObserver(() => { layout += 1; });
+    const observer = new ResizeObserver(() => {
+      holdPlace();
+      layout += 1;
+    });
     observer.observe(element);
     return () => observer.disconnect();
   });
@@ -644,6 +697,7 @@
         done((state) => ({ ...state, walk: outcome.order }));
         await tick();
         if (scroller) scroller.scrollTop = 0;
+        kept = undefined;
       }
       if (left.length) notify(t('review.ai.omitted', { ...counted(left.length), reviewer }));
     } catch (error) {
@@ -669,9 +723,7 @@
     if (key) {
       const handle = requestAnimationFrame(() => {
         const element = blocks[key]?.element();
-        if (!scroller || !element || at !== key) return;
-        quietUntil = performance.now() + 250;
-        scroller.scrollTop += top(element);
+        if (element && at === key) toTop(element);
       });
       return () => cancelAnimationFrame(handle);
     }
@@ -681,6 +733,7 @@
   let gone = false;
   onDestroy(() => {
     gone = true;
+    onOutline(originId, undefined);
     if (!isTyped(editing)) drafts.delete(originId);
     places.set(originId, { revision, at, compact, folds: [...chosen] });
     cancelAnimationFrame(frame);
@@ -708,6 +761,7 @@
     if (y !== undefined && scroller) {
       quietUntil = performance.now() + 250;
       scroller.scrollTop += y - scroller.getBoundingClientRect().top - 140;
+      keepPlace();
     }
   }
 
@@ -759,7 +813,7 @@
 
   <p class="visually-hidden" role="status">{reading.size ? t('review.file.reading') : ''}</p>
   <div class="page-scroll" id="review-panel" role="tabpanel" aria-labelledby="review-tab-Review" tabindex="-1"
-    bind:this={scroller} onscroll={spy}>
+    bind:this={scroller} onscroll={spy} onpointerdown={keepPlace} onkeydown={keepPlace}>
     <div class={['sheet', { one: !hasNotes }]} {@attach (node) => {
       const moved = () => { layout += 1; };
       node.addEventListener('getcontext-layout', moved);

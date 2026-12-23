@@ -12,21 +12,23 @@ Use neutral lettering (light `#222233`, dark `#F1F0FA`) and a monospace comment 
 
 ## Reading environment
 
-Windows desktop, keyboard and pointer. Keep one checkout in view. Project switching stays visible alongside a continuous, unified diff. The left column answers where to look. The Review tab shows how many files remain. Leave space for the code and introduce feedback beside its lines as needed.
+Windows desktop, keyboard and pointer. Keep one checkout in view. Project switching stays visible alongside a continuous, unified diff. The left column answers where to look: which folder, and which of its files. The Review tab shows how many files remain. Leave space for the code and introduce feedback beside its lines as needed.
 
 ## Color and type
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Work list | #f0f0f7 | #14141c |
-| Page | #f8f8fc | #22222d |
-| Editor | #ffffff | #1b1b24 |
-| Text | #222233 | #f1f0fa |
-| Supporting text | #5b5d74 | #b7b7cc |
-| Focus and active actions | #5341bc | #beb1ff |
-| Selected row | #e3defd | #373154 |
+| Work list | #f5f5f7 | #111215 |
+| File headers | #f5f5f8 | #202127 |
+| Page and code | #ffffff | #17181c |
+| Text | #24262d | #dcdfe6 |
+| Supporting text | #5d626e | #a0a5b1 |
+| Focus and active actions | #5341bc | #b9adff |
+| Selected row | #e6e4f5 | #2e2c40 |
 
-Use the shared [shell tokens](src/shell.css) and [workspace aliases](src/work.css). System follows the OS. Use a tinted row for the selected folder and an underline for the current view. Pair changed lines with signs and review states with text. Respect the alternate diff palette. Keep shadows for floating content.
+Use the shared [shell tokens](src/shell.css), [workspace aliases](src/work.css) and [diff tokens](src/diff.css). System follows the OS. Use a tinted row for the selected folder and an underline for the current view. Pair changed lines with signs and review states with text. Respect the alternate diff palette. Keep shadows for floating content.
+
+In a diff the changed words are the loudest thing, then the gutter, then the row, which is faint. Green and red mean added and removed and nothing else, so no syntax color uses them. A new or deleted file is plain code with a colored gutter and a label, because a tint on every line marks nothing. [Why, with measurements](docs/design/READABLE-REVIEW.md)
 
 Segoe UI Variable at 14 px for the interface, 17 px semibold for section subjects and 12–13 px for counts and timestamps. Cascadia Code or Consolas at 14 px with 21 px lines for patches. Keep headings sentence case. Use tabular counts. Tool letters give a hint about origin, never a claim about activity.
 
@@ -34,8 +36,8 @@ Segoe UI Variable at 14 px for the interface, 17 px semibold for section subject
 
 - A 48 px identity bar precedes the views and actions. A 276 px sidebar collapses to a 64 px rail, 52 px at the smallest widths. Keep folder qualifiers visible when names repeat.
 - Use compact 34 px work rows when either queue exceeds eight. Keep notes, draft and changed-since-review warnings visible. Search includes hidden siblings. Keep the full checkout picker independent.
-- The active Review tab and arrow are one target for changed paths, progress and navigation. Browse repo opens the full tree. Keep current unread and changed counts on the tab. On wide windows the diff uses the free space. Only notes and findings need a margin. Put them below the reader when its available width is 815 px or less.
-- Separate patches with whitespace, a tinted sticky header and a distinct active mark. Fold large scans into a continuous path list. Keep generated paths reachable. Never acknowledge code on scroll.
+- The active Review tab and arrow are one target for changed paths, progress and navigation. Browse repo opens the full tree. Keep how many files are left, and how many changed again, on the tab. The sidebar lists the same files under the open folder, as one Tab stop with arrow keys inside, and follows the page. On wide windows the diff uses the free space. Only notes and findings need a margin. Put them below the reader when its available width is 815 px or less.
+- Each file is a card with a sticky header: the name, then its folder, and a **Reviewed** checkbox that is state and action in one. Lines left out are a quiet row in words, with the function below them, and unfold in place. Fold large scans into a continuous path list when the sidebar is hidden. Keep generated paths reachable. Never acknowledge code on scroll.
 - Preserve focus, current file and unfinished feedback through interruptions. Use explicit verbs for copying, opening, reviewing and committing. Keep destructive and provider actions out of navigation.
 - Use arrows alone to disclose familiar menus. Keep the scope of a write on its button. Give the adjacent arrow a 36 px target, a tooltip and an accessible name. Keep the commit dialog footer visible at short heights. Put search in the file choices only above eight paths. Display a hidden selection count while filtering and a draft exclusion warning when copying saved feedback.
 - Keep Cleanup beside Settings in the sidebar footer and above it on the rail. One workspace action covers all projects. Leave the review toolbar, checkout rows and first-run choices unchanged.

@@ -117,7 +117,7 @@
     "freeUpSpace": "Liberar espaço",
     "nextFile": "Próximo arquivo",
     "previousFile": "Arquivo anterior",
-    "nextUnread": "Próximo arquivo não lido",
+    "nextUnread": "Próximo arquivo para revisar",
     "markReviewed": "Marcar como revisado e ir para o próximo arquivo",
     "aiReview": "Pedir a {who} para revisar as mudanças",
     "aiWalk": "Pedir a {who} uma ordem de leitura",
@@ -207,8 +207,8 @@
     "filterFolders": "Filtrar pastas",
     "toReview": "Para revisar",
     "toReviewHint": {
-      "one": "Pastas com mudanças não lidas no último {count} dia",
-      "other": "Pastas com mudanças não lidas nos últimos {count} dias"
+      "one": "Pastas com mudanças para revisar no último {count} dia",
+      "other": "Pastas com mudanças para revisar nos últimos {count} dias"
     },
     "uncommitted": "Sem commit",
     "uncommittedHint": "Todas as pastas com mudanças sem commit, mesmo depois da revisão",
@@ -224,7 +224,7 @@
       "other": "Pastas · últimos {count} dias"
     },
     "localFiles": "Arquivos locais",
-    "unreadFiles": "Arquivos não lidos",
+    "unreadFiles": "Arquivos para revisar",
     "paused": "O trabalho recente volta quando você sair da limpeza.",
     "checkingFolders": "Verificando pastas…",
     "partial": {
@@ -341,21 +341,17 @@
     "tab": "Revisão",
     "tabs": {
       "label": "Visões da revisão",
-      "findTitle": "Encontrar um arquivo alterado · {current} · N para o próximo não lido",
-      "unread": {
-        "one": "{n} não lido",
-        "other": "{n} não lidos"
+      "findTitle": "Encontrar um arquivo alterado · {current} · N para o próximo a revisar",
+      "left": {
+        "one": "falta {n}",
+        "other": "faltam {n}"
       },
       "reviewed": "Revisados",
       "changed": {
         "one": "{n} alterado",
         "other": "{n} alterados"
       },
-      "files": {
-        "one": "{n} arquivo",
-        "other": "{n} arquivos"
-      },
-      "help": "Abra a lista de arquivos alterados com Enter ou seta para baixo. Pressione N para o próximo arquivo não lido."
+      "help": "Abra a lista de arquivos alterados com Enter ou seta para baixo. Pressione N para o próximo arquivo a revisar."
     },
     "refreshChanges": "Atualizar mudanças",
     "unavailable": {
@@ -431,13 +427,13 @@
     "menu": {
       "generatedFiles": "Arquivos gerados",
       "label": "Arquivos nesta revisão",
-      "openUnread": "Abrir não lidos",
-      "nextUnread": "Próximo não lido",
+      "openUnread": "Abrir e revisar",
+      "nextUnread": "Próximo para revisar",
       "revisit": {
         "one": "Rever {n} arquivo alterado",
         "other": "Rever {n} arquivos alterados"
       },
-      "expand": "Expandir diffs não lidos",
+      "expand": "Expandir arquivos para revisar",
       "scan": "Passar pelos nomes dos arquivos"
     },
     "empty": {
@@ -488,7 +484,9 @@
       "generatedOnly": "Só arquivos gerados",
       "filter": "Filtrar arquivos",
       "find": "Encontrar um arquivo alterado",
-      "unreadOnly": "Só não lidos",
+      "unreadOnly": "Não revisados",
+      "new": "novo",
+      "changed": "alterado de novo",
       "generated": "Gerado",
       "reviewedMark": "Revisado",
       "status": {
@@ -524,7 +522,6 @@
       "unmarkLabel": "{name} está revisado. Marcar como não revisado",
       "markLabel": "Marcar {name} como revisado",
       "reviewed": "Revisado",
-      "mark": "Marcar como revisado",
       "onlyNewNote": "Só o que mudou desde que você revisou este arquivo.",
       "conflict": "Este arquivo tem um conflito de merge.",
       "conflictHelp": "Escolha uma versão no topo desta página ou edite o arquivo.",
@@ -825,6 +822,12 @@
     "linesWithNotes": "Linhas do diff. As setas movem entre linhas e Enter adiciona uma nota. Pressione Control F para buscar.",
     "lines": "Linhas do diff. Pressione Control ou Command F para buscar.",
     "copyLines": "Copiar linhas",
+    "unchanged": {
+      "one": "{n} linha sem mudanças",
+      "other": "{n} linhas sem mudanças"
+    },
+    "rest": "Resto do arquivo",
+    "restFailed": "Não foi possível ler as linhas ao redor desta mudança. Atualize e tente de novo.",
     "find": "Buscar no diff",
     "findIn": "Buscar em {name}",
     "unified": "Diff unificado",
@@ -1111,16 +1114,16 @@
     "reviewAgain": "Revisar de novo",
     "reviewChanges": "Revisar mudanças",
     "lookForIssues": {
-      "one": "Procurar problemas em {n} arquivo não lido",
-      "other": "Procurar problemas em {n} arquivos não lidos"
+      "one": "Procurar problemas em {n} arquivo para revisar",
+      "other": "Procurar problemas em {n} arquivos para revisar"
     },
     "walkAgain": "Me guiar de novo",
     "walk": "Me guiar pelas mudanças",
     "walkHint": "{who} coloca os arquivos em ordem de leitura e diz o que cada um faz",
     "canRead": "{tool} pode ler esta pasta durante a revisão e a ordem de leitura.",
     "readsThis": "{tool} lê isto",
-    "notice": "O app passa para {tool} uma lista dos arquivos não lidos e os patches que cabem. A ferramenta pode ler outros arquivos desta pasta, só leitura, e envia o que lê para {recipient}. Arquivos que costumam conter segredos, como .env, ficam de fora. Quem paga: {billing}.",
-    "noticeModel": "O app passa para {tool} uma lista dos arquivos não lidos e os patches que cabem. A ferramenta pode ler outros arquivos desta pasta, só leitura, e envia o que lê para {recipient} ({model}). Arquivos que costumam conter segredos, como .env, ficam de fora. Quem paga: {billing}.",
+    "notice": "O app passa para {tool} uma lista dos arquivos para revisar e os patches que cabem. A ferramenta pode ler outros arquivos desta pasta, só leitura, e envia o que lê para {recipient}. Arquivos que costumam conter segredos, como .env, ficam de fora. Quem paga: {billing}.",
+    "noticeModel": "O app passa para {tool} uma lista dos arquivos para revisar e os patches que cabem. A ferramenta pode ler outros arquivos desta pasta, só leitura, e envia o que lê para {recipient} ({model}). Arquivos que costumam conter segredos, como .env, ficam de fora. Quem paga: {billing}.",
     "noticeSettings": "Escolha outro revisor, ou desative isso, em Configurações › IA.",
     "cancel": "Cancelar",
     "continue": "Continuar",

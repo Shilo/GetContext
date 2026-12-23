@@ -121,7 +121,7 @@ export async function checkReview(page, ipc, fixture, summary) {
   await expect(page.getByRole('button', { name: 'layout.ts', exact: true })).toBeVisible(wait);
   summary.selectedCommit = true;
 
-  // A generated-only checkout has no unread files. Its note must survive a fresh UI.
+  // A generated-only checkout has no files to review. Its note must survive a fresh UI.
   const billing = repositories.find(r => r.name === 'billing').checkouts.find(c => c.main);
   await page.evaluate(checkoutId => window.__TAURI_INTERNALS__.invoke('add_review_note', {
     checkoutId, path: 'package-lock.json', side: 'additions', line: 1, text: 'Check this lockfile.', from: null,

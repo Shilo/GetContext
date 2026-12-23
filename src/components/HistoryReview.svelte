@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { Check, CircleCheck, Columns2, Search } from '../icons';
+  import { Columns2, Search, Square, SquareCheckBig } from '../icons';
   import DiffViewer from './DiffViewer.svelte';
   import type { HistoryPatch } from './review-pane';
-  import { textOf, type ReviewClient, type ViewedState } from '../review-client';
+  import type { WholeVersions } from '../diff/patch';
+  import { textOf, wholeVersions, type ReviewClient, type ViewedState } from '../review-client';
   import { t } from 'whisper-i18n/svelte';
+  import type { WhisperKey } from 'whisper-i18n';
 
   let { item, client, theme, colorblind, onMarked }: {
     item: HistoryPatch;
@@ -15,7 +17,7 @@
 
   let updated = $state<ViewedState>();
   let saving = $state(false);
-  let failed = $state(false);
+  let failed = $state<WhisperKey>();
   let split = $state(false);
   let viewer = $state<ReturnType<typeof DiffViewer>>();
   const metadata = $derived(item.patch.metadata);
@@ -24,19 +26,24 @@
   const name = $derived(textOf(item.change.path).replace(/^.*\//, ''));
   const patchState = $derived(metadata.too_large ? 'large' : metadata.binary ? 'binary' : !patch || metadata.line_endings_only ? 'empty' : 'text');
 
+  const context: WholeVersions | undefined = $derived(client.blob && metadata.review_identity?.before && metadata.review_identity.after ? {
+    read: () => wholeVersions(client, item.checkoutId, metadata.review_identity, true),
+    failed: () => { failed = 'diff.restFailed'; },
+  } : undefined);
+
   // Marking is explicit: opening or scrolling marks nothing.
   async function mark(value: boolean) {
     const identity = metadata.review_identity;
     if (!identity || !client.setViewed || saving) return;
     saving = true;
-    failed = false;
+    failed = undefined;
     try {
       const id = item.checkoutId;
       const reconcile = onMarked;
       updated = await client.setViewed(id, identity, value);
       await reconcile(id);
     } catch {
-      failed = true;
+      failed = 'review.markFailed';
     } finally {
       saving = false;
     }
@@ -47,9 +54,9 @@
   <div class="patch-actions">
     {#if metadata.review_identity && client.setViewed}
       {@const seen = viewed === 'seen'}
-      <button class={['button', { bordered: !seen }]} aria-pressed={seen} disabled={saving} onclick={() => mark(!seen)}
+      <button class={['button', 'mark', { pressed: seen }]} aria-pressed={seen} disabled={saving} onclick={() => mark(!seen)}
         aria-label={seen ? t('review.file.unmarkLabel', { name }) : t('review.file.markLabel', { name })}>
-        {#if seen}<Check /> {t('review.file.reviewed')}{:else}<CircleCheck /> {t('review.file.mark')}{/if}
+        {#if seen}<SquareCheckBig />{:else}<Square />{/if}{t('review.file.reviewed')}
       </button>
     {/if}
     {#if patchState === 'text'}
@@ -57,8 +64,8 @@
       <button class="button" aria-label={split ? t('diff.unified') : t('diff.split')} title={split ? t('diff.unified') : t('diff.split')} aria-pressed={split} onclick={() => { split = !split; }}><Columns2 /></button>
     {/if}
   </div>
-  {#if failed}<p role="status">{t('review.markFailed')}</p>{/if}
-  <DiffViewer {patch} path={textOf(item.change.path)} {theme} {colorblind} state={patchState} {split} bind:this={viewer} />
+  {#if failed}<p role="status">{t(failed)}</p>{/if}
+  <DiffViewer {patch} path={textOf(item.change.path)} {theme} {colorblind} state={patchState} {split} {context} bind:this={viewer} />
 </div>
 
 <style>

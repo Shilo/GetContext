@@ -2,6 +2,7 @@ import { mount } from 'svelte';
 import { init } from 'whisper-i18n/svelte';
 import { LANGUAGE_KEY } from './i18n';
 import App from './App.svelte';
+import './diff.css';
 import './shell.css';
 import './work.css';
 

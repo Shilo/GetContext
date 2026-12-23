@@ -68,12 +68,12 @@
         {t(tabLabels[item])}
         {#if overview}
           {#if overview.total}
-            <span class="n">{count ? t('review.tabs.unread', { count, n: formatNumber(count) }) : t('review.tabs.reviewed')}</span>
+            <span class="n">{count ? t('review.tabs.left', { count, n: formatNumber(count) }) : t('review.tabs.reviewed')}</span>
           {/if}
           {#if overview.revised}<span class="revised">{t('review.tabs.changed', { count: overview.revised, n: formatNumber(overview.revised) })}</span>{/if}
           <ChevronDown aria-hidden="true" />
         {:else if item === 'Review' && tab !== item && count && available}
-          <span class="n">{t('review.tabs.files', { count, n: formatNumber(count) })}</span>
+          <span class="n">{t('review.tabs.left', { count, n: formatNumber(count) })}</span>
         {/if}
       </button>
     {/each}

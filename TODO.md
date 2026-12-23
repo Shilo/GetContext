@@ -1,6 +1,6 @@
 # To do next, and open concerns
 
-Updated 2026-12-22. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
+Updated 2026-12-23. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
 
 ## Needs the owner
 
@@ -8,7 +8,7 @@ Updated 2026-12-22. [STATUS](docs/STATUS.md) records verification, [CONCERNS](do
 - [ ] **Verify the keyed AI routes.** Save an Anthropic key and an OpenAI key in Settings › AI and run one draft on each: Claude Code with a key, Codex with a key, and the OpenAI API. Only invalid keys have been tested so far.
 - [ ] **OpenCode in the app ignores your global OpenCode settings**, apart from what they turn off. Since 2026-12-11 the app runs OpenCode with its own empty config folder, so your plugins (the GitKraken hook), agents, MCP servers, instructions and custom providers don't load. Your provider denies and disabled models are still honoured. A provider connected only through an environment variable or a custom provider entry won't work in the app until you connect it with `opencode auth login`. Say if you'd rather have it work differently.
 - [ ] Decide whether a pull request gets a one-line preview before it is published ([CONCERNS §2b](docs/CONCERNS.md)).
-- [ ] Decide light-mode word-diff contrast (the 1.25:1 separation is the weakest token; research 05 §5.3).
+- [x] Light-mode word-diff contrast: the changed words are now the loudest marks in both themes. [Measurements](docs/design/READABLE-REVIEW.md#what-was-built)
 - [x] **Publish the first release.** [GetContext 0.1.0](https://github.com/Shilo/GetContext/releases/tag/v0.1.0), December 22, 2026. [RELEASING](docs/RELEASING.md) describes the next one.
 
 ## AI routes: follow-ups and residual risks
@@ -76,7 +76,8 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 
 - [ ] Small things from the December 22 review: long commit subjects are cut in History at 900 px, and search words in the command palette are English in every language.
 - [x] Bring the default screen within the persistent control budget. See [measurements and remaining human checks](docs/design/QUIET-REVIEW.md).
-- [ ] Colorblind diff mode in the redesign's palette.
+- [x] Colorblind diff mode in the redesign's palette, held to the same contrast by a test.
+- [ ] **Test the [readable review](docs/design/READABLE-REVIEW.md) with people.** Show the middle of a new file and ask what changed: every other tool tints it green. Ask what "changed again" means. See whether they notice work in other folders with a long file list open.
 - [ ] Layout below about 1040 px wide, and the remaining keyboard paths.
 
 ## Verify

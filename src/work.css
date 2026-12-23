@@ -92,6 +92,14 @@
 .work-group .group svg { width: 12px; height: 12px; }
 .group[aria-current="true"], .work[aria-current="true"] { background: var(--row-selected); color: var(--selected-label); }
 .work { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; width: 100%; padding: 9px 10px; }
+/* The open folder and its changed files are one block, on the same surface as the code they
+   lead to. The file being read has the highlight. */
+.work-item.listed { border-radius: 8px; background: var(--editor); box-shadow: inset 0 0 0 1px var(--rule); }
+.work-item.listed .work { background: none; color: var(--ink); padding-block-end: 4px; }
+.work-item.listed .file-count, .work-item.listed .unpushed { color: var(--ink2); }
+.work-item .open-folder { margin: 0; padding: 9px 10px 4px 38px; font-size: 14px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Said just below, by the progress and by the file itself, and by the Review tab. */
+.work-item.listed .file-count:not(.finished), .work-item.listed .work .revised { display: none; }
 .work:hover:enabled:not([aria-current]) { background: var(--row-hover); }
 .work .name-line { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; height: 20px; overflow: hidden; min-width: 0; }
 .work:focus-visible .name-line { height: auto; }

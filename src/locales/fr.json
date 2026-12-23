@@ -117,7 +117,7 @@
     "freeUpSpace": "Libérer de l’espace",
     "nextFile": "Fichier suivant",
     "previousFile": "Fichier précédent",
-    "nextUnread": "Prochain fichier non lu",
+    "nextUnread": "Prochain fichier à relire",
     "markReviewed": "Marquer relu et passer au fichier suivant",
     "aiReview": "Demander à {who} de relire les changements",
     "aiWalk": "Demander un ordre de lecture à {who}",
@@ -205,8 +205,8 @@
     "filterFolders": "Filtrer les dossiers",
     "toReview": "À relire",
     "toReviewHint": {
-      "one": "Dossiers avec des changements non lus depuis {count} jour",
-      "other": "Dossiers avec des changements non lus depuis {count} jours"
+      "one": "Dossiers avec des changements à relire depuis {count} jour",
+      "other": "Dossiers avec des changements à relire depuis {count} jours"
     },
     "uncommitted": "Non commités",
     "uncommittedHint": "Tous les dossiers avec des changements non commités, même relus",
@@ -222,7 +222,7 @@
       "other": "Dossiers · {count} derniers jours"
     },
     "localFiles": "Fichiers locaux",
-    "unreadFiles": "Fichiers non lus",
+    "unreadFiles": "Fichiers à relire",
     "paused": "Le travail récent reprend quand vous quittez le nettoyage.",
     "checkingFolders": "Vérification des dossiers…",
     "partial": {
@@ -339,21 +339,17 @@
     "tab": "Relecture",
     "tabs": {
       "label": "Vues de relecture",
-      "findTitle": "Trouver un fichier modifié · {current} · N pour le prochain non lu",
-      "unread": {
-        "one": "{n} non lu",
-        "other": "{n} non lus"
+      "findTitle": "Trouver un fichier modifié · {current} · N pour le prochain à relire",
+      "left": {
+        "one": "{n} restant",
+        "other": "{n} restants"
       },
       "reviewed": "Relus",
       "changed": {
         "one": "{n} modifié",
         "other": "{n} modifiés"
       },
-      "files": {
-        "one": "{n} fichier",
-        "other": "{n} fichiers"
-      },
-      "help": "Ouvrez la liste des fichiers modifiés avec Entrée ou la flèche bas. Appuyez sur N pour le prochain fichier non lu."
+      "help": "Ouvrez la liste des fichiers modifiés avec Entrée ou la flèche bas. Appuyez sur N pour le prochain fichier à relire."
     },
     "refreshChanges": "Actualiser les changements",
     "unavailable": {
@@ -427,13 +423,13 @@
     "menu": {
       "generatedFiles": "Fichiers générés",
       "label": "Fichiers de cette relecture",
-      "openUnread": "Ouvrir les non lus",
-      "nextUnread": "Prochain non lu",
+      "openUnread": "Ouvrir et relire",
+      "nextUnread": "Prochain à relire",
       "revisit": {
         "one": "Revoir {n} fichier modifié",
         "other": "Revoir {n} fichiers modifiés"
       },
-      "expand": "Déplier les diffs non lus",
+      "expand": "Déplier les fichiers à relire",
       "scan": "Parcourir les noms de fichiers"
     },
     "empty": {
@@ -484,7 +480,9 @@
       "generatedOnly": "Fichiers générés uniquement",
       "filter": "Filtrer les fichiers",
       "find": "Trouver un fichier modifié",
-      "unreadOnly": "Non lus uniquement",
+      "unreadOnly": "Non relus",
+      "new": "nouveau",
+      "changed": "modifié à nouveau",
       "generated": "Généré",
       "reviewedMark": "Relu",
       "status": {
@@ -520,7 +518,6 @@
       "unmarkLabel": "{name} est relu. Marquer comme non relu",
       "markLabel": "Marquer {name} comme relu",
       "reviewed": "Relu",
-      "mark": "Marquer relu",
       "onlyNewNote": "Uniquement ce qui a changé depuis votre relecture de ce fichier.",
       "conflict": "Ce fichier a un conflit de fusion.",
       "conflictHelp": "Choisissez une version en haut de cette page, ou modifiez le fichier.",
@@ -821,6 +818,12 @@
     "linesWithNotes": "Lignes du diff. Les flèches passent d’une ligne à l’autre et Entrée ajoute une note. Appuyez sur Ctrl+F pour rechercher.",
     "lines": "Lignes du diff. Appuyez sur Ctrl+F ou Cmd+F pour rechercher.",
     "copyLines": "Copier les lignes",
+    "unchanged": {
+      "one": "{n} ligne inchangée",
+      "other": "{n} lignes inchangées"
+    },
+    "rest": "Suite du fichier",
+    "restFailed": "Impossible de lire les lignes autour de ce changement. Actualisez et réessayez.",
     "find": "Rechercher dans le diff",
     "findIn": "Rechercher dans {name}",
     "unified": "Diff unifié",
@@ -1107,16 +1110,16 @@
     "reviewAgain": "Relire à nouveau",
     "reviewChanges": "Relire les changements",
     "lookForIssues": {
-      "one": "Chercher des problèmes dans {n} fichier non lu",
-      "other": "Chercher des problèmes dans {n} fichiers non lus"
+      "one": "Chercher des problèmes dans {n} fichier à relire",
+      "other": "Chercher des problèmes dans {n} fichiers à relire"
     },
     "walkAgain": "Me guider à nouveau",
     "walk": "Me guider",
     "walkHint": "{who} classe les fichiers dans un ordre de lecture et explique le rôle de chacun",
     "canRead": "{tool} peut lire ce dossier pendant la relecture et l’ordre de lecture.",
     "readsThis": "{tool} lit ceci",
-    "notice": "L’application transmet à {tool} la liste des fichiers non lus et les patchs qui tiennent. Il peut lire d’autres fichiers de ce dossier, en lecture seule, et envoie ce qu’il lit à {recipient}. Les fichiers qui contiennent généralement des secrets, comme .env, sont exclus. Facturation : {billing}.",
-    "noticeModel": "L’application transmet à {tool} la liste des fichiers non lus et les patchs qui tiennent. Il peut lire d’autres fichiers de ce dossier, en lecture seule, et envoie ce qu’il lit à {recipient} ({model}). Les fichiers qui contiennent généralement des secrets, comme .env, sont exclus. Facturation : {billing}.",
+    "notice": "L’application transmet à {tool} la liste des fichiers à relire et les patchs qui tiennent. Il peut lire d’autres fichiers de ce dossier, en lecture seule, et envoie ce qu’il lit à {recipient}. Les fichiers qui contiennent généralement des secrets, comme .env, sont exclus. Facturation : {billing}.",
+    "noticeModel": "L’application transmet à {tool} la liste des fichiers à relire et les patchs qui tiennent. Il peut lire d’autres fichiers de ce dossier, en lecture seule, et envoie ce qu’il lit à {recipient} ({model}). Les fichiers qui contiennent généralement des secrets, comme .env, sont exclus. Facturation : {billing}.",
     "noticeSettings": "Choisissez un autre relecteur, ou désactivez cette option, dans Paramètres › IA.",
     "cancel": "Annuler",
     "continue": "Continuer",

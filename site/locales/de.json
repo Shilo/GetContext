@@ -35,7 +35,7 @@
   },
   "shots": {
     "review": "GetContext prüft einen Agent-Worktree als einen durchgehenden Diff.",
-    "workReview": "Die Liste „To review“: Agent-Worktrees aus drei Repositorys, jeweils mit der Zahl ungelesener Dateien.",
+    "workReview": "Die Liste „To review“: Agent-Worktrees aus drei Repositorys, jeweils mit der Zahl der zu prüfenden Dateien.",
     "workUncommitted": "Die Liste „Uncommitted“: dieselben Repositorys, jeder Ordner mit der Zahl lokaler Dateien.",
     "marks": "Eine geprüfte Datei, die sich erneut geändert hat, als „Changed“ markiert und nur mit den fünf seit dem Review hinzugefügten Zeilen.",
     "prompt": "Ein Prompt zum Kopieren für Claude: zwei Review-Notizen, jeweils mit Datei, Zeilennummer und dem betroffenen Code.",
@@ -48,7 +48,7 @@
   "work": {
     "title": "Die Arbeit aller Agenten in einer Liste",
     "body": "Wähle deinen Code-Ordner. Jedes Repo und jeder Agent-Worktree mit Änderungen zum Prüfen oder Committen taucht auf.",
-    "review": "Ungelesene Änderungen der letzten 3 Tage.",
+    "review": "Zu prüfende Änderungen der letzten 3 Tage.",
     "uncommitted": "Lokale Änderungen jeden Alters, auch nach dem Review."
   },
   "marks": {

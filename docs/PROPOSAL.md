@@ -408,11 +408,23 @@ The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow 
 | Emphasize review and handoff while keeping one-click commit. Make review tasks explicit in one menu. | A user can finish by asking for changes, saving a stray file, publishing or simply moving on. Copying text still requires a manual paste. |
 | Reconcile History marks against the aggregate comparison and refresh all views on accepted changes. | The same path can describe different patches. Never assume a per-commit mark covers all local work. |
 
+### Readable review (2026-12-23)
+
+[Evidence, measurements and costs](design/READABLE-REVIEW.md)
+
+| Decision | Reason |
+| --- | --- |
+| Changed words are loudest, then the gutter, then the row. New and deleted files are plain code with a colored gutter. | Tint covered 40% of the window and the line outshouted the word that changed. |
+| The app's own syntax colors, none of them red or green. | Keywords looked removed and tags looked added. |
+| List the open folder's files in the sidebar. A long review then opens on its code. | Nothing visible said how many files there were or which were left. It replaces "no permanent file list" and takes no new column. |
+| Say "reviewed" and "left", not "unread". | One state had five names. |
+| Match lines by likeness before comparing their words. | An edit below an added line was compared with the wrong one. |
+
 ### Workflow audit (2026-12-12)
 
 | Decision | Reason |
 | --- | --- |
-| Preserve the one-checkout review. Use a path list on entry above eight unread files and let the reader expand. | Give a large change a quick local overview without starting a model or reading every patch. |
+| Preserve the one-checkout review. Use a path list on entry above eight unread files and let the reader expand. (Since 2026-12-23 only with the sidebar hidden.) | Give a large change a quick local overview without starting a model or reading every patch. |
 | Identify files changed since review. Infer baseline age only from known commit ownership. | Newly edited and merge-only work can otherwise be skipped. |
 | Track missing summaries by checkout, retry within bounds, and separate canonical traversal from promoted rows. | Partial scans and large worktree groups must remain navigable without implying complete coverage. |
 | Scope marks and asynchronous results to their source. Expire findings on refresh. Freeze prompt text and note IDs during confirmation. | A moving checkout must not silently redirect an operation or change a preview. |

@@ -4,6 +4,12 @@
 
 The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) tracks native acceptance and release gates. Features tagged **v1 · redesign** come from the redesign the owner approved on 2026-12-10. The [prototype](design/redesign/ui/index.html) also demonstrates planned details.
 
+**Implemented in [Readable review](design/READABLE-REVIEW.md)**
+
+- The sidebar lists the open folder's changed files under its row: progress, what is reviewed, new, deleted or changed again, and where the page is. A click goes there.
+- Lines left out of a diff say how many they are and which function follows, and unfold in place, by pointer or keyboard.
+- Each file has a **Reviewed** checkbox. The interface says "reviewed" and "left", and no longer "unread".
+
 **Implemented in [Review actions](design/REVIEW-ACTIONS.md)**
 
 - The active Review tab opens the changed-file list. Its arrow and the separate commit menu arrow need no permanent text. Browse repo opens the full tree. Collapsed worktree groups identify hidden revisions. Enter on an ambiguous filter focuses the first result.
@@ -13,12 +19,12 @@ The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) 
 **Implemented in [Simpler review](design/QUIET-REVIEW.md)**
 
 - One worktree count follows the active filter. Folder names, duplicate qualifiers, changed files, feedback and recent activity warnings remain visible. Other details are in hover text and the accessible name.
-- The active Review tab opens path search, progress, next unread, revisit and scan choices. N still jumps directly. History and Files keep single-click entry. Inactive Review returns to the diff without opening the list.
+- The active Review tab opens path search, progress, the next file to review, revisit and scan choices. N still jumps directly. History and Files keep single-click entry. Inactive Review returns to the diff without opening the list.
 
 **Implemented in [Worktree reader](design/WORKTREE-READER.md)**
 
 - Filter large queues by project, folder or tool, including work beyond a repository’s initial five siblings. Each count in the compact list follows the active filter.
-- Open the file list from the active Review tab at every width. Search paths or choose Unread only. Press N to open the next unread path without marking anything. Progress remains visible when notes open.
+- Open the file list from the active Review tab at every width. Search paths or choose Not reviewed. Press N to open the next path to review without marking anything. Progress remains visible when notes open.
 - Refresh the active checkout on filesystem events. Reopen an affected inactive checkout with a fresh read. Keep drafts and flag changed context.
 
 **Implemented in [Return to review](design/RETURN-TO-REVIEW.md)**
@@ -30,7 +36,7 @@ The five work-first redesign steps are merged on `main`. [STATUS.md](STATUS.md) 
 
 **Implemented in the [workflow audit](design/WORKFLOW-AUDIT.md)**
 
-- Scan paths before opening code when more than eight files are unread. Jump to changed-since-review paths. File notes use the available review width. Keyboard line navigation announces code.
+- With the sidebar hidden, scan paths before opening code when more than eight files are to be reviewed. Jump to changed-since-review paths. File notes use the available review width. Keyboard line navigation announces code.
 - Retry missing summaries and show partial results. The next folder follows the complete order even when the sidebar promotes the current row.
 - Preserve the previewed handoff, expire AI answers on page refresh and bound patch reads for a requested review. A working-file draft compares directly with HEAD. Confirm partial commits with the repository, folder, branch and selected count in view.
 
@@ -78,7 +84,7 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **Why:** with many agents across many repos, the question is "what have I not read yet?" Agent work arrives partly committed and partly not, so the read cannot be split between a Changes tab and History.
 - **What:**
   - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. The overview shows scope, review progress and all paths including generated files. Open it from Review above the diff at every width. The margin holds notes and findings when needed. Selecting a path opens the file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
-  - **Mark reviewed** folds a file where it stands and moves to the next unread file. A commit whose files are all reviewed folds to one line. Marking is explicit: nothing is marked by opening or scrolling.
+  - **Reviewed**, a checkbox on each file, folds it where it stands and moves to the next one to review. A commit whose files are all reviewed folds to one line. Marking is explicit: nothing is marked by opening or scrolling.
   - A review mark is keyed by **git blob ID** (file content), so:
     - **reviewing uncommitted work carries over when the agent commits it**, and you never re-read it;
     - it survives the agent amending or rebasing;

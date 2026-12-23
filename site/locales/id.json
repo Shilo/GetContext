@@ -35,7 +35,7 @@
   },
   "shots": {
     "review": "GetContext meninjau worktree agen sebagai satu diff yang utuh.",
-    "workReview": "Daftar “To review”: worktree agen dari tiga repositori, masing-masing dengan jumlah file yang belum dibaca.",
+    "workReview": "Daftar “To review”: worktree agen dari tiga repositori, masing-masing dengan jumlah file untuk ditinjau.",
     "workUncommitted": "Daftar “Uncommitted”: repositori yang sama, tiap folder dengan jumlah file lokalnya.",
     "marks": "File yang sudah ditinjau lalu berubah lagi, ditandai “Changed” dan hanya menampilkan lima baris yang ditambahkan sejak ditinjau.",
     "prompt": "Prompt siap salin untuk Claude: dua catatan tinjauan, masing-masing dengan file, nomor baris, dan kode yang dirujuk.",
@@ -48,7 +48,7 @@
   "work": {
     "title": "Pekerjaan semua agen di satu daftar",
     "body": "Arahkan ke folder kode kamu. Setiap repo dan worktree agen yang punya perubahan untuk ditinjau atau di-commit akan muncul.",
-    "review": "Perubahan belum dibaca dari 3 hari terakhir.",
+    "review": "Perubahan untuk ditinjau dari 3 hari terakhir.",
     "uncommitted": "Edit lokal dari kapan pun, bahkan setelah ditinjau."
   },
   "marks": {

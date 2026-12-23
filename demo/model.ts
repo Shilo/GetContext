@@ -46,7 +46,7 @@ const linesOf = (text: string | null): string[] => {
   return lines;
 };
 
-/** A unified diff with three lines of context, as `git diff` writes it. `from` numbers an excerpt's first line. */
+/** A unified diff with three lines of context and the function a change is in, as `git diff` writes it. `from` numbers an excerpt's first line. */
 export function unifiedDiff(path: string, before: string | null, after: string | null, from = 1): string {
   if (before === after) return '';
   const a = linesOf(before);
@@ -94,7 +94,8 @@ export function unifiedDiff(path: string, before: string | null, after: string |
     const oldStart = ops[start].old + (oldCount ? 1 : 0) + offset;
     const newStart = ops[start].new + (newCount ? 1 : 0) + offset;
     const range = (startLine: number, count: number) => count === 1 ? `${startLine}` : `${startLine},${count}`;
-    out.push(`@@ -${range(oldStart, oldCount)} +${range(newStart, newCount)} @@`);
+    const section = a.slice(0, ops[start].old).findLast((line) => /^[A-Za-z_$]/.test(line));
+    out.push(`@@ -${range(oldStart, oldCount)} +${range(newStart, newCount)} @@${section ? ` ${section.slice(0, 80)}` : ''}`);
     for (const op of slice) out.push(`${op.sign}${op.text}`);
   }
   return `${out.join('\n')}\n`;

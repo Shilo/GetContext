@@ -115,7 +115,7 @@
     "freeUpSpace": "空き容量の確保",
     "nextFile": "次のファイル",
     "previousFile": "前のファイル",
-    "nextUnread": "次の未読ファイル",
+    "nextUnread": "次のレビュー待ちファイル",
     "markReviewed": "レビュー済みにして次のファイルへ",
     "aiReview": "{who}に変更のレビューを依頼",
     "aiWalk": "{who}に読む順番を聞く",
@@ -195,7 +195,7 @@
     "filterFolders": "フォルダーを絞り込み",
     "toReview": "レビュー待ち",
     "toReviewHint": {
-      "other": "直近{count}日間に未読の変更があるフォルダー"
+      "other": "直近{count}日間にレビュー待ちの変更があるフォルダー"
     },
     "uncommitted": "未コミット",
     "uncommittedHint": "未コミットの変更があるすべてのフォルダー（レビュー後も含む）",
@@ -209,7 +209,7 @@
       "other": "フォルダー · 直近{count}日間"
     },
     "localFiles": "ローカルファイル",
-    "unreadFiles": "未読ファイル",
+    "unreadFiles": "レビュー待ちファイル",
     "paused": "クリーンアップを終えると最近の作業が再開します。",
     "checkingFolders": "フォルダーを確認しています…",
     "partial": {
@@ -322,18 +322,15 @@
     "tab": "レビュー",
     "tabs": {
       "label": "レビューの表示",
-      "findTitle": "変更されたファイルを探す · {current} · Nで次の未読へ",
-      "unread": {
-        "other": "未読{n}"
+      "findTitle": "変更されたファイルを探す · {current} · Nで次のレビュー待ちへ",
+      "left": {
+        "other": "残り{n}"
       },
       "reviewed": "レビュー済み",
       "changed": {
         "other": "変更{n}"
       },
-      "files": {
-        "other": "{n}ファイル"
-      },
-      "help": "Enterまたは下矢印キーで変更ファイルの一覧を開きます。Nで次の未読ファイルへ移動します。"
+      "help": "Enterまたは下矢印キーで変更ファイルの一覧を開きます。Nで次のレビュー待ちファイルへ移動します。"
     },
     "refreshChanges": "変更を再読み込み",
     "unavailable": {
@@ -400,12 +397,12 @@
     "menu": {
       "generatedFiles": "生成ファイル",
       "label": "このレビューのファイル",
-      "openUnread": "未読を開く",
-      "nextUnread": "次の未読",
+      "openUnread": "開いてレビュー",
+      "nextUnread": "次のレビュー待ち",
       "revisit": {
         "other": "変更された{n}ファイルを見直す"
       },
-      "expand": "未読の差分を展開",
+      "expand": "レビュー待ちを展開",
       "scan": "ファイル名を一覧"
     },
     "empty": {
@@ -452,7 +449,9 @@
       "generatedOnly": "生成ファイルのみ",
       "filter": "ファイルを絞り込み",
       "find": "変更されたファイルを探す",
-      "unreadOnly": "未読のみ",
+      "unreadOnly": "未レビュー",
+      "new": "新規",
+      "changed": "再変更",
       "generated": "生成",
       "reviewedMark": "レビュー済み",
       "status": {
@@ -488,7 +487,6 @@
       "unmarkLabel": "{name}はレビュー済みです。未レビューに戻す",
       "markLabel": "{name}をレビュー済みにする",
       "reviewed": "レビュー済み",
-      "mark": "レビュー済みにする",
       "onlyNewNote": "このファイルをレビューした後の変更だけを表示しています。",
       "conflict": "このファイルにはマージの競合があります。",
       "conflictHelp": "このページの上部でバージョンを選ぶか、ファイルを編集してください。",
@@ -772,6 +770,11 @@
     "linesWithNotes": "差分の行。矢印キーで行を移動し、Enterでメモを追加します。Ctrl+Fで検索します。",
     "lines": "差分の行。CtrlまたはCommand+Fで検索します。",
     "copyLines": "行をコピー",
+    "unchanged": {
+      "other": "変更のない{n}行"
+    },
+    "rest": "ファイルの残り",
+    "restFailed": "この変更の前後の行を読み取れませんでした。更新してもう一度お試しください。",
     "find": "差分内を検索",
     "findIn": "{name}内を検索",
     "unified": "統合表示の差分",
@@ -1042,15 +1045,15 @@
     "reviewAgain": "もう一度レビュー",
     "reviewChanges": "変更をレビュー",
     "lookForIssues": {
-      "other": "未読の{n}ファイルの問題を探す"
+      "other": "レビュー待ちの{n}ファイルの問題を探す"
     },
     "walkAgain": "もう一度説明して",
     "walk": "順を追って説明して",
     "walkHint": "{who}がファイルを読む順番に並べ、それぞれの役割を説明します",
     "canRead": "{tool}はレビューと読む順番の作成中にこのフォルダーを読めます。",
     "readsThis": "{tool}が読みます",
-    "notice": "アプリは{tool}に未読ファイルの一覧と、収まる範囲のパッチを渡します。{tool}はこのフォルダーの他のファイルを読み取り専用で読むことがあり、読んだ内容を送信します。.envなど、通常は機密情報を含むファイルは除外されます。送信先：{recipient}。料金：{billing}。",
-    "noticeModel": "アプリは{tool}に未読ファイルの一覧と、収まる範囲のパッチを渡します。{tool}はこのフォルダーの他のファイルを読み取り専用で読むことがあり、読んだ内容を送信します。.envなど、通常は機密情報を含むファイルは除外されます。送信先：{recipient}（{model}）。料金：{billing}。",
+    "notice": "アプリは{tool}に未レビューのファイルの一覧と、収まる範囲のパッチを渡します。{tool}はこのフォルダーの他のファイルを読み取り専用で読むことがあり、読んだ内容を送信します。.envなど、通常は機密情報を含むファイルは除外されます。送信先：{recipient}。料金：{billing}。",
+    "noticeModel": "アプリは{tool}に未レビューのファイルの一覧と、収まる範囲のパッチを渡します。{tool}はこのフォルダーの他のファイルを読み取り専用で読むことがあり、読んだ内容を送信します。.envなど、通常は機密情報を含むファイルは除外されます。送信先：{recipient}（{model}）。料金：{billing}。",
     "noticeSettings": "別のレビュアーを選ぶか、この機能をオフにするには、設定 › AI を開いてください。",
     "cancel": "キャンセル",
     "continue": "続行",

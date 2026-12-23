@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageFile, PageSection, ReviewPage, ViewedState } from './review-client';
 import {
-  chipText, changedFiles, doneMessage, nestedNote, nextUnread, readingOrder, scopeOf, sectionDone, sections, unreadCount, withState,
+  chipText, changedFiles, doneMessage, folderHints, nestedNote, nextUnread, readingOrder, scopeOf, sectionDone, sections, unreadCount, withState,
 } from './review-page';
 
 const bytes = (text: string) => [...new TextEncoder().encode(text)];
@@ -44,6 +44,14 @@ describe('the one-page review', () => {
     expect(list[2].generated.map((item) => item.path)).toEqual(['package-lock.json']);
     expect(readingOrder(list).map((item) => item.name)).toEqual(['base.ts', 'notes.md', 'cart.ts', 'coupon.ts']);
     expect(sample().toReview).toBe(3);
+  });
+
+  it('adds the folder to a file name only where two files share it', () => {
+    const files = readingOrder(sections(page([{ kind: 'uncommitted', files: [
+      file('src/routes/cart/+page.svelte'), file('src/routes/account/+page.svelte'), file('src/cart.ts'), file('index.ts'), file('src/index.ts'),
+    ] }]), NOW));
+    const hints = folderHints(files);
+    expect(files.map((item) => hints.get(item.key))).toEqual(['cart', 'account', undefined, '', 'src']);
   });
 
   it('names the repositories inside this one, the first few in the line', () => {

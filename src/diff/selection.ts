@@ -1,4 +1,5 @@
 import type { FileDiffMetadata, SelectedLineRange, SelectionSide } from '@pierre/diffs';
+import type { ViewerLine } from './line';
 
 export type DiffLayout = 'unified' | 'split';
 
@@ -8,21 +9,38 @@ type Row = { deletions?: SideLine; additions?: SideLine; context?: true };
 const sides = ['deletions', 'additions'] as const;
 const endOfLine = /\r?\n$/;
 
-function* rows(diff: FileDiffMetadata, layout: DiffLayout): Generator<Row> {
+/** Whether a line of the new file is folded away. */
+type Folded = (line: number) => boolean;
+
+/**
+ * Unchanged lines the patch leaves out, starting after the given number of lines. The folded ones
+ * are one stretch in their middle, so only its two ends are looked for, not every line of a long file.
+ */
+function* gapRows(diff: FileDiffMetadata, oldStart: number, newStart: number, count: number, folded?: Folded): Generator<Row> {
+  let from = count;
+  let to = count;
+  if (folded) {
+    for (from = 0; from < count && !folded(newStart + from + 1);) from += 1;
+    while (to > from && !folded(newStart + to)) to -= 1;
+  }
+  for (let at = 0; at < count; at += 1) {
+    if (at === from) at = to;
+    if (at >= count) return;
+    yield {
+      context: true,
+      deletions: { number: oldStart + at + 1, text: diff.deletionLines[oldStart + at] },
+      additions: { number: newStart + at + 1, text: diff.additionLines[newStart + at] },
+    };
+  }
+}
+
+function* rows(diff: FileDiffMetadata, layout: DiffLayout, folded?: Folded): Generator<Row> {
   let oldBoundary = 0;
   let newBoundary = 0;
   for (const hunk of diff.hunks) {
     const oldStart = hunk.deletionStart - Number(hunk.deletionCount > 0);
     const newStart = hunk.additionStart - Number(hunk.additionCount > 0);
-    if (!diff.isPartial) {
-      for (let gap = 0; gap < newStart - newBoundary; gap++) {
-        yield {
-          context: true,
-          deletions: { number: oldBoundary + gap + 1, text: diff.deletionLines[oldBoundary + gap] },
-          additions: { number: newBoundary + gap + 1, text: diff.additionLines[newBoundary + gap] },
-        };
-      }
-    }
+    if (!diff.isPartial) yield* gapRows(diff, oldBoundary, newBoundary, newStart - newBoundary, folded);
 
     let oldNumber = oldStart + 1;
     let newNumber = newStart + 1;
@@ -60,15 +78,7 @@ function* rows(diff: FileDiffMetadata, layout: DiffLayout): Generator<Row> {
     newBoundary = newStart + hunk.additionCount;
   }
 
-  if (!diff.isPartial) {
-    for (let gap = 0; gap < diff.additionLines.length - newBoundary; gap++) {
-      yield {
-        context: true,
-        deletions: { number: oldBoundary + gap + 1, text: diff.deletionLines[oldBoundary + gap] },
-        additions: { number: newBoundary + gap + 1, text: diff.additionLines[newBoundary + gap] },
-      };
-    }
-  }
+  if (!diff.isPartial) yield* gapRows(diff, oldBoundary, newBoundary, diff.additionLines.length - newBoundary, folded);
 }
 
 function* sideLines(diff: FileDiffMetadata, side: SelectionSide) {
@@ -152,10 +162,23 @@ export function selectionText(diff: FileDiffMetadata, range: SelectedLineRange, 
   }).join('');
 }
 
-/** The diff's lines in reading order, one per row, for moving between them with the keyboard. */
-export function rowLines(diff: FileDiffMetadata, layout: DiffLayout): { side: SelectionSide; line: number }[] {
-  const lines: { side: SelectionSide; line: number }[] = [];
-  for (const row of rows(diff, layout)) {
+/**
+ * An unchanged line is one line, also when it was picked in the old file's column: the new file's,
+ * which is the one a note and its prompt speak of. A removed line stays on its own side.
+ */
+export function currentLine(diff: FileDiffMetadata, picked: ViewerLine): ViewerLine {
+  if (picked.side === 'additions') return picked;
+  for (const row of rows(diff, 'split')) {
+    if (row.deletions?.number !== picked.line) continue;
+    return row.context && row.additions ? { side: 'additions', line: row.additions.number } : picked;
+  }
+  return picked;
+}
+
+/** The diff's lines in reading order, one per row and without the folded ones, for moving between them with the keyboard. */
+export function rowLines(diff: FileDiffMetadata, layout: DiffLayout, folded?: Folded): ViewerLine[] {
+  const lines: ViewerLine[] = [];
+  for (const row of rows(diff, layout, folded)) {
     const line = row.additions ?? row.deletions;
     if (line) lines.push({ side: row.additions ? 'additions' : 'deletions', line: line.number });
   }

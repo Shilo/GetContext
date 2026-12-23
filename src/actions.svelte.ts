@@ -98,8 +98,11 @@ export function matches(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'shiftKey
   return /^[a-z]$|^F\d+$/i.test(key) ? event.shiftKey === parts.includes('Shift') : true;
 }
 
-export const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'));
+/** Asks the event's path: for a field inside a viewer's shadow root, its target is only the viewer. */
+export const isTyping = (event: Event): boolean => {
+  const [field] = event.composedPath();
+  return field instanceof HTMLElement && Boolean(field.closest('input, textarea, select, [contenteditable]'));
+};
 
 export function provideActions(actions: Actions) {
   setContext(KEY, actions);

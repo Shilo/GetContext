@@ -1,5 +1,22 @@
 # Project status
 
+## Readable review, December 23, 2026
+
+[Decision, measurements and costs](design/READABLE-REVIEW.md) · [Captures](design/screenshots/readable-review/) · Owner feedback: pending
+
+The diff, the file cards, the theme and the sidebar's file list were redesigned after comparing GitHub, GitKraken, GitHub Desktop and other diff readers. Only the frontend changed.
+
+| Check | Result |
+| --- | --- |
+| Frontend | 280 unit tests, 225 browser tests in headless Edge and 3 viewer tests pass. Svelte reports no errors or warnings. |
+| Languages | The release check passes for all nine. A changed file's header fits the smallest window in English, Spanish and French. The other languages were not looked at on screen. |
+| First screen | 141 kB gzip, added up from the build's files, the same as 0.1.1. |
+| Website | Built, smoke-tested and all captures retaken. |
+| Native app in WebView2 | **Not run.** The names the native tests look for were compared with the app by reading. Run `--review` and the default mode before a release. |
+| Rust core | Not run, because nothing in it changed. |
+| Speed | **Not measured** in an optimized build: warm start, scrolling 30 files and memory. |
+| People | Nobody has tried it. |
+
 ## Commits with Git LFS, 0.1.1, December 22, 2026
 
 [Release](https://github.com/Shilo/GetContext/releases/tag/v0.1.1)

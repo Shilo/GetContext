@@ -115,7 +115,7 @@
     "freeUpSpace": "공간 확보",
     "nextFile": "다음 파일",
     "previousFile": "이전 파일",
-    "nextUnread": "다음 읽지 않은 파일",
+    "nextUnread": "다음 리뷰할 파일",
     "markReviewed": "리뷰 완료로 표시하고 다음 파일로 이동",
     "aiReview": "변경 사항 리뷰 요청: {who}",
     "aiWalk": "읽기 순서 요청: {who}",
@@ -195,7 +195,7 @@
     "filterFolders": "폴더 필터",
     "toReview": "리뷰 대기",
     "toReviewHint": {
-      "other": "최근 {count}일 동안 읽지 않은 변경 사항이 있는 폴더"
+      "other": "최근 {count}일 동안 리뷰할 변경 사항이 있는 폴더"
     },
     "uncommitted": "커밋 전",
     "uncommittedHint": "커밋하지 않은 변경 사항이 있는 모든 폴더(리뷰 후 포함)",
@@ -209,7 +209,7 @@
       "other": "폴더 · 최근 {count}일"
     },
     "localFiles": "로컬 파일",
-    "unreadFiles": "읽지 않은 파일",
+    "unreadFiles": "리뷰할 파일",
     "paused": "정리 화면을 나가면 최근 작업 확인이 다시 시작돼요.",
     "checkingFolders": "폴더 확인 중…",
     "partial": {
@@ -322,18 +322,15 @@
     "tab": "리뷰",
     "tabs": {
       "label": "리뷰 보기",
-      "findTitle": "변경된 파일 찾기 · {current} · N: 다음 읽지 않은 파일",
-      "unread": {
-        "other": "읽지 않음 {n}개"
+      "findTitle": "변경된 파일 찾기 · {current} · N: 다음 리뷰할 파일",
+      "left": {
+        "other": "{n}개 남음"
       },
       "reviewed": "리뷰 완료",
       "changed": {
         "other": "변경 {n}개"
       },
-      "files": {
-        "other": "파일 {n}개"
-      },
-      "help": "Enter 또는 아래쪽 화살표로 변경된 파일 목록을 여세요. N을 누르면 다음 읽지 않은 파일로 이동해요."
+      "help": "Enter 또는 아래쪽 화살표로 변경된 파일 목록을 여세요. N을 누르면 다음 리뷰할 파일로 이동해요."
     },
     "refreshChanges": "변경 사항 새로 고침",
     "unavailable": {
@@ -400,12 +397,12 @@
     "menu": {
       "generatedFiles": "생성된 파일",
       "label": "이 리뷰의 파일",
-      "openUnread": "읽지 않은 파일 열기",
-      "nextUnread": "다음 읽지 않은 파일",
+      "openUnread": "열어서 리뷰",
+      "nextUnread": "다음 리뷰할 파일",
       "revisit": {
         "other": "변경된 파일 {n}개 다시 보기"
       },
-      "expand": "읽지 않은 diff 펼치기",
+      "expand": "리뷰할 파일 펼치기",
       "scan": "파일 이름 훑어보기"
     },
     "empty": {
@@ -452,7 +449,9 @@
       "generatedOnly": "생성된 파일만",
       "filter": "파일 필터",
       "find": "변경된 파일 찾기",
-      "unreadOnly": "읽지 않은 파일만",
+      "unreadOnly": "리뷰 전",
+      "new": "새 파일",
+      "changed": "다시 변경됨",
       "generated": "생성됨",
       "reviewedMark": "리뷰 완료",
       "status": {
@@ -488,7 +487,6 @@
       "unmarkLabel": "{name} 리뷰 완료. 리뷰 안 됨으로 표시",
       "markLabel": "{name} 리뷰 완료로 표시",
       "reviewed": "리뷰 완료",
-      "mark": "리뷰 완료 표시",
       "onlyNewNote": "이 파일을 리뷰한 뒤 바뀐 부분만 보여요.",
       "conflict": "이 파일에 병합 충돌이 있어요.",
       "conflictHelp": "이 페이지 위쪽에서 버전을 선택하거나 파일을 수정하세요.",
@@ -772,6 +770,11 @@
     "linesWithNotes": "diff 줄. 화살표 키로 줄 사이를 이동하고 Enter로 메모를 추가해요. 찾으려면 Control F를 누르세요.",
     "lines": "diff 줄. 찾으려면 Control 또는 Command F를 누르세요.",
     "copyLines": "줄 복사",
+    "unchanged": {
+      "other": "변경 없는 {n}줄"
+    },
+    "rest": "파일의 나머지",
+    "restFailed": "이 변경 주변의 줄을 읽지 못했어요. 새로 고친 뒤 다시 시도하세요.",
     "find": "diff에서 찾기",
     "findIn": "{name} 내에서 찾기",
     "unified": "통합 diff",
@@ -1042,15 +1045,15 @@
     "reviewAgain": "다시 리뷰",
     "reviewChanges": "변경 사항 리뷰",
     "lookForIssues": {
-      "other": "읽지 않은 파일 {n}개에서 문제 찾기"
+      "other": "리뷰할 파일 {n}개에서 문제 찾기"
     },
     "walkAgain": "다시 설명 듣기",
     "walk": "순서대로 설명 듣기",
     "walkHint": "읽는 순서대로 파일을 배치하고 각 파일의 역할을 설명해요 ({who})",
     "canRead": "{tool} 도구는 리뷰와 읽기 순서 작성 중에 이 폴더를 읽을 수 있어요.",
     "readsThis": "{tool} 도구가 읽는 내용",
-    "notice": "앱은 읽지 않은 파일 목록과 들어갈 수 있는 패치를 {tool} 도구에 전달해요. 도구는 이 폴더의 다른 파일을 읽기 전용으로 읽을 수 있고, 읽은 내용을 전송해요. .env처럼 보통 비밀 정보가 들어 있는 파일은 제외해요. 전송 대상: {recipient}. 비용 부담: {billing}.",
-    "noticeModel": "앱은 읽지 않은 파일 목록과 들어갈 수 있는 패치를 {tool} 도구에 전달해요. 도구는 이 폴더의 다른 파일을 읽기 전용으로 읽을 수 있고, 읽은 내용을 전송해요. .env처럼 보통 비밀 정보가 들어 있는 파일은 제외해요. 전송 대상: {recipient} ({model}). 비용 부담: {billing}.",
+    "notice": "앱은 리뷰할 파일 목록과 들어갈 수 있는 패치를 {tool} 도구에 전달해요. 도구는 이 폴더의 다른 파일을 읽기 전용으로 읽을 수 있고, 읽은 내용을 전송해요. .env처럼 보통 비밀 정보가 들어 있는 파일은 제외해요. 전송 대상: {recipient}. 비용 부담: {billing}.",
+    "noticeModel": "앱은 리뷰할 파일 목록과 들어갈 수 있는 패치를 {tool} 도구에 전달해요. 도구는 이 폴더의 다른 파일을 읽기 전용으로 읽을 수 있고, 읽은 내용을 전송해요. .env처럼 보통 비밀 정보가 들어 있는 파일은 제외해요. 전송 대상: {recipient} ({model}). 비용 부담: {billing}.",
     "noticeSettings": "설정 › AI에서 다른 리뷰 도구를 선택하거나 이 기능을 끌 수 있어요.",
     "cancel": "취소",
     "continue": "계속",

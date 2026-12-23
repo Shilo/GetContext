@@ -230,3 +230,13 @@ export interface ReviewPage {
   nestedRepositories?: number[][];
   truncated: boolean;
 }
+
+/** Both whole versions of a changed file. One in the folder is read as it is now. */
+export async function wholeVersions(client: ReviewClient, checkoutId: string, identity: ReviewIdentity | null | undefined, committed: boolean) {
+  if (!identity?.before || !client.blob) throw new Error('This change has no earlier version.');
+  const [before, after] = await Promise.all([
+    client.blob(checkoutId, identity.before.oid),
+    committed && identity.after ? client.blob(checkoutId, identity.after.oid) : client.file(checkoutId, identity.path),
+  ]);
+  return { oldText: textOf(before.bytes), newText: textOf(after.bytes) };
+}

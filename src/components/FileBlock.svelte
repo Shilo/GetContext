@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { Check, CircleCheck, ChevronDown, ChevronRight, Columns2, Ellipsis, Search } from '../icons';
+  import { ChevronDown, ChevronRight, Columns2, Ellipsis, Search, Square, SquareCheckBig } from '../icons';
   import { untrack } from 'svelte';
   import DiffViewer from './DiffViewer.svelte';
-  import { bytesOf, textOf } from '../review-client';
+  import { bytesOf, textOf, wholeVersions } from '../review-client';
   import type { BinaryResponse, PatchMetadata, PatchScope, ReviewClient, ReviewIdentity } from '../review-client';
   import type { Entry } from '../review-page';
   import { formatNumber, t } from 'whisper-i18n/svelte';
   import type { WhisperKey } from 'whisper-i18n';
   import type { PageStatus } from '../review-client';
+  import type { WholeVersions } from '../diff/patch';
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import type { Notify } from '../notices.svelte';
   import { lineText } from '../notes';
@@ -165,6 +166,12 @@
     return request;
   }
 
+  /** Both whole versions, when the reader unfolds the lines around a change. */
+  const surroundings: WholeVersions = {
+    read: () => wholeVersions(client, checkoutId, result?.metadata.review_identity, file.source === 'committed'),
+    failed: () => notify(t('diff.restFailed')),
+  };
+
   /** A file in conflict has no diff in Git. The folder's version, with its markers, is shown against the last commit. */
   async function readConflict() {
     const started = conflictRead += 1;
@@ -210,7 +217,7 @@
   /** The text of a line in the diff that was read, which a note remembers by its hash. */
   export function lineTextAt(line: ViewerLine): string | undefined {
     if (conflict) return conflict.newText.split('\n')[line.line - 1];
-    return lineText(patch, line.side, line.line);
+    return lineText(patch, line.side, line.line) ?? viewer?.getLineText(line);
   }
 
   /** Puts the keyboard back in the diff, after a note. */
@@ -292,10 +299,13 @@
       {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
       <span class="path" title={item.path}><span class="dir">{item.directory}</span><b>{item.name}</b></span>
     </button>
-    {#if result && patch}<span class="stat"><span class="plus">+{stat.add}</span> <span class="minus">−{stat.del}</span></span>{/if}
     {#if file.status === 'added' || file.status === 'deleted' || (!open && !seen && file.status !== 'modified')}
       <span class="kind" data-kind={file.status}>{t(kindLabels[file.status])}</span>
     {/if}
+    {#if result && patch}<span class="stat">
+      {#if stat.add || file.status !== 'deleted'}<span class="plus">+{stat.add}</span>{/if}
+      {#if stat.del || file.status !== 'added'}<span class="minus">−{stat.del}</span>{/if}
+    </span>{/if}
     {#if changed && !plain}<em class="changed"><i class="since"></i><span class="long">{t('review.changedSinceReview')}</span><span class="short">{t('review.file.changedShort')}</span></em>{/if}
     <span class="grow"></span>
     <span class="tools">
@@ -312,11 +322,11 @@
       </button>
     {/if}
     {#if !plain && (open || seen)}
-      <button class={['button', 'bordered', 'small', 'mark', { pressed: seen }]} aria-pressed={seen} disabled={file.beforeBaseline || file.source === 'conflict'}
+      <button class={['button', 'small', 'mark', { pressed: seen }]} aria-pressed={seen} disabled={file.beforeBaseline || file.source === 'conflict'}
         title={file.beforeBaseline ? t('review.file.beforeBaseline') : undefined}
         aria-label={seen ? t('review.file.unmarkLabel', { name: item.name }) : t('review.file.markLabel', { name: item.name })}
         onclick={() => onMark(!seen)}>
-        {#if seen}<Check /> {t('review.file.reviewed')}{:else}<CircleCheck aria-hidden="true" />{t('review.file.mark')}{/if}
+        {#if seen}<SquareCheckBig />{:else}<Square />{/if}<span class="word">{t('review.file.reviewed')}</span>
       </button>
     {/if}
   </div>
@@ -333,7 +343,8 @@
       {:else}
         <DiffViewer fit {patch} path={item.path} {theme} {colorblind} {split} state={viewState}
           onLine={onLine && !plain ? noteLine : undefined} {marks}
-          metadata={file.oldPath ? { previousPath: textOf(file.oldPath) } : undefined} bind:this={viewer}>
+          metadata={file.oldPath ? { previousPath: textOf(file.oldPath) } : undefined}
+          context={client.blob ? surroundings : undefined} bind:this={viewer}>
           {#snippet placeholder(state)}
             <div class="file-note">
               {#if file.source === 'conflict'}

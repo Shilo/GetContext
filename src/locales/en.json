@@ -117,7 +117,7 @@
     "freeUpSpace": "Free up space",
     "nextFile": "Next file",
     "previousFile": "Previous file",
-    "nextUnread": "Next unread file",
+    "nextUnread": "Next file to review",
     "markReviewed": "Mark reviewed and go to the next file",
     "aiReview": "Ask {who} to review the changes",
     "aiWalk": "Ask {who} for a reading order",
@@ -207,8 +207,8 @@
     "filterFolders": "Filter folders",
     "toReview": "To review",
     "toReviewHint": {
-      "one": "Folders with unread changes in the last {count} day",
-      "other": "Folders with unread changes in the last {count} days"
+      "one": "Folders with changes to review from the last {count} day",
+      "other": "Folders with changes to review from the last {count} days"
     },
     "uncommitted": "Uncommitted",
     "uncommittedHint": "All folders with uncommitted changes, even after review",
@@ -224,7 +224,7 @@
       "other": "Folders · last {count} days"
     },
     "localFiles": "Local files",
-    "unreadFiles": "Unread files",
+    "unreadFiles": "Files to review",
     "paused": "Recent work resumes when you leave cleanup.",
     "checkingFolders": "Checking folders…",
     "partial": {
@@ -341,21 +341,17 @@
     "tab": "Review",
     "tabs": {
       "label": "Review views",
-      "findTitle": "Find a changed file · {current} · N for next unread",
-      "unread": {
-        "one": "{n} unread",
-        "other": "{n} unread"
+      "findTitle": "Find a changed file · {current} · N for the next file to review",
+      "left": {
+        "one": "{n} left",
+        "other": "{n} left"
       },
       "reviewed": "Reviewed",
       "changed": {
         "one": "{n} changed",
         "other": "{n} changed"
       },
-      "files": {
-        "one": "{n} file",
-        "other": "{n} files"
-      },
-      "help": "Open the changed files list with Enter or Down arrow. Press N for the next unread file."
+      "help": "Open the changed files list with Enter or Down arrow. Press N for the next file to review."
     },
     "refreshChanges": "Refresh changes",
     "unavailable": {
@@ -431,13 +427,13 @@
     "menu": {
       "generatedFiles": "Generated files",
       "label": "Files in this review",
-      "openUnread": "Open unread",
-      "nextUnread": "Next unread",
+      "openUnread": "Open and review",
+      "nextUnread": "Next to review",
       "revisit": {
         "one": "Revisit {n} changed file",
         "other": "Revisit {n} changed files"
       },
-      "expand": "Expand unread diffs",
+      "expand": "Unfold files to review",
       "scan": "Scan file names"
     },
     "empty": {
@@ -488,7 +484,9 @@
       "generatedOnly": "Generated files only",
       "filter": "Filter files",
       "find": "Find a changed file",
-      "unreadOnly": "Unread only",
+      "unreadOnly": "Not reviewed",
+      "new": "new",
+      "changed": "changed again",
       "generated": "Generated",
       "reviewedMark": "Reviewed",
       "status": {
@@ -524,7 +522,6 @@
       "unmarkLabel": "{name} is reviewed. Mark as not reviewed",
       "markLabel": "Mark {name} reviewed",
       "reviewed": "Reviewed",
-      "mark": "Mark reviewed",
       "onlyNewNote": "Only what changed since you reviewed this file.",
       "conflict": "This file has a merge conflict.",
       "conflictHelp": "Choose a version at the top of this page, or edit the file.",
@@ -825,6 +822,12 @@
     "linesWithNotes": "Diff lines. Arrow keys move between lines and Enter adds a note. Press Control F to find.",
     "lines": "Diff lines. Press Control or Command F to find.",
     "copyLines": "Copy lines",
+    "unchanged": {
+      "one": "{n} unchanged line",
+      "other": "{n} unchanged lines"
+    },
+    "rest": "Rest of the file",
+    "restFailed": "Couldn’t read the lines around this change. Refresh and try again.",
     "find": "Find in diff",
     "findIn": "Find in {name}",
     "unified": "Unified diff",
@@ -1111,16 +1114,16 @@
     "reviewAgain": "Review again",
     "reviewChanges": "Review changes",
     "lookForIssues": {
-      "one": "Look for issues in {n} unread file",
-      "other": "Look for issues in {n} unread files"
+      "one": "Look for issues in the {n} file left to review",
+      "other": "Look for issues in the {n} files left to review"
     },
     "walkAgain": "Walk me through it again",
     "walk": "Walk me through it",
     "walkHint": "{who} puts the files in a reading order and says what each one does",
     "canRead": "{tool} can read this folder during review and reading order.",
     "readsThis": "{tool} reads this",
-    "notice": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this folder, read-only, and sends what it reads to {recipient}. It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
-    "noticeModel": "The app gives {tool} a list of unread files and the patches that fit. It can read other files in this folder, read-only, and sends what it reads to {recipient} ({model}). It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
+    "notice": "The app gives {tool} a list of the files left to review and the patches that fit. It can read other files in this folder, read-only, and sends what it reads to {recipient}. It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
+    "noticeModel": "The app gives {tool} a list of the files left to review and the patches that fit. It can read other files in this folder, read-only, and sends what it reads to {recipient} ({model}). It leaves out files that usually hold secrets, such as .env. It’s paid by {billing}.",
     "noticeSettings": "Choose another reviewer, or turn this off, in Settings › AI.",
     "cancel": "Cancel",
     "continue": "Continue",

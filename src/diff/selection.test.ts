@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDiff } from './patch';
-import { selectionText } from './selection';
+import { currentLine, rowLines, selectionText } from './selection';
 
 const path = 'script.ts';
 const patch = [
@@ -76,5 +76,34 @@ describe('Git patch selection', () => {
   it('preserves interior CRLF and trailing tabs without including the patch prefix', () => {
     const diff = parseDiff({ path, patch: '@@ -0,0 +1,2 @@\n+one \r\n+two\t\r\n' })!;
     expect(selectionText(diff, { start: 1, end: 2 }, 'unified')).toBe('one \r\ntwo\t');
+  });
+});
+
+describe('Lines around the changes', () => {
+  const lines = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `line ${from + i}`);
+  const oldText = lines(1, 60).join('\n') + '\n';
+  const newText = oldText.replace('line 5\n', 'line five\nand a half\n').replace('line 50\n', 'line fifty\n');
+  const long = [
+    '--- a/a.txt', '+++ b/a.txt',
+    '@@ -2,7 +2,8 @@', ' line 2', ' line 3', ' line 4', '-line 5', '+line five', '+and a half', ' line 6', ' line 7', ' line 8',
+    '@@ -47,7 +48,7 @@', ' line 47', ' line 48', ' line 49', '-line 50', '+line fifty', ' line 51', ' line 52', ' line 53', '',
+  ].join('\n');
+  const whole = parseDiff({ path: 'a.txt', patch: long, oldText, newText })!;
+
+  it('are skipped where they are folded, by looking at the edges of a gap only', () => {
+    const asked: number[] = [];
+    // Three lines after the first change and two before the second are unfolded.
+    const folded = (line: number) => { asked.push(line); return (line > 12 && line < 46) || line > 54 || line < 2; };
+    const moves = rowLines(whole, 'unified', folded).map(({ side, line }) => `${side === 'deletions' ? '-' : ''}${line}`);
+    expect(moves).toEqual(['2', '3', '4', '-5', '5', '6', '7', '8', '9', '10', '11', '12', '46', '47', '48', '49', '50', '-50', '51', '52', '53', '54']);
+    expect(asked.length).toBeLessThan(16);
+    expect(rowLines(whole, 'unified')).toHaveLength(63);
+  });
+
+  it('are the new file’s lines, also when picked in the old file’s column', () => {
+    expect(currentLine(whole, { side: 'deletions', line: 30 })).toEqual({ side: 'additions', line: 31 });
+    expect(currentLine(whole, { side: 'deletions', line: 6 })).toEqual({ side: 'additions', line: 7 });
+    expect(currentLine(whole, { side: 'deletions', line: 50 })).toEqual({ side: 'deletions', line: 50 });
+    expect(currentLine(whole, { side: 'additions', line: 6 })).toEqual({ side: 'additions', line: 6 });
   });
 });

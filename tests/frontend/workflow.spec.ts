@@ -235,7 +235,7 @@ test.describe('shortcuts', () => {
     await expect(block(page)).toBeVisible();
     await page.keyboard.press('?');
     const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
-    await expect(sheet.locator('div', { hasText: 'Next unread file' })).toContainText('N');
+    await expect(sheet.locator('div', { hasText: 'Next file to review' })).toContainText('N');
     await expect(sheet.locator('div', { hasText: 'Mark reviewed and go to the next file' })).toContainText('M');
     await expect(sheet.locator('div', { hasText: 'Switch folder' })).toContainText('Ctrl+P');
     await expect(sheet.locator('div', { hasText: 'Add note' })).toContainText('Enter');

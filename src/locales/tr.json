@@ -117,7 +117,7 @@
     "freeUpSpace": "Yer aç",
     "nextFile": "Sonraki dosya",
     "previousFile": "Önceki dosya",
-    "nextUnread": "Sonraki okunmamış dosya",
+    "nextUnread": "İncelenecek sonraki dosya",
     "markReviewed": "İncelendi işaretle ve sonraki dosyaya geç",
     "aiReview": "Değişiklikleri {who} incelesin",
     "aiWalk": "Okuma sırasını {who} önersin",
@@ -207,8 +207,8 @@
     "filterFolders": "Klasörleri filtrele",
     "toReview": "İncelenecek",
     "toReviewHint": {
-      "one": "Son {count} günde okunmamış değişikliği olan klasörler",
-      "other": "Son {count} günde okunmamış değişikliği olan klasörler"
+      "one": "Son {count} günde incelenecek değişikliği olan klasörler",
+      "other": "Son {count} günde incelenecek değişikliği olan klasörler"
     },
     "uncommitted": "Commit edilmemiş",
     "uncommittedHint": "Commit edilmemiş değişikliği olan tüm klasörler, incelemeden sonra bile",
@@ -224,7 +224,7 @@
       "other": "Klasörler · son {count} gün"
     },
     "localFiles": "Yerel dosyalar",
-    "unreadFiles": "Okunmamış dosyalar",
+    "unreadFiles": "İncelenecek dosyalar",
     "paused": "Son işler, temizlikten çıkınca devam eder.",
     "checkingFolders": "Klasörler kontrol ediliyor…",
     "partial": {
@@ -341,21 +341,17 @@
     "tab": "İnceleme",
     "tabs": {
       "label": "İnceleme görünümleri",
-      "findTitle": "Değişen bir dosya bul · {current} · sonraki okunmamış için N",
-      "unread": {
-        "one": "{n} okunmamış",
-        "other": "{n} okunmamış"
+      "findTitle": "Değişen bir dosya bul · {current} · incelenecek sonraki dosya için N",
+      "left": {
+        "one": "{n} kaldı",
+        "other": "{n} kaldı"
       },
       "reviewed": "İncelendi",
       "changed": {
         "one": "{n} değişti",
         "other": "{n} değişti"
       },
-      "files": {
-        "one": "{n} dosya",
-        "other": "{n} dosya"
-      },
-      "help": "Değişen dosyalar listesini Enter ya da Aşağı okla aç. Sonraki okunmamış dosya için N'ye bas."
+      "help": "Değişen dosyalar listesini Enter ya da Aşağı okla aç. İncelenecek sonraki dosya için N'ye bas."
     },
     "refreshChanges": "Değişiklikleri yenile",
     "unavailable": {
@@ -431,13 +427,13 @@
     "menu": {
       "generatedFiles": "Üretilmiş dosyalar",
       "label": "Bu incelemedeki dosyalar",
-      "openUnread": "Okunmamışları aç",
-      "nextUnread": "Sonraki okunmamış",
+      "openUnread": "Aç ve incele",
+      "nextUnread": "Sıradaki incelenecek",
       "revisit": {
         "one": "Değişen {n} dosyaya yeniden bak",
         "other": "Değişen {n} dosyaya yeniden bak"
       },
-      "expand": "Okunmamış diff'leri aç",
+      "expand": "İncelenecek dosyaları aç",
       "scan": "Dosya adlarını tara"
     },
     "empty": {
@@ -488,7 +484,9 @@
       "generatedOnly": "Yalnızca üretilmiş dosyalar",
       "filter": "Dosyaları filtrele",
       "find": "Değişen bir dosya bul",
-      "unreadOnly": "Yalnızca okunmamış",
+      "unreadOnly": "İncelenmemiş",
+      "new": "yeni",
+      "changed": "yeniden değişti",
       "generated": "Üretilmiş",
       "reviewedMark": "İncelendi",
       "status": {
@@ -524,7 +522,6 @@
       "unmarkLabel": "{name} incelendi. İncelenmedi olarak işaretle",
       "markLabel": "İncelendi olarak işaretle: {name}",
       "reviewed": "İncelendi",
-      "mark": "İncelendi işaretle",
       "onlyNewNote": "Yalnızca bu dosyayı incelemenden sonra değişenler.",
       "conflict": "Bu dosyada merge çakışması var.",
       "conflictHelp": "Bu sayfanın üst kısmında bir sürüm seç ya da dosyayı düzenle.",
@@ -825,6 +822,12 @@
     "linesWithNotes": "Diff satırları. Ok tuşları satırlar arasında gezinir, Enter not ekler. Aramak için Control F'ye bas.",
     "lines": "Diff satırları. Aramak için Control ya da Command F'ye bas.",
     "copyLines": "Satırları kopyala",
+    "unchanged": {
+      "one": "{n} değişmemiş satır",
+      "other": "{n} değişmemiş satır"
+    },
+    "rest": "Dosyanın geri kalanı",
+    "restFailed": "Bu değişikliğin çevresindeki satırlar okunamadı. Yenileyip tekrar dene.",
     "find": "Diff'te bul",
     "findIn": "{name} içinde bul",
     "unified": "Birleşik diff",
@@ -1111,16 +1114,16 @@
     "reviewAgain": "Yeniden incele",
     "reviewChanges": "Değişiklikleri incele",
     "lookForIssues": {
-      "one": "Okunmamış {n} dosyada sorun ara",
-      "other": "Okunmamış {n} dosyada sorun ara"
+      "one": "İncelenecek {n} dosyada sorun ara",
+      "other": "İncelenecek {n} dosyada sorun ara"
     },
     "walkAgain": "Bana yeniden anlat",
     "walk": "Bana adım adım anlat",
     "walkHint": "{who} dosyaları okuma sırasına koyar ve her birinin ne yaptığını söyler",
     "canRead": "{tool} inceleme ve okuma sırası sırasında bu klasörü okuyabilir.",
     "readsThis": "{tool} bunu okur",
-    "notice": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu klasördeki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient}. .env gibi genellikle gizli bilgi içeren dosyaları dışarıda bırakır. Ödeme: {billing}.",
-    "noticeModel": "Uygulama, okunmamış dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu klasördeki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient} ({model}). .env gibi genellikle gizli bilgi içeren dosyaları dışarıda bırakır. Ödeme: {billing}.",
+    "notice": "Uygulama, incelenecek dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu klasördeki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient}. .env gibi genellikle gizli bilgi içeren dosyaları dışarıda bırakır. Ödeme: {billing}.",
+    "noticeModel": "Uygulama, incelenecek dosyaların listesini ve sığan patch'leri bu araca verir: {tool}. Araç bu klasördeki diğer dosyaları salt okunur olarak okuyabilir ve okuduklarını şuraya gönderir: {recipient} ({model}). .env gibi genellikle gizli bilgi içeren dosyaları dışarıda bırakır. Ödeme: {billing}.",
     "noticeSettings": "Başka bir inceleyici seç ya da bunu kapat: Ayarlar › AI.",
     "cancel": "İptal",
     "continue": "Devam",

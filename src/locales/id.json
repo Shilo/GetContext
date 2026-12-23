@@ -115,7 +115,7 @@
     "freeUpSpace": "Kosongkan ruang",
     "nextFile": "File berikutnya",
     "previousFile": "File sebelumnya",
-    "nextUnread": "File belum dibaca berikutnya",
+    "nextUnread": "File berikutnya untuk ditinjau",
     "markReviewed": "Tandai sudah ditinjau dan buka file berikutnya",
     "aiReview": "Minta {who} meninjau perubahan",
     "aiWalk": "Minta urutan baca dari {who}",
@@ -195,7 +195,7 @@
     "filterFolders": "Saring folder",
     "toReview": "Untuk ditinjau",
     "toReviewHint": {
-      "other": "Folder dengan perubahan belum dibaca dalam {count} hari terakhir"
+      "other": "Folder dengan perubahan untuk ditinjau dalam {count} hari terakhir"
     },
     "uncommitted": "Belum di-commit",
     "uncommittedHint": "Semua folder dengan perubahan yang belum di-commit, bahkan setelah ditinjau",
@@ -209,7 +209,7 @@
       "other": "Folder · {count} hari terakhir"
     },
     "localFiles": "File lokal",
-    "unreadFiles": "File belum dibaca",
+    "unreadFiles": "File untuk ditinjau",
     "paused": "Pekerjaan terbaru dilanjutkan saat kamu keluar dari pembersihan.",
     "checkingFolders": "Memeriksa folder…",
     "partial": {
@@ -322,18 +322,15 @@
     "tab": "Tinjauan",
     "tabs": {
       "label": "Tampilan tinjauan",
-      "findTitle": "Cari file yang berubah · {current} · N untuk yang belum dibaca berikutnya",
-      "unread": {
-        "other": "{n} belum dibaca"
+      "findTitle": "Cari file yang berubah · {current} · N untuk file berikutnya yang perlu ditinjau",
+      "left": {
+        "other": "{n} tersisa"
       },
       "reviewed": "Sudah ditinjau",
       "changed": {
         "other": "{n} berubah"
       },
-      "files": {
-        "other": "{n} file"
-      },
-      "help": "Buka daftar file yang berubah dengan Enter atau panah bawah. Tekan N untuk file belum dibaca berikutnya."
+      "help": "Buka daftar file yang berubah dengan Enter atau panah bawah. Tekan N untuk file berikutnya yang perlu ditinjau."
     },
     "refreshChanges": "Segarkan perubahan",
     "unavailable": {
@@ -400,12 +397,12 @@
     "menu": {
       "generatedFiles": "File hasil generate",
       "label": "File dalam tinjauan ini",
-      "openUnread": "Buka yang belum dibaca",
-      "nextUnread": "Belum dibaca berikutnya",
+      "openUnread": "Buka dan tinjau",
+      "nextUnread": "Berikutnya untuk ditinjau",
       "revisit": {
         "other": "Tinjau lagi {n} file yang berubah"
       },
-      "expand": "Bentangkan diff belum dibaca",
+      "expand": "Bentangkan file untuk ditinjau",
       "scan": "Pindai nama file"
     },
     "empty": {
@@ -452,7 +449,9 @@
       "generatedOnly": "Hanya file hasil generate",
       "filter": "Saring file",
       "find": "Cari file yang berubah",
-      "unreadOnly": "Hanya belum dibaca",
+      "unreadOnly": "Belum ditinjau",
+      "new": "baru",
+      "changed": "berubah lagi",
       "generated": "Hasil generate",
       "reviewedMark": "Sudah ditinjau",
       "status": {
@@ -488,7 +487,6 @@
       "unmarkLabel": "{name} sudah ditinjau. Tandai belum ditinjau",
       "markLabel": "Tandai {name} sudah ditinjau",
       "reviewed": "Sudah ditinjau",
-      "mark": "Tandai ditinjau",
       "onlyNewNote": "Hanya yang berubah sejak kamu meninjau file ini.",
       "conflict": "File ini punya konflik merge.",
       "conflictHelp": "Pilih versi di bagian atas halaman ini, atau edit file-nya.",
@@ -772,6 +770,11 @@
     "linesWithNotes": "Baris diff. Tombol panah berpindah antarbaris dan Enter menambahkan catatan. Tekan Control F untuk mencari.",
     "lines": "Baris diff. Tekan Control atau Command F untuk mencari.",
     "copyLines": "Salin baris",
+    "unchanged": {
+      "other": "{n} baris tanpa perubahan"
+    },
+    "rest": "Sisa file",
+    "restFailed": "Tidak bisa membaca baris di sekitar perubahan ini. Segarkan lalu coba lagi.",
     "find": "Cari di diff",
     "findIn": "Cari di {name}",
     "unified": "Diff gabungan",
@@ -1043,15 +1046,15 @@
     "reviewAgain": "Tinjau lagi",
     "reviewChanges": "Tinjau perubahan",
     "lookForIssues": {
-      "other": "Cari masalah di {n} file belum dibaca"
+      "other": "Cari masalah di {n} file yang belum ditinjau"
     },
     "walkAgain": "Jelaskan lagi alurnya",
     "walk": "Jelaskan alurnya",
     "walkHint": "{who} menyusun file dalam urutan baca dan menjelaskan fungsi masing-masing",
     "canRead": "{tool} bisa membaca folder ini selama tinjauan dan urutan baca.",
     "readsThis": "{tool} membaca ini",
-    "notice": "Aplikasi memberi {tool} daftar file belum dibaca dan patch yang muat. Alat ini bisa membaca file lain di folder ini, hanya-baca, dan mengirim yang dibacanya ke {recipient}. File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Biayanya ditanggung oleh {billing}.",
-    "noticeModel": "Aplikasi memberi {tool} daftar file belum dibaca dan patch yang muat. Alat ini bisa membaca file lain di folder ini, hanya-baca, dan mengirim yang dibacanya ke {recipient} ({model}). File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Biayanya ditanggung oleh {billing}.",
+    "notice": "Aplikasi memberi {tool} daftar file yang belum ditinjau dan patch yang muat. Alat ini bisa membaca file lain di folder ini, hanya-baca, dan mengirim yang dibacanya ke {recipient}. File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Biayanya ditanggung oleh {billing}.",
+    "noticeModel": "Aplikasi memberi {tool} daftar file yang belum ditinjau dan patch yang muat. Alat ini bisa membaca file lain di folder ini, hanya-baca, dan mengirim yang dibacanya ke {recipient} ({model}). File yang biasanya berisi rahasia, seperti .env, tidak disertakan. Biayanya ditanggung oleh {billing}.",
     "noticeSettings": "Pilih peninjau lain, atau matikan fitur ini, di Pengaturan › AI.",
     "cancel": "Batal",
     "continue": "Lanjutkan",

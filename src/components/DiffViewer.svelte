@@ -1,4 +1,5 @@
 <script lang="ts">
+  import '../diff.css';
   import { untrack } from 'svelte';
   import { lineText } from '../notes';
   import { t } from 'whisper-i18n/svelte';
@@ -25,7 +26,7 @@
   }
 
   let {
-    patch, path, oldText, newText, metadata, compare, theme = 'system', colorblind = false, fit = false,
+    patch, path, oldText, newText, metadata, compare, context, theme = 'system', colorblind = false, fit = false,
     split = false, state: diffState = 'text', placeholder, onLine, marks,
   }: Props = $props();
 
@@ -65,7 +66,9 @@
     controls?.refreshMarks();
   });
 
-  const options: ViewerOptions = $derived({ theme, layout: split ? 'split' : 'unified' });
+  /** Counts are filled in by the viewer, which knows only plural messages of this shape. */
+  const unchanged = $derived(`{count, plural, one {${t('diff.unchanged', { count: 1, n: '#' })}} other {${t('diff.unchanged', { count: 2, n: '#' })}}}`);
+  const options: ViewerOptions = $derived({ theme, layout: split ? 'split' : 'unified', labels: { unchanged, rest: t('diff.rest') } });
   $effect(() => controls?.setOptions(options));
 
   /** Open the focused file's find panel from the parent menu or command palette. */
@@ -83,6 +86,11 @@
   export function linePosition(line: ViewerLine): number | undefined {
     const offset = controls?.linePosition(line);
     return offset === undefined || !viewportElement ? undefined : viewportElement.getBoundingClientRect().top + offset;
+  }
+
+  /** A line's text, also of one the reader unfolded, which the patch does not have. */
+  export function getLineText(line: ViewerLine): string | undefined {
+    return controls?.text(line) ?? undefined;
   }
 
   /** Read the gutter selection's source line numbers and sides. */
@@ -127,14 +135,13 @@
       });
     }
 
-    function updateSelection(range: SelectedLineRange | null) {
+    function updateSelection(range: SelectedLineRange | null, line: ViewerLine | null) {
       if (abort.signal.aborted) return;
       selection = range;
       copyStatus = '';
       if (range && anchor && cursor && range.start === anchor.line && range.end === cursor.line) return;
       anchor = undefined;
-      cursor = range && range.start === range.end && (range.endSide ?? range.side) === range.side
-        ? { side: range.side ?? 'additions', line: range.start } : null;
+      cursor = line;
     }
 
     const observer = new IntersectionObserver((entries) => {
@@ -200,7 +207,7 @@
     controls.select(next, anchor);
     const code = compare
       ? (next.side === 'deletions' ? compare.oldText : compare.newText).split('\n')[next.line - 1]
-      : lineText(patch, next.side, next.line);
+      : lineText(patch, next.side, next.line) ?? getLineText(next);
     const spoken = { line: next.line, code: code?.trim() ?? '' };
     cursorText = next.side === 'deletions' ? t('diff.cursorRemoved', spoken) : t('diff.cursor', spoken);
     showLine(next);
@@ -257,7 +264,7 @@
       role="group"
       aria-label={onLine ? t('diff.linesWithNotes') : t('diff.lines')}
       {@attach (node) => {
-        const input = { patch, path, oldText, newText, compare, metadata: metadata?.previousPath ? { previousPath: metadata.previousPath } : undefined };
+        const input = { patch, path, oldText, newText, compare, context, metadata: metadata?.previousPath ? { previousPath: metadata.previousPath } : undefined };
         return untrack(() => attachViewer(node, input));
       }}
     ></div>
@@ -286,53 +293,30 @@
     min-height: 0;
     height: 100%;
     color-scheme: light dark;
-    color: var(--text, light-dark(#20232d, #e0e3ed));
-    background: var(--surface-1, light-dark(#fbfbfe, #1a1c25));
-    --diffs-bg-override: var(--editor);
+    color: var(--syn-text);
+    background: var(--editor);
     --diffs-font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
     /* === and => read as the characters they are. */
     font-variant-ligatures: none;
     --diffs-font-size: 14px;
     --diffs-line-height: 21px;
-    /* A scrollbar only under code with a line too long to fit, not an empty strip under every file. */
-    --diffs-overflow-override: auto;
-    /* No empty strip between a file’s header and its first line. */
     --diffs-gap-block: 0px;
     --diffs-scrollbar-gutter-override: 0px;
     --viewer-focus: light-dark(#4c50ba, #a9adff);
-    --viewer-add-hue: 155;
-    --viewer-del-hue: 22;
-    /* Pierre mixes these targets into the background at 9–20%. */
-    --diffs-bg-addition-number-override: light-dark(oklch(0.44 0.17 var(--viewer-add-hue)), oklch(0.77 0.17 var(--viewer-add-hue)));
-    --diffs-bg-deletion-number-override: light-dark(oklch(0.47 0.19 var(--viewer-del-hue)), oklch(0.76 0.19 var(--viewer-del-hue)));
-    --diffs-fg-number-addition-override: var(--diffs-addition-color-override);
-    --diffs-fg-number-deletion-override: var(--diffs-deletion-color-override);
-    --diffs-addition-color-override: light-dark(
-      oklch(0.43 0.11 var(--viewer-add-hue)), oklch(0.78 0.12 var(--viewer-add-hue))
-    );
-    --diffs-deletion-color-override: light-dark(
-      oklch(0.45 0.13 var(--viewer-del-hue)), oklch(0.76 0.12 var(--viewer-del-hue))
-    );
-    --diffs-bg-addition-override: light-dark(
-      oklch(0.64 0.17 var(--viewer-add-hue)), oklch(0.69 0.17 var(--viewer-add-hue))
-    );
-    --diffs-bg-deletion-override: light-dark(
-      oklch(0.61 0.17 var(--viewer-del-hue)), oklch(0.67 0.18 var(--viewer-del-hue))
-    );
-    --diffs-bg-addition-emphasis-override: light-dark(
-      oklch(0.83 0.084 var(--viewer-add-hue)), oklch(0.37 0.08 var(--viewer-add-hue))
-    );
-    --diffs-bg-deletion-emphasis-override: light-dark(
-      oklch(0.837 0.074 var(--viewer-del-hue)), oklch(0.37 0.09 var(--viewer-del-hue))
-    );
+    /* The signs. Rows, gutters and code get their colors in diff/style.ts. */
+    --diffs-addition-color-override: var(--add-text);
+    --diffs-deletion-color-override: var(--remove-text);
+    --diffs-bg-selection-override: var(--accent);
+    --diffs-bg-selection-number-override: var(--accent);
+    --diffs-bg-addition-emphasis-override: var(--add-word);
+    --diffs-bg-deletion-emphasis-override: var(--remove-word);
   }
 
   .diff-viewer[data-theme='light'] { color-scheme: light; }
   .diff-viewer[data-theme='dark'] { color-scheme: dark; }
-  .diff-viewer[data-colorblind='true'] {
-    --viewer-add-hue: 200;
-    --viewer-del-hue: 62;
-  }
+  /* Light text on dark looks heavier than it is. */
+  .diff-viewer[data-theme='dark'] { font-weight: 350; }
+  @media (prefers-color-scheme: dark) { .diff-viewer[data-theme='system'] { font-weight: 350; } }
 
   .plain, .viewport {
     grid-area: 1 / 1;

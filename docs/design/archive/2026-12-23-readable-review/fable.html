@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>GetContext redesign prototype: one reading surface, files under the checkout</title>
+<meta name="viewport" content="width=1440">
+<style>
+/* ---------- tokens ---------- */
+:root {
+  --ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --code: "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+  --side: 300px;
+  --bar: 48px;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --rail: #14141c; --editor: #1b1b24; --surface: #22222d; --rule: #32323f; --rule-soft: #2a2a36;
+  --ink: #ecebf5; --ink2: #aeaec4; --ink3: #8b8ba4; --code-ink: #e6e6f0;
+  --accent: #beb1ff; --on-accent: #19152b; --selected: #302b4a; --hover: #26262f;
+  --add-bg: #1b3a2b; --add-em: #234f39; --add-fg: #7fe0b3;
+  --del-bg: #41242b; --del-em: #5f2d37; --del-fg: #ff9e9e;
+  --amber: #f5b83d; --amber-text: #f5b83d;
+  --kw: #c0aaff; --fn: #8fb8ff; --ty: #7dd3e6; --str: #e2c08d; --num: #f0a6d8; --attr: #b3bde0; --com: #a2a3bb;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --rail: #f2f2f7; --editor: #ffffff; --surface: #f6f6fa; --rule: #dcdde8; --rule-soft: #e9e9f1;
+  --ink: #1f2030; --ink2: #5b5d74; --ink3: #6c6e86; --code-ink: #1f2030;
+  --accent: #5341bc; --on-accent: #ffffff; --selected: #e7e3fd; --hover: #e9e9f2;
+  --add-bg: #e3f6e8; --add-em: #bbeac8; --add-fg: #116641;
+  --del-bg: #fdebeb; --del-em: #fad0d0; --del-fg: #ac353b;
+  --amber: #e0a020; --amber-text: #855600;
+  --kw: #5b34c9; --fn: #0b54c2; --ty: #085f73; --str: #8a5200; --num: #a12a7c; --attr: #44507a; --com: #63667d;
+}
+/* Colorblind palette: blue-teal for added, orange for removed. ?palette=cb */
+[data-theme="dark"][data-palette="cb"] { --add-bg: #17353c; --add-em: #255a66; --add-fg: #7fdcdc; --del-bg: #40291a; --del-em: #744520; --del-fg: #f6b074; }
+[data-theme="light"][data-palette="cb"] { --add-bg: #e0f4f5; --add-em: #a9e0e4; --add-fg: #0b5560; --del-bg: #fcebdc; --del-em: #f5c79b; --del-fg: #8f3f05; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.4 var(--ui); color: var(--ink); background: var(--editor); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); width: 1440px; height: 900px; }
+
+/* ---------- sidebar: where to look, and what is in it ---------- */
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--rail); border-right: 1px solid var(--rule); }
+.side-head { display: flex; align-items: center; height: var(--bar); padding: 0 12px 0 16px; gap: 8px; }
+.side-head h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.side-head .filter { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px 0 9px; border-radius: 6px; color: var(--ink2); font-size: 13px; }
+.side-head .filter svg { width: 14px; height: 14px; }
+.side-scroll { flex: 1; min-height: 0; overflow: hidden; padding: 0 8px 8px; }
+.repo { display: flex; align-items: center; gap: 7px; height: 30px; margin-top: 6px; padding: 0 8px; color: var(--ink2); font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+.repo svg { width: 14px; height: 14px; }
+.co { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 10px 0 8px; border-radius: 6px; text-align: left; }
+.co .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.co .tool { color: var(--ink3); font-size: 12px; white-space: nowrap; }
+.co .n { margin-left: auto; color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.co .push { color: var(--ink3); font-size: 12px; margin-left: auto; }
+.co .push + .n { margin-left: 6px; }
+.co svg { color: var(--ink3); }
+.co.two { height: 48px; align-items: flex-start; padding-top: 7px; }
+.co.two .stack { min-width: 0; display: grid; }
+.co.two .sub { color: var(--ink2); font-size: 12px; }
+
+.open { margin: 2px 0 6px; padding-bottom: 6px; border-radius: 8px; background: var(--editor); box-shadow: 0 0 0 1px var(--rule); }
+.open .co { height: 36px; }
+.open .co .name { font-weight: 650; }
+.open .co svg { color: var(--ink2); }
+.progress { display: flex; align-items: center; gap: 10px; padding: 0 12px 8px 32px; color: var(--ink2); font-size: 12px; white-space: nowrap; }
+.progress .track { flex: 1; height: 4px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+.progress .track i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.group { display: flex; align-items: baseline; gap: 8px; height: 26px; padding: 6px 12px 0 12px; color: var(--ink2); font-size: 12px; }
+.group b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group .when { margin-left: auto; color: var(--ink3); white-space: nowrap; }
+.f { position: relative; display: flex; align-items: center; gap: 7px; width: calc(100% - 8px); height: 28px; margin: 0 4px; padding: 0 8px 0 8px; border-radius: 5px; font-size: 13px; text-align: left; }
+.f .g { width: 14px; text-align: center; font: 600 13px/1 var(--code); color: var(--ink3); }
+.f .g.new { color: var(--add-fg); }
+.f .nm { white-space: nowrap; font-weight: 500; }
+.f .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink3); font-size: 12px; }
+.f .state { margin-left: auto; display: inline-flex; align-items: center; color: var(--ink3); }
+.f .state svg { width: 14px; height: 14px; }
+.f .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.f.done .nm { font-weight: 400; color: var(--ink3); }
+.f.here { background: var(--selected); }
+.f.here::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accent); }
+.side-foot { display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--rule); }
+.side-foot button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px; color: var(--ink2); font-size: 13px; }
+.side-foot button:last-child { margin-left: auto; }
+
+/* ---------- top bar: one row ---------- */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--editor); }
+.bar { flex: none; display: flex; align-items: center; gap: 4px; height: var(--bar); padding: 0 16px 0 14px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.crumb { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 6px; font-weight: 600; }
+.crumb.branch { font: 13px var(--code); font-weight: 400; color: var(--ink); }
+.crumb svg { width: 14px; height: 14px; color: var(--ink2); }
+.bar .by { color: var(--ink3); font-size: 12px; margin-left: 2px; }
+.tabs { display: flex; align-self: stretch; gap: 2px; margin-left: 22px; }
+.tab { position: relative; padding: 0 12px; color: var(--ink2); font-size: 14px; }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; background: var(--accent); }
+.grow { flex: 1; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px; color: var(--ink2); font-size: 13px; }
+.ghost svg { width: 14px; height: 14px; }
+.commit { display: inline-flex; align-items: stretch; height: 32px; margin-left: 6px; border: 1px solid var(--rule); border-radius: 7px; font-size: 13px; font-weight: 600; }
+.commit span { display: inline-flex; align-items: center; padding: 0 12px; }
+.commit i { display: inline-flex; align-items: center; padding: 0 7px; border-left: 1px solid var(--rule); color: var(--ink2); }
+.commit svg { width: 14px; height: 14px; }
+
+/* ---------- the reading surface ---------- */
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.page { padding: 0 24px 80px; }
+.sec { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 16px 2px 10px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.sec small { font-size: 13px; font-weight: 400; color: var(--ink2); }
+.sec .sha { margin-left: auto; font: 12px var(--code); color: var(--ink3); }
+.file { margin-bottom: 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--editor); overflow: clip; }
+.fh { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 8px; background: var(--surface); border-bottom: 1px solid var(--rule); }
+.file.shut .fh { border-bottom: 0; }
+.fh .fold { display: inline-flex; padding: 4px; border-radius: 4px; color: var(--ink2); }
+.fh .path { font: 13px var(--code); white-space: nowrap; }
+.fh .path .dir { color: var(--ink2); }
+.fh .path b { font-weight: 700; color: var(--ink); }
+.fh .stat { font: 12px var(--code); white-space: nowrap; }
+.fh .stat .p { color: var(--add-fg); }
+.fh .stat .m { color: var(--del-fg); margin-left: 6px; }
+.fh .kind { font-size: 12px; color: var(--add-fg); }
+.fh .since { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--amber-text); }
+.fh .since::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.fh .link { font-size: 12px; color: var(--ink2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule); }
+.rev { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 8px; border-radius: 6px; font-size: 13px; color: var(--ink2); }
+.rev .box { width: 16px; height: 16px; border: 1.5px solid var(--ink3); border-radius: 4px; display: inline-grid; place-items: center; }
+.rev.on { color: var(--ink3); }
+.rev.on .box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.rev.on .box svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.file.shut .path b { font-weight: 400; color: var(--ink2); }
+
+.body { font: 14px/21px var(--code); font-variant-ligatures: none; color: var(--code-ink); padding: 4px 0; }
+.file.new .body { box-shadow: inset 3px 0 0 var(--add-fg); }
+.ln { display: grid; grid-template-columns: 54px 22px minmax(0, 1fr); }
+.ln .no { padding-right: 8px; text-align: right; color: var(--ink3); font-variant-numeric: tabular-nums; user-select: none; }
+.ln .sg { text-align: center; font-weight: 700; user-select: none; }
+.ln .cd { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; padding-right: 20px; min-height: 21px; }
+.ln.add { background: var(--add-bg); }
+.ln.add .no, .ln.add .sg { color: var(--add-fg); }
+.ln.del { background: var(--del-bg); }
+.ln.del .sg { color: var(--del-fg); }
+.ln mark { color: inherit; border-radius: 3px; padding: 1px 0; background: var(--add-em); }
+.ln.del mark { background: var(--del-em); }
+.gap { display: flex; align-items: center; gap: 0; height: 30px; font: 12px var(--ui); color: var(--ink2); user-select: none; }
+.gap .ic { width: 54px; display: inline-flex; justify-content: flex-end; padding-right: 6px; color: var(--ink3); }
+.gap .ic svg { width: 14px; height: 14px; }
+.gap .tx { padding: 0 12px 0 22px; }
+.gap::after { content: ""; flex: 1; height: 1px; margin-right: 20px; background: var(--rule-soft); }
+.k { color: var(--kw); } .fn { color: var(--fn); } .ty { color: var(--ty); } .s { color: var(--str); }
+.nu { color: var(--num); } .at { color: var(--attr); } .c { color: var(--com); font-style: italic; }
+textarea[hidden] { display: none; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3l1.5 1.6H13c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.6"/><circle cx="4.5" cy="12.5" r="1.6"/><circle cx="11.5" cy="5" r="1.6"/><path d="M4.5 5.1v5.8M11.5 6.6c0 2.6-7 1.6-7 4.3"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 16 16"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="1.8"/><circle cx="6" cy="11" r="1.8"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 16 16"><path d="M2.5 9.5h11v2.3c0 .7-.5 1.2-1.2 1.2H3.7c-.7 0-1.2-.5-1.2-1.2zM4 9.5l1.2-5c.1-.6.6-1 1.2-1h3.2c.6 0 1.1.4 1.2 1l1.2 5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M7 2.5l1.3 3.6L12 7.5 8.3 8.9 7 12.5 5.7 8.9 2 7.5l3.7-1.4zM12.5 10.5v3M11 12h3"/></symbol>
+  <symbol id="i-note" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7.5h-6l-3 2.5V11h-2z"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side" aria-label="Recent work">
+    <div class="side-head">
+      <h1>To review</h1>
+      <button class="filter" title="Show checkouts to review, or all with uncommitted files">6 checkouts <svg><use href="#i-down"/></svg></button>
+    </div>
+    <div class="side-scroll">
+      <div class="repo"><svg><use href="#i-folder"/></svg>storefront</div>
+      <div class="open">
+        <button class="co" aria-expanded="true"><svg><use href="#i-down"/></svg><span class="name">checkout-redesign</span><span class="tool">Claude</span></button>
+        <div class="progress"><span class="track"><i style="width:11.1%"></i></span>1 of 9 reviewed</div>
+        <div class="group"><b>Uncommitted</b></div>
+        <button class="f here" aria-current="true"><span class="g" title="Modified">•</span><span class="nm">CartLine.svelte</span><span class="dir">src/components</span></button>
+        <button class="f"><span class="g new" title="New file">+</span><span class="nm">PromoCodeField.svelte</span><span class="dir">src/components</span></button>
+        <button class="f"><span class="g new" title="New file">+</span><span class="nm">coupons.ts</span><span class="dir">src/lib/checkout</span></button>
+        <button class="f"><span class="g" title="Modified">•</span><span class="nm">money.ts</span><span class="dir">src/lib</span><span class="state" title="Changed since your review"><i class="dot"></i></span></button>
+        <button class="f"><span class="g" title="Modified">•</span><span class="nm">Checkout.svelte</span><span class="dir">src/routes</span></button>
+        <div class="group"><b>feat(checkout): show the order summary beside the cart</b><span class="when">48 min</span></div>
+        <button class="f done"><span class="g new" title="New file">+</span><span class="nm">CheckoutSummary.svelte</span><span class="dir">src/components</span><span class="state" title="Reviewed"><svg><use href="#i-check"/></svg></span></button>
+        <button class="f"><span class="g" title="Modified">•</span><span class="nm">checkout.css</span><span class="dir">src/styles</span></button>
+        <div class="group"><b>feat(checkout): add order summary totals</b><span class="when">2 h</span></div>
+        <button class="f"><span class="g new" title="New file">+</span><span class="nm">summary.ts</span><span class="dir">src/lib/checkout</span></button>
+        <button class="f"><span class="g new" title="New file">+</span><span class="nm">summary.test.ts</span><span class="dir">tests/checkout</span></button>
+      </div>
+      <button class="co two"><svg><use href="#i-right"/></svg><span class="stack"><span><span class="name">search-filters</span> <span class="tool">&nbsp;T3 Code</span></span><span class="sub">1 note to send</span></span><span class="n">3</span></button>
+      <button class="co"><svg><use href="#i-right"/></svg><span class="name">fix-cart-totals</span><span class="tool">Codex</span><span class="n">1</span></button>
+      <div class="repo"><svg><use href="#i-folder"/></svg>api</div>
+      <button class="co"><svg><use href="#i-right"/></svg><span class="name">rate-limits</span><span class="tool">Claude</span><span class="push" title="1 commit to push">↑ 1</span><span class="n">4</span></button>
+      <button class="co"><svg><use href="#i-right"/></svg><span class="name">main</span><span class="n">2</span></button>
+      <div class="repo"><svg><use href="#i-folder"/></svg>design-tokens</div>
+      <button class="co"><svg><use href="#i-right"/></svg><span class="name">main</span><span class="n">1</span></button>
+    </div>
+    <div class="side-foot">
+      <button><svg><use href="#i-broom"/></svg>Cleanup</button>
+      <button><svg><use href="#i-gear"/></svg>Settings</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="bar">
+      <button class="crumb">storefront <svg><use href="#i-down"/></svg></button>
+      <button class="crumb branch"><svg><use href="#i-branch"/></svg>claude/checkout-redesign <svg><use href="#i-down"/></svg></button>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true">Review</button>
+        <button class="tab" role="tab" aria-selected="false">History</button>
+        <button class="tab" role="tab" aria-selected="false">Files</button>
+      </div>
+      <span class="grow"></span>
+      <button class="ghost"><svg><use href="#i-spark"/></svg>Ask Claude <svg><use href="#i-down"/></svg></button>
+      <button class="commit" title="8 files are not reviewed yet"><span>Commit 5 files</span><i><svg><use href="#i-down"/></svg></i></button>
+      <button class="ghost" title="Open in, copy path, more" aria-label="More"><svg><use href="#i-more"/></svg></button>
+    </header>
+    <div class="scroll" id="scroll"><div class="page" id="page"></div></div>
+  </main>
+</div>
+
+<!-- Row format: first character is the row kind. " " context, "+" added, "-" removed, "n" line of a new file,
+     "@" a fold: "@label|next old line|next new line". -->
+<textarea hidden id="d-cart">@12 unchanged lines|13|13
+   {#if line.image}<img src={line.image} alt="" width="64" height="64" />{/if}
+   <div class="info">
+     <span class="name">{line.name}</span>
+-    <span class="price">{formatMoney(line.unitPrice)}</span>
++    <span class="price">{formatMoney(line.unitPrice * line.quantity)}</span>
++    {#if line.quantity > 1}
++      <small class="each">{formatMoney(line.unitPrice)} each</small>
++    {/if}
+   </div>
+   <div class="stepper">
+     <button aria-label={`Fewer ${line.name}`} onclick={() => onQuantity(line.quantity - 1)}>−</button>
+@6 unchanged lines|29|32</textarea>
+
+<textarea hidden id="d-promo">n<script lang="ts">
+n  import { describeCoupon, parseCoupon, type Coupon } from '../lib/checkout/coupons';
+n
+n  let { applied, onApply }: {
+n    applied: Coupon | null;
+n    onApply: (coupon: Coupon | null) => void;
+n  } = $props();
+n
+n  let code = $state('');
+n  let error = $state('');
+n
+n  function apply(event: SubmitEvent) {
+n    event.preventDefault();
+n    const coupon = parseCoupon(code);
+n    error = coupon ? '' : 'That code doesn’t look right. Check it and try again.';
+n    if (!coupon) return;
+n    onApply(coupon);
+n    code = '';
+n  }
+n</script>
+n
+n{#if applied}
+n  <p class="applied">
+n    {describeCoupon(applied)}
+n    <button type="button" class="link" onclick={() => onApply(null)}>Remove</button>
+n  </p>
+n{:else}
+n  <form class="promo" onsubmit={apply}>
+n    <label for="promo-code">Promo code</label>
+n    <input id="promo-code" bind:value={code} autocomplete="off" spellcheck="false" />
+n    <button type="submit" class="button" disabled={!code.trim()}>Apply</button>
+n    {#if error}<p class="error" role="alert">{error}</p>{/if}
+n  </form>
+n{/if}</textarea>
+
+<textarea hidden id="d-coupons">n/** Promo codes are a word and a percent, like SPRING15 or WELCOME10. */
+nconst CODE = /^([A-Z]{3,12})(\d{1,3})$/;
+n
+nexport interface Coupon {
+n  code: string;
+n  percent: number;
+n}
+n
+nexport function parseCoupon(input: string): Coupon | null {
+n  const code = input.trim().toUpperCase();
+n  const match = CODE.exec(code);
+n  if (!match) return null;
+n  const percent = Number(match[2]);
+n  return percent > 0 ? { code, percent } : null;
+n}
+n
+nexport function describeCoupon(coupon: Coupon): string {
+n  return `${coupon.code} · ${coupon.percent}% off`;
+n}</textarea>
+
+<textarea hidden id="d-money"> export type Cents = number;
+
++const formatters = new Map<string, Intl.NumberFormat>();
++
+ export function toCents(amount: number): Cents {
+   return Math.round(amount * 100);
+ }
+
++/** One formatter per currency: building one is slow on long carts. */
++function formatter(currency: string): Intl.NumberFormat {
++  let format = formatters.get(currency);
++  if (!format) {
++    format = new Intl.NumberFormat('en-US', { style: 'currency', currency });
++    formatters.set(currency, format);
++  }
++  return format;
++}
++
+ export function formatMoney(cents: Cents, currency = 'USD'): string {
+-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
++  return formatter(currency).format(cents / 100);
+ }
++
++/** A discount row: "-$4.50", or "$0.00" when nothing is taken off. */
++export function formatDiscount(cents: Cents, currency = 'USD'): string {
++  return cents > 0 ? `-${formatMoney(cents, currency)}` : formatMoney(0, currency);
++}</textarea>
+
+<textarea hidden id="d-checkout"> <script lang="ts">
+   import CartLineRow from '../components/CartLine.svelte';
++  import CheckoutSummary from '../components/CheckoutSummary.svelte';
++  import PromoCodeField from '../components/PromoCodeField.svelte';
+   import { cart } from '../lib/cart-store.svelte';
+-  import { formatMoney } from '../lib/money';
++  import type { Coupon } from '../lib/checkout/coupons';
++  import { summarize } from '../lib/checkout/summary';
+
+-  const subtotal = $derived(cart.lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0));
++  const SHIPPING_RATE = 495;
++  const TAX_RATE = 0.08;
++
++  let coupon = $state<Coupon | null>(null);
++  const summary = $derived(summarize(cart.lines, {
++    discountPercent: coupon?.percent,
++    shippingRate: SHIPPING_RATE,
++    taxRate: TAX_RATE,
++  }));
+ </script>
+
+ <main class="checkout">
+-  <h1>Your cart</h1>
++  <h1>Checkout</h1>
+   {#if cart.lines.length}
+     <ul class="lines">
+       {#each cart.lines as line (line.id)}
+         <CartLineRow {line} onQuantity={(quantity) => cart.setQuantity(line.id, quantity)} onRemove={() => cart.remove(line.id)} />
+       {/each}
+     </ul>
+-    <p class="subtotal">Subtotal <strong>{formatMoney(subtotal)}</strong></p>
+-    <a class="button primary" href="/checkout/shipping">Continue to shipping</a>
+   {:else}
+     <p class="empty">Your cart is empty. <a href="/">Keep shopping</a></p>
+   {/if}
++  <CheckoutSummary {summary}>
++    <PromoCodeField applied={coupon} onApply={(next) => { coupon = next; }} />
++    <a class="button primary" href="/checkout/shipping">Continue to shipping</a>
++  </CheckoutSummary>
+ </main></textarea>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const theme = params.get('theme');
+  if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  else if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';
+  if (params.get('palette') === 'cb') document.documentElement.dataset.palette = 'cb';
+
+  const esc = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // ----- a small highlighter for TypeScript and Svelte markup: enough for these files -----
+  const TS = /(\/\*[\s\S]*?\*\/|\/\/.*)|(`(?:\\.|[^`\\])*`|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")|(\/(?![*\/ ])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^\/\\\n])+\/[gimsuy]*)|\b(\d+(?:\.\d+)?)\b|\b(import|export|from|type|interface|function|return|const|let|if|else|new|as)\b|\b(string|number|boolean|null|void)\b|(\$?[A-Za-z_]\w*)(?=\()|\b([A-Z][A-Z0-9_]+)\b|\b([A-Z][A-Za-z0-9]*)\b|([A-Za-z_$][\w$]*)|(\s+)|([\s\S])/g;
+  function ts(code) {
+    const out = [];
+    for (const m of code.matchAll(TS)) {
+      const cls = m[1] ? 'c' : m[2] || m[3] ? 's' : m[4] ? 'nu' : m[5] ? 'k' : m[6] ? 'ty' : m[7] ? 'fn' : m[8] ? 'nu' : m[9] ? 'ty' : '';
+      out.push([m[0], cls]);
+    }
+    return out;
+  }
+  function braces(line, start) {
+    let depth = 0;
+    for (let i = start; i < line.length; i++) {
+      if (line[i] === '{') depth++;
+      else if (line[i] === '}' && --depth === 0) return i;
+    }
+    return line.length - 1;
+  }
+  function expression(source) {
+    const inner = source.slice(1, -1);
+    const block = /^[#:/@]\w+/.exec(inner);
+    if (block) return [['{', ''], [block[0], 'k'], ...ts(inner.slice(block[0].length)), ['}', '']];
+    return [['{', ''], ...ts(inner), ['}', '']];
+  }
+  function markup(line) {
+    const out = [];
+    let i = 0;
+    while (i < line.length) {
+      const rest = line.slice(i);
+      const tag = /^<\/?[A-Za-z][\w.-]*/.exec(rest);
+      if (tag) {
+        const lead = tag[0].startsWith('</') ? 2 : 1;
+        out.push([tag[0].slice(0, lead), 'at'], [tag[0].slice(lead), 'ty']);
+        i += tag[0].length;
+        while (i < line.length) {
+          const inside = line.slice(i);
+          let m;
+          if ((m = /^\/?>/.exec(inside))) { out.push([m[0], 'at']); i += m[0].length; break; }
+          if (inside[0] === '{') { const end = braces(line, i); out.push(...expression(line.slice(i, end + 1))); i = end + 1; continue; }
+          if ((m = /^"[^"]*"/.exec(inside))) { out.push([m[0], 's']); i += m[0].length; continue; }
+          if ((m = /^[\w:.-]+/.exec(inside))) { out.push([m[0], 'at']); i += m[0].length; continue; }
+          out.push([inside[0], '']); i++;
+        }
+        continue;
+      }
+      if (rest[0] === '{') { const end = braces(line, i); out.push(...expression(line.slice(i, end + 1))); i = end + 1; continue; }
+      const text = /^[^<{]+/.exec(rest) ?? [rest[0]];
+      out.push([text[0], '']);
+      i += text[0].length;
+    }
+    return out;
+  }
+  function paint(tokens, from, to) {
+    let at = 0, html = '';
+    for (const [text, cls] of tokens) {
+      const end = at + text.length;
+      const cuts = [at, Math.min(Math.max(from, at), end), Math.min(Math.max(to, at), end), end];
+      for (let part = 0; part < 3; part++) {
+        const piece = text.slice(cuts[part] - at, cuts[part + 1] - at);
+        if (!piece) continue;
+        const span = cls ? `<span class="${cls}">${esc(piece)}</span>` : esc(piece);
+        html += part === 1 ? `<mark>${span}</mark>` : span;
+      }
+      at = end;
+    }
+    return html;
+  }
+
+  const files = [
+    { id: 'cart', dir: 'src/components/', name: 'CartLine.svelte', lang: 'svelte', add: 4, del: 1,
+      em: [{ kind: '+', no: 16, text: ' * line.quantity' }] },
+    { id: 'promo', dir: 'src/components/', name: 'PromoCodeField.svelte', lang: 'svelte', fresh: 34 },
+    { id: 'coupons', dir: 'src/lib/checkout/', name: 'coupons.ts', lang: 'ts', fresh: 19 },
+    { id: 'money', dir: 'src/lib/', name: 'money.ts', lang: 'ts', add: 18, del: 1, since: true,
+      em: [{ kind: '-', text: "new Intl.NumberFormat('en-US', { style: 'currency', currency })" }, { kind: '+', no: 20, text: 'formatter(currency)' }] },
+    { id: 'checkout', dir: 'src/routes/', name: 'Checkout.svelte', lang: 'svelte', add: 18, del: 5,
+      em: [{ kind: '-', text: 'Your cart' }, { kind: '+', no: 21, text: 'Checkout' }] },
+  ];
+
+  const icon = (name) => `<svg><use href="#i-${name}"/></svg>`;
+  function fileHTML(file) {
+    const rows = document.getElementById('d-' + file.id).value.split('\n');
+    let oldNo = 1, newNo = 1, script = false, body = '';
+    for (const row of rows) {
+      const kind = row[0] ?? ' ', text = row.slice(1);
+      if (kind === '@') {
+        const [label, nextOld, nextNew] = text.split('|');
+        body += `<div class="gap" role="button" tabindex="0" title="Show these lines"><span class="ic">${icon('expand')}</span><span class="tx">${label}</span></div>`;
+        oldNo = Number(nextOld); newNo = Number(nextNew);
+        continue;
+      }
+      let tokens;
+      if (file.lang === 'ts') tokens = ts(text);
+      else if (script && !text.includes('</scr' + 'ipt>')) tokens = ts(text);
+      else tokens = markup(text);
+      if (text.includes('<script')) script = true;
+      if (text.includes('</scr' + 'ipt>')) script = false;
+      const no = kind === '-' ? null : newNo;
+      const mark = (file.em ?? []).find(e => e.kind === kind && text.includes(e.text) && (e.no === undefined || e.no === no));
+      const from = mark ? text.indexOf(mark.text) : -1;
+      const html = paint(tokens, from, mark ? from + mark.text.length : -1);
+      const cls = kind === '+' ? 'ln add' : kind === '-' ? 'ln del' : 'ln';
+      const sign = kind === '+' ? '+' : kind === '-' ? '−' : '';
+      body += `<div class="${cls}"><span class="no"${no === null ? ` title="Line ${oldNo} before the change"` : ''}>${no ?? ''}</span><span class="sg">${sign}</span><span class="cd">${html}</span></div>`;
+      if (kind !== '+' && kind !== 'n') oldNo++;
+      if (kind !== '-') newNo++;
+    }
+    const facts = file.fresh
+      ? `<span class="kind">New file · ${file.fresh} lines</span>`
+      : `<span class="stat"><span class="p">+${file.add}</span><span class="m">−${file.del}</span></span>`;
+    const since = file.since ? `<span class="since">Changed since your review</span><button class="link">Show only what is new</button>` : '';
+    return `<article class="file${file.fresh ? ' new' : ''}" id="f-${file.id}" aria-label="${file.dir}${file.name}">
+      <header class="fh">
+        <button class="fold" aria-expanded="true" title="Fold this file">${icon('down')}</button>
+        <span class="path"><span class="dir">${file.dir}</span><b>${file.name}</b></span>
+        ${facts}${since}
+        <button class="rev" role="checkbox" aria-checked="false" title="Mark reviewed and go to the next file (V)"><span class="box"></span>Reviewed</button>
+      </header>
+      <div class="body">${body}</div>
+    </article>`;
+  }
+  const shut = (dir, name, facts, done) => `<article class="file shut">
+      <header class="fh">
+        <button class="fold" aria-expanded="false" title="Unfold this file">${icon('right')}</button>
+        <span class="path"><span class="dir">${dir}</span><b>${name}</b></span>
+        ${facts}
+        <button class="rev${done ? ' on' : ''}" role="checkbox" aria-checked="${done}"><span class="box">${done ? icon('check') : ''}</span>Reviewed</button>
+      </header>
+    </article>`;
+
+  document.getElementById('page').innerHTML =
+    `<h2 class="sec">Uncommitted changes <small>5 files</small></h2>`
+    + files.map(fileHTML).join('')
+    + `<h2 class="sec">feat(checkout): show the order summary beside the cart <small>committed 48 min ago · 2 files</small><span class="sha">3b85f08</span></h2>`
+    + shut('src/components/', 'CheckoutSummary.svelte', '<span class="kind">New file · 38 lines</span>', true)
+    + shut('src/styles/', 'checkout.css', '<span class="stat"><span class="p">+33</span><span class="m">−3</span></span>', false);
+
+  // ?at=money scrolls a file to the top, and moves the mark in the list with it.
+  const at = params.get('at');
+  const target = at && document.getElementById('f-' + at);
+  if (target) {
+    const scroll = document.getElementById('scroll');
+    scroll.scrollTop = target.offsetTop - scroll.offsetTop - 8;
+    const names = { cart: 'CartLine.svelte', promo: 'PromoCodeField.svelte', coupons: 'coupons.ts', money: 'money.ts', checkout: 'Checkout.svelte' };
+    for (const row of document.querySelectorAll('.f')) {
+      const here = row.querySelector('.nm').textContent === names[at];
+      row.classList.toggle('here', here);
+      if (here) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+    }
+  }
+})();
+</script>
+</body>
+</html>

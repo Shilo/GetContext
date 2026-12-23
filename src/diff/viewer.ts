@@ -1,17 +1,29 @@
-import { CodeView } from '@pierre/diffs';
+import { CodeView, i18n } from '@pierre/diffs';
 import type { CodeViewOptions, FileDiffMetadata, SelectedLineRange, SelectionSide, SupportedLanguages } from '@pierre/diffs';
 import type { WorkerPoolManager } from '@pierre/diffs/worker';
+import { getLocale } from 'whisper-i18n/svelte';
 import { highlightLanguage } from './language';
-import { parseDiff } from './patch';
+import { completes, endsFile, parseDiff } from './patch';
 import type { DiffInput } from './patch';
-import { rowLines, selectionText } from './selection';
+import { currentLine, rowLines, selectionText } from './selection';
 import type { DiffLayout } from './selection';
+import { diffCSS, fileCSS, GAP_HEIGHT } from './style';
+import { codeThemes } from './theme';
 import { lineKey, type ViewerLine } from './line';
 export type { ViewerLine } from './line';
 
 export interface ViewerOptions {
   theme: 'light' | 'dark' | 'system';
   layout: DiffLayout;
+  labels: ViewerLabels;
+}
+
+/** The viewer's own words, in the language of the interface. */
+export interface ViewerLabels {
+  /** How many lines are not shown, as an ICU message with `count`. */
+  unchanged: string;
+  /** What is below the last change, before the file was read. */
+  rest: string;
 }
 
 /**
@@ -31,6 +43,8 @@ export interface ViewerControls {
   selectedText(): string | null;
   /** The line's top, in pixels below the top of the viewer's element. */
   linePosition(line: ViewerLine): number | undefined;
+  /** A line's text, if the diff has it: unfolding adds lines the patch does not. */
+  text(line: ViewerLine): string | null;
   /** The lines in reading order, without those folded away. */
   lines(): ViewerLine[];
   /** Selects one line, the keyboard's place in the diff, or every line from `from` to it. */
@@ -41,35 +55,83 @@ export interface ViewerControls {
   destroy(): void;
 }
 
-const diffThemes = {
-  light: 'github-light-high-contrast',
-  dark: 'github-dark-high-contrast',
-} as const;
-
-// Inside the viewer's shadow root. The colours come from the shell's
-// custom properties, which cross into it, and so do the labels, in the
-// language of the interface: DiffViewer sets the --getcontext-* strings.
-const noteCSS = `
-[data-line][data-getcontext-note], [data-column-number][data-getcontext-note] { box-shadow: inset 0 0 0 999px var(--mark); }
-[data-line][data-getcontext-note="picked"], [data-column-number][data-getcontext-note="picked"] { box-shadow: inset 0 0 0 999px var(--pick); }
-[data-line][data-getcontext-note="lit"], [data-column-number][data-getcontext-note="lit"] { box-shadow: inset 0 0 0 999px var(--pick); }
-[data-line] { cursor: pointer; }
-[data-line]::after { display: inline-block; vertical-align: top; margin-left: 14px; padding: 0 9px; border-radius: 9px; font: 12px/18px var(--ui, system-ui); }
-[data-line]:hover:not([data-getcontext-note])::after { content: var(--getcontext-add-note); color: var(--ink2); }
-[data-line][data-getcontext-note="note"]::after, [data-line][data-getcontext-note="lit"]::after { content: var(--getcontext-your-note); margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
-[data-line][data-getcontext-note="kept"]::after { content: var(--getcontext-kept-note); margin-top: 1px; color: var(--ink); background: var(--note); box-shadow: inset 0 0 0 1px var(--note-rule); }
-[data-line][data-getcontext-note="flag"], [data-column-number][data-getcontext-note="flag"] { box-shadow: inset 0 0 0 999px var(--flag); }
-[data-line][data-getcontext-note="flag"]::after { content: "✦ " var(--getcontext-ai-finding); margin-top: 1px; color: var(--ink); background: var(--ground); box-shadow: inset 0 0 0 1px var(--rule); }
-`;
-
 /** The pool that colors `language`, or nothing: the code then stays plain. */
 async function highlightPool(language: SupportedLanguages, signal: AbortSignal): Promise<WorkerPoolManager | undefined> {
   if (language === 'text' || typeof Worker === 'undefined') return;
   try {
     const { createHighlightPool } = await import('./worker');
-    return signal.aborted ? undefined : createHighlightPool(diffThemes);
+    return signal.aborted ? undefined : createHighlightPool(codeThemes);
   } catch {
     // Keep showing the code when highlighting cannot start.
+  }
+}
+
+/** Sizes the viewer works with before it has measured anything, and no space of its own around the code. */
+const metrics: Pick<CodeViewOptions<undefined, undefined>, 'itemMetrics' | 'layout'> = { itemMetrics: { lineHeight: 21, hunkSeparatorHeight: GAP_HEIGHT, spacing: 0, paddingTop: 0, paddingBottom: 0 }, layout: { paddingTop: 0, paddingBottom: 0, gap: 0 } };
+
+/** Until a language is set, the interface is in English. */
+function say({ unchanged, rest }: ViewerLabels) {
+  i18n.set({ locale: getLocale() || 'en', messages: { unmodifiedLines: unchanged, unknownUnmodifiedLines: rest } });
+}
+
+/** Lines shorter than this do not wrap, not even side by side, so their indentation is not worth reading. */
+const MAY_WRAP = 24;
+
+/** A wrapped line continues past its own indentation, which CSS cannot know. */
+function hangWrapped(shadow: ShadowRoot) {
+  for (const line of shadow.querySelectorAll<HTMLElement>('[data-line]')) {
+    const text = line.textContent ?? '';
+    if (text.length < MAY_WRAP) continue;
+    const indent = /^[ \t]*/.exec(text)![0].replaceAll('\t', '  ').length;
+    // Deeper code would leave a wrapped line no room.
+    if (indent) line.style.setProperty('--getcontext-indent', `${Math.min(indent, 24)}ch`);
+  }
+}
+
+/** A change that rewrites more of both its lines than this is two lines, not one edited line. */
+const REWRITTEN = 0.6;
+
+/** Takes the word marks off pairs that only share their place in the patch. Marking all of a line marks nothing. */
+function markRewritten(shadow: ShadowRoot) {
+  const marked = (line: Element) => {
+    const total = line.textContent?.trim().length ?? 0;
+    const spans = [...line.querySelectorAll('[data-diff-span]')].filter((span) => !span.parentElement?.closest('[data-diff-span]'));
+    return total && spans.reduce((sum, span) => sum + (span.textContent?.trim().length ?? 0), 0) / total;
+  };
+  /** Paired lines share their row in the side-by-side layout, the second number of `data-line-index`. */
+  const row = (line: HTMLElement) => line.dataset.lineIndex?.split(',')[1];
+  const changed = (type: string) => [...shadow.querySelectorAll<HTMLElement>(`[data-line][data-line-type=change-${type}]`)]
+    .map((line) => ({ line, row: row(line), much: marked(line) > REWRITTEN }));
+  const [removed, added] = [changed('deletion'), changed('addition')];
+  for (const [side, other] of [[removed, added], [added, removed]]) {
+    const partners = new Map(other.map((item) => [item.row, item]));
+    // In a long block the partner may not be drawn. Then the line speaks for both.
+    for (const { line, row, much } of side) line.toggleAttribute('data-getcontext-rewritten', much && (partners.get(row)?.much ?? true));
+  }
+}
+
+/** Says which function or section the code below folded lines is in, as Git's hunk headers do. */
+function nameSections(shadow: ShadowRoot, { hunks }: FileDiffMetadata) {
+  for (const gap of shadow.querySelectorAll<HTMLElement>('[data-separator][data-expand-index]')) {
+    const name = hunks[Number(gap.dataset.expandIndex)]?.hunkContext?.replace(/\s*\{?\s*$/, '');
+    const words = gap.querySelector<HTMLElement>('[data-unmodified-lines]');
+    if (name && words) words.dataset.getcontextSection = name;
+  }
+}
+
+/** Lets the keyboard unfold lines, which the viewer offers to the pointer only. Only one copy of the row is drawn, from the gutter across the code, and side by side that is the old file's gutter. */
+function reachGaps(shadow: ShadowRoot, root: HTMLElement) {
+  for (const words of shadow.querySelectorAll<HTMLElement>('[data-code]:not([data-additions]) [data-gutter] [data-expand-index] [data-unmodified-lines]:not([tabindex])')) {
+    words.tabIndex = 0;
+    words.role = 'button';
+    words.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      event.stopPropagation();
+      // Drawing the lines takes this row away. The code keeps the focus.
+      root.focus({ preventScroll: true });
+      words.click();
+    });
   }
 }
 
@@ -81,13 +143,18 @@ export async function mountFile(
   const pool = await highlightPool(language, signal);
   if (signal.aborted) return;
   const codeOptions = (themeType: ViewerOptions['theme']): CodeViewOptions<undefined, undefined> => ({
-    theme: diffThemes,
+    theme: codeThemes,
     themeType,
     preferredHighlighter: 'shiki-js',
+    ...metrics,
     disableFileHeader: true,
+    overflow: 'wrap',
+    unsafeCSS: fileCSS,
     pointerEventsOnScroll: true,
     onPostRender: (container, _instance, phase) => {
-      if (phase !== 'unmount' && container.shadowRoot?.querySelector('[data-line]')) onReady();
+      if (phase === 'unmount' || !container.shadowRoot) return;
+      hangWrapped(container.shadowRoot);
+      if (container.shadowRoot.querySelector('[data-line]')) onReady();
     },
   });
   const view = new CodeView<undefined, undefined>(codeOptions(theme), pool);
@@ -113,7 +180,8 @@ export async function mountViewer(
   input: DiffInput,
   getOptions: () => ViewerOptions,
   onReady: () => void,
-  onSelection: (range: SelectedLineRange | null) => void,
+  /** `line` is the one line that is selected, where the keyboard goes on from. */
+  onSelection: (range: SelectedLineRange | null, line: ViewerLine | null) => void,
   signal: AbortSignal,
   notes?: LineNotes,
 ): Promise<ViewerControls | undefined> {
@@ -130,27 +198,60 @@ export async function mountViewer(
 
   fileDiff.lang = pool ? language : 'text';
   let options = getOptions();
+  say(options.labels);
+  const whole = fileDiff.type === 'new' || fileDiff.type === 'deleted' ? fileDiff.type : undefined;
+  const style = diffCSS({ whole, notes: Boolean(notes), endsFile: endsFile(fileDiff) });
+  // The viewer ends every patch it can complete with a row to unfold, unless there is nothing to complete.
+  const context = endsFile(fileDiff) && fileDiff.hunks.every((hunk) => !hunk.collapsedBefore) ? undefined : input.context;
   const codeOptions = (): CodeViewOptions<undefined, undefined> => ({
-    theme: diffThemes,
+    ...metrics,
+    theme: codeThemes,
     themeType: options.theme,
     diffStyle: options.layout,
     preferredHighlighter: 'shiki-js',
-    diffIndicators: 'classic',
+    diffIndicators: whole ? 'bars' : 'classic',
+    disableBackground: Boolean(whole),
+    lineDiffType: 'word-line',
+    overflow: 'wrap',
     disableFileHeader: true,
-    hunkSeparators: fileDiff.isPartial ? 'metadata' : 'line-info',
+    hunkSeparators: 'line-info-basic',
+    expansionLineCount: 20,
+    unsafeCSS: style,
+    ...context ? {
+      loadDiffFiles: async () => {
+        try {
+          const files = completes(input, fileDiff, await context.read());
+          if (!files) throw new Error('The file changed since this diff was read.');
+          return files;
+        } catch (error) {
+          // The viewer only logs it. A review the reader has left has nothing to say.
+          if (!signal.aborted) context.failed();
+          throw error;
+        }
+      },
+    } : {},
     enableLineSelection: true,
     pointerEventsOnScroll: true,
-    onSelectedLinesChange: (selection) => onSelection(selection?.range ?? null),
+    onSelectedLinesChange: (selection) => {
+      const range = selection?.range;
+      const one = range && range.start === range.end && (range.endSide ?? range.side) === range.side;
+      onSelection(range ?? null, one ? currentLine(fileDiff, { side: range.side ?? 'additions', line: range.start }) : null);
+    },
     ...notes ? {
-      unsafeCSS: noteCSS,
       onLineClick: (props: { lineNumber: number; annotationSide?: SelectionSide }) => {
         // Selecting code to copy is not asking for a note.
         if (String(root.ownerDocument.getSelection() ?? '')) return;
-        notes.onLine({ side: props.annotationSide ?? 'additions', line: props.lineNumber });
+        notes.onLine(currentLine(fileDiff, { side: props.annotationSide ?? 'additions', line: props.lineNumber }));
       },
     } : {},
     onPostRender: (container, _instance, phase) => {
       if (phase === 'unmount') return;
+      if (container.shadowRoot) {
+        hangWrapped(container.shadowRoot);
+        markRewritten(container.shadowRoot);
+        nameSections(container.shadowRoot, fileDiff);
+        reachGaps(container.shadowRoot, root);
+      }
       if (notes && container.shadowRoot) mark(container.shadowRoot);
       if (container.shadowRoot?.querySelector('[data-line]')) onReady();
       root.dispatchEvent(new CustomEvent('getcontext-layout', { bubbles: true }));
@@ -188,7 +289,7 @@ export async function mountViewer(
   }
 
   const instance = () => view.items[0]?.instance as
-    { getLinePosition(line: number, side?: SelectionSide): { top: number } | undefined; isLineInCollapsedContext(line: number, side?: SelectionSide): boolean } | undefined;
+    { getLinePosition(line: number, side?: SelectionSide): { top: number } | undefined; isLineInCollapsedContext(line: number): boolean } | undefined;
 
   return {
     openFind: (query) => view.openSearch({ mode: 'find', scope: 'all', query }),
@@ -199,9 +300,10 @@ export async function mountViewer(
       if (!item || !position || !container) return undefined;
       return container.getBoundingClientRect().top - root.getBoundingClientRect().top + (item.top ?? 0) + position.top;
     },
+    text: ({ side, line }) => selectionText(fileDiff, { start: line, end: line, side }, options.layout),
     lines: () => {
       const owner = instance();
-      return rowLines(fileDiff, options.layout).filter(({ side, line }) => !owner?.isLineInCollapsedContext(line, side));
+      return rowLines(fileDiff, options.layout, (line) => owner?.isLineInCollapsedContext(line) ?? false);
     },
     select: (line, from = line ?? undefined) => {
       if (!line || !from) view.clearSelectedLines();
@@ -215,8 +317,10 @@ export async function mountViewer(
       return range ? selectionText(fileDiff, range, options.layout) : null;
     },
     setOptions: (next) => {
-      if (next.theme === options.theme && next.layout === options.layout) return;
+      const { theme, layout } = options;
       options = next;
+      say(next.labels);
+      if (next.theme === theme && next.layout === layout) return;
       view.setOptions(codeOptions());
     },
     destroy,

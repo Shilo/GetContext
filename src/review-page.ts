@@ -1,5 +1,6 @@
 import type { PageFile, PageSection, PatchScope, ReviewIdentity, ReviewPage, ViewedState } from './review-client';
 import { textOf } from './review-client';
+import { distinctSuffix } from './checkouts';
 import { formatNumber, t } from 'whisper-i18n/svelte';
 
 export interface ReviewMenu {
@@ -37,6 +38,28 @@ export interface Section {
   files: Entry[];
   /** Lockfiles and generated code: folded under one line, never counted. */
   generated: Entry[];
+}
+
+/** What the open review shows, for the list of its files in the sidebar. */
+export interface PageOutline {
+  groups: Pick<Section, 'key' | 'title' | 'files' | 'generated'>[];
+  /** The file being read. */
+  current: string | undefined;
+  choose: (key: string) => void;
+}
+
+/** The folders that tell files of one name apart. A name of its own needs none. */
+export function folderHints(files: readonly Entry[]): Map<string, string> {
+  const named = new Map<string, Entry[]>();
+  for (const file of files) named.set(file.name, [...named.get(file.name) ?? [], file]);
+  const hints = new Map<string, string>();
+  for (const twins of named.values()) {
+    for (const file of twins.length > 1 ? twins : []) {
+      const others = twins.filter((twin) => twin.directory !== file.directory).map((twin) => twin.directory);
+      if (others.length) hints.set(file.key, distinctSuffix(file.directory, others, 1).replace(/\/$/, ''));
+    }
+  }
+  return hints;
 }
 
 export const sectionKey = (section: PageSection): string =>

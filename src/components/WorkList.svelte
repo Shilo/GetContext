@@ -1,12 +1,13 @@
 <script lang="ts">
   import { GitBranch, Folder, MessageSquareText, Search } from '../icons';
+  import type { Snippet } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { t, formatNumber } from 'whisper-i18n/svelte';
   import { toolNames } from '../checkouts';
   import { RECENT_WORK_DAYS } from '../recent-work';
   import type { RecentWork, WorkRow } from '../recent-work';
 
-  let { work, dirty = $bindable(false), selectedId, checking, incomplete, onRetry, writing = new Set(), onSearch, onOpen }: {
+  let { work, dirty = $bindable(false), selectedId, checking, incomplete, onRetry, writing = new Set(), onSearch, onOpen, files }: {
     work: RecentWork;
     dirty?: boolean;
     checking: boolean | 'paused';
@@ -17,6 +18,8 @@
     writing?: ReadonlySet<string>;
     onOpen: (id: string) => void;
     onSearch?: () => void;
+    /** The open checkout's changed files, under its row. */
+    files?: Snippet;
   } = $props();
 
   let query = $state('');
@@ -32,11 +35,21 @@
     return rows.length ? [{ ...group, rows, matches: rows, more: [] }] : [];
   }));
 
+  // Repositories whose rows past the limit are showing.
+  const expanded = new SvelteSet<string>();
+
+  // The open folder can have no row: it has commits only and the filter wants local edits, or it
+  // is reviewed or old and was opened from the picker. Its files still need a place.
+  const rowless = $derived.by(() => {
+    if (!files || terms.length) return undefined;
+    const shown = groups.some((group) => group.main?.id === selectedId
+      || (expanded.has(group.id) ? group.matches : group.rows).some((row) => row.id === selectedId));
+    return shown || !selectedId ? undefined : work.all.get(selectedId);
+  });
+
   let results: HTMLDivElement;
   const matches = $derived(groups.reduce((sum, group) => sum + group.matches.length, 0));
 
-  // Repositories whose rows past the limit are showing.
-  const expanded = new SvelteSet<string>();
   const pending = $derived.by(() => {
     const visible = new Set(groups.flatMap(group =>
       (expanded.has(group.id) ? group.matches : group.rows).map(row => row.id)));
@@ -53,6 +66,9 @@
 
 {#snippet workRow(row: WorkRow)}
   {@const finished = Boolean(row.unpushed && !row.toReview && !row.uncommitted)}
+  {@const listed = row.id === selectedId && Boolean(files)}
+  <!-- Always wrapped, so opening a folder keeps the focus on its row. -->
+  <div class={['work-item', { listed }]}>
   <button
     class={['work', { unread: row.toReview > 0 }]}
     aria-current={row.id === selectedId ? 'true' : undefined}
@@ -75,6 +91,8 @@
     {#if row.revised}<span class="revised">{t('work.changedSinceReview', { count: row.revised })}</span>{/if}
     {#if row.folder}<span class="sub folder">{row.folder}</span>{/if}
   </button>
+  {#if listed}{@render files?.()}{/if}
+  </div>
 {/snippet}
 
 <div class="work-controls">
@@ -106,6 +124,12 @@
 {/if}
 </div>
 <div bind:this={results} class={['work-list', { dense }]}>
+  {#if rowless}
+    <div class="work-item listed">
+      <p class="open-folder" title={rowless.path}>{rowless.repository} · {rowless.name}</p>
+      {@render files?.()}
+    </div>
+  {/if}
   {#if groups.length}
     <p class="filter-scope">
       {terms.length ? t('work.matchingFolders', { count: matches, n: formatNumber(matches) }) : dirty ? t('work.allDates') : t('work.lastDays', { count: RECENT_WORK_DAYS })}
@@ -158,6 +182,9 @@
         </button>
       {/if}
     </div>
+    {#if main && main.id === selectedId && files && !terms.length && !(expanded.has(group.id) ? group.matches : group.rows).some(row => row.id === main.id)}
+      <div class="work-item listed">{@render files()}</div>
+    {/if}
     {#each group.rows as row (row.id)}{@render workRow(row)}{/each}
     {#if group.more.length}
       {@const revised = group.more.filter(row => row.revised).length}

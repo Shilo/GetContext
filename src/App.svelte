@@ -23,6 +23,7 @@
   import AiSettings from './components/AiSettings.svelte';
   import BranchDialogs from './components/BranchDialogs.svelte';
   import BranchList from './components/BranchList.svelte';
+  import ChangedFiles from './components/ChangedFiles.svelte';
   import CheckoutHeader from './components/CheckoutHeader.svelte';
   import CheckoutPicker from './components/CheckoutPicker.svelte';
   import CloneRepository from './components/CloneRepository.svelte';
@@ -69,6 +70,7 @@
   import { createReviewClient } from './review-client';
   import type { ReviewClient } from './review-client';
   import { unreadCount } from './review-page';
+  import type { PageOutline } from './review-page';
   import { createShellClient, networkNote, watchErrors } from './shell-client';
   import type { GitReport } from './shell-client';
   import { Sync } from './sync.svelte';
@@ -224,6 +226,8 @@
     withdraw: (id, message) => { if (messageOf(commitWork(id)).trim() === message.trim()) clearText(id); },
     cleanup: (id) => choices.some(({ checkout }) => checkout.id === id && !checkout.main) ? { label: t('merge.cleanUp'), run: showCleanup } : undefined,
   });
+  /** The files of the review on screen, which the sidebar lists under its folder. */
+  let outline = $state.raw<PageOutline & { id: string }>();
   /** A squash is staged here: its commit form opens once the page shows it. */
   let formFor = $state.raw<{ id: string; stale: CheckoutStatus | undefined }>();
   /** What Claude said about each checkout: on screen only, never stored. */
@@ -928,7 +932,7 @@
   }));
 </script>
 
-<svelte:window onkeydown={(event) => actions.handle(event, { dialogOpen: Boolean(document.querySelector('dialog[open]')), typing: isTyping(event.target) })} />
+<svelte:window onkeydown={(event) => actions.handle(event, { dialogOpen: Boolean(document.querySelector('dialog[open]')), typing: isTyping(event) })} />
 
 {#snippet workspaceTools(buttonClass: 'button' | 'rail-button')}
   {#if desktop}
@@ -941,6 +945,8 @@
     <Settings2 /><span>{t('app.settings')}</span>
   </button>
 {/snippet}
+
+{#snippet changedFiles()}{#if outline}<ChangedFiles {outline} />{/if}{/snippet}
 
 {#snippet mergeEntries(close: () => void)}
   {#if targetId && mergeBase}
@@ -974,7 +980,8 @@
   {:else if sideOpen}
     <WorkSidebar bind:dirty={localEdits} {work} {incomplete} {checking} writing={writingIds}
       selectedId={page === 'review' ? targetId : undefined}
-      onRetry={() => workQueue.readAll()} onOpen={openWork} onSearch={() => picker.show()} onHide={() => setSidebar('collapsed')}>
+      onRetry={() => workQueue.readAll()} onOpen={openWork} onSearch={() => picker.show()} onHide={() => setSidebar('collapsed')}
+      files={page === 'review' && outline?.id === targetId && outline?.groups.length ? changedFiles : undefined}>
       {@render workspaceTools('button')}
     </WorkSidebar>
   {:else}
@@ -1067,6 +1074,8 @@
                 onPage={(origin, version, update) => sessions.change(origin, version, update)}
                 {notify}
                 tabs={tabBar}
+                listed={sideOpen}
+                onOutline={(origin, shown) => { if (shown) outline = { ...shown, id: origin }; else if (outline?.id === origin) outline = undefined; }}
                 notes={notesBy.get(id)}
                 {notesClient}
                 agent={target.checkout.tool}

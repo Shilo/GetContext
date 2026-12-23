@@ -117,7 +117,7 @@
     "freeUpSpace": "Speicher freigeben",
     "nextFile": "Nächste Datei",
     "previousFile": "Vorherige Datei",
-    "nextUnread": "Nächste ungelesene Datei",
+    "nextUnread": "Nächste zu prüfende Datei",
     "markReviewed": "Als geprüft markieren und zur nächsten Datei",
     "aiReview": "Änderungen von {who} prüfen lassen",
     "aiWalk": "{who} nach einer Lesereihenfolge fragen",
@@ -207,8 +207,8 @@
     "filterFolders": "Ordner filtern",
     "toReview": "Zu prüfen",
     "toReviewHint": {
-      "one": "Ordner mit ungelesenen Änderungen vom letzten {count} Tag",
-      "other": "Ordner mit ungelesenen Änderungen der letzten {count} Tage"
+      "one": "Ordner mit zu prüfenden Änderungen vom letzten {count} Tag",
+      "other": "Ordner mit zu prüfenden Änderungen der letzten {count} Tage"
     },
     "uncommitted": "Nicht committet",
     "uncommittedHint": "Alle Ordner mit nicht committeten Änderungen, auch nach dem Review",
@@ -224,7 +224,7 @@
       "other": "Ordner · letzte {count} Tage"
     },
     "localFiles": "Lokale Dateien",
-    "unreadFiles": "Ungelesene Dateien",
+    "unreadFiles": "Zu prüfende Dateien",
     "paused": "Letzte Arbeit wird fortgesetzt, wenn du das Aufräumen verlässt.",
     "checkingFolders": "Ordner werden geprüft…",
     "partial": {
@@ -341,21 +341,17 @@
     "tab": "Review",
     "tabs": {
       "label": "Review-Ansichten",
-      "findTitle": "Geänderte Datei finden · {current} · N für nächste ungelesene",
-      "unread": {
-        "one": "{n} ungelesen",
-        "other": "{n} ungelesen"
+      "findTitle": "Geänderte Datei finden · {current} · N für die nächste zu prüfende Datei",
+      "left": {
+        "one": "{n} offen",
+        "other": "{n} offen"
       },
       "reviewed": "Geprüft",
       "changed": {
         "one": "{n} geändert",
         "other": "{n} geändert"
       },
-      "files": {
-        "one": "{n} Datei",
-        "other": "{n} Dateien"
-      },
-      "help": "Öffne die Liste geänderter Dateien mit Enter oder Pfeil nach unten. Drück N für die nächste ungelesene Datei."
+      "help": "Öffne die Liste geänderter Dateien mit Enter oder Pfeil nach unten. Drück N für die nächste zu prüfende Datei."
     },
     "refreshChanges": "Änderungen aktualisieren",
     "unavailable": {
@@ -431,13 +427,13 @@
     "menu": {
       "generatedFiles": "Generierte Dateien",
       "label": "Dateien in diesem Review",
-      "openUnread": "Ungelesene öffnen",
-      "nextUnread": "Nächste ungelesene",
+      "openUnread": "Öffnen und prüfen",
+      "nextUnread": "Nächste zu prüfende",
       "revisit": {
         "one": "{n} geänderte Datei erneut ansehen",
         "other": "{n} geänderte Dateien erneut ansehen"
       },
-      "expand": "Ungelesene Diffs aufklappen",
+      "expand": "Zu prüfende aufklappen",
       "scan": "Dateinamen überfliegen"
     },
     "empty": {
@@ -488,7 +484,9 @@
       "generatedOnly": "Nur generierte Dateien",
       "filter": "Dateien filtern",
       "find": "Geänderte Datei finden",
-      "unreadOnly": "Nur ungelesene",
+      "unreadOnly": "Nicht geprüft",
+      "new": "neu",
+      "changed": "erneut geändert",
       "generated": "Generiert",
       "reviewedMark": "Geprüft",
       "status": {
@@ -524,7 +522,6 @@
       "unmarkLabel": "{name} ist geprüft. Als nicht geprüft markieren",
       "markLabel": "{name} als geprüft markieren",
       "reviewed": "Geprüft",
-      "mark": "Als geprüft markieren",
       "onlyNewNote": "Nur was sich geändert hat, seit du diese Datei geprüft hast.",
       "conflict": "Diese Datei hat einen Merge-Konflikt.",
       "conflictHelp": "Wähle oben auf dieser Seite eine Version oder bearbeite die Datei.",
@@ -825,6 +822,12 @@
     "linesWithNotes": "Diff-Zeilen. Pfeiltasten wechseln die Zeile, Enter fügt eine Notiz hinzu. Drück Ctrl F zum Suchen.",
     "lines": "Diff-Zeilen. Drück Ctrl oder Command F zum Suchen.",
     "copyLines": "Zeilen kopieren",
+    "unchanged": {
+      "one": "{n} unveränderte Zeile",
+      "other": "{n} unveränderte Zeilen"
+    },
+    "rest": "Rest der Datei",
+    "restFailed": "Die Zeilen um diese Änderung konnten nicht gelesen werden. Aktualisiere und versuch es noch einmal.",
     "find": "Im Diff suchen",
     "findIn": "In {name} suchen",
     "unified": "Unified Diff",
@@ -1111,16 +1114,16 @@
     "reviewAgain": "Erneut prüfen",
     "reviewChanges": "Änderungen prüfen",
     "lookForIssues": {
-      "one": "{n} ungelesene Datei auf Probleme prüfen",
-      "other": "{n} ungelesene Dateien auf Probleme prüfen"
+      "one": "{n} noch zu prüfende Datei auf Probleme durchsehen",
+      "other": "{n} noch zu prüfende Dateien auf Probleme durchsehen"
     },
     "walkAgain": "Noch mal durchgehen",
     "walk": "Mit mir durchgehen",
     "walkHint": "{who} ordnet die Dateien in eine Lesereihenfolge und sagt, was jede tut",
     "canRead": "{tool} kann diesen Ordner bei Review und Lesereihenfolge lesen.",
     "readsThis": "{tool} liest das",
-    "notice": "Die App gibt {tool} eine Liste ungelesener Dateien und die Patches, die hineinpassen. Es kann andere Dateien in diesem Ordner lesen, ohne sie zu ändern, und sendet das Gelesene an {recipient}. Dateien, die meist Secrets enthalten, etwa .env, lässt es aus. Bezahlt wird über {billing}.",
-    "noticeModel": "Die App gibt {tool} eine Liste ungelesener Dateien und die Patches, die hineinpassen. Es kann andere Dateien in diesem Ordner lesen, ohne sie zu ändern, und sendet das Gelesene an {recipient} ({model}). Dateien, die meist Secrets enthalten, etwa .env, lässt es aus. Bezahlt wird über {billing}.",
+    "notice": "Die App gibt {tool} eine Liste der noch zu prüfenden Dateien und die Patches, die hineinpassen. Es kann andere Dateien in diesem Ordner lesen, ohne sie zu ändern, und sendet das Gelesene an {recipient}. Dateien, die meist Secrets enthalten, etwa .env, lässt es aus. Bezahlt wird über {billing}.",
+    "noticeModel": "Die App gibt {tool} eine Liste der noch zu prüfenden Dateien und die Patches, die hineinpassen. Es kann andere Dateien in diesem Ordner lesen, ohne sie zu ändern, und sendet das Gelesene an {recipient} ({model}). Dateien, die meist Secrets enthalten, etwa .env, lässt es aus. Bezahlt wird über {billing}.",
     "noticeSettings": "Wähle einen anderen Reviewer oder schalte das aus, unter Einstellungen › KI.",
     "cancel": "Abbrechen",
     "continue": "Weiter",

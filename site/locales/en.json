@@ -35,7 +35,7 @@
   },
   "shots": {
     "review": "GetContext reviewing an agent worktree as one continuous diff.",
-    "workReview": "The To review list: agent worktrees from three repositories, each with its count of unread files.",
+    "workReview": "The To review list: agent worktrees from three repositories, each with its count of files to review.",
     "workUncommitted": "The Uncommitted list: the same repositories, each folder with its count of local files.",
     "marks": "A reviewed file that changed again, marked Changed and showing only the five lines added since the review.",
     "prompt": "A prompt ready to copy for Claude: two review notes, each with its file, line number and the code it refers to.",
@@ -48,7 +48,7 @@
   "work": {
     "title": "Every agent's work in one list",
     "body": "Point it at your code folder. Every repo and agent worktree with changes to review or commit shows up.",
-    "review": "Unread changes from the last 3 days.",
+    "review": "Changes to review from the last 3 days.",
     "uncommitted": "Local edits of any age, even after review."
   },
   "marks": {

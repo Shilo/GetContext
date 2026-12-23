@@ -300,7 +300,8 @@ export function installDemo(params: URLSearchParams) {
   function patchOf(checkout: DemoCheckout, path: string, before: string | null, after: string | null, from = 1) {
     const metadata: PatchMetadata = {
       change: null, before: null, after: null, binary: false, line_endings_only: false, too_large: false,
-      review_identity: identityOf(path, before, after), review_state: stateOf(checkout, path, before, after).state,
+      // An excerpt has no whole file around it to unfold.
+      review_identity: { ...identityOf(path, before, after), ...from > 1 && { before: null } }, review_state: stateOf(checkout, path, before, after).state,
     };
     return { metadata, bytes: encode(unifiedDiff(path, before, after, from)) };
   }

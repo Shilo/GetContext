@@ -35,7 +35,7 @@
   },
   "shots": {
     "review": "GetContext affichant le worktree d’un agent en un seul diff continu.",
-    "workReview": "La liste « To review » : worktrees d’agents de trois dépôts, chacun avec son nombre de fichiers non lus.",
+    "workReview": "La liste « To review » : worktrees d’agents de trois dépôts, chacun avec son nombre de fichiers à relire.",
     "workUncommitted": "La liste « Uncommitted » : les mêmes dépôts, chaque dossier avec son nombre de fichiers locaux.",
     "marks": "Un fichier relu qui a de nouveau changé, marqué « Changed », n’affichant que les cinq lignes ajoutées depuis la relecture.",
     "prompt": "Un prompt prêt à copier pour Claude : deux notes de revue, chacune avec son fichier, son numéro de ligne et le code concerné.",
@@ -48,7 +48,7 @@
   "work": {
     "title": "Tous vos agents, une seule liste",
     "body": "Indiquez votre dossier de code. Tout dépôt ou worktree d’agent avec des changements à relire ou à commiter apparaît dans la liste.",
-    "review": "Changements non lus des 3 derniers jours.",
+    "review": "Changements à relire des 3 derniers jours.",
     "uncommitted": "Modifications locales de tout âge, même après relecture."
   },
   "marks": {

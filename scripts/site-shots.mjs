@@ -96,6 +96,8 @@ async function boxOf(locator) {
 
 /** Recent work on one of its two tabs, cropped to the list. Both tabs get the longer list's height. */
 async function workList(page, tab) {
+  // Beside a review the open folder lists its files, which the hero shows. This one is about the folders.
+  await page.getByRole('tab', { name: 'History' }).click();
   const side = page.getByRole('complementary', { name: 'Recent work' });
   const tabs = side.locator('.work-filters button');
   let bottom = 0;
@@ -218,7 +220,7 @@ const SHOTS = [
     ['commit', 686, (page) => committed(page, 2)],
     ['cleanup', 560, (page) => cleanup(page, 84)],
     ['work-phone', 420, workListNarrow],
-    ['marks-phone', 420, changedFile],
+    ['marks-phone', 420, changedFile, 680], // Wrapped lines make the file taller than the window.
     ['prompt-phone', 420, prompt, 720], // Tall enough for the dialog to show the whole prompt.
     ['commit-phone', 420, (page) => committed(page, 1)],
     ['cleanup-phone', 420, (page) => cleanup(page, 132)], // The selection bar takes two rows here.

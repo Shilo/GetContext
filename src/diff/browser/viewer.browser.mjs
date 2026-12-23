@@ -81,7 +81,8 @@ test('shows selectable patch text before the lazy viewer loads', async () => {
     await expect(page.getByLabel('Git patch')).toContainText('@@ -5 +5,240 @@');
     release();
     await expect(page.locator('pre[data-diff-type="single"]')).toBeVisible();
-    await expect(page.getByText('@@ -5 +5,240 @@', { exact: true }).first()).toBeVisible();
+    // The hunk header turns into words.
+    await expect(page.getByText('4 unchanged lines', { exact: true }).first()).toBeVisible();
     await expect(page.getByLabel('Git patch')).toHaveCount(0);
   } finally {
     release();

@@ -34,26 +34,22 @@ kbd {
 .shell[data-theme="light"] { color-scheme: light; }
 .shell[data-theme="dark"] { color-scheme: dark; }
 .shell {
-  /* Ink, paper and iris. Diffs reserve green and coral for Git changes. */
-  --rail: light-dark(#f0f0f7, #14141c);
-  --surface: light-dark(#f8f8fc, #22222d);
-  --editor: light-dark(#ffffff, #1b1b24);
-  --floating: light-dark(#ffffff, #282834);
-  --line: light-dark(#dcdde8, #383843);
+  /* Neutral surfaces, so code keeps its own colors. Purple is for focus, the open item and
+     what is unread. Green and red belong to changes, in diff.css. */
+  --rail: light-dark(#f5f5f7, #111215);
+  --surface: light-dark(#f5f5f8, #202127);
+  --floating: light-dark(#ffffff, #26272e);
+  --line: light-dark(#e2e3e8, #2c2e35);
   /* Around a field, where the border alone says it is one (3:1). */
-  --field: light-dark(#85879c, #7f7f95);
-  --hover: light-dark(#e8e8f2, #30303d);
-  --label: light-dark(#222233, #f1f0fa);
-  --muted: light-dark(#5b5d74, #b7b7cc);
-  --accent: light-dark(#5341bc, #beb1ff);
-  --on-accent: light-dark(#ffffff, #19152b);
-  --selected: light-dark(#e3defd, #373154);
-  --selected-line: light-dark(#c0b6fa, #605688);
+  --field: light-dark(#868998, #7b7f8a);
+  --hover: light-dark(#ececf0, #2a2b32);
+  --label: light-dark(#24262d, #dcdfe6);
+  --muted: light-dark(#5d626e, #a0a5b1);
+  --accent: light-dark(#5341bc, #b9adff);
+  --on-accent: light-dark(#ffffff, #1a1530);
+  --selected: light-dark(#e6e4f5, #2e2c40);
+  --selected-line: light-dark(#c0b6fa, #56507a);
   --selected-label: light-dark(#392c8c, #ded7ff);
-  --add-text: light-dark(#116641, #78dfb1);
-  --remove-text: light-dark(#ac353b, #ff9e9e);
-  --add-bg: light-dark(#e3f5ea, #19382e);
-  --remove-bg: light-dark(#ffeded, #42272f);
   --changed: light-dark(#844b08, #ffcd7c);
   --changed-bg: light-dark(#fff0d8, #422f1a);
   --shadow: 0 14px 36px light-dark(#23203824, #07060d70);
@@ -61,13 +57,6 @@ kbd {
   --lh-code: 1.5;
   --font-mono: var(--code);
   caret-color: var(--accent);
-}
-
-.shell[data-colorblind="true"] {
-  --add-text: light-dark(oklch(38% .076 203), oklch(84% .106 192));
-  --remove-text: light-dark(oklch(43% .139 50), oklch(83% .123 64));
-  --add-bg: light-dark(oklch(95% .036 192), oklch(29% .045 197));
-  --remove-bg: light-dark(oklch(95% .032 64), oklch(29% .049 51));
 }
 
 .shell {

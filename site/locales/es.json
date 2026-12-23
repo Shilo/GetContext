@@ -35,7 +35,7 @@
   },
   "shots": {
     "review": "GetContext revisando el worktree de un agente como un único diff continuo.",
-    "workReview": "La lista «To review»: worktrees de agentes de tres repositorios, cada uno con su número de archivos sin leer.",
+    "workReview": "La lista «To review»: worktrees de agentes de tres repositorios, cada uno con su número de archivos por revisar.",
     "workUncommitted": "La lista «Uncommitted»: los mismos repositorios, cada carpeta con su número de archivos locales.",
     "marks": "Un archivo revisado que volvió a cambiar, marcado como «Changed» y mostrando solo las cinco líneas añadidas desde la revisión.",
     "prompt": "Un prompt listo para copiar para Claude: dos notas de revisión, cada una con su archivo, número de línea y el código al que se refiere.",
@@ -48,7 +48,7 @@
   "work": {
     "title": "El trabajo de cada agente en una lista",
     "body": "Elige tu carpeta de código y aparecerán todos los repos y worktrees de agente con cambios por revisar o sin commit.",
-    "review": "Cambios sin leer de los últimos 3 días.",
+    "review": "Cambios por revisar de los últimos 3 días.",
     "uncommitted": "Ediciones locales de cualquier antigüedad, incluso tras revisarlas."
   },
   "marks": {

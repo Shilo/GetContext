@@ -2,8 +2,9 @@
   import { ArrowLeft, GitCompare } from '../icons';
   import { onMount } from 'svelte';
   import { t } from 'whisper-i18n/svelte';
-  import { textOf } from '../review-client';
-  import type { RangeFiles, ReviewChange, ReviewClient, ReviewRef } from '../review-client';
+  import { textOf, wholeVersions } from '../review-client';
+  import type { BinaryResponse, PatchMetadata, RangeFiles, ReviewChange, ReviewClient, ReviewRef } from '../review-client';
+  import type { WholeVersions } from '../diff/patch';
   import DiffViewer from './DiffViewer.svelte';
   import { errorMessage, pathKey } from './review-pane';
   import './review-pane.css';
@@ -25,6 +26,15 @@
   const comparison = $derived(choice ? client.rangeFiles(checkoutId, head, choice.name) : undefined);
   let selection = $state.raw<{ range: RangeFiles; file: ReviewChange }>();
   const label = (branch: ReviewRef) => textOf(branch.name).replace(/^refs\/(?:heads|remotes)\//, '');
+
+  let restFailed = $state.raw<BinaryResponse<PatchMetadata>>();
+  const contextOf = (patch: BinaryResponse<PatchMetadata>): WholeVersions | undefined => {
+    const identity = patch.metadata.review_identity;
+    return client.blob && identity?.before && identity.after ? {
+      read: () => wholeVersions(client, checkoutId, identity, true),
+      failed: () => { restFailed = patch; },
+    } : undefined;
+  };
 
   onMount(async () => {
     try {
@@ -77,7 +87,8 @@
             {#await client.patch(checkoutId, { kind: 'range', range: result.range }, file.path, file.old_path ?? undefined)}
               <div class="review-placeholder"><p role="status">{t('compare.readingDiff')}</p></div>
             {:then patch}
-              <DiffViewer patch={textOf(patch.bytes)} path={textOf(file.path)} {theme} {colorblind}
+              {#if restFailed === patch}<p class="muted" role="status">{t('diff.restFailed')}</p>{/if}
+              <DiffViewer patch={textOf(patch.bytes)} path={textOf(file.path)} {theme} {colorblind} context={contextOf(patch)}
                 state={patch.metadata.too_large ? 'large' : patch.metadata.binary ? 'binary' : 'text'} />
             {:catch error}
               <div class="review-placeholder"><p>{errorMessage(error, t('compare.diffFailed'))}</p></div>

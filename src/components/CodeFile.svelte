@@ -1,6 +1,7 @@
 <script lang="ts">
   // A whole file with line numbers and colors. The plain text shows first and
   // stays when the viewer cannot start.
+  import '../diff.css';
   import { untrack } from 'svelte';
   import type { ViewerOptions } from '../diff/viewer';
   import { t } from 'whisper-i18n/svelte';
@@ -43,13 +44,13 @@
     background: var(--editor);
     font-variant-ligatures: none;
     color-scheme: light dark;
-    --diffs-bg-override: var(--editor);
     --diffs-font-family: var(--font-mono, "Cascadia Code", Consolas, monospace);
-    --diffs-font-size: 13px;
-    --diffs-line-height: 20px;
+    --diffs-font-size: 14px;
+    --diffs-line-height: 21px;
   }
   .code-file[data-theme='light'] { color-scheme: light; }
-  .code-file[data-theme='dark'] { color-scheme: dark; }
+  .code-file[data-theme='dark'] { color-scheme: dark; font-weight: 350; }
+  @media (prefers-color-scheme: dark) { .code-file[data-theme='system'] { font-weight: 350; } }
   .code-file > * { grid-area: 1 / 1; min-width: 0; min-height: 0; overflow: auto; }
   .waiting { opacity: 0; pointer-events: none; }
   .view:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: -2px; }

@@ -35,7 +35,7 @@
   },
   "shots": {
     "review": "GetContext, bir ajan worktree'sini tek ve kesintisiz bir diff olarak inceliyor.",
-    "workReview": "“To review” listesi: üç repodan ajan worktree'leri, her biri okunmamış dosya sayısıyla.",
+    "workReview": "“To review” listesi: üç repodan ajan worktree'leri, her biri incelenecek dosya sayısıyla.",
     "workUncommitted": "“Uncommitted” listesi: aynı repolar, her klasör yerel dosya sayısıyla.",
     "marks": "Yeniden değişen, incelenmiş bir dosya: “Changed” olarak işaretli ve yalnızca incelemeden sonra eklenen beş satırı gösteriyor.",
     "prompt": "Claude için kopyalanmaya hazır bir prompt: her biri dosyası, satır numarası ve ilgili koduyla iki inceleme notu.",
@@ -48,7 +48,7 @@
   "work": {
     "title": "Tüm ajanların işi tek listede",
     "body": "Kod klasörünü seç. İncelenecek ya da commit edilecek değişikliği olan her repo ve ajan worktree'si listede görünür.",
-    "review": "Son 3 günün okunmamış değişiklikleri.",
+    "review": "Son 3 günün incelenecek değişiklikleri.",
     "uncommitted": "Ne kadar eski olursa olsun yerel değişiklikler, incelemeden sonra bile."
   },
   "marks": {

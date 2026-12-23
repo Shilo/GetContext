@@ -31,9 +31,9 @@ Find projects from parent folders, switch to the relevant checkout, review the c
 - Put the changes and diff first. Use progressive disclosure for secondary actions and show a unified diff by default.
 - Use Git blob IDs to carry review state with the content across commits and rebases.
 - Run background Git reads without optional locks. Git writes require an explicit action, and cleanup requires fresh evidence.
-- Start large reviews with paths. Highlight edits made after a human review. Keep file marks explicit and describe gaps in coverage.
+- Keep the changed files in sight beside the code. Highlight edits made after a human review. Keep file marks explicit and describe gaps in coverage.
 - Show the destination and selected versions before confirming a partial commit. Reuse the exact preview when handing off notes.
-- Distinguish unread work from uncommitted files. Keep reviewed local edits easy to find.
+- Distinguish work to review from uncommitted files. Keep reviewed local edits easy to find.
 - Run AI only on a click using the chosen writer or reviewer. Keep direct APIs limited to drafts. Return feedback to the user's coding tool.
 
 ## Accessibility & Inclusion

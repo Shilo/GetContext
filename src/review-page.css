@@ -43,17 +43,19 @@
 .sec button:hover .title { text-decoration: underline; text-underline-offset: 3px; }
 .sec button:focus-visible, .mech:focus-visible, .file .fold:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-.filewrap { margin-bottom: 8px; }
-.filewrap.shut { margin-bottom: 0; }
+/* One card per file, so a file's name and its code are one thing. `clip` keeps the header sticky. */
+.filewrap { margin-bottom: 16px; border: 1px solid var(--rule); border-radius: 8px; overflow: clip; background: var(--editor); }
+.filewrap.shut { margin-bottom: 8px; }
 .filewrap.current:not(.shut) .file .fold > svg { color: var(--accent); }
-.file { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 5px 10px 5px 6px; background: var(--panel); border-radius: 4px; font-family: var(--ui); }
+.file { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 5px 6px; background: var(--panel); border-bottom: 1px solid var(--rule); font-family: var(--ui); }
+.filewrap.shut .file { border-bottom: 0; }
 .file .fold { display: flex; align-items: center; gap: 4px; min-width: 130px; padding: 4px; border: 0; border-radius: 4px; background: none; color: var(--ink); }
 .file .fold svg { width: 16px; height: 16px; color: var(--ink2); flex: none; }
 /* The folder gives way before the name does. */
 .file .path { display: flex; min-width: 0; white-space: nowrap; font: 14px var(--code); direction: ltr; }
 .file .path > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .file .path .dir { flex-shrink: 1000; color: var(--ink2); }
-.file .path b { font-weight: 600; }
+.file .path b { font-weight: 600; color: var(--ink); }
 .file.seen .path b { font-weight: 400; color: var(--ink2); }
 .file .grow { flex: 1; }
 .file > .stat, .file > em, .file > .button, .file > .kind, .file > .tools { flex: none; }
@@ -70,9 +72,11 @@
 .file .button.small { min-height: 28px; padding: 3px 10px; font-size: 13px; }
 .file .button.icon { padding-inline: 6px; }
 .file .button.small svg { width: 14px; height: 14px; }
-.filewrap.current .mark:not(.pressed):enabled { color: var(--accent); background: color-mix(in srgb, var(--selected) 65%, transparent); border-color: transparent; font-weight: 600; }
-.filewrap.current .mark:not(.pressed):enabled:hover { background: var(--go); color: var(--on-go); }
-.file .mark.pressed { color: var(--ink2); }
+/* A checkbox: what it says is the state, and a click changes it. */
+:is(.file, .patch-actions) .mark { gap: 8px; color: var(--ink2); }
+:is(.file, .patch-actions) .mark svg { width: 16px; height: 16px; }
+.filewrap.current .mark:enabled, .patch-actions .mark, .mark:hover:enabled { color: var(--ink); }
+:is(.file, .patch-actions) .mark.pressed svg { color: var(--accent); }
 .file [aria-pressed="true"]:not(.mark) { color: var(--selected-label); background: var(--selected); }
 @container (max-width: 780px) {
   .file .long { display: none; }
@@ -84,6 +88,9 @@
 /* Beside the notes margin a page is often under 620 px; the subtitle truncates there and goes only when very narrow. */
 @container (max-width: 480px) {
   .sec .sub { display: none; }
+  /* A file that changed since its review has the most to show. The other files keep the word beside the checkbox. */
+  .file .fold { min-width: 100px; }
+  .file:has(> .changed) :is(.stat, .mark .word) { display: none; }
 }
 
 .body .diff-viewer { background: var(--editor); }
@@ -113,9 +120,6 @@
 .next-review { display: flex; justify-content: center; padding: 18px; }
 .next-review b { overflow: hidden; text-overflow: ellipsis; }
 .file-menu { max-height: min(640px, calc(100vh - 164px)); }
-@media (hover: hover) and (pointer: fine) {
-  .filewrap:not(.current):not(:hover):not(:focus-within) .mark:not(.pressed) { position: absolute; z-index: -1; right: 10px; opacity: 0; }
-}
 @media (max-width: 1120px) {
   .page-bar { gap: 5px; padding-inline: 10px; }
   .page-bar .tabs { margin: 0; }
@@ -138,7 +142,7 @@
 @media (hover: hover) and (pointer: fine) {
   .note-tip { display: none; }
 }
-.scanning .filewrap.shut { border-bottom: 1px solid var(--rule); }
+.scanning .filewrap.shut { margin: 0; border-width: 0 0 1px; border-radius: 0; }
 .scanning .filewrap.shut .file { background: var(--editor); min-height: 36px; padding-block: 2px; border-radius: 0; }
 .scanning .filewrap.shut .file:hover { background: var(--panel); }
 .scanning .filewrap.shut .fold { flex: 1; gap: 10px; }

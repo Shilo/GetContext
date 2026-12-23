@@ -117,7 +117,7 @@
     "freeUpSpace": "Liberar espacio",
     "nextFile": "Archivo siguiente",
     "previousFile": "Archivo anterior",
-    "nextUnread": "Siguiente archivo sin leer",
+    "nextUnread": "Siguiente archivo por revisar",
     "markReviewed": "Marcar como revisado e ir al siguiente archivo",
     "aiReview": "Pedir a {who} que revise los cambios",
     "aiWalk": "Pedir a {who} un orden de lectura",
@@ -207,8 +207,8 @@
     "filterFolders": "Filtrar carpetas",
     "toReview": "Por revisar",
     "toReviewHint": {
-      "one": "Carpetas con cambios sin leer del último {count} día",
-      "other": "Carpetas con cambios sin leer de los últimos {count} días"
+      "one": "Carpetas con cambios por revisar del último {count} día",
+      "other": "Carpetas con cambios por revisar de los últimos {count} días"
     },
     "uncommitted": "Sin commit",
     "uncommittedHint": "Todas las carpetas con cambios sin commit, incluso tras revisarlas",
@@ -224,7 +224,7 @@
       "other": "Carpetas · últimos {count} días"
     },
     "localFiles": "Archivos locales",
-    "unreadFiles": "Archivos sin leer",
+    "unreadFiles": "Archivos por revisar",
     "paused": "El trabajo reciente se reanuda al salir de la limpieza.",
     "checkingFolders": "Comprobando carpetas…",
     "partial": {
@@ -341,21 +341,17 @@
     "tab": "Revisión",
     "tabs": {
       "label": "Vistas de revisión",
-      "findTitle": "Buscar un archivo cambiado · {current} · N para el siguiente sin leer",
-      "unread": {
-        "one": "{n} sin leer",
-        "other": "{n} sin leer"
+      "findTitle": "Buscar un archivo cambiado · {current} · N para el siguiente por revisar",
+      "left": {
+        "one": "queda {n}",
+        "other": "quedan {n}"
       },
       "reviewed": "Revisados",
       "changed": {
         "one": "{n} cambiado",
         "other": "{n} cambiados"
       },
-      "files": {
-        "one": "{n} archivo",
-        "other": "{n} archivos"
-      },
-      "help": "Abre la lista de archivos cambiados con Enter o la flecha abajo. Pulsa N para el siguiente archivo sin leer."
+      "help": "Abre la lista de archivos cambiados con Enter o la flecha abajo. Pulsa N para el siguiente archivo por revisar."
     },
     "refreshChanges": "Actualizar cambios",
     "unavailable": {
@@ -431,13 +427,13 @@
     "menu": {
       "generatedFiles": "Archivos generados",
       "label": "Archivos de esta revisión",
-      "openUnread": "Abrir sin leer",
-      "nextUnread": "Siguiente sin leer",
+      "openUnread": "Abrir y revisar",
+      "nextUnread": "Siguiente por revisar",
       "revisit": {
         "one": "Volver a ver {n} archivo cambiado",
         "other": "Volver a ver {n} archivos cambiados"
       },
-      "expand": "Expandir diffs sin leer",
+      "expand": "Desplegar archivos por revisar",
       "scan": "Repasar nombres de archivo"
     },
     "empty": {
@@ -488,7 +484,9 @@
       "generatedOnly": "Solo archivos generados",
       "filter": "Filtrar archivos",
       "find": "Buscar un archivo cambiado",
-      "unreadOnly": "Solo sin leer",
+      "unreadOnly": "Sin revisar",
+      "new": "nuevo",
+      "changed": "cambiado de nuevo",
       "generated": "Generado",
       "reviewedMark": "Revisado",
       "status": {
@@ -524,7 +522,6 @@
       "unmarkLabel": "{name} está revisado. Marcar como no revisado",
       "markLabel": "Marcar {name} como revisado",
       "reviewed": "Revisado",
-      "mark": "Marcar como revisado",
       "onlyNewNote": "Solo lo que cambió desde que revisaste este archivo.",
       "conflict": "Este archivo tiene un conflicto de fusión.",
       "conflictHelp": "Elige una versión en la parte superior de esta página o edita el archivo.",
@@ -825,6 +822,12 @@
     "linesWithNotes": "Líneas del diff. Las flechas mueven entre líneas y Enter añade una nota. Pulsa Control F para buscar.",
     "lines": "Líneas del diff. Pulsa Control o Comando F para buscar.",
     "copyLines": "Copiar líneas",
+    "unchanged": {
+      "one": "{n} línea sin cambios",
+      "other": "{n} líneas sin cambios"
+    },
+    "rest": "Resto del archivo",
+    "restFailed": "No se pudieron leer las líneas alrededor de este cambio. Actualiza e inténtalo de nuevo.",
     "find": "Buscar en el diff",
     "findIn": "Buscar en {name}",
     "unified": "Diff unificado",
@@ -1111,16 +1114,16 @@
     "reviewAgain": "Revisar de nuevo",
     "reviewChanges": "Revisar cambios",
     "lookForIssues": {
-      "one": "Buscar problemas en {n} archivo sin leer",
-      "other": "Buscar problemas en {n} archivos sin leer"
+      "one": "Buscar problemas en {n} archivo por revisar",
+      "other": "Buscar problemas en {n} archivos por revisar"
     },
     "walkAgain": "Guíame de nuevo",
     "walk": "Guíame por los cambios",
     "walkHint": "{who} ordena los archivos para leerlos y explica qué hace cada uno",
     "canRead": "{tool} puede leer esta carpeta durante la revisión y el orden de lectura.",
     "readsThis": "{tool} lee esto",
-    "notice": "La app le da a {tool} una lista de archivos sin leer y los parches que caben. Puede leer otros archivos de esta carpeta, en solo lectura, y envía lo que lee a {recipient}. Excluye los archivos que suelen contener secretos, como .env. Facturación: {billing}.",
-    "noticeModel": "La app le da a {tool} una lista de archivos sin leer y los parches que caben. Puede leer otros archivos de esta carpeta, en solo lectura, y envía lo que lee a {recipient} ({model}). Excluye los archivos que suelen contener secretos, como .env. Facturación: {billing}.",
+    "notice": "La app le da a {tool} una lista de los archivos por revisar y los parches que caben. Puede leer otros archivos de esta carpeta, en solo lectura, y envía lo que lee a {recipient}. Excluye los archivos que suelen contener secretos, como .env. Facturación: {billing}.",
+    "noticeModel": "La app le da a {tool} una lista de los archivos por revisar y los parches que caben. Puede leer otros archivos de esta carpeta, en solo lectura, y envía lo que lee a {recipient} ({model}). Excluye los archivos que suelen contener secretos, como .env. Facturación: {billing}.",
     "noticeSettings": "Elige otro revisor o desactiva esto en Ajustes › IA.",
     "cancel": "Cancelar",
     "continue": "Continuar",
