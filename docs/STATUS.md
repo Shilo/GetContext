@@ -1,5 +1,22 @@
 # Project status
 
+## Review all, 0.3.0, December 25, 2026
+
+[Release](https://github.com/Shilo/GetContext/releases/tag/v0.3.0) · [Decision](PROPOSAL.md#review-all-2026-12-25) · [What it does](FEATURES.md#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)
+
+To review can be emptied, by folder or as a whole, with Undo. Marked files on a page are now compared with their marks together, so the limit of 40 is gone: past it, a reviewed file showed as changed.
+
+| Check | Result |
+| --- | --- |
+| Rust | 468 core and 72 app tests pass. |
+| Frontend | 289 unit tests and 232 browser tests in headless Edge pass. Two of them depended on how fast the PC was and no longer do. |
+| Native app in WebView2, on generated repositories | `--review` with 2 and with 38 folders, `--everyday` and the default mode pass with no page errors. Git's status and HEAD stay as they were, a later edit brings its folder back, and Undo returns the rest. `--cleanup` and `--ui` were not run. Only the wording above the list changed after these runs. |
+| Languages | The release check passes for all nine. The button was looked at on screen in each. |
+| Website | Built, smoke-tested and all captures retaken. The row with the marks picture is level again: its size on the page was still the one from before 0.2.0. |
+| People | Nobody has tried it yet. |
+
+Marking 37 folders took 19 s when it read each folder again, and takes 0.2 s now. Both were timed in debug builds on a busy PC, where reading the list took the same 15.6 s before each.
+
 ## Readable review, 0.2.0, December 25, 2026
 
 [Release](https://github.com/Shilo/GetContext/releases/tag/v0.2.0) · [Decision, measurements and costs](design/READABLE-REVIEW.md) · [Before and after](design/screenshots/readable-review/compare.html) · **Approved** December 25, 2026
