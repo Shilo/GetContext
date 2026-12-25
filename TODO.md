@@ -69,6 +69,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 
 - [ ] Measure restored-checkout startup and reduce the cost of a visible diff. The [WebView2 resource snapshots](docs/STATUS.md#workflow-audit-december-12-2026) measured 107,733 bytes on welcome and 916,899 bytes after opening code, gzip-equivalent. The latter exceeds 150 kB.
 - [ ] Hot checkout status misses its 100 ms: 134 ms p50, and 115 ms on `main` before everyday Git. Find what everyday Git added, there and to the warm start (402 ms against 331 ms).
+- [ ] Scrolling 30 open files very fast gives 56 to 58 fps, against 59 to 60 in 0.1.1. Find the few late frames the [readable review](docs/STATUS.md) added.
 - [ ] Idle memory: 102 MiB against the 95 MiB reference. `main` before everyday Git was at 96 MiB.
 - [ ] The benchmark ends orphaned WebView2 processes after 25 s, because WebView2 158 kept the fixture's debug-port browser alive. Check whether a later runtime fixes it.
 

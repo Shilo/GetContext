@@ -2,7 +2,7 @@
 
 ## Readable review, December 23, 2026
 
-[Decision, measurements and costs](design/READABLE-REVIEW.md) · [Before and after](design/screenshots/readable-review/compare.html) · Owner feedback: pending
+[Decision, measurements and costs](design/READABLE-REVIEW.md) · [Before and after](design/screenshots/readable-review/compare.html) · **Approved** December 25, 2026
 
 The diff, the file cards, the theme and the sidebar's file list were redesigned after comparing GitHub, GitKraken, GitHub Desktop and other diff readers. A second pass changed the colors so that colorblind people can tell added from removed, and made the sections outside the diff easier to tell apart. Only the frontend changed.
 
@@ -10,13 +10,22 @@ The diff, the file cards, the theme and the sidebar's file list were redesigned 
 | --- | --- |
 | Frontend | 284 unit tests, 226 browser tests in headless Edge and 4 viewer tests pass. In the full run 225 of the 226 passed: one test needed a fast PC to see a file before it was read. It now decides that itself, and passes in its own file's run. Svelte reports no errors or warnings. |
 | Languages | The release check passes for all nine. A changed file's header fits the smallest window in English, Spanish and French. The other languages were not looked at on screen. |
-| Color blindness | Measured in simulation for people without red, green or blue cones, and held by a unit test. **Nobody colorblind has judged it.** |
-| First screen | 141 kB gzip, added up from the build's files, the same as 0.1.1. |
+| Color blindness | Measured in simulation for people without red, green or blue cones, and held by a unit test. No test with colorblind participants has been run. |
 | Website | Built, smoke-tested and all captures retaken. |
-| Native app in WebView2 | **Not run.** The names the native tests look for were compared with the app by reading. Run `--review` and the default mode before a release. |
+| Native app in WebView2, on generated repositories | `--review`, `--everyday`, `--cleanup`, the default mode and `--ui` pass with no page errors, on a desktop nobody sees (December 25). |
 | Rust core | Not run, because nothing in it changed. |
-| Speed | **Not measured** in an optimized build: warm start, scrolling 30 files and memory. |
-| People | Nobody has tried it. |
+| People | Nobody outside the project has tried it. |
+
+Optimized builds of 0.1.1 and this branch, timed in turns on December 25, three rounds and 21 warm starts each. The computer was busy with other work, so compare the columns with each other and not with earlier tables:
+
+| | 0.1.1 | This branch | Budget |
+| --- | ---: | ---: | ---: |
+| Warm start to the saved workspace, p50 | 447 ms | 487 ms | 1,000 ms |
+| First screen, gzip | 141 kB | 144 kB | 150 kB |
+| Idle private memory | 100.3 MiB | 102.1 MiB | 95.0 MiB, missed by both |
+| Scrolling 30 open files, 3/4 of a screen per frame | 59 to 60 fps | 56 to 58 fps | none |
+
+Hot checkout status is work of the Rust core, which did not change. It misses its 100 ms in both. The benchmark opens only the first file, and 0.1.1 opened a large review as a list of closed files, so for the scrolling row every file was opened first in both.
 
 ## Commits with Git LFS, 0.1.1, December 22, 2026
 

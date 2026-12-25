@@ -13,4 +13,4 @@ The owner found the app's visuals not intuitive or readable enough, the diff abo
 
 All three drew one bar at the top. They fit because they left out the window controls, sync and Open in. The running app needs more than a 1440 px window has, so it keeps two.
 
-Owner feedback on this attempt: pending.
+The owner approved [what was built from them](../../READABLE-REVIEW.md) on December 25, 2026.

@@ -1,6 +1,6 @@
 # Readable review
 
-December 23, 2026 · [Before and after, switched with the keyboard](screenshots/readable-review/compare.html) (open the file in a browser) · [Prototypes](archive/2026-12-23-readable-review/README.md) · Owner feedback: pending
+December 23, 2026 · [Before and after, switched with the keyboard](screenshots/readable-review/compare.html) (open the file in a browser) · [Prototypes](archive/2026-12-23-readable-review/README.md) · **Approved** December 25, 2026
 
 The owner found the app still not intuitive or readable enough, the diff above all, and asked for a redesign that challenges GitHub, GitKraken, GitHub Desktop and other diff readers. Three models (Opus 5.6, Fable 5.2 and GPT 6.3 astra) worked apart on one brief, each with a prototype. The result was built in the app, and the same three then tried to break it. GPT then worked on two more questions, [color blindness](#colors-for-colorblind-people) and [the rest of the app](#the-rest-of-the-app), and reviewed the outcome.
 
@@ -91,7 +91,7 @@ How far added is from removed, as row / line number / changed words (OKLab dista
 - **One setting, teal and orange, made stronger.** For people without green cones its changed words are now 18.7 apart in light and 14.8 in dark, from 14.7 and 13.4. Blue was rejected because it sits too close to the purple accent. A separate palette for people without blue cones was rejected because the standard colors already serve them better.
 - **The test suite holds it.** [contrast.test.ts](../../src/contrast.test.ts) sets a least distance for all three kinds in both palettes, and a browser test checks the bars and signs.
 
-These are simulations (Machado, Oliveira and Fernandes, 2009) of a missing cone type, the strongest form. Most people have a milder one. Nobody colorblind has judged the result yet.
+These are simulations (Machado, Oliveira and Fernandes, 2009) of a missing cone type, the strongest form. Most people have a milder one. No test with colorblind participants has been run.
 
 ## The rest of the app
 
@@ -120,4 +120,4 @@ GPT's review of this pass found the last fault only half fixed, line numbers at 
 
 ## What is not known
 
-Nobody outside the project has used it, colorblind people have not judged the colors, and no controlled study of diff tints or word marks was found. The strongest argument against the design: a plain row means "unchanged" in an edited file and "all new" in a new one, and every other tool has taught people that added means green. Show someone the middle of a new file and ask what changed. If they get it wrong, tint new files again.
+Nobody outside the project has used it, no test with colorblind participants has been run, and no controlled study of diff tints or word marks was found. The strongest argument against the design: a plain row means "unchanged" in an edited file and "all new" in a new one, and every other tool has taught people that added means green. Show someone the middle of a new file and ask what changed. If they get it wrong, tint new files again.

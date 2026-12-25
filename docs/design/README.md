@@ -4,7 +4,7 @@ Start with [Readable review](READABLE-REVIEW.md), the current look of the diff, 
 
 | Path | What it is |
 |---|---|
-| [READABLE-REVIEW.md](READABLE-REVIEW.md) | How code and changes look, what other diff readers do better, measurements, costs and what is not known. |
+| [READABLE-REVIEW.md](READABLE-REVIEW.md) | **Approved 2026-12-25:** how code and changes look, what other diff readers do better, measurements, costs and what is not known. |
 | [CLEANUP.md](CLEANUP.md) | Free up space, scope, confirmation, recovery and both themes. |
 | [redesign/ui/](redesign/ui/index.html) | The **working** prototype: the work-first redesign in the layout the owner chose, dark and light. [How to open each state](redesign/README.md#the-chosen-ui). |
 | [mockup.html](mockup.html) | **Superseded 2026-12-10.** The checkout-picker mockup from the simplicity review. Older documents link to it, so it stays. Its frozen copy is in the [archive](archive/2026-12-10-checkout-picker/README.md). |
@@ -32,7 +32,7 @@ Start with [Readable review](READABLE-REVIEW.md), the current look of the diff, 
 | [2026-12-10-checkout-picker](archive/2026-12-10-checkout-picker/README.md) | One `repo · branch` picker, collapsed rail, visible Open in, AI-first commit, 12 controls | Calm, but branches and worktrees took extra switching to find. Replaced by the work-first redesign |
 | [2026-12-12-workspace](archive/2026-12-12-workspace/README.md) | Three arrangements in light and dark | Keep the workspace list tall and move path navigation above the reader |
 | [2026-12-12-one-page](archive/2026-12-12-one-page/README.md) | One page prototype and application captures before the review changes | The owner requested faster overviews across projects and a way to handle leftover edits. Participant evaluation is open. |
-| [2026-12-23-readable-review](archive/2026-12-23-readable-review/README.md) | Three prototypes of a more readable review and the app at 0.1.1 | Pending |
+| [2026-12-23-readable-review](archive/2026-12-23-readable-review/README.md) | Three prototypes of a more readable review and the app at 0.1.1 | None as drawn. [The result](READABLE-REVIEW.md), built from parts of all three, was approved on December 25, 2026 |
 
 ## Rule for new design directions
 The same rule applies to the working prototype in `redesign/ui/`: archive it before a new direction replaces it.
