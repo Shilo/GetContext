@@ -104,6 +104,8 @@
     "switchCheckout": "Klasör değiştir…",
     "previousCheckout": "Önceki klasör",
     "nextReview": "İncelenecek sonraki klasör",
+    "markFolder": "Bu klasörü incelendi olarak işaretle",
+    "markAll": "Tüm klasörleri incelendi olarak işaretle",
     "addFolder": "Klasör ekle…",
     "cloneRepository": "Repoyu klonla…",
     "hideRepository": "Geçerli repoyu gizle",
@@ -218,13 +220,11 @@
       "one": "{n} eşleşen klasör",
       "other": "{n} eşleşen klasör"
     },
-    "allDates": "Klasörler · tüm tarihler",
+    "allDates": "Tüm tarihler",
     "lastDays": {
-      "one": "Klasörler · son {count} gün",
-      "other": "Klasörler · son {count} gün"
+      "one": "Son {count} gün",
+      "other": "Son {count} gün"
     },
-    "localFiles": "Yerel dosyalar",
-    "unreadFiles": "İncelenecek dosyalar",
     "paused": "Son işler, temizlikten çıkınca devam eder.",
     "checkingFolders": "Klasörler kontrol ediliyor…",
     "partial": {
@@ -254,7 +254,42 @@
       "one": "{n} push edilecek",
       "other": "{n} push edilecek"
     },
-    "toPush": "Push edilecek"
+    "toPush": "Push edilecek",
+    "toPushHint": "Yalnızca bu bilgisayarda commit’i olan incelenmiş klasörler",
+    "foldersToPush": {
+      "one": "Push edilecek {n} klasör",
+      "other": "Push edilecek {n} klasör"
+    },
+    "markAll": "Tümü incelendi",
+    "markAllHint": {
+      "one": "{n} klasördeki tüm dosyaları incelendi olarak işaretle",
+      "other": "{n} klasördeki tüm dosyaları incelendi olarak işaretle"
+    },
+    "markMatching": {
+      "one": "Eşleşen {n} klasör incelendi",
+      "other": "Eşleşen {n} klasörün tümü incelendi"
+    },
+    "marking": "İşaretleniyor…",
+    "markFolder": {
+      "one": "İncelendi olarak işaretle: {name} ({n} dosya)",
+      "other": "İncelendi olarak işaretle: {name} ({n} dosya)"
+    },
+    "markedFolder": "İncelendi olarak işaretlendi: {name}.",
+    "markedFolders": {
+      "one": "{n} klasör incelendi olarak işaretlendi.",
+      "other": "{n} klasör incelendi olarak işaretlendi."
+    },
+    "markLeft": {
+      "one": "{n} dosya hâlâ incelenecek: çakışması var veya az önce değişti.",
+      "other": "{n} dosya hâlâ incelenecek: çakışmaları var veya az önce değiştiler."
+    },
+    "markUnread": {
+      "one": "{n} klasör okunamadı ve listede kalıyor.",
+      "other": "{n} klasör okunamadı ve listede kalıyor."
+    },
+    "markFailed": "Her şey işaretlenemedi. {error}",
+    "undoMarks": "Geri al",
+    "undoMarksFailed": "İnceleme işaretleri geri alınamadı. {error}"
   },
   "checkouts": {
     "detached": "Detached · {head}",

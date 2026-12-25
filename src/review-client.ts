@@ -117,6 +117,13 @@ export interface BinaryResponse<T> {
   bytes: Uint8Array<ArrayBuffer>;
 }
 
+/** A folder as the list showed it when it was marked. What came later stays to review. */
+export interface ShownFolder {
+  checkoutId: string;
+  head: string | null;
+  readAt: number;
+}
+
 export interface ReviewClient {
   history(checkoutId: string, revision?: string, offset?: number): Promise<HistoryPage>;
   refs(checkoutId: string): Promise<{ refs: ReviewRef[]; has_more: boolean }>;
@@ -140,6 +147,12 @@ export interface ReviewClient {
    * together, main folder first. Resolves false when some could not be read.
    */
   recentWork?(checkoutIds: string[], update: (item: WorkSummary) => void): Promise<boolean>;
+  /**
+   * Marks every file to review in these folders and streams each folder's new
+   * summary. Resolves with how many files it marked, and what undoes them.
+   */
+  markReviewed?(folders: ShownFolder[], update: (item: WorkSummary) => void): Promise<{ batch: number; files: number }>;
+  undoReviewed?(batch: number): Promise<void>;
   /** Everything the work changed against its base branch, in page order. */
   snapshot?(checkoutId: string): Promise<[CheckoutStatus, ReviewPage]>;
   page?(checkoutId: string): Promise<ReviewPage>;
@@ -172,6 +185,8 @@ export function createReviewClient(): ReviewClient {
     open: (checkoutId, tool) => invoke('open_checkout', { checkoutId, tool }),
     setViewed: (checkoutId, identity, viewed) => invoke('set_viewed', { checkoutId, identity, viewed }),
     recentWork: (checkoutIds, update) => invoke('recent_work', { checkoutIds, updates: new Channel(update) }),
+    markReviewed: (folders, update) => invoke('mark_reviewed', { folders, updates: new Channel(update) }),
+    undoReviewed: (batch) => invoke('undo_reviewed', { batch }),
     snapshot: (checkoutId) => invoke('review_snapshot', { checkoutId }),
     page: (checkoutId) => invoke('review_page', { checkoutId }),
     blob: (checkoutId, object) => payload('review_blob', { checkoutId, object }),

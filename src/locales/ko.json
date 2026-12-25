@@ -102,6 +102,8 @@
     "switchCheckout": "폴더 전환…",
     "previousCheckout": "이전 폴더",
     "nextReview": "다음 리뷰할 폴더",
+    "markFolder": "이 폴더를 리뷰 완료로 표시",
+    "markAll": "모든 폴더를 리뷰 완료로 표시",
     "addFolder": "폴더 추가…",
     "cloneRepository": "저장소 클론…",
     "hideRepository": "현재 저장소 숨기기",
@@ -204,12 +206,10 @@
     "matchingFolders": {
       "other": "일치하는 폴더 {n}개"
     },
-    "allDates": "폴더 · 전체 기간",
+    "allDates": "전체 기간",
     "lastDays": {
-      "other": "폴더 · 최근 {count}일"
+      "other": "최근 {count}일"
     },
-    "localFiles": "로컬 파일",
-    "unreadFiles": "리뷰할 파일",
     "paused": "정리 화면을 나가면 최근 작업 확인이 다시 시작돼요.",
     "checkingFolders": "폴더 확인 중…",
     "partial": {
@@ -235,7 +235,35 @@
     "unpushedCount": {
       "other": "푸시 대기 {n}개"
     },
-    "toPush": "푸시 대기"
+    "toPush": "푸시 대기",
+    "toPushHint": "이 PC에만 있는 커밋이 있는 리뷰 완료 폴더",
+    "foldersToPush": {
+      "other": "푸시 대기 폴더 {n}개"
+    },
+    "markAll": "모두 리뷰 완료",
+    "markAllHint": {
+      "other": "폴더 {n}개의 모든 파일을 리뷰 완료로 표시"
+    },
+    "markMatching": {
+      "other": "일치하는 {n}개 모두 리뷰 완료"
+    },
+    "marking": "표시 중…",
+    "markFolder": {
+      "other": "리뷰 완료로 표시: {name} (파일 {n}개)"
+    },
+    "markedFolder": "리뷰 완료로 표시했어요: {name}",
+    "markedFolders": {
+      "other": "폴더 {n}개를 리뷰 완료로 표시했어요."
+    },
+    "markLeft": {
+      "other": "파일 {n}개는 아직 리뷰 대기 중이에요. 충돌이 있거나 방금 변경됐어요."
+    },
+    "markUnread": {
+      "other": "폴더 {n}개는 읽지 못해 목록에 남아 있어요."
+    },
+    "markFailed": "일부를 표시하지 못했어요. {error}",
+    "undoMarks": "되돌리기",
+    "undoMarksFailed": "리뷰 표시를 되돌리지 못했어요. {error}"
   },
   "checkouts": {
     "detached": "분리됨 · {head}",

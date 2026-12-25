@@ -11,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, ipc::Response};
 
 use super::catalog::for_checkout;
+use super::page::{disk_stamp, stamp};
 
 #[tauri::command]
 pub async fn history(
@@ -214,14 +215,16 @@ pub async fn set_viewed(
                 // Remember the blob that was read, so a later version can be
                 // compared with it while Git still has it.
                 let reviewed = identity.after.as_ref().map(|side| side.oid.as_str());
-                let marked = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |elapsed| elapsed.as_millis() as i64);
                 store
-                    .mark_seen_at(&repo, &blob, reviewed, marked)
+                    .mark_seen_at(&repo, &blob, reviewed, now_millis())
                     .map_err(string_error)?;
             } else {
-                store.mark_unseen(&repo, &blob).map_err(string_error)?;
+                // The file can also be marked as it is on disk, with its folder.
+                let on_disk = stamp(&checkout.root, &identity.path)
+                    .map(|stamp| disk_stamp(&checkout.root, &stamp));
+                store
+                    .mark_unseen(&repo, &blob, on_disk.as_deref())
+                    .map_err(string_error)?;
             }
             state_of(&store, &repo, &identity)
         })
@@ -282,7 +285,13 @@ pub(super) fn path_digest(path: &[u8]) -> String {
     digest_hex(path)
 }
 
-fn digest_hex(bytes: &[u8]) -> String {
+pub(super) fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+pub(super) fn digest_hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut encoded = String::with_capacity(64);
     for byte in Sha256::digest(bytes) {

@@ -104,6 +104,8 @@
     "switchCheckout": "Cambiar de carpeta…",
     "previousCheckout": "Carpeta anterior",
     "nextReview": "Siguiente carpeta por revisar",
+    "markFolder": "Marcar esta carpeta como revisada",
+    "markAll": "Marcar todas las carpetas como revisadas",
     "addFolder": "Añadir carpeta…",
     "cloneRepository": "Clonar repositorio…",
     "hideRepository": "Ocultar el repositorio actual",
@@ -218,13 +220,11 @@
       "one": "{n} carpeta coincidente",
       "other": "{n} carpetas coincidentes"
     },
-    "allDates": "Carpetas · todas las fechas",
+    "allDates": "Todas las fechas",
     "lastDays": {
-      "one": "Carpetas · último {count} día",
-      "other": "Carpetas · últimos {count} días"
+      "one": "Último {count} día",
+      "other": "Últimos {count} días"
     },
-    "localFiles": "Archivos locales",
-    "unreadFiles": "Archivos por revisar",
     "paused": "El trabajo reciente se reanuda al salir de la limpieza.",
     "checkingFolders": "Comprobando carpetas…",
     "partial": {
@@ -254,7 +254,42 @@
       "one": "{n} sin push",
       "other": "{n} sin push"
     },
-    "toPush": "Sin push"
+    "toPush": "Sin push",
+    "toPushHint": "Carpetas revisadas con commits que solo están en este PC",
+    "foldersToPush": {
+      "one": "{n} carpeta sin push",
+      "other": "{n} carpetas sin push"
+    },
+    "markAll": "Todo revisado",
+    "markAllHint": {
+      "one": "Marcar como revisados todos los archivos de {n} carpeta",
+      "other": "Marcar como revisados todos los archivos de {n} carpetas"
+    },
+    "markMatching": {
+      "one": "{n} coincidente revisada",
+      "other": "Las {n} coincidentes revisadas"
+    },
+    "marking": "Marcando…",
+    "markFolder": {
+      "one": "Marcar {name} como revisada ({n} archivo)",
+      "other": "Marcar {name} como revisada ({n} archivos)"
+    },
+    "markedFolder": "Carpeta marcada como revisada: {name}.",
+    "markedFolders": {
+      "one": "{n} carpeta marcada como revisada.",
+      "other": "{n} carpetas marcadas como revisadas."
+    },
+    "markLeft": {
+      "one": "{n} archivo sigue por revisar: tiene un conflicto o acaba de cambiar.",
+      "other": "{n} archivos siguen por revisar: tienen un conflicto o acaban de cambiar."
+    },
+    "markUnread": {
+      "one": "{n} carpeta no se pudo leer y sigue en la lista.",
+      "other": "{n} carpetas no se pudieron leer y siguen en la lista."
+    },
+    "markFailed": "No se marcó todo. {error}",
+    "undoMarks": "Deshacer",
+    "undoMarksFailed": "No se pudieron deshacer las marcas de revisión. {error}"
   },
   "checkouts": {
     "detached": "Desacoplado · {head}",

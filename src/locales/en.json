@@ -104,6 +104,8 @@
     "switchCheckout": "Switch folder…",
     "previousCheckout": "Previous folder",
     "nextReview": "Next folder to review",
+    "markFolder": "Mark this folder reviewed",
+    "markAll": "Mark all folders reviewed",
     "addFolder": "Add folder…",
     "cloneRepository": "Clone repository…",
     "hideRepository": "Hide current repository",
@@ -218,13 +220,11 @@
       "one": "{n} matching folder",
       "other": "{n} matching folders"
     },
-    "allDates": "Folders · all dates",
+    "allDates": "All dates",
     "lastDays": {
-      "one": "Folders · last {count} day",
-      "other": "Folders · last {count} days"
+      "one": "Last {count} day",
+      "other": "Last {count} days"
     },
-    "localFiles": "Local files",
-    "unreadFiles": "Files to review",
     "paused": "Recent work resumes when you leave cleanup.",
     "checkingFolders": "Checking folders…",
     "partial": {
@@ -254,7 +254,42 @@
       "one": "{n} to push",
       "other": "{n} to push"
     },
-    "toPush": "To push"
+    "toPush": "To push",
+    "toPushHint": "Reviewed folders with commits that are only on this PC",
+    "foldersToPush": {
+      "one": "{n} folder to push",
+      "other": "{n} folders to push"
+    },
+    "markAll": "Reviewed all",
+    "markAllHint": {
+      "one": "Mark every file in {n} folder reviewed",
+      "other": "Mark every file in {n} folders reviewed"
+    },
+    "markMatching": {
+      "one": "Reviewed {n} matching",
+      "other": "Reviewed all {n} matching"
+    },
+    "marking": "Marking…",
+    "markFolder": {
+      "one": "Mark {name} reviewed ({n} file)",
+      "other": "Mark {name} reviewed ({n} files)"
+    },
+    "markedFolder": "{name} marked reviewed.",
+    "markedFolders": {
+      "one": "{n} folder marked reviewed.",
+      "other": "{n} folders marked reviewed."
+    },
+    "markLeft": {
+      "one": "{n} file is still to review: it has a conflict or has just changed.",
+      "other": "{n} files are still to review: they have a conflict or have just changed."
+    },
+    "markUnread": {
+      "one": "{n} folder could not be read and stays in the list.",
+      "other": "{n} folders could not be read and stay in the list."
+    },
+    "markFailed": "Not everything was marked. {error}",
+    "undoMarks": "Undo",
+    "undoMarksFailed": "Couldn’t undo the review marks. {error}"
   },
   "checkouts": {
     "detached": "Detached · {head}",

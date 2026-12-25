@@ -164,6 +164,36 @@ pub struct BlobReview<'a> {
     pub oid: &'a str,
 }
 
+/// One version to mark, with what is known about it.
+#[derive(Clone, Debug)]
+pub struct SeenMark {
+    pub path: String,
+    pub oid: String,
+    /// The blob that was read, to compare a later version with.
+    pub reviewed: Option<String>,
+    /// The file on disk, when the version is not committed.
+    pub stamp: Option<String>,
+}
+
+impl SeenMark {
+    fn insert(&self, db: &Connection, repo: &str, batch: i64) -> Result<()> {
+        db.prepare_cached(
+            "INSERT INTO seen_blobs (repo, path, oid, reviewed, marked, stamp)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (repo, path, oid) DO UPDATE SET stamp = coalesce(excluded.stamp, stamp)",
+        )?
+        .execute(params![
+            repo,
+            self.path,
+            self.oid,
+            self.reviewed,
+            batch,
+            self.stamp
+        ])
+        .map(|_| ())
+    }
+}
+
 /// Renames an unreadable database and its journal files so a fresh one can be
 /// created. Nothing is deleted. Returns the new path of the database.
 pub fn set_aside(path: &Path, stamp: &str) -> io::Result<PathBuf> {
@@ -205,7 +235,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let migration = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: i64 = migration.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if !(0..=9).contains(&version) {
+        if !(0..=10).contains(&version) {
             return Err(OpenError::UnsupportedSchema(version));
         }
         if version == 0 {
@@ -323,6 +353,14 @@ impl Store {
             migration.execute_batch(
                 "ALTER TABLE review_notes ADD COLUMN line_hash TEXT;
                  PRAGMA user_version = 9;",
+            )?;
+        }
+        if version < 10 {
+            // The file on disk a mark was made on: its folder, size and write
+            // time. While they are the same, no contents need comparing.
+            migration.execute_batch(
+                "ALTER TABLE seen_blobs ADD COLUMN stamp TEXT;
+                 PRAGMA user_version = 10;",
             )?;
         }
         migration.commit()?;
@@ -646,6 +684,55 @@ impl Store {
         Ok(())
     }
 
+    /// Marks many versions in one step. `batch` is when: it orders them like
+    /// `marked` does, and names them for `undo_marks`. A version that was
+    /// marked before keeps that mark, which the undo then leaves alone.
+    pub fn mark_all_seen(&mut self, repo: &str, marks: &[SeenMark], batch: i64) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for mark in marks {
+            mark.insert(&tx, repo, batch)?;
+        }
+        tx.commit()
+    }
+
+    /// Puts the version Git knows a file by in place of the object ID its mark
+    /// was made with. A mark that was taken back since then stays away.
+    pub fn name_marks(
+        &mut self,
+        repo: &str,
+        named: &[(SeenMark, String)],
+        batch: i64,
+    ) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for (mark, oid) in named {
+            let taken = tx
+                .prepare_cached(
+                    "DELETE FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND oid = ?3 AND marked = ?4",
+                )?
+                .execute(params![repo, mark.path, oid, batch])?;
+            if taken > 0 {
+                mark.insert(&tx, repo, batch)?;
+            }
+        }
+        tx.commit()
+    }
+
+    /// Takes back what one `mark_all_seen` added. A file marked again since
+    /// stays marked.
+    pub fn undo_marks(&self, batch: i64) -> Result<usize> {
+        self.db
+            .execute("DELETE FROM seen_blobs WHERE marked = ?1", [batch])
+    }
+
+    /// Whether the path was marked while the file on disk had this stamp.
+    pub fn seen_stamp(&self, repo: &str, path: &str, stamp: &str) -> Result<bool> {
+        self.db
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND stamp = ?3)",
+            )?
+            .query_row(params![repo, path, stamp], |row| row.get(0))
+    }
+
     /// The blob of the path's most recent review mark, if one was recorded.
     pub fn reviewed_blob(&self, repo: &str, path: &str) -> Result<Option<String>> {
         self.db
@@ -759,10 +846,16 @@ impl Store {
         Ok(removed)
     }
 
-    pub fn mark_unseen(&self, repo: &str, blob: &BlobReview<'_>) -> Result<()> {
+    /// `stamp` is the file on disk, whose mark may name another version.
+    pub fn mark_unseen(
+        &self,
+        repo: &str,
+        blob: &BlobReview<'_>,
+        stamp: Option<&str>,
+    ) -> Result<()> {
         self.db.execute(
-            "DELETE FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND oid = ?3",
-            params![repo, blob.path, blob.oid],
+            "DELETE FROM seen_blobs WHERE repo = ?1 AND path = ?2 AND (oid = ?3 OR stamp = ?4)",
+            params![repo, blob.path, blob.oid, stamp],
         )?;
         Ok(())
     }
@@ -825,7 +918,7 @@ mod tests {
             store.review_state("other-repo", &reviewed)?,
             ReviewState::Unseen
         );
-        store.mark_unseen("repo", &reviewed)?;
+        store.mark_unseen("repo", &reviewed, None)?;
         assert_eq!(store.review_state("repo", &reviewed)?, ReviewState::Unseen);
         Ok(())
     }
@@ -850,6 +943,71 @@ mod tests {
         assert_eq!(store.reviewed_blob("repo", "p")?.as_deref(), Some("bbbb"));
         assert_eq!(store.review_state("repo", &first)?, ReviewState::Seen);
         assert_eq!(store.reviewed_blob("other", "p")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_batch_of_marks_is_undone_without_the_ones_made_before_or_after() -> Result<()> {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("state.db");
+        let mut store = Store::open(&path).unwrap();
+        // A mark from before stamps, in the table as version 9 left it.
+        let blob = |path, oid| BlobReview { path, oid };
+        store.mark_seen_at("repo", &blob("old", "one"), None, 1)?;
+        store
+            .db
+            .execute_batch("ALTER TABLE seen_blobs DROP COLUMN stamp; PRAGMA user_version = 9;")?;
+        drop(store);
+        let mut store = Store::open(&path).unwrap();
+        assert!(!store.seen_stamp("repo", "old", "x:1@1")?);
+
+        let mark = |path: &str, oid: &str| SeenMark {
+            path: path.into(),
+            oid: oid.into(),
+            reviewed: Some("aaaa".into()),
+            stamp: Some(format!("x:{path}")),
+        };
+        let marks = [mark("old", "one"), mark("old", "two"), mark("new", "one")];
+        store.mark_all_seen("repo", &marks, 5)?;
+        store.mark_all_seen("other", &[mark("new", "one")], 6)?;
+        assert_eq!(
+            store.review_state("repo", &blob("new", "one"))?,
+            ReviewState::Seen
+        );
+        assert!(store.seen_stamp("repo", "new", "x:new")?);
+        assert!(!store.seen_stamp("repo", "new", "y:new")?);
+        assert!(store.seen_stamp("repo", "old", "x:old")?);
+
+        // Marked again by hand, so it is no longer the batch's.
+        store.mark_seen_at("repo", &blob("old", "two"), None, 7)?;
+        assert_eq!(store.undo_marks(5)?, 1);
+        let state = |repo, path, oid| store.review_state(repo, &blob(path, oid));
+        assert_eq!(state("repo", "new", "one")?, ReviewState::Unseen);
+        assert_eq!(state("repo", "old", "one")?, ReviewState::Seen);
+        assert_eq!(state("repo", "old", "two")?, ReviewState::Seen);
+        assert_eq!(state("other", "new", "one")?, ReviewState::Seen);
+
+        // Git's name for a file takes the place of the one its mark began with,
+        // unless the mark is gone by then.
+        store.mark_all_seen("repo", &[mark("late", "disk"), mark("undone", "disk")], 8)?;
+        store.mark_unseen("repo", &blob("undone", "disk"), None)?;
+        let named = [
+            (mark("late", "git"), "disk".to_owned()),
+            (mark("undone", "git"), "disk".to_owned()),
+        ];
+        store.name_marks("repo", &named, 8)?;
+        let state = |repo, path, oid| store.review_state(repo, &blob(path, oid));
+        assert_eq!(state("repo", "late", "git")?, ReviewState::Seen);
+        assert_eq!(
+            state("repo", "late", "disk")?,
+            ReviewState::ChangedSinceSeen
+        );
+        assert_eq!(state("repo", "undone", "git")?, ReviewState::Unseen);
+        assert_eq!(store.undo_marks(8)?, 1);
+
+        // Unmarking the file on disk drops its mark under any version.
+        store.mark_unseen("other", &blob("new", "changed"), Some("x:new"))?;
+        assert_eq!(state("other", "new", "one")?, ReviewState::Unseen);
         Ok(())
     }
 
@@ -922,7 +1080,9 @@ mod tests {
         store.add_note("one", "src/a.ts", NoteSide::Additions, 12, "Rename this")?;
         // The table as version 8 left it.
         store.db.execute_batch(
-            "ALTER TABLE review_notes DROP COLUMN line_hash; PRAGMA user_version = 8;",
+            "ALTER TABLE review_notes DROP COLUMN line_hash;
+             ALTER TABLE seen_blobs DROP COLUMN stamp;
+             PRAGMA user_version = 8;",
         )?;
         drop(store);
         let store = Store::open(&path).unwrap();

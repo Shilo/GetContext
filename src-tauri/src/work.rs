@@ -11,13 +11,14 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use getcontext_core::cleanup::volume;
 use getcontext_core::git::{Branch, BranchHead, BranchOid, Git, StatusEntry};
 use getcontext_core::repositories::CheckoutIdentity;
-use getcontext_core::store::Store;
+use getcontext_core::store::{ReviewState, Store};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, ipc::Channel};
 
 use super::catalog::for_background_checkout;
-use super::page::{build_page, is_nested_repository, listed_once};
-use super::review::{blocking, review_baseline, string_error};
+use super::mark_folders::{Listed, ListedFolders};
+use super::page::{PageFile, PageSection, build_page, is_nested_repository, listed_once};
+use super::review::{blocking, now_millis, review_baseline, string_error};
 
 const WORKERS: usize = 4;
 const CHECKOUT_LIMIT: usize = 500;
@@ -30,9 +31,12 @@ const UNPUSHED_LIMIT: usize = 1000;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkSummary {
-    checkout_id: String,
+    pub(super) checkout_id: String,
+    /// Milliseconds since the Unix epoch, just before the folder was read.
+    /// Marking the whole folder leaves out what was written later.
+    pub(super) read_at: i64,
     branch: Option<String>,
-    head: Option<String>,
+    pub(super) head: Option<String>,
     /// Files on the checkout's Review page that are not generated and have
     /// no review mark for their current version.
     to_review: usize,
@@ -47,6 +51,15 @@ pub struct WorkSummary {
     last_changed: Option<i64>,
 }
 
+impl WorkSummary {
+    /// Says how many of these are left to review.
+    pub(super) fn count(&mut self, files: &[PageFile]) {
+        let revised = |file: &&PageFile| file.state == ReviewState::ChangedSinceSeen;
+        self.to_review = files.len();
+        self.revised = files.iter().filter(revised).count();
+    }
+}
+
 #[tauri::command]
 pub async fn recent_work(
     app: AppHandle,
@@ -54,74 +67,86 @@ pub async fn recent_work(
     updates: Channel<WorkSummary>,
 ) -> Result<bool, String> {
     blocking(move || {
+        let store = app.state::<Mutex<Store>>();
         let baseline = {
-            let store = app.state::<Mutex<Store>>();
             let store = store.lock().map_err(|_| "Review state is unavailable")?;
             review_baseline(&store)?
         };
-        let mut complete = checkout_ids.len() <= CHECKOUT_LIMIT;
-        let mut seen = HashSet::new();
-        let mut repositories = Vec::<(String, Vec<String>)>::new();
-        for id in checkout_ids.into_iter().take(CHECKOUT_LIMIT) {
-            if !seen.insert(id.clone()) {
-                continue;
-            }
-            let Ok((repository, _, _)) =
-                serde_json::from_str::<(String, String, Option<String>)>(&id)
-            else {
-                complete = false;
-                continue;
-            };
-            // Keep the caller's order inside a repository, main checkout first.
-            match repositories.iter_mut().find(|(key, _)| *key == repository) {
-                Some((_, ids)) => ids.push(id),
-                None => repositories.push((repository, vec![id])),
-            }
-        }
-
-        let started = Instant::now();
-        let queue = Mutex::new(network_last(repositories, |key| {
-            volume::remote(Path::new(key))
-        }));
-        let stopped = AtomicBool::new(false);
-        let partial = AtomicBool::new(!complete);
-        std::thread::scope(|scope| {
-            for _ in 0..WORKERS {
-                scope.spawn(|| {
-                    loop {
-                        let next = queue.lock().expect("Recent work queue").pop_front();
-                        let Some(ids) = next else { break };
-                        for checkout_id in ids {
-                            if stopped.load(Relaxed) || started.elapsed() >= TIME_LIMIT {
-                                partial.store(true, Relaxed);
-                                return;
-                            }
-                            let summary =
-                                for_background_checkout(&app, &checkout_id, |git, checkout| {
-                                    summarize(
-                                        git,
-                                        checkout,
-                                        &checkout_id,
-                                        &app.state::<Mutex<Store>>(),
-                                        baseline,
-                                    )
-                                });
-                            match summary {
-                                Ok(summary) => {
-                                    if updates.send(summary).is_err() {
-                                        stopped.store(true, Relaxed);
-                                    }
-                                }
-                                Err(_) => partial.store(true, Relaxed),
-                            }
-                        }
-                    }
-                });
-            }
+        let kept = app.state::<ListedFolders>();
+        let (repositories, complete) = by_repository(checkout_ids);
+        let read = each_folder(repositories, &updates, TIME_LIMIT, |id| {
+            for_background_checkout(&app, id, |git, checkout| {
+                let listed = read_folder(git, checkout, id, &store, baseline)?;
+                let summary = listed.summary.clone();
+                kept.keep(listed);
+                Ok(summary)
+            })
         });
-        Ok(!partial.load(Relaxed) && !stopped.load(Relaxed))
+        Ok(complete && read)
     })
     .await
+}
+
+/// Folders under the repository they belong to, and whether every ID was
+/// understood. Its order inside a repository stays, main checkout first.
+pub(super) fn by_repository(checkout_ids: Vec<String>) -> (Vec<(String, Vec<String>)>, bool) {
+    let mut complete = checkout_ids.len() <= CHECKOUT_LIMIT;
+    let mut seen = HashSet::new();
+    let mut repositories = Vec::<(String, Vec<String>)>::new();
+    for id in checkout_ids.into_iter().take(CHECKOUT_LIMIT) {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let Ok((repository, _, _)) = serde_json::from_str::<(String, String, Option<String>)>(&id)
+        else {
+            complete = false;
+            continue;
+        };
+        match repositories.iter_mut().find(|(key, _)| *key == repository) {
+            Some((_, ids)) => ids.push(id),
+            None => repositories.push((repository, vec![id])),
+        }
+    }
+    (repositories, complete)
+}
+
+/// Goes through folders a few groups at a time and sends what `read` says
+/// about each. Returns false when some could not be read.
+pub(super) fn each_folder(
+    groups: Vec<(String, Vec<String>)>,
+    updates: &Channel<WorkSummary>,
+    limit: Duration,
+    read: impl Fn(&str) -> Result<WorkSummary, String> + Sync,
+) -> bool {
+    let started = Instant::now();
+    let queue = Mutex::new(network_last(groups, |key| volume::remote(Path::new(key))));
+    let stopped = AtomicBool::new(false);
+    let partial = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..WORKERS {
+            scope.spawn(|| {
+                loop {
+                    let next = queue.lock().expect("Recent work queue").pop_front();
+                    let Some(ids) = next else { break };
+                    for checkout_id in ids {
+                        if stopped.load(Relaxed) || started.elapsed() >= limit {
+                            partial.store(true, Relaxed);
+                            return;
+                        }
+                        match read(&checkout_id) {
+                            Ok(summary) => {
+                                if updates.send(summary).is_err() {
+                                    stopped.store(true, Relaxed);
+                                }
+                            }
+                            Err(_) => partial.store(true, Relaxed),
+                        }
+                    }
+                }
+            });
+        }
+    });
+    !partial.load(Relaxed) && !stopped.load(Relaxed)
 }
 
 /// One entry for each repository, and one for everything on network folders.
@@ -140,13 +165,15 @@ fn network_last(
     queue
 }
 
-fn summarize(
+/// Reads a folder for the list, with the files it counts.
+pub(super) fn read_folder(
     git: &Git,
     checkout: &CheckoutIdentity,
     checkout_id: &str,
     store: &Mutex<Store>,
     baseline: i64,
-) -> Result<WorkSummary, String> {
+) -> Result<Listed, String> {
+    let read_at = now_millis();
     let root = &checkout.root;
     let (status, has_remote) = git.status_with_remote(root).map_err(string_error)?;
     let entries: Vec<_> = listed_once(&status)
@@ -174,8 +201,15 @@ fn summarize(
         0
     };
 
-    Ok(WorkSummary {
+    let files: Vec<PageFile> = page
+        .sections
+        .into_iter()
+        .flat_map(PageSection::into_files)
+        .filter(PageFile::to_review)
+        .collect();
+    let mut summary = WorkSummary {
         checkout_id: checkout_id.to_owned(),
+        read_at,
         unpushed,
         branch: status.branch.head.clone().and_then(|head| match head {
             BranchHead::Named(name) => Some(String::from_utf8_lossy(&name).into_owned()),
@@ -185,16 +219,8 @@ fn summarize(
             BranchOid::Commit(value) => Some(value),
             BranchOid::Initial => None,
         }),
-        to_review: page.to_review,
-        revised: page
-            .sections
-            .iter()
-            .flat_map(|section| section.files())
-            .filter(|file| {
-                !file.generated
-                    && file.state == getcontext_core::store::ReviewState::ChangedSinceSeen
-            })
-            .count(),
+        to_review: 0,
+        revised: 0,
         note_count: store
             .lock()
             .map_err(|_| "App state is unavailable")?
@@ -206,6 +232,13 @@ fn summarize(
             .map(|entry| String::from_utf8_lossy(entry.path()).into_owned()),
         subject,
         last_changed,
+    };
+    summary.count(&files);
+    Ok(Listed {
+        checkout: checkout.clone(),
+        before: page.before,
+        files,
+        summary,
     })
 }
 
@@ -237,10 +270,11 @@ fn modified(path: &Path) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::page::{PageSection, PageSource, build_page};
+    use super::super::mark_folders;
+    use super::super::page::{PageSource, ReviewPage};
     use super::*;
     use getcontext_core::git::{LocalDiff, ReviewIdentity};
-    use getcontext_core::store::{BlobReview, ReviewState};
+    use getcontext_core::store::BlobReview;
     use std::fs;
     use std::process::Command;
     use std::time::SystemTime;
@@ -254,6 +288,21 @@ mod tests {
     }
 
     struct Fixture(std::path::PathBuf);
+
+    impl Fixture {
+        fn new(name: &str) -> Self {
+            let world = std::env::temp_dir().join(format!(
+                "getcontext-{name}-{}-{}",
+                std::process::id(),
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            fs::create_dir(&world).unwrap();
+            Self(world)
+        }
+    }
 
     impl Drop for Fixture {
         fn drop(&mut self) {
@@ -280,6 +329,168 @@ mod tests {
             |key| key.starts_with("//"),
         );
         assert_eq!(queue, [vec!["3"], vec!["1", "2", "4"]]);
+    }
+
+    fn run_git(git: &Git, cwd: &Path, args: &[&str]) -> String {
+        let mut command = Command::new(git.executable());
+        for (key, _) in std::env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("GIT_")
+            {
+                command.env_remove(key);
+            }
+        }
+        let output = command
+            .current_dir(cwd)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .replace("\r\n", "\n")
+    }
+
+    #[test]
+    fn marking_a_folder_takes_what_was_listed_and_its_undo_brings_that_back() {
+        let git = Git::detect().unwrap();
+        let fixture = Fixture::new("mark-folder");
+        let root = fixture.0.join("work");
+        fs::create_dir(&root).unwrap();
+        let run = |args: &[&str]| run_git(&git, &root, args);
+        let write = |path: &str, text: &str| fs::write(root.join(path), text).unwrap();
+        run(&["init", "-b", "main"]);
+        for (key, value) in [
+            ("user.name", "Fixture"),
+            ("user.email", "fixture@example.invalid"),
+            ("core.autocrlf", "false"),
+            ("core.hooksPath", "missing-hooks"),
+            ("commit.gpgsign", "false"),
+            ("filter.art.clean", "cat"),
+        ] {
+            run(&["config", key, value]);
+        }
+        write(".gitattributes", "*.art filter=art\n");
+        write("base.txt", "base\n");
+        write("both.txt", "base\n");
+        run(&["add", "."]);
+        run(&["commit", "-m", "Base"]);
+        run(&["switch", "-c", "side"]);
+        write("both.txt", "side\n");
+        run(&["commit", "-am", "Side"]);
+        run(&["switch", "-c", "agent", "main"]);
+        write("both.txt", "agent\n");
+        write("cart.ts", "export const cart = 1;\n");
+        write("package-lock.json", "{}\n");
+        run(&["add", "."]);
+        run(&["commit", "-m", "Add a cart"]);
+        run(&["-c", "alias.conflict=!git merge side || true", "conflict"]);
+        write("base.txt", "base\nedited\n");
+        // More than are compared one by one, and one Git cannot name here.
+        for index in 0..60 {
+            write(
+                &format!("new-{index}.ts"),
+                &format!("export default {index};\n"),
+            );
+        }
+        write("logo.art", "drawn\n");
+
+        let read = |cwd: &Path, args: &[&std::ffi::OsStr]| git.read(cwd, args);
+        let inventory = getcontext_core::repositories::inspect(&root, read).unwrap();
+        let tree = &inventory.worktrees[0].path;
+        let checkout = inventory.resolve_checkout(tree, read).unwrap();
+        let store = Mutex::new(Store::open(&fixture.0.join("state.db")).unwrap());
+        let list = || read_folder(&git, &checkout, "agent", &store, 0).unwrap();
+        let summary = || list().summary;
+        let page = || {
+            let status = git.status(&checkout.root).unwrap();
+            build_page(&git, &checkout, &store, 0, &status).unwrap()
+        };
+        let mark = |mut listed: Listed, batch: i64, read_at: Option<i64>| {
+            let git = || Ok(git.clone());
+            let marked = mark_folders::mark(git, &store, &mut listed, batch, read_at);
+            let (marked, unnamed) = marked.unwrap();
+            (listed.summary.to_review, marked, unnamed)
+        };
+        let left = |page: &ReviewPage| {
+            let files = page.sections.iter().flat_map(PageSection::files);
+            files
+                .filter(|file| file.to_review())
+                .map(|file| String::from_utf8_lossy(&file.path).into_owned())
+                .collect::<Vec<_>>()
+        };
+
+        // The conflict, the edit, the commit's file, 60 new ones and the art.
+        let listed = list();
+        assert_eq!(listed.summary.to_review, 64);
+        let read_at = Some(listed.summary.read_at);
+        std::thread::sleep(Duration::from_millis(50));
+        write("late.ts", "export const late = 1;\n");
+        write("new-9.ts", "export default 'nine';\n");
+        // The conflict and the file written since are left of what was listed.
+        let (rest, marked, unnamed) = mark(listed, 5, None);
+        assert_eq!((rest, marked), (2, 62));
+        let after = ["both.txt", "late.ts", "new-9.ts"];
+        assert_eq!(left(&page()), after);
+        // Git's names come later. By then this was undone, and stays so.
+        store.lock().unwrap().undo_marks(5).unwrap();
+        mark_folders::name_folder(&git, &store, &unnamed.unwrap(), 5).unwrap();
+        assert_eq!(summary().to_review, 65);
+        // The same when the folder has to be read again to mark it.
+        let (rest, marked, unnamed) = mark(list(), 1, read_at);
+        assert_eq!((rest, marked), (3, 62));
+        assert_eq!(left(&page()), after);
+        mark_folders::name_folder(&git, &store, &unnamed.unwrap(), 1).unwrap();
+        assert_eq!(left(&page()), after);
+        assert_eq!(summary().to_review, 3);
+
+        // Only the file that is written again comes back.
+        write("new-7.ts", "export default 'seven';\n");
+        assert_eq!(
+            file(&page(), "new-7.ts").state,
+            ReviewState::ChangedSinceSeen
+        );
+        assert_eq!(summary().to_review, 4);
+
+        // Git reads the same contents after a checkout wrote them anew, and
+        // once they are committed.
+        let base = fs::read(root.join("base.txt")).unwrap();
+        fs::remove_file(root.join("base.txt")).unwrap();
+        assert_eq!(
+            file(&page(), "base.txt").state,
+            ReviewState::ChangedSinceSeen
+        );
+        fs::write(root.join("base.txt"), base).unwrap();
+        assert_eq!(file(&page(), "base.txt").state, ReviewState::Seen);
+        write("both.txt", "agent and side\n");
+        run(&["config", "--unset", "filter.art.clean"]);
+        run(&["add", "."]);
+        run(&["commit", "-m", "Everything"]);
+        let committed = page();
+        assert_eq!(file(&committed, "new-8.ts").source, PageSource::Committed);
+        // The art has a name in Git for the first time.
+        assert_eq!(
+            left(&committed),
+            ["both.txt", "late.ts", "logo.art", "new-7.ts", "new-9.ts"]
+        );
+        let (rest, marked, unnamed) = mark(list(), 3, None);
+        assert_eq!((rest, marked, unnamed.is_none()), (0, 5, true));
+        assert_eq!(page().to_review, 0);
+        store.lock().unwrap().undo_marks(3).unwrap();
+        assert_eq!(page(), committed);
+        store.lock().unwrap().undo_marks(1).unwrap();
+        assert_eq!(summary().to_review, 65);
     }
 
     /// Marks as the page does: the identity and the blob that was read.
@@ -334,49 +545,11 @@ mod tests {
     #[test]
     fn the_page_and_recent_work_count_the_same_files_against_the_base_branch() {
         let git = Git::detect().unwrap();
-        let world = std::env::temp_dir().join(format!(
-            "getcontext-recent-work-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir(&world).unwrap();
-        let fixture = Fixture(world);
+        let fixture = Fixture::new("recent-work");
         let main = fixture.0.join("main");
         let linked = fixture.0.join("linked");
         fs::create_dir(&main).unwrap();
-        let run = |cwd: &Path, args: &[&str]| {
-            let mut command = Command::new(git.executable());
-            for (key, _) in std::env::vars_os() {
-                if key
-                    .to_string_lossy()
-                    .to_ascii_uppercase()
-                    .starts_with("GIT_")
-                {
-                    command.env_remove(key);
-                }
-            }
-            let output = command
-                .current_dir(cwd)
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env(
-                    "GIT_CONFIG_GLOBAL",
-                    if cfg!(windows) { "NUL" } else { "/dev/null" },
-                )
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "{args:?}: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            String::from_utf8(output.stdout)
-                .unwrap()
-                .replace("\r\n", "\n")
-        };
+        let run = |cwd: &Path, args: &[&str]| run_git(&git, cwd, args);
         run(&main, &["init", "-b", "main"]);
         for (key, value) in [
             ("user.name", "Fixture"),
@@ -427,7 +600,7 @@ mod tests {
         let database = fixture.0.join("state.db");
         let store = Mutex::new(Store::open(&database).unwrap());
         let summarize = |checkout: &CheckoutIdentity, id: &str| {
-            super::summarize(&git, checkout, id, &store, 0).unwrap()
+            read_folder(&git, checkout, id, &store, 0).unwrap().summary
         };
         let page = |checkout: &CheckoutIdentity| {
             let status = git.status(&checkout.root).unwrap();
@@ -571,7 +744,9 @@ mod tests {
         );
         assert_eq!(file(&notes, "notes.md").reviewed_blob, None);
 
-        let summary = super::summarize(&git, &linked_checkout, "linked", &store, 0).unwrap();
+        let summary = read_folder(&git, &linked_checkout, "linked", &store, 0)
+            .unwrap()
+            .summary;
         assert!(summary.revised > 0);
         // Commits older than the first-run baseline never count on main.
         let status = git.status(&main_checkout.root).unwrap();
@@ -590,7 +765,9 @@ mod tests {
         let store = Mutex::new(Store::open(&database).unwrap());
         let inventory = getcontext_core::repositories::inspect(&main, read).unwrap();
         let checkout = resolve(&inventory, "detached");
-        let summary = super::summarize(&git, &checkout, "detached", &store, i64::MAX).unwrap();
+        let summary = read_folder(&git, &checkout, "detached", &store, i64::MAX)
+            .unwrap()
+            .summary;
         assert_eq!(summary.branch, None);
         assert_eq!(summary.first_uncommitted.as_deref(), Some("coupon.ts"));
         assert_eq!((summary.to_review, summary.uncommitted), (1, 1));

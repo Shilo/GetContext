@@ -6,10 +6,12 @@
   import { holdOrder } from '../recent-work';
   import type { RecentWork } from '../recent-work';
 
-  let { work, dirty = $bindable(false), incomplete, onRetry, selectedId, checking, writing, onOpen, onSearch, onHide, files, children }: {
+  let { work, dirty = $bindable(false), incomplete, onRetry, selectedId, checking, writing, marking, onMark, onOpen, onSearch, onHide, files, children }: {
     work: RecentWork;
     dirty?: boolean;
     writing?: ReadonlySet<string>;
+    marking?: ReadonlySet<string>;
+    onMark?: (ids: string[]) => Promise<void>;
     selectedId: string | undefined;
     checking: boolean | 'paused';
     incomplete: number;
@@ -38,7 +40,7 @@
     onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node) && !event.currentTarget.matches(':hover')) held = undefined; }}
     onpointerenter={() => { held ??= untrack(() => shown); }}
     onpointerleave={(event) => { if (!event.currentTarget.matches(':focus-within')) held = undefined; }}>
-    <WorkList work={shown} bind:dirty {checking} {incomplete} {onRetry} {selectedId} {writing} {onOpen} {onSearch} {files} />
+    <WorkList work={shown} bind:dirty {checking} {incomplete} {onRetry} {selectedId} {writing} {marking} {onMark} {onOpen} {onSearch} {files} />
   </div>
   <div class="side-foot">{@render children()}</div>
 </aside>

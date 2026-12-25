@@ -4,7 +4,7 @@
 //! rules, and the live index and object database are only read.
 
 use super::*;
-use crate::git::review::{ReviewChange, ReviewChangeKind, diff_options, parse_raw};
+use crate::git::review::{ReviewChange, ReviewChangeKind, diff_options, parse_raw, stdin_paths};
 use crate::git::{Capture, ChangeCode, LocalDiff, Status, run_bounded, run_process};
 use std::collections::BTreeSet;
 use std::env;
@@ -893,23 +893,7 @@ impl Repo {
         started: Instant,
         timeout: Duration,
     ) -> Result<(Vec<String>, String)> {
-        let mut input = Vec::new();
-        for (path, ..) in files {
-            if path.iter().any(|b| matches!(b, b'"' | b'\\' | b'\n')) {
-                input.push(b'"');
-                for byte in path.iter() {
-                    match byte {
-                        b'\n' => input.extend_from_slice(b"\\n"),
-                        b'"' | b'\\' => input.extend_from_slice(&[b'\\', *byte]),
-                        _ => input.push(*byte),
-                    }
-                }
-                input.push(b'"');
-            } else {
-                input.extend_from_slice(path);
-            }
-            input.push(b'\n');
-        }
+        let input = stdin_paths(files.iter().map(|(path, ..)| path.as_slice()));
         let mut command = self.command(git);
         command.args(["hash-object", "--no-filters", "--stdin-paths"]);
         let output = run_process(

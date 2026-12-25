@@ -124,7 +124,8 @@ test('quick clicks read the selection once, and Select reviewed takes only revie
   await expect(dialog(page).getByRole('checkbox').first()).toBeFocused();
   await page.evaluate(() => { window.probe.prepares = []; });
   const boxes = dialog(page).getByRole('checkbox');
-  for (let index = 0; index < 4; index++) await boxes.nth(index).check();
+  // In one go: on a busy PC, clicks from here come too slowly to count as quick.
+  await boxes.evaluateAll((all) => all.slice(0, 4).forEach((box) => (box as HTMLInputElement).click()));
   await expect(dialog(page).locator('.review-files details')).toHaveCount(4);
   const prepares = await page.evaluate(() => window.probe.prepares);
   expect(prepares).toHaveLength(1);

@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
+mod local;
 mod pull_request;
+
+pub use local::LocalFile;
 
 pub const REVIEW_FILE_LIMIT: usize = 2 * 1024 * 1024;
 pub const REVIEW_PATCH_LIMIT: usize = 4 * 1024 * 1024;
@@ -775,6 +778,14 @@ impl<'a> Review<'a> {
         }
     }
 
+    /// What a page compares with: a commit, or None for the empty tree.
+    fn base_tree(&self, before: Option<&str>) -> Result<String> {
+        match before {
+            Some(before) => oid(before.as_bytes()).map_err(|_| ReviewError::InvalidRevision),
+            None => Ok(self.empty_tree()?.to_owned()),
+        }
+    }
+
     fn worktree_root(&self) -> Result<PathBuf> {
         let bytes = self.query(&["rev-parse", "--show-toplevel"], 32768)?;
         let path = PathBuf::from(git_path(trim_lf(&bytes))?);
@@ -1285,6 +1296,28 @@ pub(super) fn display(bytes: &[u8]) -> String {
 
 fn git_path(bytes: &[u8]) -> Result<OsString> {
     os_string(bytes).ok_or(ReviewError::InvalidPath)
+}
+
+/// Paths as `hash-object --stdin-paths` reads them, one a line.
+pub(super) fn stdin_paths<'a>(paths: impl Iterator<Item = &'a [u8]>) -> Vec<u8> {
+    let mut input = Vec::new();
+    for path in paths {
+        if path.iter().any(|b| matches!(b, b'"' | b'\\' | b'\n')) {
+            input.push(b'"');
+            for byte in path {
+                match byte {
+                    b'\n' => input.extend_from_slice(b"\\n"),
+                    b'"' | b'\\' => input.extend_from_slice(&[b'\\', *byte]),
+                    _ => input.push(*byte),
+                }
+            }
+            input.push(b'"');
+        } else {
+            input.extend_from_slice(path);
+        }
+        input.push(b'\n');
+    }
+    input
 }
 
 pub(super) fn validate_path(path: &[u8]) -> Result<()> {
@@ -1932,13 +1965,7 @@ impl Git {
             cwd: &root,
             ..review
         };
-        let tree = match before {
-            Some(before) => {
-                oid(before.as_bytes()).map_err(|_| ReviewError::InvalidRevision)?;
-                before.to_owned()
-            }
-            None => review.empty_tree()?.to_owned(),
-        };
+        let tree = review.base_tree(before)?;
         let current = match open_worktree_file(&root, path) {
             Err(ReviewError::NotFile) | Ok(None) => None,
             Err(error) => return Err(error),

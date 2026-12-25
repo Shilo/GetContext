@@ -104,6 +104,8 @@
     "switchCheckout": "Changer de dossier…",
     "previousCheckout": "Dossier précédent",
     "nextReview": "Dossier suivant à relire",
+    "markFolder": "Marquer ce dossier comme relu",
+    "markAll": "Marquer tous les dossiers comme relus",
     "addFolder": "Ajouter un dossier…",
     "cloneRepository": "Cloner un dépôt…",
     "hideRepository": "Masquer le dépôt actuel",
@@ -216,13 +218,11 @@
       "one": "{n} dossier correspondant",
       "other": "{n} dossiers correspondants"
     },
-    "allDates": "Dossiers · toutes dates",
+    "allDates": "Toutes les dates",
     "lastDays": {
-      "one": "Dossiers · {count} dernier jour",
-      "other": "Dossiers · {count} derniers jours"
+      "one": "{count} dernier jour",
+      "other": "{count} derniers jours"
     },
-    "localFiles": "Fichiers locaux",
-    "unreadFiles": "Fichiers à relire",
     "paused": "Le travail récent reprend quand vous quittez le nettoyage.",
     "checkingFolders": "Vérification des dossiers…",
     "partial": {
@@ -252,7 +252,42 @@
       "one": "{n} à pousser",
       "other": "{n} à pousser"
     },
-    "toPush": "À pousser"
+    "toPush": "À pousser",
+    "toPushHint": "Dossiers relus dont des commits ne sont que sur ce PC",
+    "foldersToPush": {
+      "one": "{n} dossier à pousser",
+      "other": "{n} dossiers à pousser"
+    },
+    "markAll": "Tout relu",
+    "markAllHint": {
+      "one": "Marquer comme relus tous les fichiers de {n} dossier",
+      "other": "Marquer comme relus tous les fichiers de {n} dossiers"
+    },
+    "markMatching": {
+      "one": "{n} correspondant relu",
+      "other": "Les {n} correspondants relus"
+    },
+    "marking": "Marquage…",
+    "markFolder": {
+      "one": "Marquer {name} comme relu ({n} fichier)",
+      "other": "Marquer {name} comme relu ({n} fichiers)"
+    },
+    "markedFolder": "{name} marqué comme relu.",
+    "markedFolders": {
+      "one": "{n} dossier marqué comme relu.",
+      "other": "{n} dossiers marqués comme relus."
+    },
+    "markLeft": {
+      "one": "{n} fichier reste à relire : il a un conflit ou vient de changer.",
+      "other": "{n} fichiers restent à relire : ils ont un conflit ou viennent de changer."
+    },
+    "markUnread": {
+      "one": "{n} dossier n’a pas pu être lu et reste dans la liste.",
+      "other": "{n} dossiers n’ont pas pu être lus et restent dans la liste."
+    },
+    "markFailed": "Tout n’a pas été marqué. {error}",
+    "undoMarks": "Annuler",
+    "undoMarksFailed": "Impossible d’annuler les marques de relecture. {error}"
   },
   "checkouts": {
     "detached": "Détaché · {head}",

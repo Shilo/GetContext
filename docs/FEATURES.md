@@ -85,12 +85,14 @@ The user confirmed this direction: the agent-worktree focus and the hand-off mod
 - **What:**
   - **One Review per piece of work.** It shows everything that work changed against its base branch on one page: "Uncommitted" first, then each commit under its subject line. The overview shows scope, review progress and all paths including generated files. Open it from Review above the diff at every width. The margin holds notes and findings when needed. Selecting a path opens the file, and <kbd>J</kbd> and <kbd>K</kbd> step through the files.
   - **Reviewed**, a checkbox on each file, folds it where it stands and moves to the next one to review. A commit whose files are all reviewed folds to one line. Marking is explicit: nothing is marked by opening or scrolling.
+  - **Review all**, for one folder or for the whole list, is the same mark set on many files with one click. Point at a folder in To review and its letter becomes the checkbox. **Reviewed all** above the list takes every folder in it, or only the matching ones while a filter is typed. **Undo** in the message takes back exactly those marks. There is no second state such as "cleared" or "archived".
+    - A click marks the versions the list had counted. What was written or committed after that stays to review. So does a conflict, which has no version to mark. The message says how many files are left.
   - A review mark is keyed by **git blob ID** (file content), so:
     - **reviewing uncommitted work carries over when the agent commits it**, and you never re-read it;
     - it survives the agent amending or rebasing;
     - a file the agent edits again comes back marked **"Changed since you read it"**. **Show only what is new** compares against the reviewed blob when Git already has it. For a missing blob, the page keeps the badge and shows the full diff. Per-line amber markers are prototype-only.
   - **Generated files fold.** Lockfiles and generated code sit under one line per group ("2 generated files") and are not counted as files to read. They are never hidden.
-  - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)). Finished work whose commits no remote has stays listed as "To push", without counting as something to review.
+  - **Recent work** has two filters. To review covers unread files in folders active over the last three days. Uncommitted covers local edits of any age, including reviewed edits ([§2](#2-multi-repo-features)). Reviewed work whose commits no remote has waits in one folded line below, "2 folders to push", without counting as something to review.
   - First run: commits older than 24 h start as reviewed. Uncommitted work is always shown.
 - **AI help with reading, on a click:**
   - **Ask** names the configured reviewer. Choosing **Review changes** runs the user's agent CLI over the unread changes and puts its findings beside the lines. Each finding has **Add to notes** and **Dismiss**. The button names the CLI that will run.
@@ -198,7 +200,7 @@ The sanctioned AI features are commit messages, pull request titles and descript
 | Nested repos inside ignored paths | v1 | Hidden by default; "Scan inside repos" is manual |
 | Sidebar: **Recent work** | v1 · redesign | Every piece of work with unread files that changed in the last 3 days, grouped by repository. The repository heading opens the main folder. **Uncommitted** lists every available folder with local edits regardless of age or review state. Both filter counts refer to folders. **Open on first run, then as the user left it.** Collapsed, it is a rail with Work (and its count) and Settings. [Redesign](design/REDESIGN.md) |
 | Fast repo and worktree switching | v1 · redesign | The repository name opens the switcher, which identifies the folder and offers other checkouts. The branch name has its own menu (§4). Ctrl+P searches all checkouts. Ctrl+Shift+J visits the next recent folder to review outside the write window. Existing rows keep their relative order during pointer and keyboard interaction. |
-| What a row says | v1 · redesign | The tool's letter, the branch or the work's name, when it last changed, files to review, and uncommitted files. No separate badges. Two rows that would read the same get the folder name |
+| What a row says | v1 · redesign | The tool's letter, the branch or the work's name, when it last changed, files to review, and uncommitted files. No separate badges. Two rows that would read the same get the folder name. In To review, pointing at a row turns its letter into the Reviewed checkbox for the folder ([§1.3](#13-review-one-continuous-read-with-marks-that-survive-a-commit-v1--redesign)) |
 | Hide repo, remove folder | v1 | — |
 | Missing repo | v1 | Greyed state with Locate… / Forget |
 | Cross-repo search (commit subjects, file names) | v1.1 | — |

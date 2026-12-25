@@ -1,6 +1,6 @@
 # To do next, and open concerns
 
-Updated 2026-12-23. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
+Updated 2026-12-25. [STATUS](docs/STATUS.md) records verification, [CONCERNS](docs/CONCERNS.md) explains each concern and [MODULAR-AI](docs/spikes/ai-commit/MODULAR-AI.md) covers the AI routes. Tick items here when they're done, and add new ones here first.
 
 ## Needs the owner
 
@@ -75,6 +75,8 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 
 ## Design
 
+- [x] A way to empty To review: [Review all](docs/PROPOSAL.md#review-all-2026-12-25), per folder or for the whole list, with Undo.
+- [ ] Watch whether people find the checkbox on a folder's row, which shows only under the pointer, and whether they expect "Reviewed all" to change their files.
 - [ ] Small things from the December 22 review: long commit subjects are cut in History at 900 px, and search words in the command palette are English in every language.
 - [x] Bring the default screen within the persistent control budget. See [measurements and remaining human checks](docs/design/QUIET-REVIEW.md).
 - [x] Colorblind diff mode in the redesign's palette, held to the same contrast by a test.

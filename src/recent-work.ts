@@ -24,6 +24,8 @@ export interface WorkSummary {
   lastChanged: number | null;
   /** Commits on this branch that no remote has, when the core counts them. */
   unpushed?: number;
+  /** When the folder was read, in milliseconds since the Unix epoch. */
+  readAt?: number;
 }
 
 export type ToolLetter = 'T' | 'C' | 'X' | '';
@@ -70,6 +72,8 @@ export interface WorkGroup {
 
 export interface RecentWork {
   groups: WorkGroup[];
+  /** Recent folders with nothing left to review, whose commits no remote has. */
+  toPush: WorkRow[];
   /** All folders with local edits, independent of age or review marks. */
   uncommitted: WorkGroup[];
   dirtyCount: number;
@@ -78,6 +82,8 @@ export interface RecentWork {
   count: number;
   /** A row for every available checkout, listed or not. */
   all: ReadonlyMap<string, WorkRow>;
+  /** Folders whose work is not known, so the counts may still grow. */
+  unknown: number;
 }
 
 const letters: Partial<Record<AgentTool, ToolLetter>> = { t3: 'T', claude: 'C', codex: 'X' };
@@ -181,9 +187,9 @@ function withinWindow(row: WorkRow, now: number): boolean {
 
 /**
  * Recent work: every available checkout with files to review that changed
- * inside the window, grouped by repository, and work that was reviewed but not
- * pushed. `keptId` stays listed after its last file is reviewed, until the
- * reader opens another checkout. `now` is in milliseconds.
+ * inside the window, grouped by repository, and apart from them the work that
+ * was reviewed but not pushed. `keptId` stays listed after its last file is
+ * reviewed, until the reader opens another checkout. `now` is in milliseconds.
  */
 export function recentWork(
   repositories: readonly Repository[],
@@ -196,6 +202,7 @@ export function recentWork(
 ): RecentWork {
   const shown = repositories.filter((repository) => !repository.hidden);
   const groups: WorkGroup[] = [];
+  const toPush: WorkRow[] = [];
   const uncommitted: WorkGroup[] = [];
   let dirtyCount = 0;
   const all = new Map<string, WorkRow>();
@@ -213,8 +220,8 @@ export function recentWork(
       row.noteCount = notes?.get(row.id)?.length ?? row.noteCount;
       all.set(row.id, row);
     }
-    const listed = rows.filter((row) => row.id === keptId
-      || ((row.toReview > 0 || summaries.get(row.id)?.unpushed) && withinWindow(row, now))).sort(newestFirst);
+    const listed = rows.filter((row) => row.id === keptId || (row.toReview > 0 && withinWindow(row, now))).sort(newestFirst);
+    toPush.push(...rows.filter((row) => row.unpushed > 0 && !row.toReview && row.id !== keptId && withinWindow(row, now)));
     const mainCheckout = repository.checkouts.find((checkout) => checkout.main && usable.has(checkout.id));
     count += listed.filter((row) => row.toReview > 0).length;
     const dirty = rows.filter((row) => row.uncommitted > 0).sort(newestFirst);
@@ -243,7 +250,9 @@ export function recentWork(
   const newest = (a: WorkGroup, b: WorkGroup) => newestFirst(a.rows[0], b.rows[0]) || byName(a.name, b.name);
   groups.sort(newest);
   uncommitted.sort(newest);
-  return { groups, uncommitted, dirtyCount, count, all, currentId };
+  toPush.sort(newestFirst);
+  const unknown = [...all.keys()].filter((id) => !summaries.has(id)).length;
+  return { groups, toPush, uncommitted, dirtyCount, count, all, unknown, currentId };
 }
 
 /** Preserve relative order while interacting, without freezing membership or counts. */

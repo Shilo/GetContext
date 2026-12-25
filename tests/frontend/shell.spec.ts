@@ -53,6 +53,7 @@ type MockControls = {
   draftPaths: string[][];
   cancelledRequests: number[];
   workReads: string[][];
+  markedFolders: string[];
   patchReads: number;
   preferences: Record<string, string>;
   cloneRequest?: { remote: string; parent: string; name: string };
@@ -221,6 +222,8 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       'src/nav.ts': options.unreadCommit ? 'unseen' : 'seen', ...options.states,
     };
     let viewedCalls = 0;
+    // What the last "Reviewed all" took.
+    let markedFolders: string[] = [];
     if (options.many) files = [...files, ...['links', 'router', 'auth', 'search', 'settings', 'themes', 'content', 'profile', 'navigation', 'sidebar', 'routes', 'icons']
       .map(name => ({ ...status.files[0], path: 'src/' + name + '.ts' }))];
     let releaseWrite = () => {};
@@ -354,6 +357,11 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
         return state;
       },
       page: async (id) => pageOf(id),
+      markReviewed: async (folders) => {
+        markedFolders = folders.map(({ checkoutId }) => checkoutId);
+        return { batch: 1, files: folders.length };
+      },
+      undoReviewed: async () => {},
       fetch: async () => {},
       reviewSyncTarget: async () => 'target',
       sync: async () => {},
@@ -510,6 +518,7 @@ async function mockTransport(page: Page, cached: boolean, saved: Record<string, 
       updateStatus: (next) => { files = next; if (!options.network) invalidate({ checkoutIds: ['agent'], rootIds: [] }); },
       statusReads,
       workReads,
+      get markedFolders() { return markedFolders; },
       get patchReads() { return patchReads; },
       get viewedCalls() { return viewedCalls; },
       get blobReads() { return blobReads; },
@@ -1043,7 +1052,9 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   const layout = page.locator('[data-wrap$="src/layout.ts"]');
   const chip = page.locator('.file-chip');
   const tab = page.getByRole('tab', { name: /^Review/ });
+  const sidebar = page.getByRole('complementary', { name: 'Recent work' });
   await expect(tab).toContainText('3 left');
+  await expect(sidebar.getByRole('button', { name: 'To review 1' })).toBeVisible();
   await layout.getByRole('button', { name: 'Mark layout.ts reviewed' }).click();
   // The file folds where it stands and the page moves on to the next unread file.
   await expect(layout.getByRole('button', { name: 'layout.ts is reviewed. Mark as not reviewed' })).toBeVisible();
@@ -1070,10 +1081,10 @@ test('Mark reviewed folds the file, moves on, and a finished commit folds to one
   // With everything read, the page says what is left to do here.
   await expect(page.getByRole('status').filter({ hasText: 'All 3 files are reviewed' }))
     .toContainText('2 files are still uncommitted.');
-  // Marking asks Recent work to count again: with nothing left to review, the row leaves the list.
-  await expect(page.getByRole('complementary', { name: 'Recent work' }).getByRole('button', { name: /^nav-polish/ })).toHaveCount(0, { timeout: 10_000 });
+  // Marking asks Recent work to count again. The folder no longer counts, and keeps its row while it is open.
+  await expect(sidebar.getByRole('button', { name: 'To review 0' })).toBeVisible({ timeout: 10_000 });
+  await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toBeVisible();
 
-  const sidebar = page.getByRole('complementary', { name: 'Recent work' });
   await sidebar.getByRole('button', { name: 'Uncommitted 1' }).click();
   await expect(sidebar.getByRole('button', { name: /^nav-polish/ })).toContainText('2 uncommitted');
   await sidebar.getByRole('button', { name: 'To review 0' }).click();
@@ -2575,7 +2586,7 @@ for (const theme of ['dark', 'light']) {
     await expect(options.locator('svg')).toBeVisible();
     await expect(options).toHaveAccessibleDescription(/Choose files/);
     await expect(page.getByRole('button', { name: 'Commit all 2 files' })).toBeVisible();
-    await expect(side.locator('.filter-scope')).toContainText('Files to review');
+    await expect(side.locator('.filter-scope')).toHaveText(/Reviewed all\s*Last 3 days/);
     await expect(side.locator('.file-count')).toHaveText(['3', '2', '2']);
     const geometry = await page.evaluate(() => {
       const box = (selector: string) => {
@@ -2752,10 +2763,15 @@ test('large workspace filters beyond five siblings and keeps the correct scope',
   await expect(side.locator('.work:has(.revised) .name')).toHaveText('retry');
   await side.getByRole('button', { name: 'Show fewer' }).click();
   await filter.fill('cleanup');
-  await expect(side.locator('.filter-scope')).toContainText('6 matching folders');
+  const markMatching = side.getByRole('button', { name: 'Reviewed all 6 matching' });
+  await expect(markMatching).toBeVisible();
   await filter.press('Enter');
   await expect(side.locator('.work').first()).toBeFocused();
   await expect(page.locator('.branch-trigger .branch')).toHaveText('t3/nav-polish');
+  await markMatching.click();
+  const marked = await page.evaluate(() => window.mock.markedFolders);
+  expect(marked).toHaveLength(6);
+  expect(marked.filter((id) => !id.includes('cleanup'))).toEqual([]);
   await filter.fill('mobile cleanup claude');
   await expect(side.locator('.work')).toHaveCount(1);
   await expect(side.locator('.work')).toHaveAttribute('title', /mobile\/cleanup/);

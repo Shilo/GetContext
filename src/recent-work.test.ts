@@ -119,7 +119,7 @@ describe('recent work', () => {
     expect(recentWork([many], all, NOW, 'mono-main').groups[0].rows).toHaveLength(REPOSITORY_ROW_LIMIT);
   });
 
-  test('keeps the open checkout listed after its last file, and reviewed work until it is pushed', () => {
+  test('keeps the open checkout listed after its last file, and reviewed work apart until it is pushed', () => {
     const all = summaries(
       summary('redesign', 60, 0, 0, { branch: 't3/checkout-redesign' }),
       summary('errors', 120, 0, 0, { branch: 'claude/error-pages', unpushed: 1 }),
@@ -127,12 +127,16 @@ describe('recent work', () => {
     );
     const work = recentWork([store], all, NOW, 'redesign', undefined, undefined, 'redesign');
     expect(work.groups[0].rows.map((row) => [row.id, row.detail])).toEqual([
-      ['redesign', 'Nothing to review'], ['errors', '1 to push'], ['idle', '2 to review'],
+      ['redesign', 'Nothing to review'], ['idle', '2 to review'],
     ]);
+    expect(work.toPush.map((row) => [row.id, row.detail])).toEqual([['errors', '1 to push']]);
     // Only work to review is counted, and only that comes next.
     expect(work.count).toBe(1);
     expect(workOrder(work)).toEqual(['idle']);
-    expect(recentWork([store], all, NOW, 'idle').groups[0].rows.map((row) => row.id)).toEqual(['errors', 'idle']);
+    expect(recentWork([store], all, NOW, 'idle').groups[0].rows.map((row) => row.id)).toEqual(['idle']);
+    // Open and reviewed, it is not listed twice. Old work is not a reminder.
+    expect(recentWork([store], all, NOW, 'errors', undefined, undefined, 'errors').toPush).toEqual([]);
+    expect(recentWork([store], all, NOW + (RECENT_WORK_DAYS + 1) * DAY * 1000).toPush).toEqual([]);
   });
 
   test('names a checkout with no branch by its work', () => {

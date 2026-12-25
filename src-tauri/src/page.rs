@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use getcontext_core::git::{
-    ChangeCode, Git, LocalDiff, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status,
+    ChangeCode, Git, LocalDiff, LocalFile, ReviewChangeKind, ReviewCommit, ReviewIdentity, Status,
     StatusEntry, WorkBase, is_generated,
 };
 use getcontext_core::repositories::CheckoutIdentity;
@@ -20,12 +20,13 @@ use tauri::{AppHandle, Manager};
 
 use super::catalog::{CheckoutStatus, describe_status, for_checkout, raw_path};
 use super::review::{
-    binary_response, blocking, path_digest, path_marked, review_baseline, state_of, string_error,
+    binary_response, blocking, digest_hex, path_digest, path_marked, review_baseline, state_of,
+    string_error,
 };
 
-/// Uncommitted files that were marked before and so need their current
-/// contents compared with the mark. Unmarked files need no Git read.
-pub(super) const COMPARED_FILES: usize = 40;
+/// Marked files whose version could not be read with the others and takes a
+/// patch of its own.
+const COMPARED_ALONE: usize = 40;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +64,14 @@ pub enum PageSection {
 
 impl PageSection {
     pub fn files(&self) -> &[PageFile] {
+        match self {
+            Self::Uncommitted { files } | Self::Commit { files, .. } | Self::Earlier { files } => {
+                files
+            }
+        }
+    }
+
+    pub fn into_files(self) -> Vec<PageFile> {
         match self {
             Self::Uncommitted { files } | Self::Commit { files, .. } | Self::Earlier { files } => {
                 files
@@ -111,6 +120,12 @@ pub struct PageFile {
     /// file Git already lists as changed can be told from no edit at all.
     /// None when that is unknown.
     pub stamp: Option<String>,
+}
+
+impl PageFile {
+    pub fn to_review(&self) -> bool {
+        !self.generated && self.state != ReviewState::Seen
+    }
 }
 
 /// Resolve the checkout once. The action and the reader share one Git status.
@@ -193,7 +208,7 @@ pub(super) fn listed_once(status: &Status) -> impl Iterator<Item = &StatusEntry>
 }
 
 /// A folder (a submodule) has no stamp: what changed inside does not show on it.
-fn stamp(root: &Path, path: &[u8]) -> Option<String> {
+pub(super) fn stamp(root: &Path, path: &[u8]) -> Option<String> {
     let path = std::str::from_utf8(path).ok()?;
     match std::fs::symlink_metadata(root.join(path)) {
         Ok(found) if !found.is_dir() => {
@@ -203,6 +218,66 @@ fn stamp(root: &Path, path: &[u8]) -> Option<String> {
         Err(error) if error.kind() == ErrorKind::NotFound => Some("gone".into()),
         _ => None,
     }
+}
+
+/// The stamp a mark keeps. Checkouts share a repository's marks, so it names
+/// the folder too.
+pub(super) fn disk_stamp(root: &Path, stamp: &str) -> String {
+    let folder = digest_hex(raw_path(root).as_bytes());
+    format!("{}:{stamp}", &folder[..16])
+}
+
+pub(super) fn local_file(file: &PageFile) -> LocalFile<'_> {
+    LocalFile {
+        path: &file.path,
+        old_path: file.old_path.as_deref(),
+        untracked: file.source == PageSource::Untracked,
+    }
+}
+
+/// The version of an uncommitted file from a patch of its own.
+pub(super) fn identity_alone(
+    git: &Git,
+    root: &Path,
+    before: Option<&str>,
+    file: &LocalFile<'_>,
+) -> Option<ReviewIdentity> {
+    let patch = if file.untracked {
+        git.local_patch(root, LocalDiff::Untracked, file.path, None)
+    } else {
+        git.base_patch(root, before, file.path, file.old_path)
+    };
+    patch.ok()?.metadata.review_identity
+}
+
+/// Compares the marked files that are not as they were on disk with their
+/// marks. An unmarked file needs no Git read.
+fn compare_marked(
+    git: &Git,
+    root: &Path,
+    before: Option<&str>,
+    files: &mut [PageFile],
+    marked: &[usize],
+    state: impl Fn(&ReviewIdentity) -> Result<ReviewState, String>,
+) -> Result<(), String> {
+    let locals: Vec<LocalFile> = marked.iter().map(|at| local_file(&files[*at])).collect();
+    let mut identities = git
+        .local_identities(root, before, &locals)
+        .unwrap_or_else(|_| vec![None; marked.len()]);
+    let alone = identities.iter_mut().enumerate();
+    let alone = alone.filter(|(_, identity)| identity.is_none());
+    for (index, identity) in alone.take(COMPARED_ALONE) {
+        *identity = identity_alone(git, root, before, &locals[index]);
+    }
+    for (at, identity) in marked.iter().zip(identities) {
+        // A marked path whose version could not be compared has changed as
+        // far as the page can tell.
+        files[*at].state = match identity {
+            Some(identity) => state(&identity)?,
+            None => ReviewState::ChangedSinceSeen,
+        };
+    }
+    Ok(())
 }
 
 pub(super) fn build_page(
@@ -231,7 +306,7 @@ pub(super) fn build_page(
     // Uncommitted, in status order.
     let mut uncommitted = Vec::new();
     let mut nested_repositories = Vec::new();
-    let mut compared = 0;
+    let mut marked = Vec::new();
     for entry in listed_once(status) {
         if is_nested_repository(entry) {
             nested_repositories.push(entry.path().to_vec());
@@ -262,26 +337,28 @@ pub(super) fn build_page(
             ),
         };
         let path = entry.path().to_vec();
-        let marked = path_marked(&*lock()?, &repo, &path)?;
-        let mut identity = None;
-        if marked && source != PageSource::Conflict && compared < COMPARED_FILES {
-            compared += 1;
-            let patch = match source {
-                PageSource::Untracked => git.local_patch(root, LocalDiff::Untracked, &path, None),
-                _ => git.base_patch(root, before.as_deref(), &path, old_path.as_deref()),
-            };
-            identity = patch.ok().and_then(|patch| patch.metadata.review_identity);
-        }
-        let state = match &identity {
-            Some(identity) => state_of(&*lock()?, &repo, identity)?,
-            // A marked path whose version could not be compared has changed
-            // as far as the page can tell.
-            None if marked => ReviewState::ChangedSinceSeen,
-            None => ReviewState::Unseen,
+        let stamp = stamp(root, &path);
+        let state = {
+            let store = lock()?;
+            let on_disk = stamp.as_ref().map(|stamp| disk_stamp(root, stamp));
+            if !path_marked(&store, &repo, &path)? {
+                ReviewState::Unseen
+            } else if source == PageSource::Conflict {
+                ReviewState::ChangedSinceSeen
+            } else if let Some(on_disk) = on_disk
+                && store
+                    .seen_stamp(&repo, &path_digest(&path), &on_disk)
+                    .map_err(string_error)?
+            {
+                ReviewState::Seen
+            } else {
+                marked.push(uncommitted.len());
+                ReviewState::ChangedSinceSeen
+            }
         };
         uncommitted.push(PageFile {
             generated: is_generated(&path),
-            stamp: stamp(root, &path),
+            stamp,
             path,
             old_path,
             status: status_name,
@@ -294,6 +371,14 @@ pub(super) fn build_page(
             reviewed_blob: None,
         });
     }
+    compare_marked(
+        git,
+        root,
+        before.as_deref(),
+        &mut uncommitted,
+        &marked,
+        |identity| state_of(&*lock()?, &repo, identity),
+    )?;
     let loose: HashSet<Vec<u8>> = uncommitted.iter().map(|file| file.path.clone()).collect();
     let loose_sources: HashSet<Vec<u8>> = uncommitted
         .iter()
@@ -406,7 +491,7 @@ pub(super) fn build_page(
     let to_review = sections
         .iter()
         .flat_map(PageSection::files)
-        .filter(|file| !file.generated && file.state != ReviewState::Seen)
+        .filter(|file| file.to_review())
         .count();
     Ok(ReviewPage {
         head,

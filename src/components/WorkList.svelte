@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { GitBranch, Folder, MessageSquareText, Search } from '../icons';
+  import { ChevronDown, ChevronRight, GitBranch, Folder, MessageSquareText, Search, Square, SquareCheckBig } from '../icons';
+  import { tick } from 'svelte';
   import type { Snippet } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { t, formatNumber } from 'whisper-i18n/svelte';
@@ -7,7 +8,7 @@
   import { RECENT_WORK_DAYS } from '../recent-work';
   import type { RecentWork, WorkRow } from '../recent-work';
 
-  let { work, dirty = $bindable(false), selectedId, checking, incomplete, onRetry, writing = new Set(), onSearch, onOpen, files }: {
+  let { work, dirty = $bindable(false), selectedId, checking, incomplete, onRetry, writing = new Set(), marking = new Set(), onMark, onSearch, onOpen, files }: {
     work: RecentWork;
     dirty?: boolean;
     checking: boolean | 'paused';
@@ -16,11 +17,18 @@
     selectedId: string | undefined;
     /** Folders with a recent filesystem event, regardless of the source. */
     writing?: ReadonlySet<string>;
+    /** Folders being marked reviewed now. */
+    marking?: ReadonlySet<string>;
+    /** Marks every file to review in these folders. */
+    onMark?: (ids: string[]) => Promise<void>;
     onOpen: (id: string) => void;
     onSearch?: () => void;
     /** The open checkout's changed files, under its row. */
     files?: Snippet;
   } = $props();
+
+  /** The first read is not done. Later ones leave the counts standing, also a 0. */
+  const loading = $derived(checking && (work.unknown > 0 || !work.all.size));
 
   let query = $state('');
   const terms = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
@@ -37,6 +45,30 @@
 
   // Repositories whose rows past the limit are showing.
   const expanded = new SvelteSet<string>();
+
+  /** What "Reviewed all" takes: every folder this list has, also behind "+N more". */
+  const unread = $derived(dirty || !onMark ? [] : groups.flatMap(group => group.matches).filter(row => row.toReview > 0));
+  const toPush = $derived(dirty ? [] : work.toPush.filter(row => !terms.length || matchesRow(row)));
+  let pushOpen = $state(false);
+
+  async function mark(event: MouseEvent & { currentTarget: HTMLElement }, ids: string[]) {
+    // The folder below moves up under the pointer, so a double click would mark that one too.
+    if (event.detail > 1 || !onMark || ids.some(id => marking.has(id))) return;
+    const rows = () => [...results.querySelectorAll<HTMLElement>('button.work')];
+    const at = rows().findIndex(row => row.parentElement?.contains(event.currentTarget));
+    await onMark(ids);
+    await tick();
+    // From the keyboard, the focus goes on with the folder that took its place.
+    if (event.detail || !document.activeElement?.matches('body, dialog')) return;
+    const left = rows();
+    (left[Math.min(Math.max(at, 0), left.length - 1)] ?? results.parentElement?.querySelector<HTMLElement>('.work-filters button'))?.focus();
+  }
+
+  function markRow(event: MouseEvent & { currentTarget: HTMLElement }, id: string) {
+    // A finger points at nothing before it taps, so the checkbox was not showing: this was a tap on the row.
+    if (event instanceof PointerEvent && event.pointerType === 'touch') onOpen(id);
+    else void mark(event, [id]);
+  }
 
   // The open folder can have no row: it has commits only and the filter wants local edits, or it
   // is reviewed or old and was opened from the picker. Its files still need a place.
@@ -91,6 +123,13 @@
     {#if row.revised}<span class="revised">{t('work.changedSinceReview', { count: row.revised })}</span>{/if}
     {#if row.folder}<span class="sub folder">{row.folder}</span>{/if}
   </button>
+  {#if onMark && !dirty && row.toReview}
+    {@const busy = marking.has(row.id)}
+    {@const label = t('work.markFolder', { name: row.name, count: row.toReview, n: formatNumber(row.toReview) })}
+    <button class={['row-mark', { busy }]} aria-label={label} title={label} aria-disabled={busy} onclick={(event) => markRow(event, row.id)}>
+      <Square class="off" /><SquareCheckBig class="on" />
+    </button>
+  {/if}
   {#if listed}{@render files?.()}{/if}
   </div>
 {/snippet}
@@ -98,9 +137,9 @@
 <div class="work-controls">
 <div class="work-filters" role="group" aria-label={t('work.filterFolders')}>
   <button class="count" aria-pressed={!dirty} onclick={() => { dirty = false; }}
-    title={t('work.toReviewHint', { count: RECENT_WORK_DAYS })}>{t('work.toReview')} <span>{checking && !work.count ? '…' : formatNumber(work.count)}</span></button>
+    title={t('work.toReviewHint', { count: RECENT_WORK_DAYS })}>{t('work.toReview')} <span>{loading && !work.count ? '…' : formatNumber(work.count)}</span></button>
   <button aria-pressed={dirty} onclick={() => { dirty = true; }}
-    title={t('work.uncommittedHint')}>{t('work.uncommitted')} <span>{checking && !work.dirtyCount ? '…' : formatNumber(work.dirtyCount)}</span></button>
+    title={t('work.uncommittedHint')}>{t('work.uncommitted')} <span>{loading && !work.dirtyCount ? '…' : formatNumber(work.dirtyCount)}</span></button>
 </div>
 {#if dense}
   <label class="folder-filter"><Search />
@@ -131,10 +170,19 @@
     </div>
   {/if}
   {#if groups.length}
-    <p class="filter-scope">
-      {terms.length ? t('work.matchingFolders', { count: matches, n: formatNumber(matches) }) : dirty ? t('work.allDates') : t('work.lastDays', { count: RECENT_WORK_DAYS })}
-      <span>{dirty ? t('work.localFiles') : t('work.unreadFiles')}</span>
-    </p>
+    <div class="filter-scope">
+      {#if unread.length}
+        {@const busy = unread.some(row => marking.has(row.id))}
+        <button class={['mark-all', { busy }]} aria-disabled={busy} title={t('work.markAllHint', { count: unread.length, n: formatNumber(unread.length) })}
+          onclick={(event) => mark(event, unread.map(row => row.id))}>
+          <Square class="off" /><SquareCheckBig class="on" />
+          <span>{busy ? t('work.marking') : terms.length ? t('work.markMatching', { count: unread.length, n: formatNumber(unread.length) }) : t('work.markAll')}</span>
+        </button>
+      {:else if terms.length}
+        <span>{t('work.matchingFolders', { count: matches, n: formatNumber(matches) })}</span>
+      {/if}
+      <span class="range">{dirty ? t('work.allDates') : t('work.lastDays', { count: RECENT_WORK_DAYS })}</span>
+    </div>
   {/if}
   {#if checking === 'paused' && (incomplete || (!groups.length && !terms.length))}
     <p class="side-note" role="status">{t('work.paused')}</p>
@@ -143,16 +191,16 @@
       {checking ? t('work.checkingFolders') : t('work.partial', { count: incomplete, n: formatNumber(incomplete) })}
       {#if !checking}<button class="link" onclick={onRetry}>{t('work.retry')}</button>{/if}
     </p>
-  {:else if terms.length && !groups.length && !pending.length}
+  {:else if terms.length && !groups.length && !pending.length && !toPush.length}
     <p class="side-note" role="status">{t('work.noMatches')}</p>
   {:else if !groups.length && !terms.length}
     <p class="side-note" role="status">
-      {checking ? t('work.checkingYourFolders') : dirty ? t('work.noUncommitted')
+      {loading ? t('work.checkingYourFolders') : dirty ? t('work.noUncommitted')
         : t('work.nothingRecent', { count: RECENT_WORK_DAYS })}
-      {#if !checking && !dirty && work.dirtyCount}
+      {#if !loading && !dirty && work.dirtyCount}
         <button class="link" onclick={() => { dirty = true; }}>{t('work.seeUncommitted')}</button>
       {/if}
-      {#if !checking && onSearch}
+      {#if !loading && onSearch}
         <button class="link" onclick={onSearch}>{t('work.searchAll')}</button>
       {/if}
     </p>
@@ -200,4 +248,20 @@
       {/if}
     {/if}
   {/each}
+  {#if toPush.length}
+    {@const open = pushOpen || terms.length > 0}
+    <section class="to-push" aria-label={t('work.toPush')}>
+      <button class="more" aria-expanded={open} title={t('work.toPushHint')} onclick={() => { pushOpen = !open; }}>
+        {#if open}<ChevronDown />{:else}<ChevronRight />{/if}{t('work.foldersToPush', { count: toPush.length, n: formatNumber(toPush.length) })}
+      </button>
+      {#if open}
+        {#each toPush as row (row.id)}
+          <button class="push-row" aria-current={row.id === selectedId ? 'true' : undefined} title={[row.when, row.detail, row.path].filter(Boolean).join(' · ')} onclick={() => onOpen(row.id)}>
+            <span>{row.repository} · {row.name}{row.folder ? ' · ' + row.folder : ''}</span>
+            <span aria-label={t('work.unpushedCount', { count: row.unpushed, n: formatNumber(row.unpushed) })}>↑{formatNumber(row.unpushed)}</span>
+          </button>
+        {/each}
+      {/if}
+    </section>
+  {/if}
 </div>

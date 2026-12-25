@@ -124,7 +124,11 @@
 .pending-list button span:last-child { flex: none; font-size: 12px; color: var(--ink2); }
 .rail-notes { color: var(--accent); font-size: 11px; }
 .work .revised { grid-column: 2 / -1; color: var(--amber-text); font-size: 12px; }
-.work-list .filter-scope { display: flex; justify-content: space-between; margin: 5px 10px 0; color: var(--ink2); font-size: 12px; }
+.work-list .filter-scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; margin: 5px 10px 0; color: var(--ink2); font-size: 12px; }
+.filter-scope > span, .mark-all span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-scope .range { margin-left: auto; }
+/* A long translation needs the whole line: the dates wrap out of sight. */
+.work-list .filter-scope:has(.mark-all) { flex-wrap: wrap; row-gap: 10px; height: 34px; margin-block: 3px -2px; padding-block: 2px; overflow-y: clip; }
 .work-list .partial { color: var(--amber-text); }
 .work-list .side-note .link { display: block; min-height: 30px; padding: 4px 0; color: var(--accent); text-decoration: underline; }
 .work-list button { scroll-margin-top: 44px; }
@@ -142,6 +146,27 @@
 .work-filters { padding: 3px 3px 0; display: flex; gap: 2px; border-bottom: 1px solid var(--rule); }
 .work-filters button { flex: 1 1 auto; white-space: nowrap; padding: 5px 6px; min-height: 30px; border: none; border-radius: 5px; background: none; font-weight: 500; color: var(--ink2); }
 .work-filters button:hover { color: var(--ink); }
+/* The Reviewed checkbox of a whole folder takes the place of its tool letter while the row is
+   pointed at or focused, under the one that marks them all. */
+.work-item { position: relative; }
+.work-list .row-mark { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 36px; height: 38px; border-radius: 8px; color: var(--ink2); opacity: 0; }
+.dense .row-mark { height: 34px; }
+.work-item:has(> button:is(:hover, :focus-visible), > .busy) > .row-mark { opacity: 1; }
+.work-item:has(> button:is(:hover, :focus-visible) ~ .row-mark, > .row-mark:is(:hover, :focus-visible, .busy)) > .work .tool { visibility: hidden; }
+.work-item:has(> .row-mark:hover) > .work:not([aria-current]) { background: var(--row-hover); }
+.mark-all { display: flex; align-items: center; gap: 10px; max-width: calc(100% + 20px); min-height: 30px; margin-left: -10px; padding: 2px 10px; color: var(--ink2); font-size: 13px; }
+.mark-all:hover { background: var(--row-hover); color: var(--ink); }
+.mark-all svg { flex: none; margin-inline: 1px; }
+:is(.row-mark, .mark-all):not(:hover, .busy) .on, :is(.row-mark, .mark-all):is(:hover, .busy) .off { display: none; }
+:is(.row-mark, .mark-all) .on { color: var(--accent); }
+.busy:is(.row-mark, .mark-all), .work-item:has(> .busy) > .work { opacity: .7; }
+.to-push { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.work-list .to-push .more { display: flex; align-items: center; gap: 10px; min-height: 30px; padding-left: 10px; }
+.push-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 5px 10px 5px 38px; }
+.push-row:hover { background: var(--row-hover); }
+.push-row[aria-current] { font-weight: 600; }
+.push-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.push-row span:last-child { flex: none; color: var(--ink2); font-size: 12px; }
 /* Drawn like the page's own tabs. */
 .work-filters button[aria-pressed="true"] { border-radius: 0; box-shadow: inset 0 -2px var(--accent); color: var(--accent); font-weight: 600; }
 .work-filters button span { margin-left: 3px; font-variant-numeric: tabular-nums; }

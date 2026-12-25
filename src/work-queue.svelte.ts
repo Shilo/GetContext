@@ -53,6 +53,12 @@ export class WorkQueue {
     this.add(this.#available(), 0);
   }
 
+  /** A summary read by something else, such as marking the folder. */
+  receive(item: WorkSummary) {
+    this.missing.delete(item.checkoutId);
+    this.summaries.set(item.checkoutId, item);
+  }
+
   pause() {
     clearTimeout(this.#timer);
     this.#timer = undefined;
@@ -82,10 +88,7 @@ export class WorkQueue {
     }
     this.running = true;
     let paused = false;
-    const missed = await readWorkBatches(ids, this.host.read, (item) => {
-      this.missing.delete(item.checkoutId);
-      this.summaries.set(item.checkoutId, item);
-    }, () => {
+    const missed = await readWorkBatches(ids, this.host.read, (item) => this.receive(item), () => {
       paused ||= this.host.paused();
       return this.#disposed || paused;
     });

@@ -41,6 +41,8 @@ fn main() {
             "review_patch",
             "set_viewed",
             "recent_work",
+            "mark_reviewed",
+            "undo_reviewed",
             "review_page",
             "review_snapshot",
             "review_blob",

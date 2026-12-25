@@ -104,6 +104,8 @@
     "switchCheckout": "Ordner wechseln…",
     "previousCheckout": "Vorheriger Ordner",
     "nextReview": "Nächster Ordner zum Prüfen",
+    "markFolder": "Diesen Ordner als geprüft markieren",
+    "markAll": "Alle Ordner als geprüft markieren",
     "addFolder": "Ordner hinzufügen…",
     "cloneRepository": "Repository klonen…",
     "hideRepository": "Aktuelles Repository ausblenden",
@@ -218,13 +220,11 @@
       "one": "{n} passender Ordner",
       "other": "{n} passende Ordner"
     },
-    "allDates": "Ordner · alle Daten",
+    "allDates": "Gesamter Zeitraum",
     "lastDays": {
-      "one": "Ordner · letzter {count} Tag",
-      "other": "Ordner · letzte {count} Tage"
+      "one": "Letzter {count} Tag",
+      "other": "Letzte {count} Tage"
     },
-    "localFiles": "Lokale Dateien",
-    "unreadFiles": "Zu prüfende Dateien",
     "paused": "Letzte Arbeit wird fortgesetzt, wenn du das Aufräumen verlässt.",
     "checkingFolders": "Ordner werden geprüft…",
     "partial": {
@@ -254,7 +254,42 @@
       "one": "{n} zu pushen",
       "other": "{n} zu pushen"
     },
-    "toPush": "Zu pushen"
+    "toPush": "Zu pushen",
+    "toPushHint": "Geprüfte Ordner mit Commits, die nur auf diesem PC liegen",
+    "foldersToPush": {
+      "one": "{n} Ordner zu pushen",
+      "other": "{n} Ordner zu pushen"
+    },
+    "markAll": "Alle geprüft",
+    "markAllHint": {
+      "one": "Jede Datei in {n} Ordner als geprüft markieren",
+      "other": "Jede Datei in {n} Ordnern als geprüft markieren"
+    },
+    "markMatching": {
+      "one": "{n} passender geprüft",
+      "other": "Alle {n} passenden geprüft"
+    },
+    "marking": "Wird markiert…",
+    "markFolder": {
+      "one": "{name} als geprüft markieren ({n} Datei)",
+      "other": "{name} als geprüft markieren ({n} Dateien)"
+    },
+    "markedFolder": "{name} als geprüft markiert.",
+    "markedFolders": {
+      "one": "{n} Ordner als geprüft markiert.",
+      "other": "{n} Ordner als geprüft markiert."
+    },
+    "markLeft": {
+      "one": "{n} Datei ist noch zu prüfen: Sie hat einen Konflikt oder wurde gerade geändert.",
+      "other": "{n} Dateien sind noch zu prüfen: Sie haben einen Konflikt oder wurden gerade geändert."
+    },
+    "markUnread": {
+      "one": "{n} Ordner konnte nicht gelesen werden und bleibt in der Liste.",
+      "other": "{n} Ordner konnten nicht gelesen werden und bleiben in der Liste."
+    },
+    "markFailed": "Nicht alles wurde markiert. {error}",
+    "undoMarks": "Rückgängig",
+    "undoMarksFailed": "Die Review-Markierungen konnten nicht rückgängig gemacht werden. {error}"
   },
   "checkouts": {
     "detached": "Detached · {head}",

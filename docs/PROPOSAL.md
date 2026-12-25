@@ -45,7 +45,7 @@
 | # | Feature | Notes |
 |---|---|---|
 | 1 | **Root folders + live discovery** | Add 1..n folders. Pass 1 stops at each repo root and streams results. Worktrees are read from `.git/worktrees`, submodules from `.gitmodules`. Root folders are watched for new or removed repos. Ignored nested repos are hidden; "Scan inside repos" is a manual action. |
-| 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
+| 2 | **Sidebar: Recent work** (redesign) | To review shows folders with unread files and activity in the last 3 days. Uncommitted shows local edits of any age, including reviewed edits. Each repository shows up to five matches plus the current match if needed. Rows identify the tool when known, branch or work name, age and file counts. To review can be emptied by folder or as a whole ([Review all](#review-all-2026-12-25)). The heading opens the main folder. Ctrl+P searches all checkouts. Open on first run, then as the user left it. The rail keeps Work and Settings. Hide repo, remove folder, and a greyed "missing" state with Locate… or Forget. |
 | 3 | **Work view** (default, redesign) | Header `repo · branch ▾`: the combined switcher opens checkout search, folder details and Commands. The branch name has its own menu. Tabs **Review · History · Files**. |
 | 4 | **Review** (redesign; replaces Changes) | Everything the work changed against its base branch on one page: Uncommitted, then each commit. Live, lock-free refresh. The diff never reflows under the reader; a "3 files updated · R" pill appears instead. "Mark reviewed" folds a file. A file changed again after review comes back as "Changed since you read it", with "Show only what is new". Generated files fold under one line. See [FEATURES §1.3](FEATURES.md). |
 | 5 | **The next step** | One button offers Commit N files, then Open pull request or Push, then the pull request's status. The configured writer drafts the message, title and description. `gh` opens the pull request. **Edit message** and **Undo** follow eligible commits. The menu offers manual entry, file selection and push only when applicable. Selected-file drafts require separate confirmation. The button waits during recent writes with "Skip wait". Conflicts block it. See [FEATURES §1.5](FEATURES.md) and [CONCERNS §2](CONCERNS.md). |
@@ -54,7 +54,7 @@
 | 8 | **History** | Virtualized commit list. Selecting a commit shows a multi-file diff in one scroll. Unread commits are marked. No agent badge: trailers are too inconsistent to trust. |
 | 9 | **Diff viewer (bought, not built)** | Chosen in a Phase 0 bake-off: **@pierre/diffs** (Apache-2.0) vs **CodeMirror 6 MergeView**. **Unified by default at every width** (user decision, simplicity: one view to learn); split is opt-in and remembered. Word-level changes, syntax highlighting, find, copy. Placeholders for binary files, image previews, a big-file guardrail, and a "line endings only" notice. |
 | 10 | **Files** (read-only) | Lazy tree plus viewer at any ref, with changed files marked. Ctrl+P fuzzy-finds a file. |
-| 11 | **Review marks + Recent work** | Per-file review marks keyed by **git blob ID** (see §5), set by "Mark reviewed". A commit is reviewed when its files are, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as reviewed. Recent work replaces "What's new". |
+| 11 | **Review marks + Recent work** | Per-file review marks keyed by **git blob ID** (see §5), set by "Reviewed" on a file, on a folder or for the whole list. A commit is reviewed when its files are, so reviewing uncommitted work **carries over** when the agent commits it. First run: commits older than 24 h count as reviewed. Recent work replaces "What's new". |
 | 12 | **Hand-off** | "Open in editor / terminal / Claude / Codex / **T3 Code** / Explorer" via editable command templates. Copy `@path:line` or the current selection as a ready-to-paste prompt. **Notes on lines** (redesign, was v1.1) collect beside the code and go to the agent's tool with one button, as one prompt in `path:line` form. |
 | 13 | **Recent file changes** | Filesystem events update the row and briefly pause the commit action. The worktree tool is a hint. The writer and session state remain unknown. |
 | 14 | **Shell basics** | Command palette (Ctrl+K, with Ctrl+Shift+P as an alias), dark/light/system themes, colorblind diffs, a Settings view, a "Git not installed" onboarding screen, and an error-state table (§5). |
@@ -422,6 +422,20 @@ The [interrupted review design](design/RETURN-TO-REVIEW.md) amends the workflow 
 | Green and red that people with red-green color blindness can tell apart, plus a bar beside every changed line: solid for added, broken for removed. | The old pairs were 0.2 to 2 apart in simulation, so only the signs told them apart. Standard colors that work beat a setting people have to find. |
 | Keep one colorblind setting, teal and orange, and make it stronger. | Blue would sit too close to the purple accent. People who miss blue cones are served by the standard colors. |
 | Purple fill only for what is being read. Settings and Cleanup name no folder above them. | History filled four things at once. A folder's name above app-wide pages said they were about that folder. |
+
+### Review all (2026-12-25)
+
+To review works like an inbox, so it needed a way to be emptied. The owner asked for it "per folder or per all".
+
+| Decision | Reason |
+| --- | --- |
+| Reviewing all is the Reviewed mark on many files, per folder or for the whole list. | One idea. A separate "cleared" state with its own way back was drafted first, and the owner found it confusing. |
+| The folder's checkbox takes the place of the tool's letter under the pointer or the focus. | No column, no badge and no menu for something used now and then. |
+| "Reviewed all" stands in the line above the list, only while that list has something to review. The rest of the line says only "Last 3 days". | It is the one new visible control. The label is the word on a file's own checkbox. The line used to say "Folders" and "Files to review" as well, which the owner found pointless. |
+| No confirmation. Undo in the message takes back exactly the marks that click made. | A question before every click costs more than taking one back. Nothing in Git changes. |
+| Only what the list had counted is marked. Files written later, new commits and conflicts stay. | An agent may write between the reading and the click. Nobody has seen that work, not even as a number. |
+| The click marks what the app remembers of its last reading, by the files' sizes and write times. Git names the versions afterwards, in the background. | Reading 37 folders again took 19 to 37 seconds on a busy PC. A file that is committed before Git has named it comes back, which is the safe side. |
+| Reviewed folders that wait for a push fold into one line under the list. | They kept rows in To review after everything was reviewed, so the list never looked done. |
 
 ### Workflow audit (2026-12-12)
 

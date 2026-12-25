@@ -22,6 +22,8 @@
     "allow-review-patch",
     "allow-set-viewed",
     "allow-recent-work",
+    "allow-mark-reviewed",
+    "allow-undo-reviewed",
     "allow-review-page",
     "allow-review-snapshot",
     "allow-review-blob",

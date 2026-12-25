@@ -21,6 +21,7 @@ mod github;
 mod history;
 mod integrate;
 mod live;
+mod mark_folders;
 mod next_step;
 mod notes;
 mod page;
@@ -259,6 +260,7 @@ pub fn run() {
             app.manage(catalog::Catalog::default());
             app.manage(cleanup_view::actions::Plans::default());
             app.manage(commit::Commits::default());
+            app.manage(mark_folders::ListedFolders::default());
             app.manage(ai::DraftRequests::default());
             app.manage(ai::ReviewRequests::default());
             app.handle().plugin(
@@ -305,6 +307,8 @@ pub fn run() {
             review::review_patch,
             review::set_viewed,
             work::recent_work,
+            mark_folders::mark_reviewed,
+            mark_folders::undo_reviewed,
             page::review_page,
             page::review_snapshot,
             page::review_blob,

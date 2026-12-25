@@ -102,6 +102,8 @@
     "switchCheckout": "Ganti folder…",
     "previousCheckout": "Folder sebelumnya",
     "nextReview": "Folder berikutnya untuk ditinjau",
+    "markFolder": "Tandai folder ini sudah ditinjau",
+    "markAll": "Tandai semua folder sudah ditinjau",
     "addFolder": "Tambah folder…",
     "cloneRepository": "Clone repositori…",
     "hideRepository": "Sembunyikan repositori ini",
@@ -204,12 +206,10 @@
     "matchingFolders": {
       "other": "{n} folder yang cocok"
     },
-    "allDates": "Folder · semua tanggal",
+    "allDates": "Semua tanggal",
     "lastDays": {
-      "other": "Folder · {count} hari terakhir"
+      "other": "{count} hari terakhir"
     },
-    "localFiles": "File lokal",
-    "unreadFiles": "File untuk ditinjau",
     "paused": "Pekerjaan terbaru dilanjutkan saat kamu keluar dari pembersihan.",
     "checkingFolders": "Memeriksa folder…",
     "partial": {
@@ -235,7 +235,35 @@
     "unpushedCount": {
       "other": "{n} untuk di-push"
     },
-    "toPush": "Untuk di-push"
+    "toPush": "Untuk di-push",
+    "toPushHint": "Folder yang sudah ditinjau dengan commit yang hanya ada di PC ini",
+    "foldersToPush": {
+      "other": "{n} folder untuk di-push"
+    },
+    "markAll": "Semua sudah ditinjau",
+    "markAllHint": {
+      "other": "Tandai semua file di {n} folder sudah ditinjau"
+    },
+    "markMatching": {
+      "other": "Semua {n} yang cocok sudah ditinjau"
+    },
+    "marking": "Menandai…",
+    "markFolder": {
+      "other": "Tandai {name} sudah ditinjau ({n} file)"
+    },
+    "markedFolder": "{name} ditandai sudah ditinjau.",
+    "markedFolders": {
+      "other": "{n} folder ditandai sudah ditinjau."
+    },
+    "markLeft": {
+      "other": "{n} file masih perlu ditinjau: ada konflik atau baru saja berubah."
+    },
+    "markUnread": {
+      "other": "{n} folder tidak bisa dibaca dan tetap ada di daftar."
+    },
+    "markFailed": "Tidak semuanya ditandai. {error}",
+    "undoMarks": "Batalkan",
+    "undoMarksFailed": "Tidak bisa membatalkan tanda tinjauan. {error}"
   },
   "checkouts": {
     "detached": "Detached · {head}",

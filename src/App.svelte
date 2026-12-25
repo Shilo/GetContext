@@ -51,6 +51,7 @@
   import WorkMenu from './components/WorkMenu.svelte';
   import WorkSidebar from './components/WorkSidebar.svelte';
   import { Drafts } from './drafts.svelte';
+  import { FolderMarks } from './folder-marks.svelte';
   import { createHistoryClient } from './history-client';
   import type { WebTarget } from './history-client';
   import { HistoryWrites } from './history-writes.svelte';
@@ -148,6 +149,11 @@
       if (id === targetId) divergedDialog.show(reason);
       else notices.about(id)(reason);
     },
+  });
+  const folderMarks = new FolderMarks({
+    client: reviewClient, queue: workQueue, notices,
+    nameOf: (id) => { const row = work.all.get(id); return row ? [row.repository, row.name].join(' · ') : ''; },
+    changed: marksChanged,
   });
   const webSites = new WebSites(historyClient);
   const historyWrites = new HistoryWrites({
@@ -340,6 +346,7 @@
   }
 
   // ── recent work ──────────────────────────────────────────────────────
+  const markFolders = folderMarks.available ? (ids: string[]) => folderMarks.mark(ids) : undefined;
   /** The open row stays listed after its last file is reviewed, until another checkout opens. */
   let keptId = $state<string>();
   const work = $derived(recentWork(catalog.repositories, workQueue.summaries, workQueue.clock, targetId, notesBy, drafts.notes, keptId));
@@ -482,6 +489,15 @@
         return result;
       },
     };
+  }
+
+  /** Whole folders were marked, or unmarked. A version they share is marked in every folder that has it. */
+  function marksChanged(ids: string[]) {
+    const sharing = catalog.repositories.filter((repo) => repo.checkouts.some((checkout) => ids.includes(checkout.id)))
+      .flatMap((repo) => repo.checkouts.map((checkout) => checkout.id));
+    // A read that began before the marks still reports the old counts of the folders themselves.
+    workQueue.add(sharing.filter((id) => workQueue.running || !ids.includes(id)));
+    for (const id of sharing) sessions.reconcileMarks(id).catch(() => notices.about(id)(t('app.reviewMarksFailed')));
   }
 
   /** Drops what the reviewer said, and stops it if it is still reading: nothing runs on unseen. */
@@ -888,6 +904,9 @@
       { id: 'checkout.previous', label: t('commands.previousCheckout'), keywords: 'back', shortcuts: ['Ctrl+Shift+L'], whileTyping: true, enabled: Boolean(previousCheckout),
         run: () => { if (previousCheckout) selectCheckout(previousCheckout.checkout.id); } },
       { id: 'review.next', label: t('commands.nextReview'), shortcuts: ['Ctrl+Shift+J'], enabled: Boolean(nextReviewId), run: openNextReview },
+      { id: 'review.markFolder', label: t('commands.markFolder'), keywords: 'clear done viewed mark folder', enabled: folderMarks.available && Boolean(targetSummary?.toReview),
+        run: () => { if (targetId) return folderMarks.mark([targetId]); } },
+      { id: 'review.markAll', label: t('commands.markAll'), keywords: 'clear inbox done viewed every folder', enabled: folderMarks.available && work.count > 0, run: () => folderMarks.mark(workOrder(work)) },
       { id: 'view.review', label: t('commands.showReview'), keywords: 'changes diff', enabled: has && !reviewing, run: () => showTab('Review') },
       { id: 'view.history', label: t('commands.showHistory'), keywords: 'log commits graph', enabled: has && !(page === 'review' && tab === 'History'), run: () => showTab('History') },
       { id: 'view.files', label: t('commands.showFiles'), keywords: 'tree explorer', enabled: has && !(page === 'review' && tab === 'Files'), run: () => showTab('Files') },
@@ -980,7 +999,7 @@
   {#if firstRun}
     <div class="welcome-rail"></div>
   {:else if sideOpen}
-    <WorkSidebar bind:dirty={localEdits} {work} {incomplete} {checking} writing={writingIds}
+    <WorkSidebar bind:dirty={localEdits} {work} {incomplete} {checking} writing={writingIds} marking={folderMarks.busy} onMark={markFolders}
       selectedId={page === 'review' ? targetId : undefined}
       onRetry={() => workQueue.readAll()} onOpen={openWork} onSearch={() => picker.show()} onHide={() => setSidebar('collapsed')}
       files={page === 'review' && outline?.id === targetId && outline?.groups.length ? changedFiles : undefined}>
@@ -1215,7 +1234,7 @@
 
   <CheckoutPicker bind:this={picker} repositories={catalog.repositories} summaries={workQueue.summaries} {work} writing={writingIds}
     onCommands={() => palette.show()} selectedId={targetId} onSelect={selectCheckout} />
-  <WorkMenu bind:this={workMenu} bind:dirty={localEdits} {work} {incomplete} {checking} writing={writingIds}
+  <WorkMenu bind:this={workMenu} bind:dirty={localEdits} {work} {incomplete} {checking} writing={writingIds} marking={folderMarks.busy} onMark={markFolders}
     selectedId={page === 'review' ? targetId : undefined}
     onRetry={() => workQueue.readAll()} onOpen={openWork} onSearch={() => picker.show()} />
   <CommandPalette bind:this={palette} {actions} />

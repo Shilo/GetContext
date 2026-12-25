@@ -104,6 +104,8 @@
     "switchCheckout": "Trocar de pasta…",
     "previousCheckout": "Pasta anterior",
     "nextReview": "Próxima pasta para revisar",
+    "markFolder": "Marcar esta pasta como revisada",
+    "markAll": "Marcar todas as pastas como revisadas",
     "addFolder": "Adicionar pasta…",
     "cloneRepository": "Clonar repositório…",
     "hideRepository": "Ocultar repositório atual",
@@ -218,13 +220,11 @@
       "one": "{n} pasta correspondente",
       "other": "{n} pastas correspondentes"
     },
-    "allDates": "Pastas · todas as datas",
+    "allDates": "Todas as datas",
     "lastDays": {
-      "one": "Pastas · último {count} dia",
-      "other": "Pastas · últimos {count} dias"
+      "one": "Último {count} dia",
+      "other": "Últimos {count} dias"
     },
-    "localFiles": "Arquivos locais",
-    "unreadFiles": "Arquivos para revisar",
     "paused": "O trabalho recente volta quando você sair da limpeza.",
     "checkingFolders": "Verificando pastas…",
     "partial": {
@@ -254,7 +254,42 @@
       "one": "{n} para push",
       "other": "{n} para push"
     },
-    "toPush": "Para push"
+    "toPush": "Para push",
+    "toPushHint": "Pastas revisadas com commits que só estão neste PC",
+    "foldersToPush": {
+      "one": "{n} pasta para push",
+      "other": "{n} pastas para push"
+    },
+    "markAll": "Tudo revisado",
+    "markAllHint": {
+      "one": "Marcar como revisados todos os arquivos de {n} pasta",
+      "other": "Marcar como revisados todos os arquivos de {n} pastas"
+    },
+    "markMatching": {
+      "one": "{n} correspondente revisada",
+      "other": "Todas as {n} correspondentes revisadas"
+    },
+    "marking": "Marcando…",
+    "markFolder": {
+      "one": "Marcar {name} como revisada ({n} arquivo)",
+      "other": "Marcar {name} como revisada ({n} arquivos)"
+    },
+    "markedFolder": "Pasta marcada como revisada: {name}.",
+    "markedFolders": {
+      "one": "{n} pasta marcada como revisada.",
+      "other": "{n} pastas marcadas como revisadas."
+    },
+    "markLeft": {
+      "one": "{n} arquivo ainda está para revisar: tem um conflito ou acabou de mudar.",
+      "other": "{n} arquivos ainda estão para revisar: têm um conflito ou acabaram de mudar."
+    },
+    "markUnread": {
+      "one": "{n} pasta não pôde ser lida e continua na lista.",
+      "other": "{n} pastas não puderam ser lidas e continuam na lista."
+    },
+    "markFailed": "Nem tudo foi marcado. {error}",
+    "undoMarks": "Desfazer",
+    "undoMarksFailed": "Não foi possível desfazer as marcas de revisão. {error}"
   },
   "checkouts": {
     "detached": "Desanexado · {head}",

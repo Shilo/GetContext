@@ -206,8 +206,12 @@ test('finished work stays in the list until it is pushed', async ({ page }) => {
   await openFlow(page, { commits, work: { agent: { unpushed: 3 }, forms: { toReview: 0, unpushed: 2 } } });
   const work = page.getByRole('complementary', { name: 'Recent work' });
   await expect(work.getByRole('button', { name: /^nav/ }).locator('.unpushed')).toHaveText('↑3');
-  await expect(work.getByRole('button', { name: /^forms/ })).toContainText('To push');
-  await expect(work.getByRole('button', { name: /^forms/ })).toHaveAttribute('title', /2 to push/);
-  // Pushing leaves nothing to do, but it does not add to what there is to review.
+  // It is reviewed, so it waits below the folders that still have something to read.
   await expect(work.getByRole('button', { name: /^To review/ })).toContainText('1');
+  await expect(work.getByRole('button', { name: /forms/ })).toHaveCount(0);
+  await work.getByRole('button', { name: '1 folder to push' }).click();
+  const forms = work.getByRole('button', { name: /^web · forms/ });
+  await expect(forms).toContainText('↑2');
+  await forms.click();
+  await expect(page.locator('.branch-trigger .branch')).toHaveText('claude/forms');
 });

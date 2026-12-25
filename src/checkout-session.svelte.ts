@@ -1,6 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CheckoutStatus } from './client';
-import type { ReviewPage } from './review-client';
+import type { PageFile, ReviewPage } from './review-client';
 import { changedFiles, samePage, unreadCount } from './review-page';
 import type { ReadingPlace } from './review-page';
 import { errorText } from './write-runner.svelte';
@@ -133,19 +133,24 @@ export class CheckoutSessions {
   }
 
   /**
-   * A history mark can describe a different patch than the aggregate review.
-   * Asks Git for the matching states without replacing a pending working tree.
+   * Marks were made elsewhere: in the history, where one can describe a different
+   * patch than the aggregate review, or for a whole folder. Asks Git for the
+   * matching states without replacing a pending working tree.
    */
   async reconcileMarks(id: string) {
     const previous = this.#pages.get(id);
     if (!previous || !this.host.readPage) return;
     const fresh = await this.host.readPage(id);
     if (previous !== this.#pages.get(id) || fresh.head !== previous.head || fresh.before !== previous.before) return;
-    const committed = new Map(fresh.sections.flatMap((section) => section.files)
-      .filter((file) => file.source === 'committed').map((file) => [JSON.stringify(file.path), file]));
+    // An uncommitted file is the same version only while it was not written again.
+    const version = (file: PageFile) => file.source === 'committed' || file.stamp
+      ? JSON.stringify([file.source, file.path, file.stamp]) : undefined;
+    const states = new Map(fresh.sections.flatMap((section) => section.files).map((file) => [version(file), file]));
     const next = { ...previous, sections: previous.sections.map((section) => ({
-      ...section, files: section.files.map((file) => file.source === 'committed'
-        ? committed.get(JSON.stringify(file.path)) ?? file : file),
+      ...section, files: section.files.map((file) => {
+        const now = version(file) && states.get(version(file));
+        return now ? { ...now, identity: now.identity ?? file.identity } : file;
+      }),
     })) };
     this.#pages.set(id, { ...next, toReview: unreadCount(next) });
   }

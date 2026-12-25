@@ -79,6 +79,23 @@ describe('a checkout on screen', () => {
     expect(replaced).not.toHaveBeenCalled();
   });
 
+  it('takes marks made for the whole folder, except on a file written since', async () => {
+    const seen = (from: ReviewPage): ReviewPage => ({ ...from, toReview: 0,
+      sections: from.sections.map((section) => ({ ...section, files: section.files.map((file) => ({ ...file, state: 'seen' as const })) })) });
+    const shown = { ...page('a.ts', 'b.ts') };
+    const fresh = seen(page('a.ts', 'b.ts'));
+    fresh.sections[0].files[1].stamp = '2@2';
+    const all = new CheckoutSessions({ read: async () => [edited('a.ts', 'b.ts'), shown], readPage: async () => fresh,
+      current: () => 'a', paused: () => false, replaced: vi.fn() });
+    all.ensure('a');
+    await settle();
+    const revision = all.revision('a');
+    await all.reconcileMarks('a');
+    expect(all.page('a')?.sections[0].files.map(({ state }) => state)).toEqual(['seen', 'unseen']);
+    // The page changed in place, so the reader keeps their spot.
+    expect([all.page('a')?.toReview, all.revision('a')]).toEqual([1, revision]);
+  });
+
   it('says a refresh failed while the older page stays', async () => {
     let fail = false;
     const { all } = sessions(async () => {

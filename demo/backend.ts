@@ -141,6 +141,7 @@ export function installDemo(params: URLSearchParams) {
       identity: committed ? identityOf(path, before, after) : null,
       ...stateOf(checkout, path, before, after),
       generated: isGenerated(path), beforeBaseline: false,
+      stamp: committed ? null : versionOf(before, after),
     });
     const sections: PageSection[] = [];
     if (checkout.working.size) {
@@ -325,6 +326,11 @@ export function installDemo(params: URLSearchParams) {
     if (stopped) throw new Error('The sync was stopped. Nothing was changed.');
   }
 
+  // What each click on "Reviewed all" or a folder's checkbox marked, for its Undo.
+  interface MarkedVersion { checkout: DemoCheckout; path: string; version: string }
+  const batches = new Map<number, MarkedVersion[]>();
+  let nextBatch = 1;
+
   const review: Required<ReviewClient> = {
     async history(checkoutId, revision, offset = 0) {
       await wait(120, 260);
@@ -475,6 +481,36 @@ export function installDemo(params: URLSearchParams) {
         if (checkout) update(summaryOf(checkout));
       }
       return true;
+    },
+    async markReviewed(folders, update) {
+      await wait(200, 400);
+      const batch = nextBatch++;
+      const marked: MarkedVersion[] = [];
+      for (const { checkoutId, head } of folders) {
+        const checkout = find(checkoutId);
+        const page = pageOf(checkout);
+        const base = treeAt(checkout.repository, checkout.fork);
+        for (const file of page.head === head ? page.sections.flatMap((section) => section.files) : []) {
+          if (file.generated || file.state === 'seen' || file.source === 'conflict') continue;
+          const path = textOf(file.path);
+          const after = file.source === 'committed' ? treeAt(checkout.repository, checkout.head).get(path) ?? null : workingContent(checkout, path);
+          const version = versionOf(base.get(path) ?? null, after);
+          checkout.marks.set(path, [...checkout.marks.get(path) ?? [], version]);
+          marked.push({ checkout, path, version });
+        }
+        update(summaryOf(checkout));
+      }
+      batches.set(batch, marked);
+      return { batch, files: marked.length };
+    },
+    async undoReviewed(batch) {
+      await wait(60, 120);
+      for (const { checkout, path, version } of batches.get(batch) ?? []) {
+        const left = (checkout.marks.get(path) ?? []).filter((item) => item !== version);
+        if (left.length) checkout.marks.set(path, left);
+        else checkout.marks.delete(path);
+      }
+      batches.delete(batch);
     },
     async snapshot(checkoutId) {
       await wait(140, 280);

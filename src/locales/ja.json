@@ -102,6 +102,8 @@
     "switchCheckout": "フォルダーを切り替え…",
     "previousCheckout": "前のフォルダー",
     "nextReview": "次にレビューするフォルダー",
+    "markFolder": "このフォルダーをレビュー済みにする",
+    "markAll": "すべてのフォルダーをレビュー済みにする",
     "addFolder": "フォルダーを追加…",
     "cloneRepository": "リポジトリをクローン…",
     "hideRepository": "現在のリポジトリを非表示",
@@ -204,12 +206,10 @@
     "matchingFolders": {
       "other": "一致するフォルダー{n}件"
     },
-    "allDates": "フォルダー · 全期間",
+    "allDates": "全期間",
     "lastDays": {
-      "other": "フォルダー · 直近{count}日間"
+      "other": "直近{count}日間"
     },
-    "localFiles": "ローカルファイル",
-    "unreadFiles": "レビュー待ちファイル",
     "paused": "クリーンアップを終えると最近の作業が再開します。",
     "checkingFolders": "フォルダーを確認しています…",
     "partial": {
@@ -235,7 +235,35 @@
     "unpushedCount": {
       "other": "プッシュ待ち{n}件"
     },
-    "toPush": "プッシュ待ち"
+    "toPush": "プッシュ待ち",
+    "toPushHint": "このPCにしかないコミットがあるレビュー済みフォルダー",
+    "foldersToPush": {
+      "other": "プッシュ待ちのフォルダー{n}件"
+    },
+    "markAll": "すべてレビュー済み",
+    "markAllHint": {
+      "other": "{n}個のフォルダーの全ファイルをレビュー済みにする"
+    },
+    "markMatching": {
+      "other": "一致する{n}件すべてレビュー済み"
+    },
+    "marking": "マークしています…",
+    "markFolder": {
+      "other": "{name} をレビュー済みにする（{n}ファイル）"
+    },
+    "markedFolder": "{name} をレビュー済みにしました。",
+    "markedFolders": {
+      "other": "{n}個のフォルダーをレビュー済みにしました。"
+    },
+    "markLeft": {
+      "other": "{n}ファイルはまだレビュー待ちです。競合があるか、変更されたばかりです。"
+    },
+    "markUnread": {
+      "other": "{n}個のフォルダーは読み取れなかったため、一覧に残ります。"
+    },
+    "markFailed": "一部をマークできませんでした。{error}",
+    "undoMarks": "取り消す",
+    "undoMarksFailed": "レビューマークを取り消せませんでした。{error}"
   },
   "checkouts": {
     "detached": "デタッチ · {head}",

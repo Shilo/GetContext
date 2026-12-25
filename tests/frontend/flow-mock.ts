@@ -118,6 +118,9 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const now = Math.floor(Date.now() / 1000);
     const preferences: Record<string, string> = { selectedCheckout: 'agent', theme: 'dark', aiNotice: 'claude-subscription', aiReviewNotice: 'claude-subscription', ...options.preferences };
     const marks: Record<string, 'unseen' | 'seen' | 'changedSinceSeen'> = {};
+    /** Folders marked as a whole, by the click that did it. */
+    const batches: string[][] = [];
+    const cleared = (id: string) => batches.some((folders) => folders.includes(id));
     let invalidate: (event: Invalidation) => void = () => {};
     let progress: (now: { stage: 'transferring'; percent: number | null }) => void = () => {};
     const waiting = new Map<string, () => void>();
@@ -170,17 +173,24 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
     const commitRow = (subject: string, index: number) => ({
       oid: oidOf(subject), parents: ['5'.repeat(40)], author_name: 'Sam', author_email: '', authored_at: now - (index + 1) * 7200, subject,
     });
-    const file = (path: string, source: 'base' | 'committed' | 'conflict') => ({
+    const file = (id: string, path: string, source: 'base' | 'committed' | 'conflict') => ({
       path: encode(path), oldPath: null, status: 'modified' as const, source, identity: source === 'committed' ? identity(path) : null,
-      state: marks[path] ?? ('unseen' as const), generated: false, beforeBaseline: false, reviewedBlob: null,
+      state: cleared(id) && source !== 'conflict' ? 'seen' as const : marks[path] ?? ('unseen' as const), generated: false, beforeBaseline: false, reviewedBlob: null,
       stamp: source === 'committed' ? null : `1@${edits}`,
     });
+    const summaryOf = (id: string): WorkSummary => {
+      const { status, commits } = checkouts[id];
+      return { checkoutId: id, branch: status.branch, head: status.head, toReview: id === 'main' ? 0 : 1, uncommitted: status.files.length,
+        firstUncommitted: status.files[0]?.path ?? null, subject: commits[0] ?? null, lastChanged: now - 600, ...options.work?.[id],
+        // A conflict has no version to mark.
+        ...cleared(id) ? { toReview: status.files.filter(({ kind }) => kind === 'conflict').length } : {} };
+    };
     window.__GETCONTEXT_TEST_REVIEW__ = {
       page: async (id) => {
         const { status, base, commits } = checkouts[id];
         const sections = [
-          ...status.files.length ? [{ kind: 'uncommitted' as const, files: status.files.map((change) => file(change.path, change.kind === 'conflict' ? 'conflict' : 'base')) }] : [],
-          ...commits.map((subject, index) => ({ kind: 'commit' as const, commit: commitRow(subject, index), files: [file(index ? `src/older-${index}.ts` : 'src/nav.ts', 'committed')] })),
+          ...status.files.length ? [{ kind: 'uncommitted' as const, files: status.files.map((change) => file(id, change.path, change.kind === 'conflict' ? 'conflict' : 'base')) }] : [],
+          ...commits.map((subject, index) => ({ kind: 'commit' as const, commit: commitRow(subject, index), files: [file(id, index ? `src/older-${index}.ts` : 'src/nav.ts', 'committed')] })),
         ];
         const toReview = sections.flatMap((section) => section.files).filter((entry) => entry.state !== 'seen').length;
         return { head: status.head ?? '', base, before: '5'.repeat(40), sections, toReview, truncated: false, nestedRepositories: (options.nested ?? []).map(encode) };
@@ -228,13 +238,18 @@ export async function openFlow(page: Page, options: FlowOptions = {}) {
       },
       open: async (id, tool) => { await act('openIn', id, tool); },
       recentWork: async (ids, update) => {
-        for (const id of ids) {
-          const { status, commits } = checkouts[id];
-          update({ checkoutId: id, branch: status.branch, head: status.head, toReview: id === 'main' ? 0 : 1, uncommitted: status.files.length,
-            firstUncommitted: status.files[0]?.path ?? null, subject: commits[0] ?? null, lastChanged: now - 600, ...options.work?.[id] });
-        }
+        await act('recentWork', ids);
+        ids.forEach((id) => update(summaryOf(id)));
         return true;
       },
+      markReviewed: async (folders, update) => {
+        const ids = folders.map(({ checkoutId }) => checkoutId);
+        await act('markReviewed', ids);
+        batches.push(ids);
+        ids.forEach((id) => update(summaryOf(id)));
+        return { batch: batches.length - 1, files: ids.length };
+      },
+      undoReviewed: async (batch) => { await act('undoReviewed', batch); batches[batch] = []; },
     };
 
     let nextNote = 1;

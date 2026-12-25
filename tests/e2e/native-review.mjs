@@ -133,4 +133,40 @@ export async function checkReview(page, ipc, fixture, summary) {
   await page.getByRole('button', { name: /Remove the note/ }).click(wait);
   await expect(pending).toHaveCount(0, wait);
   summary.pendingNoteRecovered = true;
+  await checkReviewAll(page, fixture, summary);
+}
+
+/** Marks one folder, then all of them. Git sees nothing of it, a later edit comes back, and Undo returns the rest. */
+async function checkReviewAll(page, { world, repo, linked, run, fleet }, summary) {
+  // A busy PC takes minutes to read every folder of the fleet again.
+  const wait = { timeout: 180000 };
+  const side = page.locator('.side');
+  const left = (count) => expect(side.getByRole('button', { name: `To review ${count}`, exact: true })).toBeVisible(wait);
+  const states = () => [repo, linked].map((cwd) => run(cwd, 'status', '--porcelain', '--untracked-files=all') + run(cwd, 'rev-parse', 'HEAD'));
+  await side.getByRole('button', { name: /^To review/ }).click(wait);
+  // The commit made here, the detached worktree and the fleet. A lockfile alone is nothing to review.
+  const folders = 2 + (fleet?.trees.length ?? 0);
+  await left(folders);
+  const before = states();
+  const detached = side.locator('.work-item').filter({ hasText: 'no branch' });
+  await detached.locator('.work').hover(wait);
+  await detached.getByRole('button', { name: /^Mark .* reviewed/ }).click(wait);
+  await left(folders - 1);
+  const started = performance.now();
+  await side.getByRole('button', { name: 'Reviewed all' }).click(wait);
+  await left(0);
+  summary.reviewAll = { folders: folders - 1, ms: Math.round(performance.now() - started) };
+  const undo = page.locator('.notice').getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeVisible(wait);
+  assert.deepEqual(states(), before);
+  // Another edit brings its folder back.
+  put(world, path.join(repo, 'other.txt'), 'Written after the review\n');
+  await left(1);
+  put(world, path.join(repo, 'other.txt'), 'Keep this local\n');
+  const undone = performance.now();
+  await undo.click(wait);
+  await left(folders - 1);
+  summary.reviewAll.undoMs = Math.round(performance.now() - undone);
+  await page.reload(wait);
+  await left(folders - 1);
 }

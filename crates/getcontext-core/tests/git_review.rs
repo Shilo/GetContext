@@ -1,6 +1,6 @@
 use getcontext_core::git::{
-    Git, LineEndings, LocalDiff, REVIEW_FILE_LIMIT, ReviewChangeKind, ReviewError, ReviewIdentity,
-    TreeKind,
+    Git, LineEndings, LocalDiff, LocalFile, REVIEW_FILE_LIMIT, ReviewChangeKind, ReviewError,
+    ReviewIdentity, TreeKind,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -666,6 +666,120 @@ fn only_the_effective_clean_driver_blocks_worktree_identity() {
     }
     assert!(!f.path.join("process-ran").exists());
     assert!(!f.path.join("smudge-ran").exists());
+}
+
+/// Path, old path, and whether Git tracks it.
+type Edit = (&'static str, Option<&'static str>, bool);
+
+#[test]
+fn files_read_together_have_the_identities_their_patches_have() {
+    let f = Repo::new();
+    f.write(
+        ".gitattributes",
+        b"*.lf text eol=lf\n*.enc text working-tree-encoding=UTF-16LE\n*.ext filter=fixture\n",
+    );
+    let crlf = b"one\r\ntwo\r\n";
+    f.write("kept-crlf.txt", crlf);
+    f.write("lf.txt", b"one\ntwo\n");
+    f.write("forced.lf", b"one\ntwo\n");
+    f.write("same.txt", b"same\n");
+    f.write("deleted.txt", b"deleted\n");
+    f.write(
+        "folder/[old] name.txt",
+        b"a file that moves\nand keeps most lines\nof its text\n",
+    );
+    f.commit("base");
+    f.run(&["config", "core.autocrlf", "true"]);
+    f.run(&[
+        "config",
+        "filter.fixture.clean",
+        "echo ran > filter-ran; cat",
+    ]);
+
+    f.write("kept-crlf.txt", b"one\r\ntwo\r\nthree\r\n");
+    f.write("lf.txt", b"one\r\ntwo\r\nthree\r\n");
+    f.write("forced.lf", b"one\r\ntwo\r\nthree\r\n");
+    fs::remove_file(f.path.join("deleted.txt")).unwrap();
+    f.run(&["mv", "folder/[old] name.txt", "folder/new-é.txt"]);
+    f.write(
+        "folder/new-é.txt",
+        b"a file that moves\r\nand keeps most lines\r\nof its text, nearly\r\n",
+    );
+    f.write("staged.txt", b"staged\r\n");
+    f.run(&["add", "staged.txt"]);
+    f.write("new one.txt", b"new\r\n");
+    f.write("binary.bin", b"\0\r\n\x01");
+    f.write(
+        "large.txt",
+        &b"many lines\r\n".repeat(REVIEW_FILE_LIMIT / 11),
+    );
+    f.write("words.enc", b"a\0b\0");
+    f.write("filtered.ext", b"text\n");
+    fs::create_dir(f.path.join("empty")).unwrap();
+
+    let edits: [Edit; 13] = [
+        ("kept-crlf.txt", None, true),
+        ("lf.txt", None, true),
+        ("forced.lf", None, true),
+        ("same.txt", None, true),
+        ("deleted.txt", None, true),
+        ("folder/new-é.txt", Some("folder/[old] name.txt"), true),
+        ("staged.txt", None, true),
+        ("new one.txt", None, false),
+        ("binary.bin", None, false),
+        ("filtered.ext", None, false),
+        ("gone since.txt", None, false),
+        ("words.enc", None, false),
+        ("large.txt", None, false),
+    ];
+    let files: Vec<LocalFile> = edits
+        .iter()
+        .map(|(path, old_path, tracked)| LocalFile {
+            path: path.as_bytes(),
+            old_path: old_path.map(str::as_bytes),
+            untracked: !tracked,
+        })
+        .collect();
+    let head = f.git.commit_range(&f.path, b"HEAD").unwrap().after;
+    let together = f
+        .git
+        .local_identities(&f.path, Some(&head), &files)
+        .unwrap();
+    for ((path, old_path, tracked), identity) in edits.iter().zip(&together).take(11) {
+        let old_path = old_path.map(str::as_bytes);
+        let alone = if *tracked {
+            f.git
+                .base_patch(&f.path, Some(&head), path.as_bytes(), old_path)
+        } else {
+            f.git
+                .local_patch(&f.path, LocalDiff::Untracked, path.as_bytes(), None)
+        };
+        let alone = alone.ok().and_then(|patch| patch.metadata.review_identity);
+        assert_eq!(*identity, alone, "{path}");
+        let known = !matches!(*path, "same.txt" | "filtered.ext" | "gone since.txt");
+        assert_eq!(identity.is_some(), known, "{path}");
+    }
+    // A failed re-encoding would leave no name for the file, so none is asked for.
+    assert_eq!(together[11], None);
+    assert!(!f.path.join("filter-ran").exists());
+
+    // Each keeps its identity once it is committed, also one too large to show.
+    f.run(&["config", "--unset", "filter.fixture.clean"]);
+    f.commit("all of it");
+    let range = f.git.commit_range(&f.path, b"HEAD").unwrap();
+    let committed = f.git.range_files(&f.path, &range).unwrap();
+    for (path, identity) in edits.iter().map(|edit| edit.0).zip(&together) {
+        let Some(identity) = identity else { continue };
+        let change = committed
+            .iter()
+            .find(|change| change.path == path.as_bytes());
+        assert_eq!(
+            change.unwrap().review_identity().as_ref(),
+            Some(identity),
+            "{path}"
+        );
+    }
+    assert!(together[12].is_some());
 }
 
 #[test]

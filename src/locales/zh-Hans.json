@@ -102,6 +102,8 @@
     "switchCheckout": "切换文件夹…",
     "previousCheckout": "上一个文件夹",
     "nextReview": "下一个待审查文件夹",
+    "markFolder": "将此文件夹标记为已审查",
+    "markAll": "将所有文件夹标记为已审查",
     "addFolder": "添加文件夹…",
     "cloneRepository": "克隆仓库…",
     "hideRepository": "隐藏当前仓库",
@@ -204,12 +206,10 @@
     "matchingFolders": {
       "other": "{n} 个匹配的文件夹"
     },
-    "allDates": "文件夹 · 全部日期",
+    "allDates": "全部日期",
     "lastDays": {
-      "other": "文件夹 · 最近 {count} 天"
+      "other": "最近 {count} 天"
     },
-    "localFiles": "本地文件",
-    "unreadFiles": "待审查文件",
     "paused": "离开清理后，最近工作会恢复更新。",
     "checkingFolders": "正在检查文件夹…",
     "partial": {
@@ -235,7 +235,35 @@
     "unpushedCount": {
       "other": "{n} 个待推送"
     },
-    "toPush": "待推送"
+    "toPush": "待推送",
+    "toPushHint": "已审查但有提交仅存在于此电脑的文件夹",
+    "foldersToPush": {
+      "other": "{n} 个文件夹待推送"
+    },
+    "markAll": "全部已审查",
+    "markAllHint": {
+      "other": "将 {n} 个文件夹中的所有文件标记为已审查"
+    },
+    "markMatching": {
+      "other": "全部 {n} 个匹配项已审查"
+    },
+    "marking": "正在标记…",
+    "markFolder": {
+      "other": "将 {name} 标记为已审查（{n} 个文件）"
+    },
+    "markedFolder": "已将 {name} 标记为已审查。",
+    "markedFolders": {
+      "other": "已将 {n} 个文件夹标记为已审查。"
+    },
+    "markLeft": {
+      "other": "仍有 {n} 个文件待审查：它们有冲突或刚刚改动过。"
+    },
+    "markUnread": {
+      "other": "{n} 个文件夹无法读取，仍保留在列表中。"
+    },
+    "markFailed": "未能全部标记。{error}",
+    "undoMarks": "撤销",
+    "undoMarksFailed": "无法撤销审查标记。{error}"
   },
   "checkouts": {
     "detached": "分离 · {head}",
