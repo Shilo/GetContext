@@ -9,7 +9,7 @@ To review can be emptied, by folder or as a whole, with Undo. Marked files on a 
 | Check | Result |
 | --- | --- |
 | Rust | 468 core and 72 app tests pass. |
-| Frontend | 289 unit tests and 232 browser tests in headless Edge pass. Two of them depended on how fast the PC was and no longer do. |
+| Frontend | 289 unit tests and 232 browser tests in headless Edge pass. Three of them depended on how fast the PC was and no longer do. |
 | Native app in WebView2, on generated repositories | `--review` with 2 and with 38 folders, `--everyday` and the default mode pass with no page errors. Git's status and HEAD stay as they were, a later edit brings its folder back, and Undo returns the rest. `--cleanup` and `--ui` were not run. Only the wording above the list changed after these runs. |
 | Languages | The release check passes for all nine. The button was looked at on screen in each. |
 | Website | Built, smoke-tested and all captures retaken. The row with the marks picture is level again: its size on the page was still the one from before 0.2.0. |

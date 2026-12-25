@@ -82,6 +82,7 @@ Accepted limits (not to do) are in the [decision record](docs/spikes/ai-commit/M
 - [x] Colorblind diff mode in the redesign's palette, held to the same contrast by a test.
 - [ ] **Test the [readable review](docs/design/READABLE-REVIEW.md) with people.** Show the middle of a new file and ask what changed: every other tool tints it green. Ask what "changed again" means. See whether they notice work in other folders with a long file list open. Include colorblind people: the colors were checked by simulation only.
 - [ ] Layout below about 1040 px wide, and the remaining keyboard paths.
+- [ ] A row such as "12 unchanged lines" loses the keyboard focus when the diff is drawn again, which happens once in the first moment, when the syntax colors arrive. Give the focus to the row that replaces it.
 
 ## Verify
 

@@ -121,6 +121,8 @@ test('the keyboard unfolds lines too, and a note on one names the line as it is 
   const first = page.locator('.filewrap', { hasText: 'CartLine.svelte' }).first();
   await first.hover();
   await first.getByRole('button', { name: 'Split diff' }).click();
+  // Drawing the other layout and then the syntax colors replaces the row, and its focus goes with it.
+  await expect(first.locator('[data-deletions] [data-line] span[style*="--diffs-token"]').first()).toBeAttached({ timeout: 15_000 });
   await first.getByRole('button', { name: /^12 unchanged lines/ }).focus();
   await page.keyboard.press('Enter');
   const before = first.locator('[data-deletions] [data-line="1"]');
