@@ -1,8 +1,8 @@
 # Project status
 
-## Readable review, December 23, 2026
+## Readable review, 0.2.0, December 25, 2026
 
-[Decision, measurements and costs](design/READABLE-REVIEW.md) · [Before and after](design/screenshots/readable-review/compare.html) · **Approved** December 25, 2026
+[Release](https://github.com/Shilo/GetContext/releases/tag/v0.2.0) · [Decision, measurements and costs](design/READABLE-REVIEW.md) · [Before and after](design/screenshots/readable-review/compare.html) · **Approved** December 25, 2026
 
 The diff, the file cards, the theme and the sidebar's file list were redesigned after comparing GitHub, GitKraken, GitHub Desktop and other diff readers. A second pass changed the colors so that colorblind people can tell added from removed, and made the sections outside the diff easier to tell apart. Only the frontend changed.
 

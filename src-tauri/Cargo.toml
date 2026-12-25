@@ -1,6 +1,6 @@
 [package]
 name = "getcontext"
-version = "0.1.1"
+version = "0.2.0"
 description = "Know what your AI agents changed. A desktop Git client for AI-assisted development: review changes across repos, turn review notes into AI prompts, commit with AI in one click, and clean up stale branches and worktrees."
 edition = "2024"
 license = "MIT"
