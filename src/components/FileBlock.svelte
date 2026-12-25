@@ -11,11 +11,9 @@
   import type { WholeVersions } from '../diff/patch';
   import type { LineMark, ViewerLine } from '../diff/viewer';
   import type { Notify } from '../notices.svelte';
+  import { LONG_DIFF } from '../diff/line';
   import { lineText } from '../notes';
   import { turnedLines, turnsDirection } from '../direction';
-
-  /** Changed lines past which the page asks before it draws a diff. */
-  const LONG_DIFF = 20_000;
 
   let { checkoutId, item, scope, revision, client, theme, colorblind, open, current = false, plain = false, scrollRoot, context,
     onFold, onMark, onMenu, onReading, notify, onLine, marks }: {

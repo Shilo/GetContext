@@ -459,6 +459,8 @@ test('a diff of many thousand lines is drawn only when asked for', async ({ page
   await block(page, 'src/menu.ts').getByRole('button', { name: 'Show the diff' }).click();
   await expect(block(page, 'src/menu.ts')).not.toContainText('Drawing them all');
   await expect(block(page, 'src/menu.ts').locator('diffs-container')).toBeVisible();
+  // Wrapping measures every line, which would double the wait.
+  await expect(block(page, 'src/menu.ts').locator('[data-overflow]').first()).toHaveAttribute('data-overflow', 'scroll');
 });
 
 test.describe('menus', () => {

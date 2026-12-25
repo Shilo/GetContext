@@ -8,7 +8,7 @@ The diff, the file cards, the theme and the sidebar's file list were redesigned 
 
 | Check | Result |
 | --- | --- |
-| Frontend | 284 unit tests, 226 browser tests in headless Edge and 4 viewer tests pass. In the full run 225 of the 226 passed: one test needed a fast PC to see a file before it was read. It now decides that itself, and passes in its own file's run. Svelte reports no errors or warnings. |
+| Frontend | 284 unit tests, 226 browser tests in headless Edge and 4 viewer tests pass. Two of them depended on how fast the PC drew a file and no longer do. Svelte reports no errors or warnings. |
 | Languages | The release check passes for all nine. A changed file's header fits the smallest window in English, Spanish and French. The other languages were not looked at on screen. |
 | Color blindness | Measured in simulation for people without red, green or blue cones, and held by a unit test. No test with colorblind participants has been run. |
 | Website | Built, smoke-tested and all captures retaken. |
@@ -26,6 +26,8 @@ Optimized builds of 0.1.1 and this branch, timed in turns on December 25, three 
 | Scrolling 30 open files, 3/4 of a screen per frame | 59 to 60 fps | 56 to 58 fps | none |
 
 Hot checkout status is work of the Rust core, which did not change. It misses its 100 ms in both. The benchmark opens only the first file, and 0.1.1 opened a large review as a list of closed files, so for the scrolling row every file was opened first in both.
+
+The first attempt at this release stopped at the browser tests on GitHub's machine and published nothing. One of the two failures was a fault in the redesign: a diff of 20,001 lines took 4.3 to 4.9 seconds to draw, against 2.4 to 2.9 in 0.1.1, because the viewer measures every line it may have to wrap. Diffs of more than 20,000 lines, which are drawn only when asked for, no longer wrap and take 2.9 to 3.4 seconds. The other failure was a test that read a line while it was being drawn again.
 
 ## Commits with Git LFS, 0.1.1, December 22, 2026
 

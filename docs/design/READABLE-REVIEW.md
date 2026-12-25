@@ -37,7 +37,7 @@ Contrast was fine. The trouble was that everything was equally loud, and some of
 | Bars and signs | Added has `+` and a solid bar at the line number, removed has `−` and a broken bar |
 | Word marks | One range per edited line. A line is compared with the one it resembles, not with the one in the same position. No marks when both lines are mostly rewritten |
 | Folded lines | "12 unchanged lines" and the function below them. A click, or Tab and Enter, unfolds 20 lines at each end, in Review, History and Compare |
-| Long lines | Wrap, indented under their own code |
+| Long lines | Wrap, indented under their own code. Diffs of more than 20,000 lines scroll sideways instead, because wrapping made them take twice as long to draw |
 | Files | Cards with a sticky header, name before folder, and a **Reviewed** checkbox |
 | File list | Under the open folder in the sidebar: progress, what is reviewed, new, deleted or changed again, and where the page is |
 | Words | "Reviewed" and "left". "Unread" is gone |

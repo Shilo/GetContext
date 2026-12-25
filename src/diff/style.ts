@@ -17,6 +17,8 @@ export const fileCSS = `
 `;
 
 const changeCSS = `
+/* A very long diff does not wrap. A scrollbar only under code that needs one, not an empty strip under every file. */
+[data-overflow=scroll] [data-code] { overflow-x: auto; }
 [data-indicators=classic] [data-line] { --getcontext-line-start: 2ch; }
 [data-background] :is([data-line], [data-no-newline]) {
   &[data-line-type=change-addition] { --diffs-computed-diff-line-bg: var(--add-bg); }

@@ -9,7 +9,7 @@ import { currentLine, rowLines, selectionText } from './selection';
 import type { DiffLayout } from './selection';
 import { diffCSS, fileCSS, GAP_HEIGHT } from './style';
 import { codeThemes } from './theme';
-import { lineKey, type ViewerLine } from './line';
+import { LONG_DIFF, lineKey, type ViewerLine } from './line';
 export type { ViewerLine } from './line';
 
 export interface ViewerOptions {
@@ -200,6 +200,8 @@ export async function mountViewer(
   let options = getOptions();
   say(options.labels);
   const whole = fileDiff.type === 'new' || fileDiff.type === 'deleted' ? fileDiff.type : undefined;
+  // To wrap, the viewer measures every line, which doubles the wait for a very long diff.
+  const wraps = fileDiff.deletionLines.length + fileDiff.additionLines.length <= LONG_DIFF;
   const style = diffCSS({ whole, notes: Boolean(notes), endsFile: endsFile(fileDiff) });
   // The viewer ends every patch it can complete with a row to unfold, unless there is nothing to complete.
   const context = endsFile(fileDiff) && fileDiff.hunks.every((hunk) => !hunk.collapsedBefore) ? undefined : input.context;
@@ -212,7 +214,7 @@ export async function mountViewer(
     diffIndicators: whole ? 'bars' : 'classic',
     disableBackground: Boolean(whole),
     lineDiffType: 'word-line',
-    overflow: 'wrap',
+    overflow: wraps ? 'wrap' : 'scroll',
     disableFileHeader: true,
     hunkSeparators: 'line-info-basic',
     expansionLineCount: 20,
@@ -247,8 +249,9 @@ export async function mountViewer(
     onPostRender: (container, _instance, phase) => {
       if (phase === 'unmount') return;
       if (container.shadowRoot) {
-        hangWrapped(container.shadowRoot);
-        markRewritten(container.shadowRoot);
+        if (wraps) hangWrapped(container.shadowRoot);
+        // A new or deleted file has no pairs of lines.
+        if (!whole) markRewritten(container.shadowRoot);
         nameSections(container.shadowRoot, fileDiff);
         reachGaps(container.shadowRoot, root);
       }
